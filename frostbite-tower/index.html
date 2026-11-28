@@ -10,8 +10,9 @@ body { padding-left:max(0px, env(safe-area-inset-left, 0px)); padding-right:max(
 #wrap { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background: radial-gradient(ellipse at 50% 40%, #12305e 0%, #071226 70%); }
 #game { display:block; image-rendering:auto; border-radius:6px; box-shadow:0 0 60px rgba(90,170,255,0.18); outline:none; }
 #touch { position:fixed; inset:0; pointer-events:none; z-index:5; }
+#side { position:fixed; left:0; top:0; width:100%; height:100%; pointer-events:none; }
 </style>
-<div id="wrap"><canvas id="game" tabindex="0" aria-label="Frostbite Tower game"></canvas></div>
+<div id="wrap"><canvas id="side" aria-hidden="true"></canvas><canvas id="game" tabindex="0" aria-label="Frostbite Tower game"></canvas></div>
 <div id="touch"></div>
 <noscript>Frostbite Tower needs JavaScript.</noscript>
 <script>
@@ -3466,9 +3467,9 @@ window.PB = window.PB || {};
         for (i = 0; i < n; i++) spawn('snow', x, y, rnd(-70, 70), rnd(-110, -15), rnd(0.55, 1.1), rnd(1.2, 2.8), '#ffffff', 220, 1, 0);
     }
   };
-  FX.popup = function (x, y, text, color) {
+  FX.popup = function (x, y, text, color, size) {
     if (popups.length > 40) popups.shift();
-    popups.push({ x: num(x, 0), y: num(y, 0), text: String(text == null ? '' : text), c: color || '#ffffff', age: 0, max: 1.0 });
+    popups.push({ x: num(x, 0), y: num(y, 0), text: String(text == null ? '' : text), c: color || '#ffffff', age: 0, max: size > 15 ? 1.25 : 1.0, sz: num(size, 13) });
   };
   FX.shake = function (amount) { amount = num(amount, 4); if (amount > shakeAmt) shakeAmt = Math.min(amount, 24); };
   FX.shakeOffset = function () {
@@ -3541,8 +3542,8 @@ window.PB = window.PB || {};
       var s = 1 + 0.45 * Math.max(0, 1 - age / 0.12);
       ctx.save(); ctx.translate(pp.x, pp.y - 30 * (1 - Math.pow(1 - Math.min(1, age / pp.max), 2))); ctx.scale(s, s);
       ctx.globalAlpha = ga * fa;
-      ctx.font = '13px ' + FONT_DISPLAY;
-      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(8,16,48,0.9)'; ctx.strokeText(pp.text, 0, 0);
+      ctx.font = (pp.sz || 13) + 'px ' + FONT_DISPLAY;
+      ctx.lineWidth = 3.5 + ((pp.sz || 13) - 13) * 0.12; ctx.strokeStyle = 'rgba(8,16,48,0.9)'; ctx.strokeText(pp.text, 0, 0);
       ctx.fillStyle = pp.c; ctx.fillText(pp.text, 0, 0);
       ctx.restore();
     }
@@ -3594,17 +3595,19 @@ window.PB = window.PB || {};
     var g = { ctx: ctx };
     g.sum = ctx.createGain();
     g.hp = ctx.createBiquadFilter(); g.hp.type = 'highpass'; g.hp.frequency.value = 30; g.hp.Q.value = 0.6;
-    g.lp1 = ctx.createBiquadFilter(); g.lp1.type = 'lowpass'; g.lp1.frequency.value = 4500; g.lp1.Q.value = 0.6;
-    g.lp2 = ctx.createBiquadFilter(); g.lp2.type = 'lowpass'; g.lp2.frequency.value = 5200; g.lp2.Q.value = 0.5;
+    g.lp1 = ctx.createBiquadFilter(); g.lp1.type = 'lowpass'; g.lp1.frequency.value = soft ? 4500 : 14000; g.lp1.Q.value = 0.6;
+    g.lp2 = ctx.createBiquadFilter(); g.lp2.type = 'lowpass'; g.lp2.frequency.value = soft ? 5200 : 18000; g.lp2.Q.value = 0.5;
     g.comp = ctx.createDynamicsCompressor();
     g.comp.threshold.value = -16; g.comp.knee.value = 10; g.comp.ratio.value = 4;
     g.comp.attack.value = 0.004; g.comp.release.value = 0.22;
     g.master = ctx.createGain(); g.master.gain.value = level;
-    g.sum.connect(g.hp); g.hp.connect(g.lp1); g.lp1.connect(g.lp2); g.lp2.connect(g.comp);
+    g.pres = ctx.createBiquadFilter(); g.pres.type = 'peaking'; g.pres.frequency.value = 3000; g.pres.Q.value = 0.8; g.pres.gain.value = soft ? 0 : 4.5;
+    g.shelf = ctx.createBiquadFilter(); g.shelf.type = 'highshelf'; g.shelf.frequency.value = 6500; g.shelf.gain.value = soft ? 0 : 2.5;
+    g.sum.connect(g.hp); g.hp.connect(g.lp1); g.lp1.connect(g.lp2); g.lp2.connect(g.pres); g.pres.connect(g.shelf); g.shelf.connect(g.comp);
     g.comp.connect(g.master); g.master.connect(ctx.destination);
 
-    g.musicBus = ctx.createGain(); g.musicBus.gain.value = 0.62; g.musicBus.connect(g.sum);
-    g.sfxBus = ctx.createGain(); g.sfxBus.gain.value = 0.9; g.sfxBus.connect(g.sum);
+    g.musicBus = ctx.createGain(); g.musicBus.gain.value = soft ? 0.62 : 0.66; g.musicBus.connect(g.sum);
+    g.sfxBus = ctx.createGain(); g.sfxBus.gain.value = soft ? 0.9 : 1.12; g.sfxBus.connect(g.sum);
 
     // reverb: generated, lowpassed impulse
     g.revIn = ctx.createGain();
@@ -3708,7 +3711,7 @@ window.PB = window.PB || {};
     }
     var last = o;
     var lp = p.lp;
-    if (!lp && (p.type === 'pulse' || p.type === 'soft' || p.type === 'reed' || p.type === 'sawtooth')) lp = Math.min(2400, p.f * 4);
+    if (!lp && (p.type === 'pulse' || p.type === 'soft' || p.type === 'reed' || p.type === 'sawtooth')) lp = soft ? Math.min(2400, p.f * 4) : Math.min(4800, p.f * 6);
     if (lp) {
       var f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(lp, t); f.Q.value = p.q || 0.7;
       if (p.lp2) f.frequency.exponentialRampToValueAtTime(p.lp2, t + dur);
@@ -3740,7 +3743,7 @@ window.PB = window.PB || {};
     if (p.f2) f.frequency.exponentialRampToValueAtTime(p.f2, t + (p.glide || dur));
     if (p.f3) f.frequency.exponentialRampToValueAtTime(p.f3, t + (p.glide || dur) + (p.glide2 || 0.3));
     // second gentle lowpass so even bandpass noise never gets hissy
-    var f2 = ctx.createBiquadFilter(); f2.type = 'lowpass'; f2.frequency.value = p.cap || 3200; f2.Q.value = 0.5;
+    var f2 = ctx.createBiquadFilter(); f2.type = 'lowpass'; f2.frequency.value = p.cap || (soft ? 3200 : 6500); f2.Q.value = 0.5;
     var gn = ctx.createGain();
     envelope(gn.gain, t, p.a, p.peak || 0.1, dur, p.hold);
     s.connect(f); f.connect(f2); f2.connect(gn);
@@ -4226,7 +4229,7 @@ window.PB = window.PB || {};
     'freeze', 'turbo', 'hurt', 'death', 'bonk', 'roll', 'bounce', 'splash', 'crack', 'crumble', 'icicle', 'throw', 'laugh',
     'walrusHurt', 'stomp', 'cannon', 'lever', 'keystone', 'collapse', 'timerLow', 'menuMove', 'menuSelect', 'back',
     'stageClear', 'testPass', 'testFail', 'gameOver', 'cheer', 'wind', 'elevator', 'combo', 'bonusTick', 'pause', 'gem',
-    'frostling', 'puffin', 'crab', 'heart', 'victory'];
+    'frostling', 'puffin', 'crab', 'heart', 'victory', 'multUp', 'sting', 'tick', 'go', 'perk', 'rank', 'warn', 'respawn', 'nearMiss'];
 
   function seq(g, t, notes, step, fn) { for (var i = 0; i < notes.length; i++) fn(notes[i], t + i * step, i, notes.length); }
 
@@ -4510,10 +4513,51 @@ window.PB = window.PB || {};
     }
   };
   var climbFlip = false;
+  SFX.multUp = function (g, t, o) {
+    var n = clamp(Math.round(o.n || 2), 2, 5), f = 330 * Math.pow(2, [0, 0, 4, 7, 12, 16][n] / 12);
+    tone(g, { t: t, type: 'triangle', f: f, f2: f * 1.5, glide: 0.09, a: 0.005, dur: 0.22, peak: 0.24 });
+    bell(g, { t: t + 0.03, f: f * 2, dur: 0.55, peak: 0.09, rev: 0.4 });
+    if (n >= 4) tone(g, { t: t + 0.09, type: 'triangle', f: f * 2, a: 0.005, dur: 0.18, peak: 0.12 });
+    if (n >= 5) bell(g, { t: t + 0.16, f: f * 3, dur: 0.8, peak: 0.08, rev: 0.5 });
+  };
+  SFX.sting = function (g, t, o) {
+    tone(g, { t: t, type: 'pulse', f: 196, f2: 147, glide: 0.35, a: 0.006, dur: 0.5, peak: 0.22, lp: 2200 });
+    tone(g, { t: t, type: 'triangle', f: 98, f2: 73, glide: 0.4, a: 0.01, dur: 0.55, peak: 0.3 });
+    noise(g, { t: t, dur: 0.25, a: 0.005, peak: 0.16, ft: 'bandpass', f: 1800, f2: 600, q: 1.2 });
+  };
+  SFX.tick = function (g, t, o) {
+    var f = o.f || 880;
+    tone(g, { t: t, type: 'triangle', f: f, a: 0.004, dur: 0.07, peak: 0.2 });
+    tone(g, { t: t, type: 'sine', f: f / 2, a: 0.004, dur: 0.09, peak: 0.12 });
+  };
+  SFX.go = function (g, t, o) {
+    seq(g, t, [523, 659, 784, 1046], 0.055, function (f, tt, i, n) { tone(g, { t: tt, type: 'triangle', f: f, a: 0.005, dur: i === n - 1 ? 0.4 : 0.09, peak: 0.2 }); });
+    bell(g, { t: t + 0.17, f: 1568, dur: 0.7, peak: 0.07, rev: 0.5 });
+  };
+  SFX.perk = function (g, t, o) {
+    seq(g, t, [659, 784, 988, 1319], 0.07, function (f, tt) { bell(g, { t: tt, f: f, dur: 0.8, peak: 0.09, rev: 0.5 }); });
+    tone(g, { t: t, type: 'triangle', f: 330, a: 0.01, dur: 0.45, peak: 0.16 });
+  };
+  SFX.rank = function (g, t, o) {
+    var notes = o.r === 3 ? [523, 659, 784, 1046, 1319] : o.r === 2 ? [523, 659, 784, 1046] : [523, 659, 784];
+    seq(g, t, notes, 0.09, function (f, tt, i, n) { tone(g, { t: tt, type: 'triangle', f: f, a: 0.005, dur: i === n - 1 ? 0.5 : 0.12, peak: 0.2 }); if (i === n - 1) bell(g, { t: tt, f: f * 2, dur: 0.9, peak: 0.08, rev: 0.5 }); });
+  };
+  SFX.warn = function (g, t, o) {
+    tone(g, { t: t, type: 'triangle', f: 620, a: 0.004, dur: 0.06, peak: 0.15 });
+    tone(g, { t: t + 0.08, type: 'triangle', f: 520, a: 0.004, dur: 0.08, peak: 0.15 });
+  };
+  SFX.respawn = function (g, t, o) {
+    tone(g, { t: t, type: 'sine', f: 300, f2: 900, glide: 0.2, a: 0.01, dur: 0.3, peak: 0.2 });
+    bell(g, { t: t + 0.1, f: 1175, dur: 0.5, peak: 0.07, rev: 0.4 });
+  };
+  SFX.nearMiss = function (g, t, o) {
+    noise(g, { t: t, dur: 0.12, a: 0.005, peak: 0.2, ft: 'bandpass', f: 1200, f2: 3400, q: 1.5, pan: o.pan });
+    tone(g, { t: t, type: 'triangle', f: 900, f2: 1500, glide: 0.08, a: 0.004, dur: 0.1, peak: 0.12 });
+  };
 
   var RATE = {
     step: 0.09, climb: 0.1, roll: 0.14, bonusTick: 0.045, elevator: 0.35, wind: 0.9, frostling: 0.5, puffin: 0.5,
-    crab: 0.25, land: 0.07, bounce: 0.08, crack: 0.12, menuMove: 0.04, timerLow: 0.4, throw: 0.15, splash: 0.1,
+    multUp: 0.12, nearMiss: 0.1, warn: 0.3, tick: 0.05, crab: 0.25, land: 0.07, bounce: 0.08, crack: 0.12, menuMove: 0.04, timerLow: 0.4, throw: 0.15, splash: 0.1,
     icicle: 0.1, pickup: 0.04, fish: 0.04, combo: 0.04, laugh: 0.8, cheer: 0.4, stomp: 0.15, cannon: 0.2, smash: 0.05,
     jump: 0.05, hurt: 0.2, crumble: 0.15
   };
@@ -4521,7 +4565,8 @@ window.PB = window.PB || {};
 
   // ------------------------------------------------------------------ live engine state
   var ctx = null, G = null, unlocked = false;
-  var muted = false, volume = 0.75;
+  var muted = false, volume = 0.75, soft = false;
+  try { soft = window.localStorage && localStorage.getItem('pb_audio_soft') === '1'; } catch (e) { soft = false; }
   try { muted = window.localStorage && localStorage.getItem('pb_audio_muted') === '1'; } catch (e) { muted = false; }
   var lastPlayed = {}, activeEnds = [];
   var tracks = [], currentKey = null, pendingKey;    // pendingKey undefined = nothing requested
@@ -4728,6 +4773,18 @@ window.PB = window.PB || {};
     music: music,
     currentMusic: function () { return currentKey; },
     setIntensity: function (v) { intensityTarget = clamp(+v || 0, 0, 1); },
+    setSoft: function (b) {
+      soft = !!b;
+      try { localStorage.setItem('pb_audio_soft', soft ? '1' : '0'); } catch (e) { /* ignore */ }
+      if (!G) return;
+      var now = ctx.currentTime, k = 0.04;
+      try {
+        G.lp1.frequency.setTargetAtTime(soft ? 4500 : 14000, now, k); G.lp2.frequency.setTargetAtTime(soft ? 5200 : 18000, now, k);
+        G.pres.gain.setTargetAtTime(soft ? 0 : 4.5, now, k); G.shelf.gain.setTargetAtTime(soft ? 0 : 2.5, now, k);
+        G.musicBus.gain.setTargetAtTime(soft ? 0.62 : 0.66, now, k); G.sfxBus.gain.setTargetAtTime(soft ? 0.9 : 1.12, now, k);
+      } catch (e) { /* ignore */ }
+    },
+    isSoft: function () { return soft; },
     names: SFX_NAMES.slice(),
     musicKeys: MUSIC_KEYS.slice(),
     songInfo: songInfo,
@@ -5756,6 +5813,9 @@ window.PB = window.PB || {};
 window.PB = window.PB || {};
 (function () {
   'use strict';
+  const RM = window.Math;
+  // gameplay randomness is routed through here so the Daily Climb can be seeded
+  const Math = Object.assign(Object.create(RM), { random: function () { return (seedOn && run && run.rng) ? run.rng() : RM.random(); } });
   const W = 512, H = 576; PB.W = W; PB.H = H;
   const STEP = 1 / 120, GRAV = 980, WALK = 96, CLIMB = 64, JUMPV = 285, BOUNCEV = 360, MAXDROP = 62;
   const SAVE_KEY = 'frostbite-tower-v1';
@@ -5769,8 +5829,8 @@ window.PB = window.PB || {};
   const COMBO_PTS = [100, 300, 500, 800, 1200, 1600, 2000, 2500];
 
   // ---------- save ----------
-  let save = { hi: 0, reached: 0, gems: {}, skin: 'snow', beaten: false, muted: false, best: {} };
-  function loadSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && typeof s === 'object') save = Object.assign(save, s); } catch (e) { } }
+  let save = { hi: 0, reached: 0, gems: {}, skin: 'snow', beaten: false, muted: false, best: {}, hiE: 0, easy: false, soft: false, ranks: {}, att: {}, endBest: 0, coach: 0, daily: null, dailyTop: [], ver: 2 };
+  function loadSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && typeof s === 'object') save = Object.assign(save, s); } catch (e) { } ['gems', 'best', 'ranks', 'att'].forEach(k => { if (!save[k] || typeof save[k] !== 'object') save[k] = {}; }); if (!Array.isArray(save.dailyTop)) save.dailyTop = []; save.ver = 2; }
   function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { } }
   function gemCount() { return Object.keys(save.gems || {}).length; }
 
@@ -5829,10 +5889,19 @@ window.PB = window.PB || {};
   let canvas, ctx, scale = 1, dpr = 1, cssW = W, cssH = H;
   function resize() {
     const vw = window.innerWidth, vh = window.innerHeight;
-    scale = Math.min(vw / W, vh / H);
+    let coarseP = false, resv = 0;
+    try { coarseP = vh > vw * 1.05 && ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || navigator.maxTouchPoints > 0); } catch (e) { }
+    if (coarseP) resv = Math.max(180, Math.round(vh * 0.19)); // portrait touch: keep the playfield clear of the on-screen controls
+    scale = Math.min(vw / W, (vh - resv - (coarseP ? 78 : 0)) / H);
+    if (coarseP && scale * H > vh - resv) scale = (vh - resv) / H;
     dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     cssW = Math.floor(W * scale); cssH = Math.floor(H * scale);
     canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px';
+    try {
+      if (sideCv) { sideDpr = Math.min(window.devicePixelRatio || 1, 2); sideCv.width = Math.floor(vw * sideDpr); sideCv.height = Math.floor(vh * sideDpr); sideCv.style.width = vw + 'px'; sideCv.style.height = vh + 'px'; }
+      const wr = document.getElementById('wrap');
+      if (wr) { wr.style.alignItems = coarseP ? 'flex-start' : 'center'; wr.style.paddingTop = coarseP ? Math.max(0, Math.min(78, vh - cssH - resv)) + 'px' : '0'; wr.style.boxSizing = 'border-box'; }
+    } catch (e) { }
     canvas.width = Math.floor(cssW * dpr); canvas.height = Math.floor(cssH * dpr);
     try { PB.Art && PB.Art.setSpriteScale && PB.Art.setSpriteScale(clamp(dpr * scale, 1, 4)); } catch (e) { }
   }
@@ -5852,19 +5921,24 @@ window.PB = window.PB || {};
   }
 
   function stageList() { return PB.Stages || []; }
-  function newRun(nPlayers, startIdx) {
-    run = { idx: startIdx || 0, round: 1, score: 0, lives: 3, nPlayers: nPlayers, nextLife: 20000, testsPassed: 0, startedAt: startIdx || 0 };
+  function newRun(nPlayers, startIdx, o) {
+    o = o || {};
+    run = { idx: startIdx || 0, round: 1, score: 0, lives: 3, nPlayers: nPlayers, nextLife: 20000, testsPassed: 0, startedAt: startIdx || 0,
+      easy: !!save.easy && !o.daily, practice: !!o.practice, endless: !!o.endless, daily: !!o.daily, scored: !!o.scored,
+      floor: 1, mult: 1, chain: 0, chainT: 0, perks: {}, muts: [], rng: null, results: [], pickPending: false };
+    if (run.easy || run.practice) run.lives = 99;
     try { PB.Input && PB.Input.setPlayers && PB.Input.setPlayers(nPlayers); } catch (e) { }
   }
-  function addScore(n, x, y, color) {
+  function addScore(n, x, y, color, raw) {
     if (!run || !n) return;
+    if (!raw) n = Math.round(n * run.mult);
     run.score += n;
-    if (x !== undefined) FX('popup', x, y, String(n), color || '#fff7d6');
+    if (x !== undefined) FX('popup', x, y, String(n), color || '#fff7d6', n >= 1000 ? 19 : n >= 500 ? 16 : n >= 300 ? 15 : 13);
     while (run.score >= run.nextLife) {
-      run.lives++; sfx('oneup'); FX('popup', W / 2, 70, '1UP!', '#9dffb0');
+      if (!infLives() && !run.endless && !run.daily) { run.lives++; sfx('oneup'); FX('popup', W / 2, 70, '1UP!', '#9dffb0', 18); }
       run.nextLife += run.nextLife < 50000 ? 30000 : 50000;
     }
-    if (run.score > save.hi) save.hi = run.score;
+    if (!run.practice && !run.endless && !run.daily) { const hk = run.easy ? 'hiE' : 'hi'; if (run.score > save[hk]) save[hk] = run.score; }
   }
 
   function buildStage(idx) {
@@ -5878,6 +5952,7 @@ window.PB = window.PB || {};
     st.hz = st.hazards || {};
     st.kind = st.kind || 'stage';
     st.goal = st.goal || { type: 'reach' };
+    applyMods(st);
     st.t = 0; st.phase = 'intro'; st.phaseT = 0; st.freezeT = 0;
     st.girders.forEach((g, i) => {
       g.i = i; g.kind = g.kind || 'ice'; g.crack = 0; g.gone = false; g.offset = 0; g.ct = 0; g.gt = 0;
@@ -5901,7 +5976,7 @@ window.PB = window.PB || {};
     st.levers = (st.levers || []).map(l => Object.assign({}, l, { y: surfY(st.girders[l.g], l.x), ready: true, cd: 0, anim: 0, pulled: false }));
     st.icicles = (st.icicles || []).map(ic => ({ x: ic.x, y: ic.y, len: 22, state: 'hang', t: rnd(0, 1), vy: 0, tip: ic.y + 22, grow: 1, land: 0 }));
     st.balls = []; st.frost = []; st.crabs = []; st.puffins = []; st.shots = [];
-    st.timer = Math.max(1500, Math.round((def.timer || 5000) * (r > 1 ? 0.9 : 1) / 100) * 100);
+    st.timer = stageTimer(def);
     st.timerT = 0; st.lowWarned = false;
     st.nextBall = 1.8; st.nextCrab = st.hz.crabs ? rint(st.hz.crabs.interval) : 0; st.nextPuffin = st.hz.puffins ? rint(st.hz.puffins.interval) * 0.6 : 0;
     st.nextRain = 1.2; st.nextFrost = 6;
@@ -5911,7 +5986,7 @@ window.PB = window.PB || {};
     st.hole = { x: hx, g: hg, y: surfY(st.girders[hg], hx), hot: 0 };
     if (st.rival) {
       const isBoss = st.goal.type === 'boss';
-      const hp = isBoss ? (st.goal.hp || 8) + (r > 1 ? 2 : 0) : 0;
+      const hp = isBoss ? bossHp(st, r) : 0;
       st.walrus = { x: st.rival.x, y: st.rival.y, x0: st.rival.x, facing: st.rival.facing || 1, state: 'idle', anim: 0, hp: hp, hpMax: hp, cd: 1.6, taunt: rnd(5, 9), hurtT: 0, stompT: 6, vx: 30, fallV: 0, dy: 0 };
       st.walrus.g = surfaceNear(st.rival.x, st.rival.y, 6, false) || st.girders[st.girders.length - 1];
     }
@@ -5920,7 +5995,9 @@ window.PB = window.PB || {};
     const fishItems = st.items.filter(it => it.type === 'fish' || it.type === 'goldfish').length;
     st.fishNeed = st.goal.type === 'fish' ? Math.min(st.goal.count || fishItems, fishItems) : 0;
     st.testT = st.goal.time || 0; st.hearts = 3; st.testResult = null;
+    if (run.easy && st.kind === 'test') { st.hearts = 6; if (st.goal.type === 'fish') st.testT *= 1.6; }
     st.gemGot = false; st.collapseT = 0; st.tally = 0;
+    initStageStats(st);
     st.players = [];
     for (let i = 0; i < run.nPlayers; i++) st.players.push(newPlayer(i, st));
     S = st;
@@ -5941,7 +6018,7 @@ window.PB = window.PB || {};
     for (const gg of st.girders) { if (p.x < gg.x1 || p.x > gg.x2) continue; const d = Math.abs(surfY(gg, p.x) - p.y); if (d < bd) { bd = d; g = gg; } }
     if (!g) g = st.girders[0];
     p.s = g; p.y = surfY(g, clamp(p.x, g.x1, g.x2)); p.st = 'ground'; p.vx = 0; p.vy = 0; p.lad = null;
-    p.dead = false; p.deadT = 0; p.facing = 1; p.pick = 0; p.turbo = 0; p.inv = 1.5; p.state = 'idle'; p.anim = 0;
+    p.dead = false; p.deadT = 0; p.facing = 1; p.pick = 0; p.turbo = 0; p.inv = 1.5; p.state = 'idle'; p.anim = 0; p.jbuf = 0; p.abuf = 0; p.coyote = 0; p.shield = perkN('shield') > 0;
   }
 
   // ---------- spawning ----------
@@ -5989,23 +6066,24 @@ window.PB = window.PB || {};
   function livePlayers() { return S.players.filter(p => !p.dead); }
   function ladderAt(x, s, which) {
     for (const l of S.ladders) {
-      if (Math.abs(l.x - x) > 8) continue;
+      if (Math.abs(l.x - x) > 14) continue;
       if (which === 'bottom' && S.girders[l.bottom] === s) return l;
       if (which === 'top' && !l.broken && S.girders[l.top] === s) return l;
     }
     return null;
   }
-  function toAir(p, vy) { p.st = 'air'; p.vy = vy || 0; p.s = null; p.takeoffY = p.y; p.jumped = p.jumped || new Set(); }
+  function toAir(p, vy) { p.st = 'air'; p.vy = vy || 0; p.s = null; p.takeoffY = p.y; p.jumped = p.jumped || new Set(); p.coyote = 0; p.warned = false; }
   function setState(p, s) { if (p.state !== s) { p.state = s; p.anim = 0; } }
 
   function stepPlayer(p, dt) {
     const k = inp(p.i);
     if (p.dead) { p.deadT += dt; p.anim += dt; return; }
     p.anim += dt;
+    p.jbuf = Math.max(0, (p.jbuf || 0) - dt); p.abuf = Math.max(0, (p.abuf || 0) - dt);
     p.inv = Math.max(0, p.inv - dt); p.turbo = Math.max(0, p.turbo - dt);
     if (p.pick > 0) { p.pick -= dt; if (p.pick <= 0) { p.pick = 0; } }
     const dirX = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-    const spd = WALK * (p.turbo > 0 ? 1.45 : 1);
+    const spd = WALK * (p.turbo > 0 ? 1.45 : 1) * (1 + 0.1 * perkN('quick'));
     const wind = S.wind.force;
     if (p.st === 'ground') {
       let s = p.s;
@@ -6024,7 +6102,7 @@ window.PB = window.PB || {};
       if (p.x < s.x1 - 1 || p.x > s.x2 + 1) {
         const s2 = surfaceNear(p.x, p.y, 8, true, s);
         if (s2) { p.s = s2; s = s2; }
-        else { toAir(p, 0); p.vx = (p.vx + conv) * 0.9; p.jumped = new Set(); p.combo = 0; setState(p, 'fall'); return; }
+        else { toAir(p, 0); p.coyote = 0.1; p.vx = (p.vx + conv) * 0.9; p.jumped = new Set(); p.combo = 0; setState(p, 'fall'); return; }
       }
       p.y = surfY(s, clamp(p.x, s.x1, s.x2));
       if (s.kind === 'crumble' && !s.ct) { s.ct = 0.0001; sfx('crack'); }
@@ -6032,25 +6110,27 @@ window.PB = window.PB || {};
         p.stepAcc += Math.abs(p.vx * dt); if (p.stepAcc > 28) { p.stepAcc = 0; sfx('step'); if (Math.random() < 0.5) FX('burst', p.x - p.facing * 6, p.y, 'snow', 2); }
         setState(p, slick && Math.abs(p.vx - dirX * spd) > 30 ? 'slide' : 'walk');
       } else setState(p, slick && Math.abs(p.vx) > 4 ? 'slide' : 'idle');
-      if (k.jumpP) {
-        const bounce = s.kind === 'bounce';
+      if (p.jbuf > 0) {
+        p.jbuf = 0; const bounce = s.kind === 'bounce';
         toAir(p, bounce ? -BOUNCEV : -JUMPV); p.vx += conv * 0.6; p.jumped = new Set(); p.combo = 0;
         setState(p, 'jump'); sfx(bounce ? 'bounce' : 'jump'); if (bounce) FX('burst', p.x, p.y, 'snow', 10);
       }
-      if (k.actP) tryAct(p);
+      if (p.abuf > 0 && tryAct(p)) p.abuf = 0;
     } else if (p.st === 'air') {
+      if (p.coyote > 0) { p.coyote -= dt; if (p.jbuf > 0 && p.vy < 140) { p.jbuf = 0; p.coyote = 0; p.vy = -JUMPV; p.takeoffY = p.y; p.jumped = new Set(); p.combo = 0; setState(p, 'jump'); sfx('jump'); } }
       p.vy += GRAV * dt;
       if (dirX) { p.vx += (dirX * spd - p.vx) * Math.min(1, 1.6 * dt); p.facing = dirX; }
       const py = p.y;
       p.x += (p.vx + wind * 0.6) * dt; p.y += p.vy * dt;
       if (p.x < 10) { p.x = 10; p.vx = 0; } if (p.x > W - 10) { p.x = W - 10; p.vx = 0; }
       if (p.vy > 60) setState(p, 'fall');
+      if (p.vy > 0 && !p.warned && p.y - p.takeoffY > maxDrop() * 0.8) { p.warned = true; sfx('warn'); }
       if (p.vy > 0) {
         const s = landSurface(p.x, py, p.y, true);
         if (s) {
           const drop = surfY(s, clamp(p.x, s.x1, s.x2)) - p.takeoffY;
           p.s = s; p.st = 'ground'; p.y = surfY(s, clamp(p.x, s.x1, s.x2)); p.vy = 0;
-          if (drop > MAXDROP && s.kind !== 'bounce') { kill(p, 'bonk'); return; }
+          if (drop > maxDrop() && s.kind !== 'bounce') { kill(p, 'bonk'); return; }
           sfx('land'); FX('burst', p.x, p.y, 'dust', 5); setState(p, 'idle');
           if (s.kind === 'bounce') { sfx('bounce'); }
         }
@@ -6064,7 +6144,8 @@ window.PB = window.PB || {};
           if (Math.abs(b.x - p.x) < 13 && by > p.y + 4 && by - p.y < 56) {
             p.jumped.add(b); p.combo++;
             const pts = COMBO_PTS[Math.min(p.combo - 1, COMBO_PTS.length - 1)];
-            addScore(pts, p.x, p.y - 40, p.combo > 1 ? '#ffd86b' : '#fff7d6');
+            addScore(pts, p.x, p.y - 40, p.combo > 1 ? '#ffd86b' : '#fff7d6'); chain(1);
+            if (p.combo > 1) FX('popup', p.x, p.y - 62, 'COMBO \u00d7' + p.combo, '#ffd86b', 17);
             sfx('combo', { n: p.combo }); FX('burst', p.x, p.y - 10, 'sparkle', 6);
           }
         }
@@ -6080,7 +6161,7 @@ window.PB = window.PB || {};
       if (!l.broken && p.y <= l.yTop) { p.y = l.yTop; p.st = 'ground'; p.s = S.girders[l.top]; p.vx = 0; p.lad = null; setState(p, 'idle'); }
       else if (p.y < minY) p.y = minY;
       if (p.st === 'climb' && p.y >= l.yBot) { p.y = l.yBot; p.st = 'ground'; p.s = S.girders[l.bottom]; p.lad = null; setState(p, 'idle'); }
-      if (p.st === 'climb' && k.actP) tryAct(p);
+      if (p.st === 'climb' && p.abuf > 0 && tryAct(p)) p.abuf = 0;
     }
     if (p.pick > 0 && p.st !== 'climb') setState(p, 'smash');
   }
@@ -6093,8 +6174,9 @@ window.PB = window.PB || {};
       FX('shake', 4); rumble(p.i, 0.5, 0.6, 180);
       if (S.walrus) S.shots.push({ x: l.x + 16, y: l.y - 22, sx: l.x + 16, sy: l.y - 22, t: 0, dur: 0.75, from: p.i });
       FX('burst', l.x + 16, l.y - 22, 'snow', 18);
-      return;
+      return true;
     }
+    return false;
   }
 
   function kill(p, why) {
@@ -6102,13 +6184,13 @@ window.PB = window.PB || {};
     if (S.kind === 'test') {
       // tests use hearts, never lives
       if (p.inv > 0 && why !== 'bonk' && why !== 'fall') return;
-      S.hearts--; sfx('hurt'); rumble(p.i, 0.7, 0.4, 250); FX('shake', 5); FX('burst', p.x, p.y - 16, 'ice', 14);
+      S.hearts--; chainBreak(); hitstop(80); sfx('hurt'); rumble(p.i, 0.7, 0.4, 250); FX('shake', 5); FX('burst', p.x, p.y - 16, 'ice', 14);
       if (S.hearts <= 0) { endTest(false); return; }
       if (why === 'bonk' || why === 'fall') { placeAtStart(p); p.inv = 2; }
       else p.inv = 1.8;
       return;
     }
-    p.dead = true; p.deadT = 0; p.st = 'dead'; p.vx = 0; setState(p, 'dead'); p.shield = false; p.pick = 0;
+    p.dead = true; p.deadT = 0; p.st = 'dead'; p.vx = 0; setState(p, 'dead'); p.shield = false; p.pick = 0; p.jbuf = 0; S.deaths++; S.floorHit = true; chainBreak(); hitstop(110);
     sfx(why === 'bonk' ? 'bonk' : 'death'); rumble(p.i, 0.9, 0.6, 400);
     FX('shake', 7); FX('burst', p.x, p.y - 16, 'ice', 22);
     if (S.walrus && S.walrus.state !== 'hurt') { S.walrus.state = 'taunt'; S.walrus.anim = 0; sfx('laugh'); }
@@ -6120,7 +6202,7 @@ window.PB = window.PB || {};
     if (obj.frozen) { shatter(obj, 200); return true; }
     if (p.pick > 0) { shatter(obj, smashPts(obj), p); return true; }
     if (p.inv > 0) return false;
-    if (p.shield) { p.shield = false; p.inv = 1.4; sfx('shieldbreak'); FX('burst', p.x, p.y - 16, 'ice', 16); rumble(p.i, 0.5, 0.3, 150); shatter(obj, 0); return true; }
+    if (p.shield) { p.shield = false; p.inv = 1.4; S.floorHit = true; chainBreak(); hitstop(70); sfx('shieldbreak'); FX('burst', p.x, p.y - 16, 'ice', 16); rumble(p.i, 0.5, 0.3, 150); shatter(obj, 0); return true; }
     kill(p, 'hit'); return false;
   }
   function smashPts(o) { return o.kind ? SMASH_PTS[o.kind] || 300 : o.isCrab ? SMASH_PTS.crab : o.isPuffin ? SMASH_PTS.puffin : SMASH_PTS.frost; }
@@ -6128,7 +6210,7 @@ window.PB = window.PB || {};
     o.dead = true;
     if (pts) addScore(pts, o.x, (o.y || 0) - 20, '#bfe9ff');
     sfx(pts && p ? 'smash' : 'crack'); FX('burst', o.x, o.y, 'smash', 18); FX('burst', o.x, o.y, 'ice', 10);
-    if (p) rumble(p.i, 0.4, 0.3, 120);
+    if (p) { rumble(p.i, 0.4, 0.3, 120); chain(1); hitstop(50); }
   }
   function overlapPlayer(p, x, y, r) {
     if (p.dead) return false;
@@ -6146,6 +6228,7 @@ window.PB = window.PB || {};
     for (const p of S.players) {
       if (pickReach(p, x, y, r)) { shatter(o, smashPts(o), p); return; }
       if (overlapPlayer(p, x, y, r)) { if (hurtPlayer(p, o)) return; }
+      else nearCheck(p, o, x, y, r);
     }
   }
 
@@ -6414,7 +6497,7 @@ window.PB = window.PB || {};
         s.done = true;
         if (w && w.hp > 0) {
           w.hp--; w.state = 'hurt'; w.hurtT = 0.8; w.anim = 0; sfx('walrusHurt'); FX('burst', w.x, w.y - 34, 'smash', 24); FX('burst', w.x, w.y - 34, 'gold', 10); FX('shake', 6);
-          addScore(2000 * run.round, w.x, w.y - 70, '#ffd86b');
+          hitstop(130); chain(2); addScore(2000 * Math.max(1, Math.floor(run.round)), w.x, w.y - 70, '#ffd86b');
           rumble(s.from, 0.8, 0.6, 300);
           if (w.hp <= 0) bossDefeated();
           else if (w.hp === Math.floor(w.hpMax * 2 / 3) || w.hp === Math.floor(w.hpMax / 3)) { banner = { text: w.hp <= w.hpMax / 3 ? 'He is furious!' : 'He is getting angry!', t: 0, dur: 1.6 }; }
@@ -6429,7 +6512,8 @@ window.PB = window.PB || {};
       it.t += dt; if (it.taken) continue;
       for (const p of S.players) {
         if (p.dead) continue;
-        if (Math.abs(p.x - it.x) < 16 && p.y - 34 < it.y - 6 && p.y > it.y - 30) { takeItem(p, it); break; }
+        const mg = perkN('magnet') ? 30 * Math.min(2, perkN('magnet')) : 0;
+        if (Math.abs(p.x - it.x) < 16 + mg && p.y - 34 - mg < it.y - 6 && p.y + mg > it.y - 30) { takeItem(p, it); break; }
       }
     }
   }
@@ -6437,9 +6521,9 @@ window.PB = window.PB || {};
     it.taken = true;
     const x = it.x, y = it.y - 20;
     switch (it.type) {
-      case 'pick': p.pick = 10; sfx('pickup'); FX('burst', x, y, 'sparkle', 14); FX('popup', x, y - 8, 'ICICLE PICK!', '#a8e6ff'); break;
-      case 'fish': addScore(300, x, y); sfx('fish'); FX('burst', x, y, 'splash', 8); S.fishGot++; break;
-      case 'goldfish': addScore(1000, x, y, '#ffd86b'); sfx('goldfish'); FX('burst', x, y, 'gold', 14); S.fishGot++; break;
+      case 'pick': p.pick = 10 * (1 + 0.6 * perkN('pick')); sfx('pickup'); FX('burst', x, y, 'sparkle', 14); FX('popup', x, y - 8, 'ICICLE PICK!', '#a8e6ff'); break;
+      case 'fish': addScore(300, x, y); chain(1); sfx('fish'); FX('burst', x, y, 'splash', 8); S.fishGot++; break;
+      case 'goldfish': addScore(1000, x, y, '#ffd86b'); chain(1); sfx('goldfish'); FX('burst', x, y, 'gold', 14); S.fishGot++; break;
       case 'shield': p.shield = true; sfx('shield'); FX('burst', x, y, 'sparkle', 14); FX('popup', x, y - 8, 'SNOW SHIELD!', '#c9f2ff'); break;
       case 'freeze': S.freezeT = 6; sfx('freeze'); FX('burst', x, y, 'ice', 24); FX('popup', x, y - 8, 'BIG FREEZE!', '#bfe9ff'); break;
       case 'turbo': p.turbo = 8; sfx('turbo'); FX('burst', x, y, 'sparkle', 14); FX('popup', x, y - 8, 'TURBO PAWS!', '#ffe08a'); break;
@@ -6461,7 +6545,7 @@ window.PB = window.PB || {};
       for (const p of S.players) {
         if (p.dead || p.st !== 'ground' || p.s !== S.girders[k.g]) continue;
         if (Math.abs(p.x - k.x) < 10) {
-          k.popped = true; k.anim = 0; addScore(100, k.x, k.y - 20); sfx('keystone'); FX('burst', k.x, k.y, 'ice', 16); FX('shake', 2); rumble(p.i, 0.3, 0.3, 100);
+          k.popped = true; k.anim = 0; addScore(100, k.x, k.y - 20); chain(1); sfx('keystone'); FX('burst', k.x, k.y, 'ice', 16); FX('shake', 2); rumble(p.i, 0.3, 0.3, 100);
           break;
         }
       }
@@ -6504,8 +6588,9 @@ window.PB = window.PB || {};
     S.timerT += dt;
     if (S.timerT >= 2) {
       S.timerT -= 2; S.timer = Math.max(0, S.timer - 100);
+      if (S.timer === 1000) sfx('sting');
       if (S.timer <= 1000) { sfx('timerLow'); intensity(1); }
-      if (S.timer <= 0) { S.players.forEach(p => kill(p, 'time')); return; }
+      if (S.timer <= 0 && !run.easy) { S.players.forEach(p => kill(p, 'time')); return; }
     }
     if (S.goal.type === 'reach' && S.cubs) {
       for (const p of S.players) {
@@ -6515,6 +6600,7 @@ window.PB = window.PB || {};
   }
 
   function startCollapse() {
+    computeRank(true);
     S.phase = 'collapse'; S.phaseT = 0; sfx('collapse'); FX('shake', 10); intensity(0);
     const keep = new Set(S.players.map(p => p.s).filter(Boolean)); keep.add(S.girders[0]);
     S.girders.forEach(g => { if (!keep.has(g)) { g.falling = true; g.fv = rnd(-40, 20); } });
@@ -6523,6 +6609,8 @@ window.PB = window.PB || {};
     S.players.forEach(p => { setState(p, 'win'); p.vx = 0; rumble(p.i, 1, 1, 600); });
   }
   function stageClear() {
+    computeRank(true);
+    if (S.def.id === '1-1') { save.coach = (save.coach | 0) + 1; writeSave(); }
     S.phase = 'clear'; S.phaseT = 0; intensity(0);
     music('clear'); sfx('cheer'); FX('burst', S.cubs ? S.cubs.x : W / 2, S.cubs ? S.cubs.y - 20 : H / 2, 'confetti', 50);
     if (S.cubs) { S.cubs.state = 'hug'; S.cubs.anim = 0; }
@@ -6533,6 +6621,7 @@ window.PB = window.PB || {};
     S.tally = S.timer;
   }
   function bossDefeated() {
+    computeRank(true);
     S.phase = 'victory'; S.phaseT = 0; intensity(0);
     music('victory'); sfx('victory');
     const w = S.walrus; w.state = 'defeat'; w.anim = 0;
@@ -6541,7 +6630,7 @@ window.PB = window.PB || {};
     if (S.cubs) { S.cubs.state = 'cheer'; }
     S.players.forEach(p => { if (!p.dead) setState(p, 'win'); });
     S.tally = S.timer;
-    save.beaten = true; writeSave();
+    if (!S.miniBoss) { save.beaten = true; writeSave(); }
   }
   function endTest(pass) {
     if (S.phase !== 'play') return;
@@ -6550,8 +6639,9 @@ window.PB = window.PB || {};
     S.balls.forEach(b => shatter(b, 0)); S.balls = []; S.frost = []; S.crabs = []; S.puffins = [];
     if (pass) {
       run.testsPassed++;
-      const bonus = 3000 * run.round + Math.floor(S.testT) * 50 + S.hearts * 500;
-      S.testBonus = bonus; addScore(bonus); run.lives++;
+      const bonus = 3000 * Math.max(1, Math.floor(run.round)) + Math.floor(S.testT) * 50 + S.hearts * 500;
+      S.testBonus = bonus; addScore(bonus, undefined, undefined, undefined, true); if (!infLives() && !run.endless && !run.daily) run.lives++;
+      computeRank(true);
       FX('burst', W / 2, H / 2, 'confetti', 70);
     } else S.testBonus = 0;
     S.players.forEach(p => setState(p, pass ? 'win' : 'idle'));
@@ -6566,7 +6656,10 @@ window.PB = window.PB || {};
       stepGirders(dt);
       S.players.forEach(p => { p.anim += dt; });
       if (S.walrus) S.walrus.anim += dt;
-      if (S.phaseT > 2.3) { S.phase = 'play'; S.phaseT = 0; music(S.music || 'glacier'); }
+      if (!S.cd1 && S.phaseT > 0.35) { S.cd1 = 1; sfx('tick', { f: 660 }); }
+      if (!S.cd2 && S.phaseT > 0.75) { S.cd2 = 1; sfx('tick', { f: 660 }); }
+      if (!S.cd3 && S.phaseT > 1.1) { S.cd3 = 1; sfx('go'); }
+      if (S.phaseT > 2.3) { S.phase = 'play'; S.phaseT = 0; S.floorT0 = S.t; music(S.music || 'glacier'); }
       return;
     }
     if (S.phase === 'play' || S.phase === 'dying') {
@@ -6574,6 +6667,7 @@ window.PB = window.PB || {};
       const frozen = S.freezeT > 0;
       stepGirders(dt);
       S.players.forEach(p => stepPlayer(p, dt));
+      if (S.phase === 'play') { S.players.forEach(trackFloor); chainTick(dt); driveIntensity(dt); coachTick(); }
       // carry players riding platforms that wrapped
       S.players.forEach(p => { if (p.st === 'ground' && p.s && p.s.plat && p.s.wrapped) { toAir(p, 0); p.takeoffY = p.y; } });
       [S.balls, S.frost, S.crabs, S.puffins].forEach(a => a.forEach(o => { o.frozen = frozen; }));
@@ -6602,22 +6696,22 @@ window.PB = window.PB || {};
       // co-op respawns
       if (S.phase === 'play' && run.nPlayers > 1) {
         for (const p of S.players) {
-          if (p.dead && p.deadT > 2 && run.lives > 1 && livePlayers().length > 0) { run.lives--; placeAtStart(p); p.inv = 2.5; }
+          if (p.dead && p.deadT > 0.8 && (infLives() || run.lives > 1) && livePlayers().length > 0) { if (!infLives()) run.lives--; placeAtStart(p); p.inv = 2.5; }
         }
       }
-      if (S.phase === 'dying' && S.phaseT > 2.2) {
-        run.lives--;
+      if (S.phase === 'dying' && S.phaseT > 0.7) {
+        if (!infLives()) run.lives--;
         if (run.lives <= 0) { gameOver(); return; }
         // respawn everyone, clear hazards
         S.balls = []; S.crabs = []; S.puffins = []; S.shots = [];
         S.frost = []; const f = S.hz.frostlings; if (f && f.start) for (let k = 0; k < f.start; k++) spawnFrostRandom();
-        S.timer = Math.max(1500, Math.round((S.def.timer || 5000) * (run.round > 1 ? 0.9 : 1) / 100) * 100); S.timerT = 0;
+        S.timer = stageTimer(S.def); S.timerT = 0;
         S.players.forEach(p => placeAtStart(p));
         S.freezeT = 0; S.wind.t = 0; S.wind.force = 0;
         if (S.walrus) { S.walrus.cd = 2; S.walrus.state = 'idle'; }
         S.icicles.forEach(resetIcicle); S.icicles.forEach(ic => { ic.state = 'hang'; ic.grow = 1; });
         S.girders.forEach(g => { if (g.kind === 'crumble') { g.gone = false; g.ct = 0; g.crack = 0; } });
-        S.phase = 'intro'; S.phaseT = 1.2;
+        S.phase = 'play'; S.phaseT = 0; resetClimbStats(); bumpAttempt(); sfx('respawn'); FX('burst', S.start.x, S.start.y - 14, 'sparkle', 14);
       }
       return;
     }
@@ -6637,11 +6731,11 @@ window.PB = window.PB || {};
       const start = S.phase === 'victory' ? 3.2 : 1.8;
       if (S.phaseT > start && S.tally > 0) {
         const n = Math.min(S.tally, Math.ceil(2600 * dt / 100) * 100);
-        S.tally -= n; addScore(n); sfx('bonusTick');
+        S.tally -= n; addScore(n, undefined, undefined, undefined, true); sfx('bonusTick');
         S.tallyDone = S.phaseT;
       }
       if (S.phaseT > start && S.tally <= 0 && S.phaseT - (S.tallyDone || start) > 1.3) {
-        if (S.phase === 'victory') { mode = 'victory'; modeT = 0; menuSel = 0; }
+        if (S.phase === 'victory' && !run.endless && !run.daily && !run.practice) { mode = 'victory'; modeT = 0; menuSel = 0; }
         else nextStage();
       }
       return;
@@ -6651,23 +6745,435 @@ window.PB = window.PB || {};
 
   function nextStage() {
     save.best[S.def.id] = Math.max(save.best[S.def.id] || 0, run.score);
+    if (run.practice) {
+      const nx = Math.min(stageList().length - 1, run.idx + 1);
+      save.reached = Math.max(save.reached || 0, nx); writeSave();
+      mode = 'select'; menuSel = nx; menuScroll = 0; music('title'); return;
+    }
+    if (run.endless) { endlessAdvance(); return; }
+    if (run.daily) { dailyAdvance(); return; }
+    const prevWorld = S.def.world;
     run.idx++;
     if (run.idx >= stageList().length) { run.idx = 0; run.round++; banner = { text: 'Round ' + run.round + '! Everything is faster.', t: 0, dur: 2.6 }; }
     save.reached = Math.max(save.reached || 0, run.round > 1 ? stageList().length - 1 : run.idx);
     writeSave();
-    startStage();
+    if (run.idx !== 0 && stageList()[run.idx].world !== prevWorld) offerPerks(() => startStage()); else startStage();
   }
   function startStage() {
+    if (run.endless) prepEndless(); else if (run.daily) prepDaily();
+    seedOn = !!run.daily;
+    hitstopT = 0;
     buildStage(run.idx);
     S.phase = 'intro'; S.phaseT = 0; music(null);
     mode = 'play'; modeT = 0;
+    bumpAttempt();
     const prev = stageList()[run.idx - 1];
     S.newWorld = !prev || prev.world !== S.def.world || run.idx === 0;
   }
   function gameOver() {
+    if (run.daily) { finishDaily(false); return; }
     mode = 'gameover'; modeT = 0; menuSel = 0; music('gameover'); sfx('gameOver');
-    if (run.score >= save.hi) { save.hi = run.score; }
+    if (run.endless) { if (run.floor > (save.endBest | 0)) save.endBest = run.floor; }
+    else if (!run.practice) { const hk = run.easy ? 'hiE' : 'hi'; if (run.score >= save[hk]) save[hk] = run.score; }
     writeSave();
+  }
+
+  // =====================================================================
+  // REVAMP: Easy mode, chain multiplier, ranks, perks, Endless, Daily, practice
+  // =====================================================================
+  const RANKV = { S: 3, A: 2, B: 1 };
+  const rankLetter = (v) => v >= 3 ? 'S' : v === 2 ? 'A' : v === 1 ? 'B' : '';
+  let hitstopT = 0, seedOn = false, perkOffer = null, dailyConfirm = false, planCache = null;
+  function hitstop(ms) { hitstopT = Math.max(hitstopT, ms / 1000); }
+  function maxDrop() { return run && run.easy ? 150 : MAXDROP; }
+  function infLives() { return !!(run && (run.easy || run.practice)); }
+  function perkN(id) { return (run && run.perks && run.perks[id]) | 0; }
+  function chainWindow() { return 6 * (1 + perkN('steady')); }
+  function chain(n) {
+    if (!run) return;
+    const old = run.mult;
+    run.chain += n; run.mult = Math.min(5, 1 + Math.floor(run.chain / 4)); run.chainT = chainWindow();
+    if (run.mult > old) { sfx('multUp', { n: run.mult }); FX('popup', W / 2, 118, '\u00d7' + run.mult + ' MULTIPLIER!', '#ffe39a', 22); FX('shake', 2); }
+  }
+  function chainBreak() {
+    if (!run || run.mult <= 1) { if (run) { run.chain = 0; run.chainT = 0; } return; }
+    FX('popup', W / 2, 118, 'MULTIPLIER LOST', '#ff9a9a', 16);
+    run.mult = 1; run.chain = 0; run.chainT = 0;
+  }
+  function chainTick(dt) {
+    if (run.mult > 1) { run.chainT -= dt; if (run.chainT <= 0) { run.mult--; run.chain = (run.mult - 1) * 4; run.chainT = chainWindow(); } }
+  }
+  function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function hashStr(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h >>> 0; }
+  function two(n) { return n < 10 ? '0' + n : '' + n; }
+  let todayForce = null;
+  function todayStr() { if (todayForce) return todayForce; const d = new Date(); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+  function stageIdxById(id) { return stageList().findIndex(s => s.id === id); }
+
+  // ---------- perks ----------
+  const PERKS = [
+    { id: 'mitts', name: 'Warm Mittens', desc: '+2 lives right now' },
+    { id: 'pick', name: 'Long Pick', desc: 'The Icicle Pick lasts 60% longer' },
+    { id: 'shield', name: 'Snow Cloak', desc: 'Start every stage with a Snow Shield' },
+    { id: 'magnet', name: 'Fish Magnet', desc: 'Pick up items from much farther away' },
+    { id: 'slow', name: 'Slow Snow', desc: 'Every hazard moves 12% slower' },
+    { id: 'cheer', name: 'Cub Cheer', desc: '+1000 bonus time on every stage' },
+    { id: 'steady', name: 'Steady Paws', desc: 'Your multiplier lasts twice as long' },
+    { id: 'quick', name: 'Quick Paws', desc: 'Run 10% faster' }
+  ];
+  function perkById(id) { return PERKS.find(x => x.id === id) || PERKS[0]; }
+  function offerPerks(after, forced) {
+    let ids;
+    if (forced) ids = forced.slice();
+    else { ids = []; const bag = PERKS.map(x => x.id); while (ids.length < 3) ids.push(bag.splice(Math.floor(Math.random() * bag.length), 1)[0]); }
+    perkOffer = { ids: ids, after: after };
+    mode = 'perks'; modeT = 0; menuSel = 0; music('title'); lastPointerAct = performance.now();
+  }
+  function pickPerk(i) {
+    if (!perkOffer) return;
+    const id = perkOffer.ids[i]; run.perks[id] = (run.perks[id] | 0) + 1;
+    if (id === 'mitts') run.lives += 2;
+    sfx('perk'); FX('burst', W / 2, 300, 'confetti', 30);
+    const after = perkOffer.after; perkOffer = null;
+    after();
+  }
+
+  // ---------- mutators (Endless + Daily) ----------
+  const MUTS = {
+    wind: { name: 'WIND', apply: st => { if (st.hz.wind) st.hz.wind.strength = (st.hz.wind.strength || 55) * 1.4; else st.hz.wind = { period: 7, strength: 42 }; } },
+    dark: { name: 'DARK + LANTERN', apply: st => { st.dark = true; } },
+    giants: { name: 'DOUBLE GIANTS', apply: st => { const s = st.hz.snowballs || (st.hz.snowballs = { interval: [2.6, 3.8], speed: 92, ladderChance: 0.2, blueChance: 0, giantChance: 0, aimed: 0 }); s.giantChance = Math.max(0.3, (s.giantChance || 0) * 2); } },
+    rain: { name: 'SNOW RAIN', apply: st => { if (!st.hz.rain) st.hz.rain = { interval: [1.0, 1.7] }; } },
+    frost: { name: 'FROSTLINGS', apply: st => { const f = st.hz.frostlings || (st.hz.frostlings = { start: 1, max: 2 }); f.start = Math.max(f.start || 0, 2); f.max = (f.max || 2) + 1; } },
+    fast: { name: 'BLIZZARD SPEED', apply: st => { st.sp *= 1.18; st.iv /= 1.18; } }
+  };
+  function mutNames(list) { return (list || []).map(k => MUTS[k] ? MUTS[k].name : k).join(' + '); }
+  function applyMods(st) {
+    if (run.easy) { st.sp *= 0.78; st.iv *= 1.3; if (st.hz.wind) st.hz.wind.strength = (st.hz.wind.strength || 55) * 0.6; }
+    const sl = perkN('slow'); if (sl) st.sp *= Math.pow(0.88, sl);
+    if ((run.endless || run.daily) && st.goal.type === 'boss') st.miniBoss = true;
+    (run.muts || []).forEach(k => { if (MUTS[k]) MUTS[k].apply(st); });
+  }
+  function bossHp(st, r) {
+    let hp = (st.goal.hp || 8) + (r > 1 ? 2 : 0);
+    if (run.endless) hp = Math.min(8, 3 + Math.floor(run.floor / 5));
+    else if (run.daily) hp = 5;
+    else if (run.easy) hp = 5;
+    if (run.easy && run.endless) hp = Math.max(3, hp - 1);
+    return hp;
+  }
+  function stageTimer(def) {
+    let t = Math.max(1500, Math.round((def.timer || 5000) * (run.round > 1 ? 0.9 : 1) / 100) * 100) + 1000 * perkN('cheer');
+    if (run.easy) t = Math.round(t * 1.4 / 100) * 100;
+    return t;
+  }
+
+  // ---------- per-stage stats, ranks ----------
+  function initStageStats(st) {
+    let topY = 1e9; st.girders.forEach(g => { topY = Math.min(topY, g.y1, g.y2); });
+    st.topY = topY; st.bestY = st.start.y; st.floorN = 0; st.perfect = 0; st.floorHit = false; st.floorT0 = 0; st.deaths = 0; st.rank = ''; st.rankV = 0;
+    st.floorTotal = Math.max(2, Math.round((st.start.y - topY) / 72));
+    st.floorLimit = (st.goal.type === 'reach' ? 12 : 20) * (run.easy ? 1.7 : 1);
+    st.coach = { climbed: false, jumped: false, picked: false };
+    st.intT = 0; st.timerMax = st.timer; st.heartsStart = st.hearts;
+  }
+  function resetClimbStats() { S.bestY = S.start.y; S.floorN = 0; S.perfect = 0; S.floorHit = false; S.floorT0 = S.t; }
+  function trackFloor(p) {
+    if (S.kind === 'test' || p.dead || p.st !== 'ground' || !p.s || p.s.plat) return;
+    if (p.y < S.bestY - 30) {
+      const quick = (S.t - S.floorT0) <= S.floorLimit && !S.floorHit;
+      S.bestY = p.y; S.floorN++; S.floorT0 = S.t; S.floorHit = false;
+      if (quick) { S.perfect++; chain(1); FX('popup', p.x, p.y - 52, 'PERFECT FLOOR!', '#9dffb0', 16); addScore(200, p.x, p.y - 34, '#9dffb0'); sfx('pickup'); }
+    }
+  }
+  function rankPreview() {
+    if (!S) return { r: 0, pr: 0, tr: 0 };
+    const pr = Math.min(1, S.perfect / Math.max(1, S.floorTotal)), tr = clamp(S.timer / Math.max(1, S.timerMax), 0, 1);
+    const pts = 40 * pr + 40 * tr + (S.deaths === 0 ? 20 : 0);
+    return { pr: pr, tr: tr, pts: pts, r: pts >= 85 ? 3 : pts >= 60 ? 2 : 1 };
+  }
+  function computeRank(passed) {
+    if (S.rankV) return;
+    let r = 0;
+    if (S.kind === 'test') {
+      if (passed) { const full = S.hearts >= S.heartsStart, left = S.testT / (S.goal.time || 1); r = full && left > 0.4 ? 3 : S.hearts >= 2 ? 2 : 1; }
+    } else { const pv = rankPreview(); S.rankPts = Math.round(pv.pts); r = pv.r; }
+    S.rankV = r; S.rank = rankLetter(r);
+    if (r) {
+      const bonus = [0, 500, 1500, 3000][r] * ((run.endless || run.daily) ? 1 : Math.max(1, Math.floor(run.round)));
+      S.rankBonus = bonus; addScore(bonus, undefined, undefined, undefined, true);
+      setTimeout(() => sfx('rank', { r: r }), 500);
+      if (!run.easy) { const old = RANKV[save.ranks[S.def.id]] || 0; if (r > old) { save.ranks[S.def.id] = S.rank; writeSave(); } }
+    }
+  }
+  function bumpAttempt() { if (!S || !S.def) return; save.att[S.def.id] = (save.att[S.def.id] | 0) + 1; S.attempt = save.att[S.def.id]; writeSave(); }
+
+  // ---------- per-frame helpers ----------
+  function driveIntensity(dt) {
+    S.intT -= dt; if (S.intT > 0) return; S.intT = 0.2;
+    const tp = S.players.filter(p => !p.dead); let v;
+    if (S.kind === 'test') v = 0.35 + 0.4 * (S.goal.type === 'fish' ? S.fishGot / Math.max(1, S.fishNeed) : 1 - S.testT / Math.max(1, S.goal.time || 1));
+    else {
+      let h = 0;
+      if (tp.length) { const y = Math.min.apply(null, tp.map(p => p.y)); h = clamp((S.start.y - y) / Math.max(60, S.start.y - S.topY), 0, 1); }
+      v = 0.12 + 0.4 * h + 0.25 * (run.mult - 1) / 4;
+      if (S.players.some(p => p.pick > 0)) v += 0.22;
+      if (S.walrus && S.goal.type === 'boss') v += 0.3 * (1 - S.walrus.hp / Math.max(1, S.walrus.hpMax));
+      if (S.timer <= 1000) v = 1;
+    }
+    intensity(clamp(v, 0, 1));
+  }
+  function coachTick() {
+    if (!S.coach) return; const p = S.players[0]; if (!p) return;
+    if (p.st === 'climb') S.coach.climbed = true;
+    if (p.st === 'air' && p.vy < 0) S.coach.jumped = true;
+    if (p.pick > 0) S.coach.picked = true;
+  }
+  function coachText() {
+    if (!S || !run || S.def.id !== '1-1' || S.phase !== 'play' || (save.coach | 0) >= 3 || S.t > 80) return '';
+    const L = labels(0), c = S.coach;
+    if (!c.climbed) return 'Walk to a ladder and press UP to climb';
+    if (!c.jumped) return 'Snowballs! Press ' + L.jump + ' to jump over them';
+    if (!c.picked && S.items.some(i => i.type === 'pick' && !i.taken)) return 'Grab the Icicle Pick, then smash snowballs for points!';
+    return 'Reach Pip and Tuck at the top. Faster = bigger bonus!';
+  }
+  function drawCoach() {
+    const t = coachText(); if (!t) return;
+    ctx.save(); ctx.globalAlpha = 0.92 + 0.08 * Math.sin(T * 5);
+    ctx.font = '700 13px Nunito, system-ui, sans-serif'; const w = Math.min(W - 24, ctx.measureText(t).width + 34);
+    ctx.fillStyle = 'rgba(14,34,70,0.92)'; roundRect(W / 2 - w / 2, 56, w, 28, 14); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,227,154,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+    txt(t, W / 2, 70.5, 13, '#ffe39a', 'center', 'body', 0, W - 40);
+    ctx.restore();
+  }
+
+  // ---------- ledge / fall warnings ----------
+  function ledgeDanger(p) {
+    if (p.dead || p.st !== 'ground' || !p.s || p.s.plat) return null;
+    const s = p.s;
+    for (const e of [s.x1, s.x2]) {
+      if (Math.abs(p.x - e) > 26) continue;
+      if ((e === s.x1 && p.x < 12) || (e === s.x2 && p.x > W - 12)) continue;
+      const nx = e + (e === s.x1 ? -3 : 3), below = firstSurfaceBelow(nx, p.y + 2);
+      if (below - p.y > maxDrop()) return e;
+    }
+    return null;
+  }
+  function drawWarnings() {
+    for (const p of S.players) {
+      if (p.dead) continue;
+      const e = ledgeDanger(p);
+      const air = p.st === 'air' && p.vy > 0 && p.y - p.takeoffY > maxDrop() * 0.8;
+      if (e === null && !air) continue;
+      const bx = air ? p.x : e, by = p.y - (air ? 44 : 8), pulse = 0.7 + 0.3 * Math.sin(T * 14);
+      ctx.save(); ctx.globalAlpha = pulse;
+      ctx.fillStyle = '#ff5a6a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(bx, by - 13); ctx.lineTo(bx + 9, by + 3); ctx.lineTo(bx - 9, by + 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+      txt('!', bx, by - 3, 11, '#fff', 'center', null, 0);
+      ctx.restore();
+    }
+  }
+  function nearCheck(p, o, x, y, r) {
+    if (o.nm || o.frozen || p.inv > 0 || p.dead || p.pick > 0) return;
+    const bx1 = p.x - 10, bx2 = p.x + 10, by1 = p.y - 27, by2 = p.y - 2;
+    const cx = clamp(x, bx1, bx2), cy = clamp(y, by1, by2), d = Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)), rr = Math.max(2, r - 2);
+    if (d >= rr && d < rr + 7) {
+      o.nm = true; chain(1); addScore(50);
+      FX('popup', p.x, p.y - 46, 'NEAR MISS!', '#7ff0ff', 16); sfx('nearMiss'); FX('burst', p.x, p.y - 14, 'sparkle', 5);
+    }
+  }
+
+  // ---------- Endless ----------
+  const ENDLESS_POOL = ['1-1', '1-2', '1-3', '2-1', '2-2', '2-3', '3-1', '3-2', '3-3', '4-1', '4-2'];
+  function endlessMutCount(f) { return f < 3 ? 0 : f < 6 ? 1 : f < 10 ? 2 : 3; }
+  function effRound() { return run.endless ? Math.min(6, 1 + (run.floor - 1) / 3) : 1 + Math.min(1.2, (run.floor - 1) * 0.25); }
+  function prepEndless() {
+    const f = run.floor; run.round = effRound();
+    if (!run.pickPending) return;
+    run.pickPending = false;
+    if (f % 5 === 0) run.idx = stageIdxById('4-3');
+    else {
+      if (!run.bag || !run.bag.length) { run.bag = ENDLESS_POOL.slice(); for (let i = run.bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = run.bag[i]; run.bag[i] = run.bag[j]; run.bag[j] = t; } }
+      let id = run.bag.pop(); if (id === run.lastId && run.bag.length) id = run.bag.pop();
+      run.lastId = id; run.idx = stageIdxById(id);
+    }
+    if (!run.forceMuts) {
+      const names = Object.keys(MUTS), m = [], n = endlessMutCount(f);
+      while (m.length < n) { const k = names[Math.floor(Math.random() * names.length)]; if (m.indexOf(k) < 0) m.push(k); }
+      run.muts = m;
+    }
+    if (f > (save.endBest | 0)) { save.endBest = f; writeSave(); }
+  }
+  function endlessAdvance() {
+    const f = run.floor; run.results.push(S.rank || 'B');
+    run.floor++; run.pickPending = true; run.forceMuts = false;
+    if (run.floor > (save.endBest | 0)) { save.endBest = run.floor; writeSave(); }
+    if (f % 5 === 0 && !infLives()) { run.lives++; banner = { text: 'Mini-boss down! +1 life', t: 0, dur: 2.2 }; }
+    const go = () => startStage();
+    if (f % 3 === 0) offerPerks(go); else go();
+  }
+  function startEndless(f0, muts) {
+    newRun(1, 0, { endless: true }); run.floor = f0 || 1; run.pickPending = true; run.results = [];
+    if (muts) { run.muts = muts; run.forceMuts = true; }
+    startStage();
+  }
+
+  // ---------- Daily Climb ----------
+  function dailyPlan(dateStr) {
+    dateStr = dateStr || todayStr();
+    if (planCache && planCache.date === dateStr) return planCache;
+    const seed = hashStr('frostbite-tower-daily-' + dateStr), rng = mulberry32(seed);
+    const pools = [['1-1', '1-2', '2-1'], ['1-3', '2-2', '2-3'], ['3-1', '3-2'], ['3-3', '4-1', '4-2']];
+    const names = Object.keys(MUTS), floors = [];
+    const takeMut = n => { const m = []; while (m.length < n) { const k = names[Math.floor(rng() * names.length)]; if (m.indexOf(k) < 0) m.push(k); } return m; };
+    pools.forEach((pl, i) => { const id = pl[Math.floor(rng() * pl.length)]; floors.push({ id: id, idx: stageIdxById(id), mut: i < 2 ? [] : takeMut(1) }); });
+    floors.push({ id: '4-3', idx: stageIdxById('4-3'), mut: takeMut(1), mini: true });
+    const offers = [0, 1].map(() => { const bag = PERKS.map(x => x.id), o = []; while (o.length < 3) o.push(bag.splice(Math.floor(rng() * bag.length), 1)[0]); return o; });
+    planCache = { date: dateStr, seed: seed, floors: floors, offers: offers };
+    return planCache;
+  }
+  function dailyUsed() { const d = save.daily; return !!(d && d.date === todayStr() && (d.started || d.done)); }
+  function prepDaily() {
+    const pl = run.plan, f = pl.floors[run.floor - 1];
+    run.idx = f.idx; run.muts = f.mut.slice(); run.round = effRound();
+    run.rng = mulberry32((pl.seed + run.floor * 2654435761) >>> 0);
+  }
+  function startDaily(scored) {
+    if (scored && dailyUsed()) scored = false; // one scored attempt per day, enforced here as well as in the menu
+    newRun(1, 0, { daily: true, scored: !!scored });
+    run.plan = dailyPlan(); run.floor = 1; run.results = [];
+    if (scored) { save.daily = { date: todayStr(), started: true, done: false, score: 0, floors: 0, ranks: [], win: false }; writeSave(); }
+    startStage();
+  }
+  function dailyAdvance() {
+    const f = run.floor; run.results.push(S.rank || 'B'); run.floor++;
+    if (run.scored && save.daily) { save.daily.score = run.score; save.daily.floors = f; save.daily.ranks = run.results.slice(); writeSave(); }
+    if (f >= 5) { finishDaily(true); return; }
+    if (f === 2 || f === 4) offerPerks(() => startStage(), run.plan.offers[f === 2 ? 0 : 1]); else startStage();
+  }
+  function finishDaily(win) {
+    const res = { date: todayStr(), score: run.score, floors: run.results.length, win: !!win, ranks: run.results.slice() };
+    run.dres = res;
+    if (run.scored) {
+      save.daily = Object.assign({ started: true, done: true }, res);
+      const top = (save.dailyTop || []).concat([res]); top.sort((a, b) => b.score - a.score); save.dailyTop = top.slice(0, 10);
+      run.dresIdx = save.dailyTop.indexOf(res);
+      writeSave();
+    }
+    mode = 'dailyresult'; modeT = 0; menuSel = 0; music(win ? 'victory' : 'gameover'); sfx(win ? 'victory' : 'gameOver');
+  }
+  function dailyShareText(res, scored) {
+    const loc = (typeof location !== 'undefined' && /^https?:/.test(location.protocol)) ? '\n' + location.origin + location.pathname : '';
+    return 'Frostbite Tower \u2744 Daily Climb ' + res.date + (scored ? '' : ' (practice)') + '\nScore ' + pad(res.score, 6) + ' \u00b7 Floors ' + res.floors + '/5 ' + (res.win ? '\ud83c\udfc6' : '\ud83d\udc80') +
+      '\n' + (res.ranks.length ? res.ranks.map((r, i) => 'F' + (i + 1) + ' ' + r).join('  ') : 'No floors cleared') + loc;
+  }
+  function copyText(t) {
+    const fb = () => { try { const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-999px;top:0;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand && document.execCommand('copy'); document.body.removeChild(ta); say(ok ? 'Result copied!' : 'Copy not available here'); } catch (e) { say('Copy not available here'); } };
+    const say = (m) => { padNote = { text: m, color: '#9dffb0', t0: T }; };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(() => say('Result copied!'), fb); return; } } catch (e) { }
+    fb();
+  }
+  function lastDailyRes() { const d = save.daily; return d && d.date === todayStr() && d.done ? d : null; }
+
+  // ---------- side panels (wide screens) ----------
+  let sideCv = null, sideCtx = null, sideDpr = 1;
+  function rrect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  function stx(c, s, x, y, size, color, align, disp, maxW) {
+    c.font = (disp ? size + 'px "Lilita One"' : '700 ' + size + 'px Nunito') + ', system-ui, sans-serif';
+    if (maxW) { const w = c.measureText(s).width; if (w > maxW) { size = Math.max(8, Math.floor(size * maxW / w)); c.font = (disp ? size + 'px "Lilita One"' : '700 ' + size + 'px Nunito') + ', system-ui, sans-serif'; } }
+    c.textAlign = align || 'left'; c.textBaseline = 'middle';
+    if (disp) { c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = 'rgba(8,18,40,0.85)'; c.strokeText(s, x, y); }
+    c.fillStyle = color; c.fillText(s, x, y);
+  }
+  function sideHeart(c, x, y, s) { c.beginPath(); c.moveTo(x, y + s); c.bezierCurveTo(x - s * 2, y - s * 0.4, x - s * 0.8, y - s * 1.8, x, y - s * 0.6); c.bezierCurveTo(x + s * 0.8, y - s * 1.8, x + s * 2, y - s * 0.4, x, y + s); c.fill(); }
+  function drawSide() {
+    if (!sideCtx) return;
+    const c = sideCtx, vw = window.innerWidth, vh = window.innerHeight;
+    c.setTransform(sideDpr, 0, 0, sideDpr, 0, 0); c.clearRect(0, 0, vw, vh);
+    const margin = (vw - cssW) / 2;
+    if (margin < 150 || !run || !S || !(mode === 'play' || mode === 'pause' || mode === 'gameover')) { sideShown = false; return; }
+    sideShown = true;
+    const pw = Math.min(250, margin - 28), u = Math.min(1.25, pw / 215), top = (vh - cssH) / 2 + 36;
+    const lx = margin - pw - 14, rx = margin + cssW + 14;
+    const panelBox = (x, y, w, h) => { c.save(); c.shadowColor = 'rgba(0,0,0,0.4)'; c.shadowBlur = 18; const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, 'rgba(22,52,98,0.82)'); g.addColorStop(1, 'rgba(10,24,52,0.86)'); c.fillStyle = g; rrect(c, x, y, w, h, 14); c.fill(); c.shadowColor = 'transparent'; c.strokeStyle = 'rgba(170,225,255,0.45)'; c.lineWidth = 1.5; c.stroke(); c.restore(); };
+    // ---- left: score / multiplier / lives / perks
+    const lh = 330 * u; panelBox(lx, top, pw, lh);
+    let y = top + 24 * u, px = lx + 16 * u, iw = pw - 32 * u;
+    stx(c, 'SCORE', px, y, 12 * u, '#9fd0ff'); y += 26 * u;
+    stx(c, pad(run.score, 6), px, y, 32 * u, '#ffffff', 'left', true); y += 30 * u;
+    stx(c, run.easy ? 'EASY BEST' : 'HIGH', px, y, 11 * u, '#9fd0ff'); stx(c, pad(Math.max(hiVal(), run.score), 6), px + iw, y, 15 * u, '#ffe9a8', 'right', true); y += 34 * u;
+    stx(c, 'MULTIPLIER', px, y, 12 * u, '#9fd0ff'); y += 36 * u;
+    const mc = ['#cfe6ff', '#ffe39a', '#ffc46b', '#ff9a6b', '#ff6b8a'][run.mult - 1];
+    stx(c, '\u00d7' + run.mult, px, y, 46 * u, mc, 'left', true);
+    const nextAt = run.mult >= 5 ? 'MAX' : 'next \u00d7' + (run.mult + 1) + ' in ' + (run.mult * 4 - run.chain);
+    stx(c, nextAt, px + iw, y + 2 * u, 12 * u, '#cfe6ff', 'right'); y += 34 * u;
+    c.fillStyle = 'rgba(10,20,40,0.6)'; rrect(c, px, y, iw, 9 * u, 4); c.fill();
+    if (run.mult > 1) { c.fillStyle = mc; rrect(c, px, y, Math.max(6, iw * clamp(run.chainT / chainWindow(), 0, 1)), 9 * u, 4); c.fill(); }
+    y += 30 * u;
+    stx(c, 'LIVES', px, y, 12 * u, '#9fd0ff'); y += 26 * u;
+    if (infLives()) stx(c, '\u221e  ' + (run.easy ? 'unlimited (Easy)' : 'practice'), px, y, 16 * u, '#9dffb0', 'left', true);
+    else { c.fillStyle = '#ff7a9a'; for (let i = 0; i < Math.min(run.lives, 8); i++) sideHeart(c, px + 8 * u + i * 22 * u, y, 7 * u); if (run.lives > 8) stx(c, '+' + (run.lives - 8), px + iw, y, 14 * u, '#fff', 'right', true); }
+    y += 30 * u;
+    const pk = Object.keys(run.perks || {});
+    stx(c, 'PERKS', px, y, 12 * u, '#9fd0ff'); y += 20 * u;
+    if (!pk.length) stx(c, 'none yet \u2013 earn one after each world', px, y, 11 * u, 'rgba(210,230,255,0.6)', 'left', false, iw);
+    pk.slice(0, 4).forEach((k, i) => stx(c, perkById(k).name + (run.perks[k] > 1 ? ' \u00d7' + run.perks[k] : ''), px, y + i * 17 * u, 12 * u, '#ffe39a', 'left', false, iw));
+    // ---- right: mode / rank goal
+    const rh = 330 * u; panelBox(rx, top, pw, rh);
+    y = top + 24 * u; px = rx + 16 * u;
+    const tag = run.daily ? 'DAILY CLIMB' + (run.scored ? '' : ' \u00b7 PRACTICE') : run.endless ? 'ENDLESS TOWER' : run.practice ? 'PRACTICE' : 'WORLD ' + S.def.world;
+    stx(c, tag, px, y, 15 * u, '#ffd86b', 'left', true, iw); y += 24 * u;
+    stx(c, S.def.id + '  ' + (S.def.name || ''), px, y, 12 * u, '#cfe6ff', 'left', false, iw); y += 22 * u;
+    if (run.daily) stx(c, 'Floor ' + Math.min(5, run.floor) + ' of 5  \u00b7  ' + run.plan.date, px, y, 12 * u, '#e2f1ff', 'left', false, iw);
+    else if (run.endless) stx(c, 'Floor ' + run.floor + '  \u00b7  best ' + Math.max(save.endBest | 0, run.floor), px, y, 12 * u, '#e2f1ff', 'left', false, iw);
+    else if (run.practice) stx(c, 'Attempt ' + (S.attempt || 1), px, y, 12 * u, '#e2f1ff', 'left', false, iw);
+    else stx(c, run.round > 1 ? 'Round ' + run.round : 'Stage ' + (run.idx + 1) + ' of ' + stageList().length, px, y, 12 * u, '#e2f1ff', 'left', false, iw);
+    y += 20 * u;
+    if (run.muts && run.muts.length) { stx(c, mutNames(run.muts), px, y, 11 * u, '#ff9bd0', 'left', false, iw); y += 18 * u; }
+    if (run.easy) { stx(c, 'EASY MODE', px, y, 11 * u, '#9dffb0', 'left', true); y += 18 * u; }
+    y += 8 * u;
+    if (S.kind === 'test') {
+      stx(c, 'BONUS ROUND', px, y, 13 * u, '#9fd0ff'); y += 22 * u;
+      stx(c, S.goal.type === 'fish' ? 'Fish ' + S.fishGot + ' / ' + S.fishNeed : 'Survive the storm', px, y, 13 * u, '#fff', 'left', false, iw); y += 20 * u;
+      stx(c, 'Hearts left: ' + S.hearts, px, y, 12 * u, '#ffb3c7');
+    } else {
+      const pv = rankPreview(), r = rankLetter(pv.r);
+      stx(c, 'RANK GOAL', px, y, 12 * u, '#9fd0ff'); stx(c, r, px + iw, y + 4 * u, 34 * u, r === 'S' ? '#ffd86b' : r === 'A' ? '#9dffb0' : '#cfe6ff', 'right', true); y += 24 * u;
+      const rows = [
+        [S.deaths === 0, 'No deaths' + (S.deaths ? ' (' + S.deaths + ')' : '')],
+        [pv.pr >= 0.75, 'Perfect floors ' + S.perfect + '/' + S.floorTotal],
+        [pv.tr >= 0.5, 'Bonus left ' + Math.round(pv.tr * 100) + '%']
+      ];
+      rows.forEach((rw, i) => stx(c, (rw[0] ? '\u2714 ' : '\u25cb ') + rw[1], px, y + i * 20 * u, 12 * u, rw[0] ? '#9dffb0' : '#cfe6ff', 'left', false, iw));
+      y += 66 * u;
+      const left = Math.max(0, S.floorLimit - (S.t - S.floorT0));
+      stx(c, S.floorHit ? 'Floor spoiled' : 'Perfect floor: ' + Math.ceil(left) + 's', px, y, 12 * u, S.floorHit ? '#ff9a9a' : left < 4 ? '#ffd86b' : '#cfe6ff', 'left', false, iw); y += 18 * u;
+      stx(c, 'S needs 85+ pts, A 60+', px, y, 10 * u, 'rgba(210,230,255,0.6)', 'left', false, iw);
+    }
+    // bottom hint
+    stx(c, run.practice ? 'Practice: unlimited lives' : run.easy ? 'Easy: slower hazards, no-fail timers' : 'Chain jumps, smashes and fish!', rx, top + rh + 18 * u, 11 * u, 'rgba(200,225,255,0.55)', 'left', false, pw);
+  }
+  let sideShown = false;
+  function hiVal() { return run && run.easy ? (save.hiE | 0) : (save.hi | 0); }
+
+  // ---------- dark mutator ----------
+  let darkCv = null;
+  function drawDark() {
+    if (!darkCv) { darkCv = document.createElement('canvas'); darkCv.width = W; darkCv.height = H; }
+    const d = darkCv.getContext('2d');
+    d.globalCompositeOperation = 'source-over'; d.clearRect(0, 0, W, H);
+    d.fillStyle = 'rgba(2,6,20,0.88)'; d.fillRect(0, 0, W, H);
+    d.globalCompositeOperation = 'destination-out';
+    for (const p of S.players) {
+      if (p.dead) continue;
+      const g = d.createRadialGradient(p.x, p.y - 16, 8, p.x, p.y - 16, 125);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.55, 'rgba(0,0,0,0.85)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      d.fillStyle = g; d.beginPath(); d.arc(p.x, p.y - 16, 125, 0, Math.PI * 2); d.fill();
+    }
+    ctx.drawImage(darkCv, 0, 0);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const p of S.players) { if (p.dead) continue; const g = ctx.createRadialGradient(p.x, p.y - 16, 4, p.x, p.y - 16, 70); g.addColorStop(0, 'rgba(255,220,140,0.22)'); g.addColorStop(1, 'rgba(255,220,140,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y - 16, 70, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
   }
 
   // ---------- rendering ----------
@@ -6700,16 +7206,17 @@ window.PB = window.PB || {};
     }
     for (const s of S.shots) { art('drawSnowball', ctx, { x: s.x, y: s.y, r: 11, rot: s.t * 10, kind: 'blue' }); }
     for (const p of S.players) {
-      if (p.dead && p.deadT > 2.1) continue;
+      if (p.dead && p.deadT > 0.78) continue;
       if (p.inv > 0 && !p.dead && Math.floor(p.inv * 12) % 2 === 0 && S.phase === 'play') { /* blink handled by art via invuln */ }
       art('drawBear', ctx, { x: p.x, y: p.y - (p.dead ? Math.min(30, p.deadT * 40) : 0), facing: p.facing, state: p.state, anim: p.anim, walk: p.walk, climb: p.climb, skin: p.skin, shield: p.shield, turbo: p.turbo > 0, invuln: p.inv > 0 && S.phase === 'play', player: p.i, scale: 1 });
       if ((p.pick > 0 || p.turbo > 0) && !p.dead) {
-        const v = p.pick > 0 ? p.pick / 10 : p.turbo / 8;
+        const v = p.pick > 0 ? Math.min(1, p.pick / (10 * (1 + 0.6 * perkN('pick')))) : p.turbo / 8;
         ctx.fillStyle = 'rgba(10,20,40,0.55)'; ctx.fillRect(p.x - 13, p.y - 44, 26, 4);
         ctx.fillStyle = p.pick > 0 ? '#8fe3ff' : '#ffd86b'; ctx.fillRect(p.x - 13, p.y - 44, 26 * v, 4);
       }
       if (run.nPlayers > 1 && !p.dead) { ctx.font = '700 9px Nunito, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = p.i ? '#7ff0e0' : '#ff9b8a'; ctx.fillText('P' + (p.i + 1), p.x, p.y - 48); }
     }
+    drawWarnings();
     FX('draw', ctx);
     if (S.wind.warn || S.wind.active) art('drawWindGust', ctx, S.wind.active ? Math.sign(S.wind.force) : S.wind.dir * -1 * -1, S.wind.active ? Math.abs(S.wind.force) : 20, T);
     if (S.freezeT > 0) art('drawFreezeOverlay', ctx, Math.min(1, S.freezeT / 1.2, (6 - S.freezeT) * 4));
@@ -6731,13 +7238,22 @@ window.PB = window.PB || {};
     txt('SCORE', 12, 10, 10, '#9fd0ff', 'left', 'body');
     txt(pad(run.score, 6), 12, 25, 18, '#ffffff', 'left', null, 3);
     txt('HIGH', W / 2 - 40, 10, 10, '#9fd0ff', 'center', 'body');
-    txt(pad(Math.max(save.hi, run.score), 6), W / 2 - 40, 25, 16, '#ffe9a8', 'center', null, 3);
+    txt(pad(Math.max(hiVal(), run.score), 6), W / 2 - 40, 25, 16, '#ffe9a8', 'center', null, 3);
     // lives
-    for (let i = 0; i < Math.min(run.lives, 6); i++) art('drawBear', ctx, { x: 104 + i * 13, y: 34, facing: 1, state: 'idle', anim: 0, walk: 0, climb: 0, skin: save.skin, player: 0, scale: 0.36 });
-    if (run.lives > 6) txt('x' + run.lives, 104 + 6 * 13 + 4, 28, 10, '#fff', 'left', 'body');
+    for (let i = 0; i < (infLives() ? 0 : Math.min(run.lives, 6)); i++) art('drawBear', ctx, { x: 104 + i * 13, y: 34, facing: 1, state: 'idle', anim: 0, walk: 0, climb: 0, skin: save.skin, player: 0, scale: 0.36 });
+    if (infLives()) txt('\u221e', 104, 29, 18, '#9dffb0', 'left', null, 3); else if (run.lives > 6) txt('x' + run.lives, 104 + 6 * 13 + 4, 28, 10, '#fff', 'left', 'body');
     // stage label
     txt(S.def.id + '  ' + (S.def.name || ''), W / 2 + 40, 10, 10, '#cfe6ff', 'left', 'body', 0, W - 100 - (W / 2 + 40));
-    if (run.round > 1) txt('ROUND ' + run.round, W / 2 + 40, 25, 12, '#ffb3c7', 'left', null, 3);
+    const tg = run.endless ? 'FLOOR ' + run.floor : run.daily ? 'DAILY ' + Math.min(5, run.floor) + '/5' : run.practice ? 'PRACTICE #' + (S.attempt || 1) : run.round > 1 ? 'ROUND ' + Math.floor(run.round) : '';
+    if (tg) txt(tg, W / 2 + 40, 25, 12, '#ffb3c7', 'left', null, 3);
+    if (run.mult > 1) {
+      const mc = ['#cfe6ff', '#ffe39a', '#ffc46b', '#ff9a6b', '#ff6b8a'][run.mult - 1];
+      ctx.fillStyle = 'rgba(12,30,64,0.82)'; roundRect(10, 41, 84, 17, 8); ctx.fill();
+      txt('\u00d7' + run.mult, 20, 50, 13, mc, 'left', null, 3);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(44, 46, 44, 7, 3); ctx.fill();
+      ctx.fillStyle = mc; roundRect(44, 46, Math.max(4, 44 * clamp(run.chainT / chainWindow(), 0, 1)), 7, 3); ctx.fill();
+    }
+    if (run.easy) txt('EASY', W - 100, 62, 9, '#9dffb0', 'right', 'body', 3);
     // right box: bonus or test
     const bx = W - 92, by = 4;
     ctx.fillStyle = 'rgba(12,30,64,0.8)'; roundRect(bx, by, 84, 32, 7); ctx.fill();
@@ -6775,6 +7291,7 @@ window.PB = window.PB || {};
   }
 
   function drawOverlays() {
+    drawCoach();
     if (S.phase === 'intro') {
       const k = Math.min(1, S.phaseT / 0.3), out = S.phaseT > 1.9 ? (S.phaseT - 1.9) / 0.4 : 0;
       ctx.save(); ctx.globalAlpha = Math.max(0, k - out);
@@ -6782,21 +7299,29 @@ window.PB = window.PB || {};
       const isTest = S.kind === 'test';
       const wname = (PB.Worlds || []).find(w => w.n === S.def.world);
       panel(28, 190, 456, 170);
-      txt(isTest ? 'INTERMEDIATE TEST' : (S.kind === 'boss' ? 'FINAL SHOWDOWN' : 'WORLD ' + S.def.world + (wname ? ' · ' + wname.name.toUpperCase() : '')), W / 2, 216, 12, '#9fd0ff', 'center', 'body');
+      txt((run.endless ? 'ENDLESS · FLOOR ' + run.floor + ' · ' : run.daily ? 'DAILY · FLOOR ' + run.floor + '/5 · ' : '') + (S.miniBoss ? 'MINI-BOSS' : isTest ? 'INTERMEDIATE TEST' : (S.kind === 'boss' ? 'FINAL SHOWDOWN' : 'WORLD ' + S.def.world + (wname ? ' · ' + wname.name.toUpperCase() : ''))), W / 2, 216, 12, '#9fd0ff', 'center', 'body');
       txt(S.def.name || '', W / 2, 252, 32, '#ffffff', 'center', null, 5, 420);
       txt(S.def.blurb || S.def.subtitle || '', W / 2, 288, 13, '#d8ecff', 'center', 'body', 0, 420);
       const goalTxt = { reach: 'Reach Pip and Tuck at the top', keystones: 'Pop every glowing keystone', boss: 'Pull the levers to fire the snow cannons', fish: 'Grab ' + S.fishNeed + ' fish in ' + S.goal.time + ' seconds', survive: 'Survive for ' + S.goal.time + ' seconds' }[S.goal.type] || '';
       txt(goalTxt, W / 2, 314, 13, '#ffe39a', 'center', 'body', 0, 420);
       txt(S.phaseT > 1.1 ? 'GO!' : 'READY', W / 2, 340, 18, S.phaseT > 1.1 ? '#9dffb0' : '#ffffff', 'center', null, 4);
+      if (run.muts && run.muts.length) txt('MUTATOR: ' + mutNames(run.muts), W / 2, 384, 16, '#ff9bd0', 'center', null, 4, 440);
+      if (run.easy) txt('EASY MODE', W / 2, run.muts && run.muts.length ? 410 : 384, 14, '#9dffb0', 'center', null, 4);
       ctx.restore();
     }
     if (S.phase === 'clear' || S.phase === 'victory') {
       const k = Math.min(1, S.phaseT / 0.4);
       ctx.save(); ctx.globalAlpha = k;
-      panel(86, 220, 340, 120);
-      txt(S.phase === 'victory' ? 'THE KING IS DOWN!' : S.goal.type === 'keystones' ? 'FORT COLLAPSED!' : 'CUBS REACHED!', W / 2, 250, 26, '#ffffff', 'center', null, 5);
-      txt(S.phase === 'victory' ? 'Pip and Tuck are free!' : 'Blubberwick grabs them and climbs higher!', W / 2, 280, 12, '#d8ecff', 'center', 'body');
-      txt('BONUS ' + pad(S.tally, 4), W / 2, 312, 18, '#ffe39a', 'center', null, 4);
+      panel(76, 190, 360, 178);
+      txt(S.phase === 'victory' ? (S.miniBoss ? 'MINI-BOSS DOWN!' : 'THE KING IS DOWN!') : S.goal.type === 'keystones' ? 'FORT COLLAPSED!' : 'CUBS REACHED!', W / 2, 222, 26, '#ffffff', 'center', null, 5);
+      txt(S.phase === 'victory' ? (S.miniBoss ? 'On to the next floor!' : 'Pip and Tuck are free!') : 'Blubberwick grabs them and climbs higher!', W / 2, 249, 12, '#d8ecff', 'center', 'body');
+      if (S.rank) {
+        const rc = S.rank === 'S' ? '#ffd86b' : S.rank === 'A' ? '#9dffb0' : '#cfe6ff', pop = 1 + 0.35 * Math.max(0, 1 - Math.max(0, S.phaseT - 0.5) / 0.25);
+        ctx.save(); ctx.translate(W / 2 - 96, 296); ctx.scale(pop, pop); txt(S.rank, 0, 0, 52, rc, 'center', null, 6); ctx.restore();
+        txt('RANK ' + S.rank + '   +' + S.rankBonus, W / 2 + 22, 286, 16, rc, 'center', null, 3);
+        txt('Perfect floors ' + S.perfect + '/' + S.floorTotal + '  ·  deaths ' + S.deaths, W / 2 + 22, 308, 11, '#cfe6ff', 'center', 'body');
+      }
+      txt('BONUS ' + pad(S.tally, 4), W / 2, 346, 18, '#ffe39a', 'center', null, 4);
       ctx.restore();
     }
     if (S.phase === 'testend') {
@@ -6805,12 +7330,14 @@ window.PB = window.PB || {};
       panel(86, 210, 340, 140);
       txt(S.testResult ? 'TEST PASSED!' : 'TEST FAILED', W / 2, 244, 30, S.testResult ? '#9dffb0' : '#ffb0b0', 'center', null, 5);
       txt(S.testResult ? 'Bonus ' + S.testBonus + '  ·  extra life!' : 'No bonus this time. On to the next world!', W / 2, 282, 13, '#e2f1ff', 'center', 'body');
-      if (S.goal.type === 'fish') txt('Fish caught ' + S.fishGot + ' / ' + S.fishNeed, W / 2, 310, 13, '#ffe39a', 'center', 'body');
+      if (S.goal.type === 'fish') txt('Fish caught ' + S.fishGot + ' / ' + S.fishNeed, W / 2, 308, 13, '#ffe39a', 'center', 'body');
+      if (S.rank) txt('RANK ' + S.rank + '  ·  +' + S.rankBonus, W / 2, 334, 16, '#ffd86b', 'center', null, 3);
       ctx.restore();
     }
-    if (S.phase === 'dying' && S.phaseT > 1.2) {
-      ctx.fillStyle = 'rgba(4,10,28,' + Math.min(0.5, (S.phaseT - 1.2)) + ')'; ctx.fillRect(0, 0, W, H);
-      txt(run.lives > 1 ? 'OUCH!' : 'LAST BEAR!', W / 2, H / 2, 34, '#ffffff', 'center', null, 5);
+    if (S.phase === 'dying') {
+      ctx.save(); ctx.globalAlpha = Math.max(0, 1 - S.phaseT / 0.8);
+      txt(run.lives > 1 || infLives() ? 'OUCH!' : 'LAST BEAR!', W / 2, H / 2 - 30, 34, '#ffffff', 'center', null, 5);
+      ctx.restore();
     }
     if (banner) {
       const a = Math.min(1, banner.t * 4, (banner.dur - banner.t) * 4);
@@ -6849,12 +7376,19 @@ window.PB = window.PB || {};
     return [
       { label: 'Start Climbing', go: () => { newRun(1, 0); mode = 'story'; modeT = 0; } },
       { label: '2-Player Co-op', go: () => { newRun(2, 0); mode = 'story'; modeT = 0; } },
-      { label: 'Stage Select', note: (save.reached + 1) + '/' + stageList().length, go: () => { mode = 'select'; menuSel = 0; menuScroll = 0; } },
+      { label: 'Endless Tower', note: (save.beaten || save.easy) ? (save.endBest ? 'best ' + save.endBest : 'new') : 'beat the King', disabled: !(save.beaten || save.easy), go: () => startEndless(1) },
+      { label: 'Daily Climb', note: dailyUsed() ? (lastDailyRes() ? 'scored \u2713' : 'started') : 'new', go: () => { mode = 'daily'; menuSel = 0; dailyConfirm = false; } },
+      { label: 'Stage Select', note: (save.easy ? stageList().length : save.reached + 1) + '/' + stageList().length, go: () => { mode = 'select'; menuSel = 0; menuScroll = 0; } },
       { label: 'Bears', note: gemCount() + ' gems', go: () => { mode = 'skins'; menuSel = Math.max(0, SKINS.findIndex(s => s.id === save.skin)); } },
-      { label: 'How to Play', go: () => { mode = 'howto'; modeT = 0; } },
-      { label: 'Sound: ' + (isMuted() ? 'Off' : 'On'), go: () => toggleMute() }
+      { label: 'Difficulty: ' + (save.easy ? 'Easy' : 'Normal'), lr: () => toggleEasy(), go: () => toggleEasy() },
+      { label: 'Sound: ' + (isMuted() ? 'Off' : 'On'), go: () => toggleMute() },
+      { label: 'Sound Mix: ' + (isSoft() ? 'Soft' : 'Punchy'), lr: () => toggleSoft(), go: () => toggleSoft() },
+      { label: 'How to Play', go: () => { mode = 'howto'; modeT = 0; } }
     ];
   }
+  function isSoft() { try { return !!(PB.Audio && PB.Audio.isSoft && PB.Audio.isSoft()); } catch (e) { return false; } }
+  function toggleSoft() { try { PB.Audio.setSoft(!isSoft()); save.soft = isSoft(); writeSave(); sfx('menuSelect'); } catch (e) { } }
+  function toggleEasy() { save.easy = !save.easy; writeSave(); }
   function isMuted() { try { return PB.Audio && PB.Audio.isMuted ? PB.Audio.isMuted() : save.muted; } catch (e) { return false; } }
   function toggleMute() { try { const m = PB.Audio && PB.Audio.toggleMute ? PB.Audio.toggleMute() : !save.muted; save.muted = !!m; writeSave(); } catch (e) { } }
 
@@ -6883,29 +7417,30 @@ window.PB = window.PB || {};
     if (mode === 'title') {
       drawTitleScene();
       const items = titleItems(); setMenu(items);
-      panel(116, 190, 280, 252);
-      drawMenuList(132, 218, 248, 38, items);
-      txt('HIGH SCORE ' + pad(save.hi, 6), W / 2, 540, 14, '#ffe39a', 'center', null, 3);
-      if (save.beaten) txt('Walrus King defeated', W / 2, 558, 10, '#9dffb0', 'center', 'body', 3);
+      panel(104, 176, 304, 358);
+      drawMenuList(118, 202, 276, 33, items);
+      txt((save.easy ? 'EASY BEST ' : 'HIGH SCORE ') + pad(save.easy ? save.hiE : save.hi, 6), W / 2, 551, 14, '#ffe39a', 'center', null, 3);
+      if (save.beaten || save.easy) txt((save.beaten ? 'Walrus King defeated' : '') + (save.beaten && save.easy ? '  ·  ' : '') + (save.easy ? 'Easy mode: all stages open' : ''), W / 2, 567, 10, '#9dffb0', 'center', 'body', 3);
       menuNav(m, items);
       return;
     }
     if (mode === 'select') {
       art('drawBackground', ctx, 'aurora', T);
       panel(40, 40, 432, 500);
-      txt('STAGE SELECT', W / 2, 70, 24, '#fff', 'center', null, 4);
+      txt('STAGE SELECT', W / 2, 66, 24, '#fff', 'center', null, 4);
+      txt('practice: pick any open stage, unlimited lives', W / 2, 88, 11, '#cfe6ff', 'center', 'body');
       const st = stageList();
-      const items = st.map((s, i) => ({ label: s.id + '  ' + s.name, small: true, disabled: i > (save.reached || 0), note: s.kind === 'test' ? 'test' : (save.gems[s.id] ? '◆' : ''), go: () => { newRun(1, i); startStage(); } }));
-      items.push({ label: 'Back', small: true, go: () => { mode = 'title'; menuSel = 2; } });
+      const items = st.map((s, i) => ({ label: s.id + '  ' + s.name, small: true, disabled: !save.easy && i > (save.reached || 0), note: (save.ranks[s.id] ? 'rank ' + save.ranks[s.id] + '  ' : '') + (save.att[s.id] ? save.att[s.id] + 'x  ' : '') + (s.kind === 'test' ? 'test' : s.kind === 'boss' ? 'boss' : '') + (save.gems[s.id] ? ' ◆' : ''), go: () => { newRun(1, i, { practice: true }); startStage(); } }));
+      items.push({ label: 'Back', small: true, go: () => { mode = 'title'; menuSel = 4; } });
       setMenu(items);
       const vis = 14; if (menuSel < menuScroll) menuScroll = menuSel; if (menuSel >= menuScroll + vis) menuScroll = menuSel - vis + 1;
       const shown = items.slice(menuScroll, menuScroll + vis);
       const realSel = menuSel; menuSel = realSel - menuScroll;
-      drawMenuList(60, 106, 392, 30, shown);
+      drawMenuList(60, 112, 392, 29, shown);
       menuRects.forEach(r => r.i += menuScroll);
       menuSel = realSel;
-      txt('Locked stages open as you reach them', W / 2, 525, 11, 'rgba(210,230,255,0.7)', 'center', 'body');
-      if (m.backP) { mode = 'title'; menuSel = 2; sfx('back'); return; }
+      txt(save.easy ? 'Easy mode: every stage and the boss are open' : 'Locked stages open as you reach them', W / 2, 525, 11, 'rgba(210,230,255,0.7)', 'center', 'body');
+      if (m.backP) { mode = 'title'; menuSel = 4; sfx('back'); return; }
       menuNav(m, items);
       return;
     }
@@ -6915,7 +7450,7 @@ window.PB = window.PB || {};
       txt('CHOOSE YOUR BEAR', W / 2, 70, 24, '#fff', 'center', null, 4);
       txt('Hidden gems found: ' + gemCount() + ' / 12', W / 2, 98, 13, '#e5c8ff', 'center', 'body');
       const items = SKINS.map(s => ({ label: (gemCount() >= s.need ? '' : 'Locked: ') + s.name + (save.skin === s.id ? '  ✓' : ''), small: true, disabled: gemCount() < s.need, go: () => { save.skin = s.id; writeSave(); } }));
-      items.push({ label: 'Back', small: true, go: () => { mode = 'title'; menuSel = 3; } });
+      items.push({ label: 'Back', small: true, go: () => { mode = 'title'; menuSel = 5; } });
       setMenu(items);
       SKINS.forEach((s, i) => {
         const x = 96 + i * 107, y = 230;
@@ -6925,7 +7460,7 @@ window.PB = window.PB || {};
         txt(gemCount() >= s.need ? s.name : s.note, x, y + 18, 9, i === menuSel ? '#fff' : 'rgba(210,230,255,0.7)', 'center', 'body');
       });
       drawMenuList(80, 300, 352, 36, items);
-      if (m.backP) { mode = 'title'; menuSel = 3; sfx('back'); return; }
+      if (m.backP) { mode = 'title'; menuSel = 5; sfx('back'); return; }
       menuNav(m, items);
       return;
     }
@@ -6947,14 +7482,104 @@ window.PB = window.PB || {};
         ['Turbo Paws', 'Run faster for 8 s'],
         ['Fish', 'Points. Goldfish are worth more'],
         ['Hidden gems', 'One per stage. Unlock new bears'],
-        ['Falls', 'A long drop knocks you out. Use ladders'],
+        ['Falls', 'A long drop knocks you out (red ! warns you)'],
+        ['Multiplier', 'Chain jumps, smashes, fish: x1 up to x5'],
+        ['Ranks', 'S/A/B per stage. Perfect floors, bonus, no deaths'],
         ['Tests', 'Bonus challenges between worlds. Pass for a life']
       ];
       L.forEach((r, i) => { const y = 100 + i * 28; if (!r[0]) return; txt(r[0], 52, y, 14, '#ffe39a', 'left'); txt(r[1], 160, y, 11, '#e2f1ff', 'left', 'body'); });
       txt('Press A, Enter or tap to go back', W / 2, 524, 12, '#9fd0ff', 'center', 'body');
       menuRects = [{ x: 0, y: 0, w: W, h: H, i: 0 }];
-      setMenu([{ label: '', go: () => { mode = 'title'; menuSel = 4; } }]); menuSel = 0;
-      if (m.confirmP || m.backP) { if (performance.now() - lastPointerAct > 300) { sfx('back'); mode = 'title'; menuSel = 4; } }
+      setMenu([{ label: '', go: () => { mode = 'title'; menuSel = 9; } }]); menuSel = 0;
+      if (m.confirmP || m.backP) { if (performance.now() - lastPointerAct > 300) { sfx('back'); mode = 'title'; menuSel = 9; } }
+      return;
+    }
+    if (mode === 'perks' && perkOffer) {
+      art('drawBackground', ctx, 'aurora', T);
+      panel(30, 50, 452, 476);
+      txt('CHOOSE A PERK', W / 2, 92, 30, '#fff', 'center', null, 5);
+      txt('Pick one. It stays with you for the whole run.', W / 2, 124, 12, '#cfe6ff', 'center', 'body');
+      const items = perkOffer.ids.map((id, i) => ({ label: perkById(id).name, go: () => pickPerk(i) }));
+      setMenu(items);
+      menuRects = [];
+      items.forEach((it, i) => {
+        const pk = perkById(perkOffer.ids[i]), y = 146 + i * 98, sel = i === menuSel;
+        ctx.save();
+        const g = ctx.createLinearGradient(50, 0, 462, 0); g.addColorStop(0, sel ? 'rgba(120,210,255,0.38)' : 'rgba(120,170,230,0.16)'); g.addColorStop(1, sel ? 'rgba(120,210,255,0.12)' : 'rgba(120,170,230,0.05)');
+        ctx.fillStyle = g; roundRect(50, y, 412, 86, 12); ctx.fill();
+        ctx.strokeStyle = sel ? 'rgba(200,245,255,0.95)' : 'rgba(170,215,255,0.35)'; ctx.lineWidth = sel ? 2.5 : 1.2; ctx.stroke();
+        ctx.restore();
+        txt(pk.name, 70, y + 30, 24, sel ? '#ffffff' : '#d8ecff', 'left', null, sel ? 4 : 0);
+        txt(pk.desc, 70, y + 60, 13, '#ffe39a', 'left', 'body', 0, 380);
+        if (perkN(pk.id)) txt('have \u00d7' + perkN(pk.id), 446, y + 20, 11, '#9dffb0', 'right', 'body');
+        menuRects.push({ x: 50, y: y, w: 412, h: 86, i: i });
+      });
+      const pks = Object.keys(run.perks || {}).map(k => perkById(k).name + (run.perks[k] > 1 ? ' \u00d7' + run.perks[k] : '')).join('  \u00b7  ');
+      txt(pks ? 'Your perks: ' + pks : 'Your perks: none yet', W / 2, 488, 11, 'rgba(210,230,255,0.75)', 'center', 'body', 0, 420);
+      if (m.upP || m.leftP) { menuSel = (menuSel + 2) % 3; sfx('menuMove'); }
+      if (m.downP || m.rightP) { menuSel = (menuSel + 1) % 3; sfx('menuMove'); }
+      if (m.confirmP && performance.now() - lastPointerAct > 300) pickPerk(menuSel);
+      return;
+    }
+    if (mode === 'daily') {
+      art('drawBackground', ctx, 'aurora', T);
+      panel(30, 24, 452, 528);
+      const plan = dailyPlan(), used = dailyUsed(), done = lastDailyRes();
+      txt('DAILY CLIMB', W / 2, 56, 30, '#fff', 'center', null, 5);
+      txt(plan.date + '  \u00b7  the same climb for everyone today', W / 2, 84, 12, '#cfe6ff', 'center', 'body');
+      txt('5 floors \u00b7 always Normal \u00b7 mini-boss on floor 5 \u00b7 perks after floors 2 and 4', W / 2, 102, 11, 'rgba(210,230,255,0.75)', 'center', 'body', 0, 420);
+      plan.floors.forEach((f, i) => txt('F' + (i + 1) + '   ' + (f.mini ? 'MINI-BOSS  \u00b7  ' : '') + (f.mut.length ? mutNames(f.mut) : 'clear skies'), 60, 128 + i * 17, 12, f.mut.length ? '#ffb3da' : '#cfe6ff', 'left', 'body', 0, 380));
+      txt('TOP 10 ON THIS DEVICE', W / 2, 226, 15, '#ffe39a', 'center', null, 3);
+      const top = save.dailyTop || [];
+      if (!top.length) txt('No scored climbs yet. Your first one counts!', W / 2, 262, 12, 'rgba(210,230,255,0.7)', 'center', 'body');
+      top.forEach((r, i) => {
+        const yy = 246 + i * 15;
+        txt((i + 1) + '.  ' + r.date, 70, yy, 11, i === 0 ? '#ffd86b' : '#e2f1ff', 'left', 'body');
+        txt(pad(r.score, 6), 330, yy, 11, i === 0 ? '#ffd86b' : '#fff', 'right', 'body');
+        txt(r.floors + '/5' + (r.win ? ' \ud83c\udfc6' : ''), 440, yy, 11, '#cfe6ff', 'right', 'body');
+      });
+      txt(done ? 'Today: scored ' + pad(done.score, 6) + '  \u00b7  floors ' + done.floors + '/5' : used ? 'Today\u2019s scored run was started. Practice is open.' : 'Today: one scored run, then unlimited practice', W / 2, 406, 12, done ? '#9dffb0' : '#cfe6ff', 'center', 'body', 0, 420);
+      const items = [
+        { label: used ? 'Scored run: used today' : dailyConfirm ? 'Tap again: start your ONE scored run!' : 'Start Scored Run (one per day)', disabled: used, go: () => { if (!dailyConfirm) { dailyConfirm = true; return; } dailyConfirm = false; startDaily(true); } },
+        { label: 'Practice Run (unscored)', go: () => { dailyConfirm = false; startDaily(false); } },
+        { label: 'Copy Today\u2019s Result', disabled: !done, go: () => copyText(dailyShareText(done, true)) },
+        { label: 'Back', go: () => { dailyConfirm = false; mode = 'title'; menuSel = 3; } }
+      ];
+      setMenu(items);
+      drawMenuList(60, 436, 392, 31, items.map(it => Object.assign({ small: true }, it)));
+      if (m.backP) { dailyConfirm = false; mode = 'title'; menuSel = 3; sfx('back'); return; }
+      menuNav(m, items);
+      return;
+    }
+    if (mode === 'dailyresult' && run && run.dres) {
+      art('drawBackground', ctx, 'summit', T);
+      const res = run.dres;
+      panel(30, 24, 452, 528);
+      txt(res.win ? 'CLIMB COMPLETE!' : 'CLIMB OVER', W / 2, 62, 32, res.win ? '#ffe39a' : '#ffb0b0', 'center', null, 5);
+      txt('Daily Climb ' + res.date + (run.scored ? '' : '  \u00b7  practice (not scored)'), W / 2, 92, 12, '#cfe6ff', 'center', 'body');
+      txt('Score ' + pad(res.score, 6), W / 2, 130, 26, '#fff', 'center', null, 4);
+      txt('Floors cleared ' + res.floors + ' / 5   ' + (res.ranks.length ? res.ranks.map((r, i) => 'F' + (i + 1) + ' ' + r).join('  ') : ''), W / 2, 162, 13, '#ffe39a', 'center', 'body', 0, 420);
+      if (run.scored) {
+        txt('TOP 10 ON THIS DEVICE', W / 2, 200, 15, '#ffe39a', 'center', null, 3);
+        (save.dailyTop || []).forEach((r, i) => {
+          const yy = 222 + i * 17, me = i === run.dresIdx;
+          if (me) { ctx.fillStyle = 'rgba(255,227,154,0.18)'; roundRect(56, yy - 8, 400, 16, 6); ctx.fill(); }
+          txt((i + 1) + '.  ' + r.date, 70, yy, 12, me ? '#ffe39a' : '#e2f1ff', 'left', 'body');
+          txt(pad(r.score, 6), 330, yy, 12, me ? '#ffe39a' : '#fff', 'right', 'body');
+          txt(r.floors + '/5' + (r.win ? ' \ud83c\udfc6' : ''), 440, yy, 12, '#cfe6ff', 'right', 'body');
+        });
+      } else {
+        txt('Practice runs never touch the table.', W / 2, 230, 13, '#cfe6ff', 'center', 'body');
+        txt('Come back tomorrow for a fresh climb!', W / 2, 252, 13, '#cfe6ff', 'center', 'body');
+      }
+      const items = [
+        { label: 'Copy Result', go: () => copyText(dailyShareText(res, run.scored)) },
+        { label: 'Practice Again', go: () => startDaily(false) },
+        { label: 'Title Screen', go: () => { mode = 'title'; menuSel = 0; music('title'); } }
+      ];
+      setMenu(items);
+      drawMenuList(80, 452, 352, 38, items);
+      if (modeT > 0.6) menuNav(m, items);
       return;
     }
     if (mode === 'story') {
@@ -6974,15 +7599,16 @@ window.PB = window.PB || {};
     if (mode === 'pause') {
       const items = [
         { label: 'Resume', go: () => { mode = 'play'; sfx('pause'); } },
-        { label: 'Restart Stage', go: () => { const lives = run.lives; startStage(); run.lives = Math.max(1, lives - (S.kind === 'test' ? 0 : 1)); } },
+        { label: 'Restart Stage', go: () => { const lives = run.lives; startStage(); run.lives = infLives() ? lives : Math.max(1, lives - (S.kind === 'test' ? 0 : 1)); } },
         { label: 'Sound: ' + (isMuted() ? 'Off' : 'On'), go: () => toggleMute() },
+        { label: 'Sound Mix: ' + (isSoft() ? 'Soft' : 'Punchy'), go: () => toggleSoft() },
         { label: 'Quit to Title', go: () => { mode = 'title'; menuSel = 0; music('title'); writeSave(); } }
       ];
       setMenu(items);
       ctx.fillStyle = 'rgba(4,10,28,0.6)'; ctx.fillRect(0, 0, W, H);
-      panel(126, 170, 260, 240);
-      txt('PAUSED', W / 2, 200, 26, '#fff', 'center', null, 4);
-      drawMenuList(142, 250, 228, 40, items);
+      panel(106, 150, 300, 290);
+      txt('PAUSED', W / 2, 186, 26, '#fff', 'center', null, 4);
+      drawMenuList(122, 238, 268, 40, items);
       if (m.pauseP || m.backP) { mode = 'play'; sfx('pause'); return; }
       menuNav(m, items);
       return;
@@ -6992,11 +7618,11 @@ window.PB = window.PB || {};
       panel(76, 150, 360, 290);
       txt('GAME OVER', W / 2, 190, 34, '#ffb0b0', 'center', null, 5);
       txt('Score ' + pad(run.score, 6), W / 2, 236, 20, '#fff', 'center', null, 3);
-      if (run.score > 0 && run.score >= save.hi) txt('New high score!', W / 2, 264, 14, '#ffe39a', 'center', 'body');
-      txt('Reached ' + S.def.id + ' ' + S.def.name, W / 2, 288, 12, '#cfe6ff', 'center', 'body');
-      txt('Continuing starts your score from zero', W / 2, 310, 11, 'rgba(210,230,255,0.7)', 'center', 'body');
+      if (!run.endless && run.score > 0 && run.score >= hiVal()) txt('New high score!', W / 2, 264, 14, '#ffe39a', 'center', 'body');
+      txt(run.endless ? 'Reached floor ' + run.floor + '  ·  best floor ' + Math.max(save.endBest | 0, run.floor) : 'Reached ' + S.def.id + ' ' + S.def.name, W / 2, 288, 12, '#cfe6ff', 'center', 'body');
+      txt(run.endless ? 'Every run starts fresh at floor 1' : 'Continuing starts your score from zero', W / 2, 310, 11, 'rgba(210,230,255,0.7)', 'center', 'body');
       const items = [
-        { label: 'Continue Here', go: () => { run.score = 0; run.lives = 3; run.nextLife = 20000; startStage(); } },
+        run.endless ? { label: 'Try Again', go: () => startEndless(1) } : { label: 'Continue Here', go: () => { run.score = 0; run.lives = 3; run.nextLife = 20000; run.mult = 1; run.chain = 0; startStage(); } },
         { label: 'Title Screen', go: () => { mode = 'title'; menuSel = 0; music('title'); } }
       ];
       setMenu(items);
@@ -7006,7 +7632,7 @@ window.PB = window.PB || {};
     }
     if (mode === 'victory') {
       art('drawBackground', ctx, 'summit', T);
-      panel(46, 110, 420, 360);
+      panel(46, 100, 420, 400);
       txt('YOU DID IT!', W / 2, 150, 38, '#ffe39a', 'center', null, 5);
       txt('Pip and Tuck are safe at home.', W / 2, 192, 15, '#e8f4ff', 'center', 'body');
       txt('King Blubberwick is sulking on his throne.', W / 2, 214, 13, '#cfe6ff', 'center', 'body');
@@ -7016,10 +7642,11 @@ window.PB = window.PB || {};
       txt('Tests passed ' + run.testsPassed + ' / 3   ·   Gems ' + gemCount() + ' / 12', W / 2, 362, 12, '#e5c8ff', 'center', 'body');
       const items = [
         { label: 'Round ' + (run.round + 1) + ': Faster!', go: () => { run.round++; run.idx = 0; startStage(); banner = { text: 'Round ' + run.round + '! Everything is faster.', t: 0, dur: 2.6 }; } },
+        { label: 'Endless Tower', go: () => startEndless(1) },
         { label: 'Title Screen', go: () => { mode = 'title'; menuSel = 0; music('title'); } }
       ];
       setMenu(items);
-      drawMenuList(106, 404, 300, 40, items);
+      drawMenuList(106, 398, 300, 36, items);
       if (Math.random() < 0.08) FX('burst', rnd(60, 450), rnd(80, 200), 'confetti', 8);
       if (modeT > 1) menuNav(m, items);
       return;
@@ -7035,6 +7662,7 @@ window.PB = window.PB || {};
     perfAcc += dtR; perfN++;
     if (perfAcc > 2) { const avg = perfAcc / perfN; perfAcc = 0; perfN = 0; try { if (PB.Art && typeof PB.Art.auroraRibbons === 'number') { if (avg > 0.024 && PB.Art.auroraRibbons > 1) PB.Art.auroraRibbons--; } } catch (e) { } }
     try { PB.Input && PB.Input.update && PB.Input.update(); } catch (e) { if (!errs.input) { errs.input = 1; console.error(e); } }
+    seedOn = !!(run && run.daily && mode === 'play');
     if (mode === 'boot') {
       const m = menuIn(), k = inp(0);
       if (m.confirmP || m.pauseP || k.jumpP || k.actP || m.backP) leaveBoot();
@@ -7043,9 +7671,13 @@ window.PB = window.PB || {};
       const m0 = inp(0), m1 = run && run.nPlayers > 1 ? inp(1) : NOIN;
       if ((m0.pauseP || m1.pauseP) && (S.phase === 'play' || S.phase === 'intro')) { mode = 'pause'; menuSel = 0; sfx('pause'); }
       else {
-        acc += dtR; let n = 0;
-        while (acc >= STEP && n < 14) { stepPlay(STEP); acc -= STEP; n++; if (mode !== 'play') break; }
-        if (n >= 14) acc = 0;
+        if (S && S.players) S.players.forEach(p => { const kk = inp(p.i); if (kk.jumpP) p.jbuf = 0.12; if (kk.actP) p.abuf = 0.12; });
+        if (hitstopT > 0) { hitstopT -= dtR; acc = 0; }
+        else {
+          acc += dtR; let n = 0;
+          while (acc >= STEP && n < 14) { stepPlay(STEP); acc -= STEP; n++; if (mode !== 'play') break; }
+          if (n >= 14) acc = 0;
+        }
       }
     } else acc = 0;
     FX('update', dtR);
@@ -7061,6 +7693,7 @@ window.PB = window.PB || {};
       ctx.save(); ctx.translate(sh.x || 0, sh.y || 0);
       drawStage();
       ctx.restore();
+      if (S.dark) drawDark();
       drawHUD(); drawOverlays();
     } else if (mode === 'victory' || mode === 'select' || mode === 'skins' || mode === 'howto' || mode === 'story') {
       // menus draw their own backgrounds
@@ -7069,6 +7702,7 @@ window.PB = window.PB || {};
     if (mode !== 'play') { drawMenus(); if (mode !== 'pause' && mode !== 'gameover') FX('draw', ctx); }
     drawPadNote();
     ctx.restore();
+    try { drawSide(); } catch (e) { if (!errs.side) { errs.side = 1; console.error('side', e); } }
   }
   function leaveBoot() {
     if (mode !== 'boot') return;
@@ -7096,6 +7730,8 @@ window.PB = window.PB || {};
     loadSave();
     canvas = document.getElementById('game');
     ctx = canvas.getContext('2d');
+    sideCv = document.getElementById('side'); sideCtx = sideCv ? sideCv.getContext('2d') : null;
+    try { if (PB.Audio && PB.Audio.isSoft) save.soft = PB.Audio.isSoft(); } catch (e) { }
     resize(); window.addEventListener('resize', resize);
     window.addEventListener('orientationchange', () => setTimeout(resize, 200));
     try { PB.Art && PB.Art.init && PB.Art.init(); } catch (e) { console.error('art init', e); }
@@ -7123,8 +7759,25 @@ window.PB = window.PB || {};
     get mode() { return mode; }, get S() { return S; }, get run() { return run; }, save: () => save,
     start(idx, n) { leaveBoot(); newRun(n || 1, idx || 0); startStage(); },
     skipIntro() { if (S) { S.phase = 'play'; S.phaseT = 0; } },
-    step(sec) { const n = Math.round(sec / STEP); for (let i = 0; i < n; i++) stepPlay(STEP); },
+    step(sec) { const n = Math.round(sec / STEP); for (let i = 0; i < n; i++) { if (mode !== 'play') break; stepPlay(STEP); } },
     errors: errs, surfY: surfY
+  };
+  if (/fttest/.test(location.hash)) PB.Game.test = {
+    get run() { return run; }, get S() { return S; }, get save() { return save; }, get mode() { return mode; }, get perkOffer() { return perkOffer; },
+    startEndless: startEndless, startDaily: startDaily, dailyPlan: dailyPlan, dailyUsed: dailyUsed, todayStr: function () { return todayStr(); },
+    setToday: function (s) { todayForce = s || null; planCache = null; },
+    setSave: function (o) { Object.assign(save, o); writeSave(); },
+    reloadSave: function () { loadSave(); },
+    clearNow: function () { if (S && S.phase === 'play') { if (S.goal.type === 'boss') bossDefeated(); else stageClear(); } },
+    killNow: function () { S.players.forEach(p => kill(p, 'hit')); },
+    hitBoss: function () { if (S.walrus) S.shots.push({ x: 0, y: 0, sx: S.walrus.x, sy: S.walrus.y - 34, t: 0, dur: 0.01, from: 0 }); },
+    offerPerks: function () { offerPerks(() => startStage()); }, pickPerk: pickPerk,
+    chain: chain, hitstopT: function () { return hitstopT; }, mutNames: mutNames,
+    shareText: function () { return run && run.dres ? dailyShareText(run.dres, run.scored) : ''; },
+    maxDrop: maxDrop, rankPreview: rankPreview, perkN: perkN, coachText: coachText, ledgeDanger: ledgeDanger,
+    restart: function () { startStage(); },
+    forceMuts: function (m, floor) { run.forceMuts = true; run.muts = m; if (floor) run.floor = floor; run.pickPending = true; startStage(); },
+    openMode: function (m) { mode = m; menuSel = 0; modeT = 0; }, sideShown: function () { return sideShown; }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
