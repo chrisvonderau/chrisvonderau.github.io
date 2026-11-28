@@ -6190,7 +6190,7 @@ window.PB = window.PB || {};
       else p.inv = 1.8;
       return;
     }
-    p.dead = true; p.deadT = 0; p.st = 'dead'; p.vx = 0; setState(p, 'dead'); p.shield = false; p.pick = 0; p.jbuf = 0; S.deaths++; S.floorHit = true; chainBreak(); hitstop(110);
+    consumeDaily(); p.dead = true; p.deadT = 0; p.st = 'dead'; p.vx = 0; setState(p, 'dead'); p.shield = false; p.pick = 0; p.jbuf = 0; S.deaths++; S.floorHit = true; chainBreak(); hitstop(110);
     sfx(why === 'bonk' ? 'bonk' : 'death'); rumble(p.i, 0.9, 0.6, 400);
     FX('shake', 7); FX('burst', p.x, p.y - 16, 'ice', 22);
     if (S.walrus && S.walrus.state !== 'hurt') { S.walrus.state = 'taunt'; S.walrus.anim = 0; sfx('laugh'); }
@@ -6667,7 +6667,7 @@ window.PB = window.PB || {};
       const frozen = S.freezeT > 0;
       stepGirders(dt);
       S.players.forEach(p => stepPlayer(p, dt));
-      if (S.phase === 'play') { S.players.forEach(trackFloor); chainTick(dt); driveIntensity(dt); coachTick(); }
+      if (S.phase === 'play') { if (run.daily && run.scored && !run.consumed) { run.dailyT = (run.dailyT || 0) + dt; if (run.dailyT >= 20) consumeDaily(); } S.players.forEach(trackFloor); chainTick(dt); driveIntensity(dt); coachTick(); }
       // carry players riding platforms that wrapped
       S.players.forEach(p => { if (p.st === 'ground' && p.s && p.s.plat && p.s.wrapped) { toAir(p, 0); p.takeoffY = p.y; } });
       [S.balls, S.frost, S.crabs, S.puffins].forEach(a => a.forEach(o => { o.frozen = frozen; }));
@@ -6783,6 +6783,7 @@ window.PB = window.PB || {};
   // =====================================================================
   const RANKV = { S: 3, A: 2, B: 1 };
   const rankLetter = (v) => v >= 3 ? 'S' : v === 2 ? 'A' : v === 1 ? 'B' : '';
+  let selPlayers = 1;
   let hitstopT = 0, seedOn = false, perkOffer = null, dailyConfirm = false, planCache = null;
   function hitstop(ms) { hitstopT = Math.max(hitstopT, ms / 1000); }
   function maxDrop() { return run && run.easy ? 150 : MAXDROP; }
@@ -7012,8 +7013,8 @@ window.PB = window.PB || {};
     const go = () => startStage();
     if (f % 3 === 0) offerPerks(go); else go();
   }
-  function startEndless(f0, muts) {
-    newRun(1, 0, { endless: true }); run.floor = f0 || 1; run.pickPending = true; run.results = [];
+  function startEndless(f0, muts, n) {
+    newRun(n || 1, 0, { endless: true }); run.floor = f0 || 1; run.pickPending = true; run.results = [];
     if (muts) { run.muts = muts; run.forceMuts = true; }
     startStage();
   }
@@ -7032,7 +7033,9 @@ window.PB = window.PB || {};
     planCache = { date: dateStr, seed: seed, floors: floors, offers: offers };
     return planCache;
   }
-  function dailyUsed() { const d = save.daily; return !!(d && d.date === todayStr() && (d.started || d.done)); }
+  function dailyUsed() { const d = save.daily; return !!(d && d.date === todayStr() && (d.done || d.consumed === true || (d.consumed === undefined && d.started))); }
+  // The scored attempt is only spent once it is real: first death, 20 s of play, or a cleared floor. Leaving earlier gives the attempt back.
+  function consumeDaily() { if (run && run.daily && run.scored && !run.consumed) { run.consumed = true; if (save.daily && save.daily.date === todayStr()) { save.daily.consumed = true; writeSave(); } } }
   function prepDaily() {
     const pl = run.plan, f = pl.floors[run.floor - 1];
     run.idx = f.idx; run.muts = f.mut.slice(); run.round = effRound();
@@ -7042,11 +7045,11 @@ window.PB = window.PB || {};
     if (scored && dailyUsed()) scored = false; // one scored attempt per day, enforced here as well as in the menu
     newRun(1, 0, { daily: true, scored: !!scored });
     run.plan = dailyPlan(); run.floor = 1; run.results = [];
-    if (scored) { save.daily = { date: todayStr(), started: true, done: false, score: 0, floors: 0, ranks: [], win: false }; writeSave(); }
+    if (scored) { save.daily = { date: todayStr(), started: true, consumed: false, done: false, score: 0, floors: 0, ranks: [], win: false }; run.dailyT = 0; writeSave(); }
     startStage();
   }
   function dailyAdvance() {
-    const f = run.floor; run.results.push(S.rank || 'B'); run.floor++;
+    const f = run.floor; run.results.push(S.rank || 'B'); run.floor++; consumeDaily();
     if (run.scored && save.daily) { save.daily.score = run.score; save.daily.floors = f; save.daily.ranks = run.results.slice(); writeSave(); }
     if (f >= 5) { finishDaily(true); return; }
     if (f === 2 || f === 4) offerPerks(() => startStage(), run.plan.offers[f === 2 ? 0 : 1]); else startStage();
@@ -7055,7 +7058,7 @@ window.PB = window.PB || {};
     const res = { date: todayStr(), score: run.score, floors: run.results.length, win: !!win, ranks: run.results.slice() };
     run.dres = res;
     if (run.scored) {
-      save.daily = Object.assign({ started: true, done: true }, res);
+      save.daily = Object.assign({ started: true, consumed: true, done: true }, res);
       const top = (save.dailyTop || []).concat([res]); top.sort((a, b) => b.score - a.score); save.dailyTop = top.slice(0, 10);
       run.dresIdx = save.dailyTop.indexOf(res);
       writeSave();
@@ -7162,13 +7165,13 @@ window.PB = window.PB || {};
     if (!darkCv) { darkCv = document.createElement('canvas'); darkCv.width = W; darkCv.height = H; }
     const d = darkCv.getContext('2d');
     d.globalCompositeOperation = 'source-over'; d.clearRect(0, 0, W, H);
-    d.fillStyle = 'rgba(2,6,20,0.88)'; d.fillRect(0, 0, W, H);
+    d.fillStyle = 'rgba(2,6,20,0.68)'; d.fillRect(0, 0, W, H);
     d.globalCompositeOperation = 'destination-out';
     for (const p of S.players) {
       if (p.dead) continue;
-      const g = d.createRadialGradient(p.x, p.y - 16, 8, p.x, p.y - 16, 125);
+      const g = d.createRadialGradient(p.x, p.y - 16, 8, p.x, p.y - 16, 160);
       g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.55, 'rgba(0,0,0,0.85)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      d.fillStyle = g; d.beginPath(); d.arc(p.x, p.y - 16, 125, 0, Math.PI * 2); d.fill();
+      d.fillStyle = g; d.beginPath(); d.arc(p.x, p.y - 16, 160, 0, Math.PI * 2); d.fill();
     }
     ctx.drawImage(darkCv, 0, 0);
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -7377,7 +7380,8 @@ window.PB = window.PB || {};
       { label: 'Start Climbing', go: () => { newRun(1, 0); mode = 'story'; modeT = 0; } },
       { label: '2-Player Co-op', go: () => { newRun(2, 0); mode = 'story'; modeT = 0; } },
       { label: 'Endless Tower', note: (save.beaten || save.easy) ? (save.endBest ? 'best ' + save.endBest : 'new') : 'beat the King', disabled: !(save.beaten || save.easy), go: () => startEndless(1) },
-      { label: 'Daily Climb', note: dailyUsed() ? (lastDailyRes() ? 'scored \u2713' : 'started') : 'new', go: () => { mode = 'daily'; menuSel = 0; dailyConfirm = false; } },
+      { label: 'Endless Co-op (2P)', note: (save.beaten || save.easy) ? '' : 'beat the King', disabled: !(save.beaten || save.easy), go: () => startEndless(1, null, 2) },
+      { label: 'Daily Climb', note: dailyUsed() ? (lastDailyRes() ? 'scored \u2713' : 'used') : 'new', go: () => { mode = 'daily'; menuSel = 0; dailyConfirm = false; } },
       { label: 'Stage Select', note: (save.easy ? stageList().length : save.reached + 1) + '/' + stageList().length, go: () => { mode = 'select'; menuSel = 0; menuScroll = 0; } },
       { label: 'Bears', note: gemCount() + ' gems', go: () => { mode = 'skins'; menuSel = Math.max(0, SKINS.findIndex(s => s.id === save.skin)); } },
       { label: 'Difficulty: ' + (save.easy ? 'Easy' : 'Normal'), lr: () => toggleEasy(), go: () => toggleEasy() },
@@ -7417,8 +7421,8 @@ window.PB = window.PB || {};
     if (mode === 'title') {
       drawTitleScene();
       const items = titleItems(); setMenu(items);
-      panel(104, 176, 304, 358);
-      drawMenuList(118, 202, 276, 33, items);
+      panel(104, 172, 304, 370);
+      drawMenuList(118, 194, 276, 31, items);
       txt((save.easy ? 'EASY BEST ' : 'HIGH SCORE ') + pad(save.easy ? save.hiE : save.hi, 6), W / 2, 551, 14, '#ffe39a', 'center', null, 3);
       if (save.beaten || save.easy) txt((save.beaten ? 'Walrus King defeated' : '') + (save.beaten && save.easy ? '  ·  ' : '') + (save.easy ? 'Easy mode: all stages open' : ''), W / 2, 567, 10, '#9dffb0', 'center', 'body', 3);
       menuNav(m, items);
@@ -7428,10 +7432,10 @@ window.PB = window.PB || {};
       art('drawBackground', ctx, 'aurora', T);
       panel(40, 40, 432, 500);
       txt('STAGE SELECT', W / 2, 66, 24, '#fff', 'center', null, 4);
-      txt('practice: pick any open stage, unlimited lives', W / 2, 88, 11, '#cfe6ff', 'center', 'body');
+      txt('practice \u00b7 ' + (selPlayers === 2 ? '2 PLAYERS' : '1 player') + ' (Left/Right to change) \u00b7 unlimited lives', W / 2, 88, 11, selPlayers === 2 ? '#9dffb0' : '#cfe6ff', 'center', 'body');
       const st = stageList();
-      const items = st.map((s, i) => ({ label: s.id + '  ' + s.name, small: true, disabled: !save.easy && i > (save.reached || 0), note: (save.ranks[s.id] ? 'rank ' + save.ranks[s.id] + '  ' : '') + (save.att[s.id] ? save.att[s.id] + 'x  ' : '') + (s.kind === 'test' ? 'test' : s.kind === 'boss' ? 'boss' : '') + (save.gems[s.id] ? ' ◆' : ''), go: () => { newRun(1, i, { practice: true }); startStage(); } }));
-      items.push({ label: 'Back', small: true, go: () => { mode = 'title'; menuSel = 4; } });
+      const items = st.map((s, i) => ({ label: s.id + '  ' + s.name, small: true, disabled: !save.easy && i > (save.reached || 0), note: (save.ranks[s.id] ? 'rank ' + save.ranks[s.id] + '  ' : '') + (save.att[s.id] ? save.att[s.id] + 'x  ' : '') + (s.kind === 'test' ? 'test' : s.kind === 'boss' ? 'boss' : '') + (save.gems[s.id] ? ' ◆' : ''), lr: () => { selPlayers = 3 - selPlayers; }, go: () => { newRun(selPlayers, i, { practice: true }); startStage(); } }));
+      items.push({ label: 'Back', small: true, go: () => { mode = 'title'; menuSel = 5; } });
       setMenu(items);
       const vis = 14; if (menuSel < menuScroll) menuScroll = menuSel; if (menuSel >= menuScroll + vis) menuScroll = menuSel - vis + 1;
       const shown = items.slice(menuScroll, menuScroll + vis);
@@ -7440,7 +7444,7 @@ window.PB = window.PB || {};
       menuRects.forEach(r => r.i += menuScroll);
       menuSel = realSel;
       txt(save.easy ? 'Easy mode: every stage and the boss are open' : 'Locked stages open as you reach them', W / 2, 525, 11, 'rgba(210,230,255,0.7)', 'center', 'body');
-      if (m.backP) { mode = 'title'; menuSel = 4; sfx('back'); return; }
+      if (m.backP) { mode = 'title'; menuSel = 5; sfx('back'); return; }
       menuNav(m, items);
       return;
     }
@@ -7450,7 +7454,7 @@ window.PB = window.PB || {};
       txt('CHOOSE YOUR BEAR', W / 2, 70, 24, '#fff', 'center', null, 4);
       txt('Hidden gems found: ' + gemCount() + ' / 12', W / 2, 98, 13, '#e5c8ff', 'center', 'body');
       const items = SKINS.map(s => ({ label: (gemCount() >= s.need ? '' : 'Locked: ') + s.name + (save.skin === s.id ? '  ✓' : ''), small: true, disabled: gemCount() < s.need, go: () => { save.skin = s.id; writeSave(); } }));
-      items.push({ label: 'Back', small: true, go: () => { mode = 'title'; menuSel = 5; } });
+      items.push({ label: 'Back', small: true, go: () => { mode = 'title'; menuSel = 6; } });
       setMenu(items);
       SKINS.forEach((s, i) => {
         const x = 96 + i * 107, y = 230;
@@ -7460,7 +7464,7 @@ window.PB = window.PB || {};
         txt(gemCount() >= s.need ? s.name : s.note, x, y + 18, 9, i === menuSel ? '#fff' : 'rgba(210,230,255,0.7)', 'center', 'body');
       });
       drawMenuList(80, 300, 352, 36, items);
-      if (m.backP) { mode = 'title'; menuSel = 5; sfx('back'); return; }
+      if (m.backP) { mode = 'title'; menuSel = 6; sfx('back'); return; }
       menuNav(m, items);
       return;
     }
@@ -7490,8 +7494,8 @@ window.PB = window.PB || {};
       L.forEach((r, i) => { const y = 100 + i * 28; if (!r[0]) return; txt(r[0], 52, y, 14, '#ffe39a', 'left'); txt(r[1], 160, y, 11, '#e2f1ff', 'left', 'body'); });
       txt('Press A, Enter or tap to go back', W / 2, 524, 12, '#9fd0ff', 'center', 'body');
       menuRects = [{ x: 0, y: 0, w: W, h: H, i: 0 }];
-      setMenu([{ label: '', go: () => { mode = 'title'; menuSel = 9; } }]); menuSel = 0;
-      if (m.confirmP || m.backP) { if (performance.now() - lastPointerAct > 300) { sfx('back'); mode = 'title'; menuSel = 9; } }
+      setMenu([{ label: '', go: () => { mode = 'title'; menuSel = 10; } }]); menuSel = 0;
+      if (m.confirmP || m.backP) { if (performance.now() - lastPointerAct > 300) { sfx('back'); mode = 'title'; menuSel = 10; } }
       return;
     }
     if (mode === 'perks' && perkOffer) {
@@ -7543,11 +7547,11 @@ window.PB = window.PB || {};
         { label: used ? 'Scored run: used today' : dailyConfirm ? 'Tap again: start your ONE scored run!' : 'Start Scored Run (one per day)', disabled: used, go: () => { if (!dailyConfirm) { dailyConfirm = true; return; } dailyConfirm = false; startDaily(true); } },
         { label: 'Practice Run (unscored)', go: () => { dailyConfirm = false; startDaily(false); } },
         { label: 'Copy Today\u2019s Result', disabled: !done, go: () => copyText(dailyShareText(done, true)) },
-        { label: 'Back', go: () => { dailyConfirm = false; mode = 'title'; menuSel = 3; } }
+        { label: 'Back', go: () => { dailyConfirm = false; mode = 'title'; menuSel = 4; } }
       ];
       setMenu(items);
       drawMenuList(60, 436, 392, 31, items.map(it => Object.assign({ small: true }, it)));
-      if (m.backP) { dailyConfirm = false; mode = 'title'; menuSel = 3; sfx('back'); return; }
+      if (m.backP) { dailyConfirm = false; mode = 'title'; menuSel = 4; sfx('back'); return; }
       menuNav(m, items);
       return;
     }
