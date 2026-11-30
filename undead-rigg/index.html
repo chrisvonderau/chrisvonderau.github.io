@@ -122,9 +122,9 @@ function store(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(
 const KY=0.7,ZK=0.9;
 const WW=2800,WH=2000;
 const MODES={
- easy:{name:'EASY',hp:6,spd:0.68,tele:1.6,hack:1/6,promptT:7,promptLen:2,prompts:[0.5],retries:Infinity,autoRevive:3.5,evilHp:0.55,maxCharging:1,scoreMul:1,plantT:0.7,escapeT:50,vehHp:1.8,gunTele:1.8,respawn:16,maxEvil:3,lanesAlways:true,bombs:6,flares:5,aiSkill:1},
- normal:{name:'NORMAL',hp:4,spd:1,tele:1.0,hack:1/10,promptT:3.6,promptLen:3,prompts:[0.33,0.7],retries:3,autoRevive:0,evilHp:1,maxCharging:2,scoreMul:1.5,plantT:1.2,escapeT:34,vehHp:1,gunTele:1.05,respawn:11,maxEvil:4,lanesAlways:false,bombs:4,flares:3,aiSkill:0.9},
- hard:{name:'HARD',hp:3,spd:1.16,tele:0.7,hack:1/13,promptT:2.6,promptLen:4,prompts:[0.25,0.5,0.8],retries:1,autoRevive:0,evilHp:1.3,maxCharging:3,scoreMul:2.2,plantT:1.6,escapeT:26,vehHp:0.8,gunTele:0.75,respawn:8,maxEvil:5,lanesAlways:false,bombs:3,flares:2,aiSkill:0.82}
+ easy:{name:'EASY',hp:6,spd:0.68,tele:1.6,hack:1/6,promptT:7,promptLen:2,prompts:[0.22,0.62],retries:Infinity,autoRevive:3.5,evilHp:0.55,maxCharging:1,scoreMul:1,plantT:0.7,escapeT:50,vehHp:1.8,gunTele:1.8,respawn:16,maxEvil:3,lanesAlways:true,bombs:6,flares:5,aiSkill:1},
+ normal:{name:'NORMAL',hp:4,spd:1,tele:1.0,hack:1/10,promptT:3.6,promptLen:3,prompts:[0.16,0.38,0.62,0.84],retries:3,autoRevive:0,evilHp:1,maxCharging:2,scoreMul:1.5,plantT:1.2,escapeT:34,vehHp:1,gunTele:1.05,respawn:11,maxEvil:4,lanesAlways:false,bombs:4,flares:3,aiSkill:0.9},
+ hard:{name:'HARD',hp:3,spd:1.16,tele:0.7,hack:1/13,promptT:2.6,promptLen:4,prompts:[0.12,0.28,0.46,0.64,0.82],retries:1,autoRevive:0,evilHp:1.3,maxCharging:3,scoreMul:2.2,plantT:1.6,escapeT:26,vehHp:0.8,gunTele:0.75,respawn:8,maxEvil:5,lanesAlways:false,bombs:3,flares:2,aiSkill:0.82}
 };
 // ---------- map (world units; y grows toward the camera) ----------
 const BOUND={x0:60,y0:150,x1:WW-60,y1:1930};
@@ -149,6 +149,7 @@ const TERMS=[
  [{x:420,y:1250,n:'WEIGH STATION'},{x:700,y:1100,n:'SIGN CONTROLLER'},{x:2180,y:700,n:'TANK FARM VALVE'}],
  [{x:1990,y:330,n:'SATELLITE DISH'},{x:1500,y:1330,n:'TRANSFORMER'},{x:1000,y:1380,x2:1200,y2:1380,n:'COMET RELAY',twin:true}]
 ];
+const HACK_R=200;
 const CHARGES=[{x:2200,y:500,n:'TANK FARM'},{x:1160,y:935,n:'GAS CANOPY'},{x:1400,y:515,n:'DINER'}];
 const DRIVE_SPOTS={pickup:[900,1290,0],forklift:[520,720,0],tow:[300,1080,0],gun:[2060,1330,Math.PI],tanker:[2450,1520,-Math.PI/2]};
 // ---------- vehicle specs ----------
@@ -840,9 +841,9 @@ function vehChars(v,dt){
   const fast=v.spd>75&&!v.wreck;
   const friendly=v.driver&&c.kind==='player';
   if(fast&&!friendly&&c.state!=='down'&&c.state!=='ko'){
-   if(v.type==='steam'&&o.lx>v.L*0.15){if(flatten(c)){addP({k:'flash',x:c.x,y:c.y,z:10,r:30,t:0.1});}}
+   if(v.type==='steam'&&o.lx>v.L*0.15){if(flatten(c)){addP({k:'flash',x:c.x,y:c.y,z:10,r:30,t:0.1});if(c.kind!=='player'&&v.driver)teamHitLocal(c,v);}}
    else{const nx=v.vx/v.spd,ny=v.vy/v.spd;const side=o.ly>0?1:-1;const s=Math.sin(v.a),cc=Math.cos(v.a);const kx=nx*0.8+(-s)*side*0.6,ky=ny*0.8+cc*side*0.6;
-    if(hitChar(c,kx,ky,Math.min(700,260+v.spd*0.7),{dmg:G.modeKey==='easy'&&c.kind==='player'?1:1})){shakeIt(10);AU.crunch(0.4);gore(c.x,c.y,c.kind==='player'?0.8:1.5,kx,ky);AU.splat&&AU.splat();v.gore=Math.min(6,(v.gore||0)+1);if(c.kind!=='player'&&Math.random()<0.5)pop(c.x,c.y-20,pick(['ROADKILL!','SPLAT!','SPLATTER!']),'#ff3040');if(v.side==='evil'&&c.kind==='player'&&Math.random()<0.4)cbSay(pick(['Ten-four, good buddy. Got one.','Speed bump!','Beep beep.','Hood ornament acquired.']));}}
+    if(hitChar(c,kx,ky,Math.min(700,260+v.spd*0.7),{dmg:G.modeKey==='easy'&&c.kind==='player'?1:1})){shakeIt(10);AU.crunch(0.4);gore(c.x,c.y,c.kind==='player'?0.8:1.5,kx,ky);AU.splat&&AU.splat();v.gore=Math.min(6,(v.gore||0)+1);if(c.kind!=='player'){if(v.driver)teamHitLocal(c,v);else if(Math.random()<0.5)pop(c.x,c.y-20,pick(['ROADKILL!','SPLAT!','SPLATTER!']),'#ff3040');}if(v.side==='evil'&&c.kind==='player'&&Math.random()<0.4)cbSay(pick(['Ten-four, good buddy. Got one.','Speed bump!','Beep beep.','Hood ornament acquired.']));}}
   }
   if(c.state!=='air'){ // push out along the shortest axis
    const ca=Math.cos(v.a),sa=Math.sin(v.a);const ex=v.L/2+14-Math.abs(o.lx),ey=v.Wd/2+14-Math.abs(o.ly);
@@ -884,6 +885,18 @@ function areaDamage(x,y,R,size,src){
 function damageTank(x,y){/* tank farm is armored until the finale; just sparks */sparks(x,y,80,10,260);}
 function later(t,f){G.timers.push({t,f});}
 function tickTimers(dt){for(let i=G.timers.length-1;i>=0;i--){const tm=G.timers[i];tm.t-=dt;if(tm.t<=0){G.timers.splice(i,1);tm.f();}}}
+function teamHitLocal(c,v){
+ if(c.kind==='player'||!v||!v.driver||c.teamHit)return;
+ c.teamHit=true;if(!c.countedLost){G.stats.lost++;c.countedLost=true;}
+ const pen=400;G.score=Math.max(0,G.score-pen);
+ let msg='YOU HIT A LOCAL! -'+pen+'  LOST RESCUE';
+ if(G.state==='escape'){G.escapeT=Math.max(0,G.escapeT-5);msg='YOU HIT A LOCAL! -'+pen+'  -5s';}
+ pop(c.x,c.y-24,msg,'#ff3040');G.lastLocalHit={pen,lost:true,escapeCut:G.state==='escape'?5:0,text:msg};
+}
+function checkTankerPlant(v,p){
+ if(!v||v.type!=='tanker'||v.wreck||v.tankerSet||G.state!=='plant'||!G.charges)return;
+ for(let i=0;i<G.charges.length;i++){const c=G.charges[i];if(c.planted)continue;if(dist(v.x,v.y,c.x,c.y)<330){v.tankerSet=true;later(0.9,()=>{if(!v.wreck)destroyVeh(v,{kind:'tankerBomb'});plantCharge(i,true);});if(p)say(p,'RUN! It is gonna BLOW!');return;}}
+}
 // ---------- drivables ----------
 function spawnDrivable(dtype){
  const sp=DRIVE_SPOTS[dtype];if(!sp)return;
@@ -907,7 +920,7 @@ function exitVeh(p){
  let ok=false;for(const sg of [1,-1]){const x=v.x-s*(v.Wd/2+30)*sg,y=v.y+c*(v.Wd/2+30)*sg;if(!pointSolid(x,y,16)){p.x=x;p.y=y;ok=true;break;}}
  if(!ok){p.x=v.x-c*(v.L/2+30);p.y=v.y-s*(v.L/2+30);}
  v.driver=null;v.state='parked';p.drive=null;p.state='ok';p.inv=0.6;p.z=0;p.vz=260;p.squash=-0.3;AU.boing();
- if(v.type==='tanker'&&dist(v.x,v.y,CHARGES[0].x,CHARGES[0].y)<330&&G.state==='plant'){later(0.9,()=>{if(!v.wreck){destroyVeh(v,{kind:'tankerBomb'});plantCharge(0,true);}});say(p,'RUN! It is gonna BLOW!');}
+ checkTankerPlant(v,p);
 }
 // ---------- throws / shots / props ----------
 function throwItem(p,kind){
@@ -957,10 +970,13 @@ function updatePlayer(p,dt,inp){
  if(p.state==='drive'){driveUpdate(p,inp,dt);p.prev={A:inp.A,B:inp.B,X:inp.X,Y:inp.Y};return;}
  if(p.state==='ok'){
   const myPrompt=G.terms.find(t=>t.prompt&&t.prompt.owner===p&&!t.prompt.ai);
-  p.hacking=null;p.reviving=null;p.planting=null;
+  const wasHack=p.hacking;p.reviving=null;p.planting=null;
   let tgt={k:null};if(inp.A)tgt=interactTarget(p);
-  const busy=tgt.k==='hack'||tgt.k==='plant'||tgt.k==='revive';
-  const sp=255*(busy?0.2:1)*(p.z>0?1.05:1);
+  if(inp.A&&tgt.k==='hack'){p.hacking=tgt.t;p.hackPad=tgt.pad;}
+  else if(wasHack&&!wasHack.done){const pads=termPads(wasHack);const pad=pads[p.hackPad]||pads[0];p.hacking=dist(p.x,p.y,pad[0],pad[1]+26)<HACK_R?wasHack:null;}
+  else p.hacking=null;
+  const busy=tgt.k==='plant'||tgt.k==='revive';
+  const sp=255*(p.hacking?0.5:busy?0.2:1)*(p.z>0?1.05:1);
   p.vx=lerp(p.vx,inp.mx*sp,Math.min(1,dt*12));p.vy=lerp(p.vy,inp.my*sp,Math.min(1,dt*12));
   if(Math.hypot(inp.mx,inp.my)>0.15)p.face=Math.atan2(inp.my,inp.mx);
   if(p.z>0||p.vz>0){p.vz-=1500*dt;p.z+=p.vz*dt;if(p.z<=0){p.z=0;p.vz=0;p.squash=0.35;puff(p.x,p.y+3,2,'dust',12,0.5,8);}}
@@ -975,9 +991,9 @@ function updatePlayer(p,dt,inp){
   }
   if(p.state==='ok'&&inp.A){
    if(tgt.k==='revive'){p.reviving=tgt.q;tgt.q.revive+=dt/1.3*(p.role==='lookout'?1.5:1);if(tgt.q.revive>=1)reviveChar(tgt.q,p);}
-   else if(tgt.k==='hack'){p.hacking=tgt.t;p.hackPad=tgt.pad;p.face=-Math.PI/2;}
+   else if(tgt.k==='hack'){p.hacking=tgt.t;p.hackPad=tgt.pad;}
    else if(tgt.k==='plant'){p.planting=tgt.i;const c=G.charges[tgt.i];c.prog+=dt/m.plantT;if(Math.random()<dt*10)AU.hackTick();if(c.prog>=1)plantCharge(tgt.i);}
-   else if(edge(p,inp,'A')&&p.z<=0){p.vz=430;p.z=0.1;p.squash=-0.35;AU.boing();}
+   else if(!p.hacking&&edge(p,inp,'A')&&p.z<=0){p.vz=430;p.z=0.1;p.squash=-0.35;AU.boing();}
   }
   charAnim(p,dt,Math.hypot(p.vx,p.vy));
  }else if(p.state==='dive'){
@@ -1014,6 +1030,7 @@ function driveUpdate(p,inp,dt){
  if(v.type==='gun'){if(inp.B){v.fireT=(v.fireT||0)-dt;if(v.fireT<=0){v.fireT=0.13;const tp=turretPos(v);fireShot(tp[0]+Math.cos(v.turret)*60,tp[1]+Math.sin(v.turret)*60,v.turret,'team',0.04);}}}
  else if(edge(p,inp,'B')){AU.horn(v.type==='forklift'?'forklift':v.type==='tow'?'tow':v.type==='tanker'?'tanker':'pickup');for(const n of G.npcs)if(n.state==='ok'&&dist(n.x,n.y,v.x,v.y)<320){n.vz=380;n.mode='flee';n.fleeT=2;}}
  if(p.human&&v.type==='tanker'&&G.state==='plant'&&!p.tankTip){p.tankTip=true;}
+ checkTankerPlant(v,p);
 }
 // ---------- terminals ----------
 function updateTerms(dt){
@@ -1022,7 +1039,7 @@ function updateTerms(dt){
   const hs=G.players.filter(p=>p.hacking===t);
   if(t.prompt){t.prompt.t-=dt;const o=t.prompt.owner;
    if(t.prompt.ai){if(t.prompt.t<t.prompt.T-0.7)promptOK(t);}
-   else if(t.prompt.t<=0||o.hacking!==t&&o.state!=='ok')promptFail(t);
+   else if(t.prompt.t<=0||o.hacking!==t||o.state!=='ok')promptFail(t);
    continue;}
   if(!hs.length)continue;
   let rate=0;
@@ -1063,7 +1080,7 @@ function updateNPC(n,dt){
  if(n.state==='air'){airPhys(n,dt);return;}
  if(n.state==='flat'){if(n.st>1.4){n.state='ok';n.squash=-0.6;AU.pop();n.mode='exit';}return;}
  if(n.state==='hooked')return;
- if(n.state==='ko'){if(n.st>2.2){if(Math.random()<0.5){n.state='ok';n.mode='exit';n.inv=1;say(n,pick(['I am OK!','Nothing broken! ...I think.','I quit this job!']));}else{n.state='gone';puff(n.x,n.y,4,'dust',36,1,20);puff(n.x+10,n.y,4,'dust',26,0.9,30);AU.poof();G.stats.lost++;}}return;}
+ if(n.state==='ko'){if(n.st>2.2){if(Math.random()<0.5){n.state='ok';n.mode='exit';n.inv=1;say(n,pick(['I am OK!','Nothing broken! ...I think.','I quit this job!']));}else{n.state='gone';puff(n.x,n.y,4,'dust',36,1,20);puff(n.x+10,n.y,4,'dust',26,0.9,30);AU.poof();if(!n.countedLost){G.stats.lost++;n.countedLost=true;}}}return;}
  if(n.state!=='ok')return;
  if(n.z>0||n.vz>0){n.vz-=1500*dt;n.z+=n.vz*dt;if(n.z<=0){n.z=0;n.vz=0;}}
  let threat=null,td=420;for(const v of G.vehicles){if(v.wreck||v.side!=='evil'||G.sysDown)continue;const d=dist(n.x,n.y,v.x,v.y);if(d<td){td=d;threat=v;}}
@@ -1275,7 +1292,9 @@ function allyAI(p,dt){
   else{const h=hackers.reduce((a,b)=>dist(p.x,p.y,a.x,a.y)<dist(p.x,p.y,b.x,b.y)?a:b);const ht=h.aiTerm||G.terms.find(q=>!q.done);
    if(ht&&ht.twin&&dist(h.x,h.y,ht.x,ht.y)<500){t=ht;pad=1;}
    else{const ox=Math.cos(G.time*0.4+p.id)*130,oy=Math.sin(G.time*0.4+p.id)*90+40;gx=h.x+ox;gy=h.y+oy;arrive=60;}}
-  if(t){p.aiTerm=t;p.aiPad=pad;const pd=termPads(t)[pad];gx=pd[0];gy=pd[1]+28;if(dist(p.x,p.y,gx,gy)<44)hold=true;}
+  if(t){p.aiTerm=t;p.aiPad=pad;const pd=termPads(t)[pad];
+   if(p.hacking===t||dist(p.x,p.y,pd[0],pd[1]+28)<44){const ang=G.time*2.2+p.id;gx=pd[0]+Math.cos(ang)*36;gy=pd[1]+28+Math.sin(ang)*32;arrive=8;hold=true;}
+   else{gx=pd[0];gy=pd[1]+28;}}
  }
  else if(G.state==='cleared'||G.state==='wavebreak'){gx=null;}
  if(gx===null&&hum&&!downed&&dist(p.x,p.y,hum.x,hum.y)>150){gx=hum.x+60;gy=hum.y+40;arrive=70;}
@@ -1289,12 +1308,12 @@ function allyAI(p,dt){
   if(d<v.L*0.6+70&&v.spd>60){ax+=(p.x-v.x)/d;ay+=(p.y-v.y)/d;}
  }
  for(const s of G.shots){if(s.side!=='evil')continue;if(dist(p.x,p.y,s.x,s.y)<160){ax+=-s.vy/1150*1.5;ay+=s.vx/1150*1.5;}}
- if(gx!==null&&!p.drive){const w=routeAround(p,gx,gy);if(w){gx=w[0];gy=w[1];arrive=6;}}
+ if(gx!==null&&!p.drive&&!p.hacking){const w=routeAround(p,gx,gy);if(w){gx=w[0];gy=w[1];arrive=6;}}
  if(gx!==null){const dx=gx-p.x,dy=gy-p.y,d=Math.hypot(dx,dy);if(d>arrive){o.mx=dx/d;o.my=dy/d;}}
  const danger=Math.hypot(ax,ay)>0.3;
  if(danger){o.mx+=ax;o.my+=ay;hold=false;}
  const l=Math.hypot(o.mx,o.my);if(l>1){o.mx/=l;o.my/=l;}
- if(hold&&!danger){o.A=true;o.mx*=0.3;o.my*=0.3;}
+ if(hold&&!danger){o.A=true;if(!p.hacking){o.mx*=0.3;o.my*=0.3;}}
  if(dive&&p.diveCd<=0){o.X=!(p.prev&&p.prev.X);if(p.aiDive!==undefined){o.mx=Math.cos(p.aiDive);o.my=Math.sin(p.aiDive);}}
  // unstick
  p.aiStT=(p.aiStT||0)+dt;if(p.aiStT>0.8){const mv=dist(p.x,p.y,p.aiSx||0,p.aiSy||0);if(l>0.5&&mv<14&&!hold)p.aiUn=0.5;p.aiStT=0;p.aiSx=p.x;p.aiSy=p.y;}
@@ -1480,7 +1499,8 @@ function step(dt){
   case 'plant':if(!alive)wipe();break;
   case 'escape':{G.escapeT-=dt;if(Math.floor(G.escapeT)!==Math.floor(G.escapeT+dt)&&G.escapeT<10&&G.escapeT>0)AU.beep(true);
    const team=G.players.filter(p=>p.state!=='gone'&&p.state!=='down');const safe=team.filter(p=>dist(p.x,p.y,ESCAPE.x,ESCAPE.y)<ESCAPE.r+40);
-   if((team.length&&safe.length===team.length)||G.escapeT<=0){G.escapeLeft=Math.max(0,G.escapeT);startBlast();}
+   if(team.length&&safe.length===team.length){G.escapeLeft=Math.max(0,G.escapeT);startBlast();}
+   else if(G.escapeT<=0){if(G.modeKey==='easy'){G.escapeLeft=0;startBlast();}else wipe('escape');}
    else if(!alive)wipe();break;}
   case 'blast':break;
   case 'wipe':if(G.stateT>2.8){
@@ -1488,7 +1508,7 @@ function step(dt){
     if(G.retries>0){G.retries--;
      if(G.charges.length&&G.night>=3&&G.finaleOn){const keep=G.charges.map(c=>c.planted);startFinale();G.charges.forEach((c,i)=>{c.planted=keep[i];c.prog=keep[i]?1:0;});if(G.charges.every(c=>c.planted)){G.state='escape';G.escapeT=G.mode.escapeT;}}
      else startNight(G.night,true);}
-    else gameOver('THE MACHINES WIN','Your crew fell on '+(G.finaleOn?'the finale':'night '+G.night)+'.');}break;
+    else gameOver('THE MACHINES WIN',G.wipeWhy==='escape'?'The Lucky Gator blew before you reached Highway 17.':'Your crew fell on '+(G.finaleOn?'the finale':'night '+G.night)+'.');}break;
   case 'endless':if(G.terms.every(t=>t.done)){addScore(1500+500*G.wave);G.state='wavebreak';G.stateT=0;G.sysDown=true;AU.terminalDone();AU.sputter();banner('WAVE '+G.wave+' CLEARED','Next wave incoming...');}else if(!alive)wipe();break;
   case 'wavebreak':if(G.stateT>4)startWave();break;
  }
@@ -1498,7 +1518,9 @@ function step(dt){
  const L=[];for(const v of G.vehicles){if(v.wreck||(v.side==='drive'&&!v.driver))continue;if(G.sysDown&&v.side==='evil')continue;L.push({id:v.id,type:v.type==='tow'&&v.side==='drive'?'tow':v.type,x:v.x,y:v.y,vx:v.vx,vy:v.vy,rpm:v.rpm});}
  AU.engines(L,G.cam.x,G.cam.y/KY);
 }
-function wipe(){G.state='wipe';G.stateT=0;AU.sputter();banner('CREW DOWN',G.endless?'':G.retries===Infinity?'Easy mode: back in 3...':G.retries>0?'Retries left: '+G.retries:'No retries left');cbSay(pick(['Ten-four. Road kill.','Who is laughing now? ME. I have a grille.','Back of the line, good buddy.']));}
+function wipe(why){G.state='wipe';G.stateT=0;G.wipeWhy=why||'crew';AU.sputter();
+ if(why==='escape'){banner('TOO LATE','You did not make it to Highway 17');cbSay('Told you nobody leaves, good buddy.');}
+ else{banner('CREW DOWN',G.endless?'':G.retries===Infinity?'Easy mode: back in 3...':G.retries>0?'Retries left: '+G.retries:'No retries left');cbSay(pick(['Ten-four. Road kill.','Who is laughing now? ME. I have a grille.','Back of the line, good buddy.']));}}
 function updateCam(dt){
  if(window.__DR_CAM){const o=window.__DR_CAM;G.cam.x=o.x;G.cam.y=o.y;G.cam.z=o.z;return;}
  const hum=G.players.filter(p=>p.human&&p.state!=='gone');const F=hum.length?hum:G.players;
@@ -2035,7 +2057,7 @@ function drawWorldUI(c,now){
   if(p.human&&!BOT[p.input]){let pr=null;
    if(p.state==='drive')pr=[['Y','HOP OUT'],[p.drive.type==='gun'?'B':'A',p.drive.type==='gun'?'FIRE':'BOOST']];
    else if(p.state==='hooked')pr=[['A','MASH TO ESCAPE']];
-   else if(p.state==='ok'){const it=interactTarget(p);if(it.k==='hack')pr=[['A','HOLD: HACK']];else if(it.k==='revive')pr=[['A','HOLD: REVIVE']];else if(it.k==='plant')pr=[['A','HOLD: PLANT']];else{const dv=nearDrivable(p);if(dv)pr=[['Y','DRIVE '+dv.label]];}}
+   else if(p.state==='ok'){if(p.hacking)pr=[['A','HACKING \u00b7 MOVE OK']];else{const it=interactTarget(p);if(it.k==='hack')pr=[['A','HACK']];else if(it.k==='revive')pr=[['A','HOLD: REVIVE']];else if(it.k==='plant')pr=[['A','HOLD: PLANT']];else{const dv=nearDrivable(p);if(dv)pr=[['Y','DRIVE '+dv.label]];}}}
    if(pr&&!G.terms.some(t=>t.prompt&&t.prompt.owner===p)){let yy=y-30;for(const [k,l] of pr){promptPill(c,x,yy,k,l,p);yy-=38;}}}
  }
  // speech bubbles
@@ -2049,7 +2071,7 @@ function objectiveText(){
  if(G.state==='escape')return 'RUN to Highway 17!';
  if(G.state==='blast')return 'KA-BOOM.';
  if(G.state==='cleared'||G.state==='wavebreak')return 'System offline!';
- if(G.state==='wipe')return 'Crew down...';
+ if(G.state==='wipe')return G.wipeWhy==='escape'?'Too late \u2014 you missed Highway 17':'Crew down...';
  const left=G.terms.filter(t=>!t.done).length;return 'Hack the system \u00b7 '+(3-left)+'/3 nodes down';
 }
 function drawHUD(c,now){
@@ -2219,7 +2241,7 @@ syncLobby();requestAnimationFrame(frame);
 // ---------- test / debug hooks (local only, no network) ----------
 window.__DR3={
  get G(){return G;},cfg,BOT,MODES,PERF,
- state(){if(!G)return {screen:curOv||'none'};return {screen:curOv||'game',state:G.state,night:G.night,wave:G.wave,endless:!!G.endless,score:G.score,terms:G.terms.map(t=>+t.prog.toFixed(2)),charges:G.charges.map(c=>c.planted),players:G.players.map(p=>({n:p.name,role:p.role,hp:p.hp,st:p.state,x:Math.round(p.x),y:Math.round(p.y),drive:p.drive?p.drive.type:null})),vehicles:G.vehicles.map(v=>({t:v.type,side:v.side,hp:+v.hp.toFixed(1),st:v.state,wreck:v.wreck,x:Math.round(v.x),y:Math.round(v.y),driver:v.driver?v.driver.name:null})),npcs:G.npcs.length,parts:G.parts.length,booms:G.booms||0,au:{...AU.counts},dop:AU.dop,stats:{...G.stats},paused:!!G.paused,cam:{x:Math.round(G.cam.x),y:Math.round(G.cam.y),z:+G.cam.z.toFixed(2)},pops:G.pops.length,bubbles:G.bubbles.length,ruined:G.ruined,retries:G.retries};},
+ state(){if(!G)return {screen:curOv||'none'};return {screen:curOv||'game',state:G.state,night:G.night,wave:G.wave,endless:!!G.endless,score:G.score,terms:G.terms.map(t=>+t.prog.toFixed(2)),charges:G.charges.map(c=>c.planted),players:G.players.map(p=>({n:p.name,role:p.role,hp:p.hp,st:p.state,x:Math.round(p.x),y:Math.round(p.y),drive:p.drive?p.drive.type:null})),vehicles:G.vehicles.map(v=>({t:v.type,side:v.side,hp:+v.hp.toFixed(1),st:v.state,wreck:v.wreck,x:Math.round(v.x),y:Math.round(v.y),driver:v.driver?v.driver.name:null})),npcs:G.npcs.length,parts:G.parts.length,booms:G.booms||0,au:{...AU.counts},dop:AU.dop,stats:{...G.stats},paused:!!G.paused,cam:{x:Math.round(G.cam.x),y:Math.round(G.cam.y),z:+G.cam.z.toFixed(2)},pops:G.pops.map(q=>q.text),banner:G.banner?{t1:G.banner.t1,t2:G.banner.t2}:null,bubbles:G.bubbles.length,ruined:G.ruined,retries:G.retries,escapeT:G.escapeT,wipeWhy:G.wipeWhy||null,lastLocalHit:G.lastLocalHit||null,hack:G.players.map(q=>q.hacking?q.hacking.n:null)};},
  attract:()=>ATT?{steps:ATT.attractSteps,veh:ATT.vehicles.length}:null,
  begin:beginGame,startNight:n=>startNight(n),finale:()=>{G.night=3;startFinale();},explodeAt:(x,y,s)=>explode(x,y,s||2,null),toLobby,
  speed(s){window.__DR_SPEED=s;}
