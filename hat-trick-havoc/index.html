@@ -2075,6 +2075,7 @@ function endIntermission(){
   if(!UI.show)return; UI.show=null; $('skip').classList.remove('on');
   try{speechSynthesis.cancel();}catch(e){}
   if(!G)return;
+  if(UI.showtest&&UI.showtest<4){UI.showtest++;G.state='pend';startIntermission(1);return;}
   for(const s of G.sk)if(s._hid){s.onIce=true;delete s._hid;}
   G.ref.show=1; beginNextPeriod(); syncInput(); showTouch(isTouch&&PL[0].pad==null&&UI.inGame);
 }
@@ -2110,9 +2111,13 @@ function person(x,y,sc,shirt,skin,hair,opt={}){ // little cartoon person in scre
   const lp=opt.legs||0;cx.beginPath();cx.moveTo(-4,-14);cx.lineTo(-5+lp,0);cx.moveTo(4,-14);cx.lineTo(5-lp,0);cx.stroke();
   cx.fillStyle=shirt;rrPath(cx,-8,-34,16,22,5);cx.fill();
   const ar=opt.arms||0;cx.strokeStyle=shirt;cx.lineWidth=4;cx.beginPath();cx.moveTo(-7,-30);cx.lineTo(-13,-30+12-ar*24);cx.moveTo(7,-30);cx.lineTo(13,-30+12-ar*24);cx.stroke();
-  cx.fillStyle=skin;cx.beginPath();cx.arc(0,-42,8,0,7);cx.fill();
-  cx.fillStyle=hair;cx.beginPath();cx.arc(0,-45,8,Math.PI,0);cx.fill();
-  cx.fillStyle='#111';cx.fillRect(2,-43,2,2);
+  cx.fillStyle=skin;cx.beginPath();cx.arc(0,-42,8.5,0,7);cx.fill();
+  cx.fillStyle=hair;cx.beginPath();cx.arc(0,-45,8.6,Math.PI*1.02,-0.02);cx.fill();
+  if(opt.cap){cx.fillStyle=opt.cap;cx.beginPath();cx.arc(0,-46,8.8,Math.PI,0);cx.fill();cx.fillRect(0,-47,12,3);}
+  cx.fillStyle='#111';cx.beginPath();cx.arc(0.5,-43,1.25,0,7);cx.arc(5,-43,1.25,0,7);cx.fill();
+  if(opt.glasses){cx.strokeStyle='#222';cx.lineWidth=0.9;cx.beginPath();cx.arc(0.5,-43,2.6,0,7);cx.moveTo(7.6,-43);cx.arc(5,-43,2.6,0,7);cx.stroke();}
+  cx.fillStyle='rgba(255,110,110,.45)';cx.beginPath();cx.arc(-2.5,-39.5,1.8,0,7);cx.arc(6.5,-39.5,1.6,0,7);cx.fill();
+  cx.strokeStyle='#6b2a1a';cx.lineWidth=1.1;cx.beginPath();if(opt.frown)cx.arc(3,-35.5,2.4,Math.PI*1.15,Math.PI*1.85);else cx.arc(3,-39,2.6,0.2,Math.PI-0.2);cx.stroke();
   cx.restore();
 }
 
@@ -2195,7 +2200,7 @@ race:{
 kiss:{
   pairs:[
     {a:['#7a1f2b','#f1d1b5','#ddd'],b:['#2b6cb0','#e8c4a0','#eee'],cap:'Married 52 years. Still got it.',line:'Look at these two lovebirds! Fifty two years and still smooching at hockey games!',kiss:1},
-    {a:['#8b5a2b','#f0cfa8','#bbb'],b:['#8b5a2b','#e7c39c','#999'],cap:'Two grandpas. One prune.',line:'Hmm. That is two grandpas. And one of them is offering a prune. That is... sort of romantic?',prune:1},
+    {a:['#8b5a2b','#f0cfa8','#bbb'],b:['#8b5a2b','#e7c39c','#999'],g:1,cap:'Two grandpas. One prune.',line:'Hmm. That is two grandpas. And one of them is offering a prune. That is... sort of romantic?',prune:1},
     {a:['#1f8a4c','#d9a77a','#3b2a1a'],b:null,cap:'A man and his nachos.',line:'This gentleman has chosen... his nachos. Honestly? Respect.',nacho:1},
     {a:['#13a5b0','#f2c9a0','#6b4a2b'],b:['#ff4f9a','#f6d2b8','#c9822b'],cap:'CHRISTOPHER ❤ SUSAN',line:'And on the big screen, Christopher and Susan! The crowd goes wild!',kiss:1,star:1}
   ],
@@ -2216,15 +2221,15 @@ kiss:{
     // crowd silhouettes
     cx.fillStyle='rgba(0,0,0,.35)';for(let k=0;k<9;k++){cx.beginPath();cx.arc(x+w*(k+0.5)/9,y+h*0.98,w*0.06,Math.PI,0);cx.fill();}
     const sc=w/260, by=y+h*0.92, lean=P.kiss?clamp((u-0.35)*4,0,1):0;
-    if(P.b){person(x+w*0.5-34*sc+lean*12*sc,by,sc*1.6,P.a[0],P.a[1],P.a[2],{arms:P.star&&u>0.5?1:0.3});
-      person(x+w*0.5+34*sc-lean*12*sc,by,sc*1.6,P.b[0],P.b[1],P.b[2],{flip:true,arms:P.star&&u>0.5?1:0.3});
-      if(P.prune&&u>0.3)emo('🫐',x+w*0.5,by-46*sc*1.6,22*sc,0);
+    if(P.b){person(x+w*0.5-34*sc+lean*12*sc,by,sc*1.6,P.a[0],P.a[1],P.a[2],{arms:P.star&&u>0.5?1:0.3,glasses:P.g});
+      person(x+w*0.5+34*sc-lean*12*sc,by,sc*1.6,P.b[0],P.b[1],P.b[2],{flip:true,arms:P.star&&u>0.5?1:0.3,glasses:P.g,frown:P.prune&&u>0.6});
+      if(P.prune&&u>0.3)emo('🍇',x+w*0.5,by-40*sc*1.6,20*sc,0);if(P.prune&&u>0.65)emo('😬',x+w*0.5+34*sc,by-90*sc*1.6,18*sc,0);
       if(lean>0.95)emo('💋',x+w*0.5,by-82*sc,26*sc,0);}
-    else{person(x+w*0.5-30*sc,by,sc*1.6,P.a[0],P.a[1],P.a[2],{arms:u>0.4?0.6:0.2});emo('🧀',x+w*0.5+18*sc-(u>0.4?16*sc*clamp((u-0.4)*4,0,1):0),by-60*sc,34*sc,0);if(u>0.6)emo('💋',x+w*0.5+2*sc,by-84*sc,22*sc,0);}
+    else{person(x+w*0.5-30*sc,by,sc*1.6,P.a[0],P.a[1],P.a[2],{arms:u>0.4?0.6:0.2,cap:'#1f8a4c'});emo('🧀',x+w*0.5+18*sc-(u>0.4?16*sc*clamp((u-0.4)*4,0,1):0),by-60*sc,34*sc,0);if(u>0.6)emo('💋',x+w*0.5+2*sc,by-84*sc,22*sc,0);}
     // floating hearts
     for(const p of sh.parts)emo(p.c,x+w*0.5+p.x*w*0.4+p.vx*p.t*w,by-p.t*h*0.35,18*sc*(1-p.t/p.life*0.4),0);
     // caption
-    cx.fillStyle=P.star?'#ffd23f':'#fff';cx.font=`900 italic ${Math.max(15,22*sc*0.9)}px -apple-system,"Segoe UI",sans-serif`;cx.textAlign='center';cx.textBaseline='middle';
+    cx.fillStyle=P.star?'#ffd23f':'#fff';let fz=Math.max(14,22*sc*0.9);cx.font=`900 italic ${fz}px -apple-system,"Segoe UI",sans-serif`;const mw=cx.measureText(P.cap).width;if(mw>w*0.9){fz*=w*0.9/mw;cx.font=`900 italic ${fz}px -apple-system,"Segoe UI",sans-serif`;}cx.textAlign='center';cx.textBaseline='middle';
     cx.fillText(P.cap,x+w/2,y+h*0.12);
     cx.fillStyle='#ff4f9a';cx.font=`900 ${Math.max(11,12*sc*0.9)}px sans-serif`;cx.fillText('💗 KISS CAM 💗',x+w/2,y+h+26);
   }
@@ -2294,7 +2299,7 @@ function frame(t){
 }
 resize();
 splash();
-if(/[#&]showtest/.test(location.hash)){UI.started=true;setTimeout(()=>{startExhibition(defaultExh());setTimeout(()=>{G.period=1;startIntermission(1);},2500);},300);}
+if(/[#&]showtest/.test(location.hash)){UI.started=true;setTimeout(()=>{startExhibition(defaultExh());setTimeout(()=>{G.period=1;UI.showtest=1;startIntermission(1);},2500);},300);}
 startAttract();
 requestAnimationFrame(frame);
 
