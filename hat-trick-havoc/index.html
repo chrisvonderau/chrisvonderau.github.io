@@ -22,6 +22,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Ro
 h1.logo{margin:0 0 4px;text-align:center;font-weight:900;font-style:italic;letter-spacing:.02em;line-height:.92;font-size:clamp(40px,9vw,86px);background:linear-gradient(180deg,#ffffff 0%,#bfe6ff 45%,#58b7ff 55%,#e8f6ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #0a2a55) drop-shadow(0 0 18px rgba(90,180,255,.55));text-transform:uppercase}
 h1.logo span{display:block;font-size:.52em;letter-spacing:.32em;background:linear-gradient(180deg,#ffe28a,#ff9d2e);-webkit-background-clip:text;background-clip:text}
 .tag{text-align:center;color:#9fc6ea;font-size:15px;margin:2px 0 16px}
+.ver{text-align:center;color:#6f93b8;font-size:12px;letter-spacing:.22em;margin:-6px 0 14px}
 h2{margin:0 0 12px;font-size:24px;font-weight:800;letter-spacing:.02em}
 .mlist{display:flex;flex-direction:column;gap:9px}
 .mi{appearance:none;border:1px solid rgba(150,205,255,.25);background:linear-gradient(180deg,rgba(40,80,130,.75),rgba(20,44,78,.8));color:#eaf5ff;font:inherit;font-size:18px;font-weight:700;padding:12px 16px;border-radius:14px;cursor:pointer;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:10px;transition:transform .08s,background .15s,border-color .15s;min-height:48px}
@@ -368,7 +369,7 @@ const LINES={
  ch13:["The {t} defense is in Chapter 13. They're reorganizing as we speak.","Down by {d}. Somebody call a good bankruptcy lawyer. I hear there's one in Wilmington.","The {t} are in so deep they need a payment plan."],
  color:["Fun fact: the ice machine driver has a better plus-minus than half these guys.","If you're just joining us, the ice is cold and the nachos are hot.","The concession stand reports a nacho cheese shortage. Please remain calm.","{p} is skating like his rent is due.","This crowd is louder than a timeshare presentation.","I'm told the mascot has been banned from the buffet. Again.","{p} has the hands of a surgeon and the haircut of a substitute teacher.","Reminder: if a puck comes into the stands, it is yours. If a player comes into the stands, please return him."],
  ot:["We're going to overtime! Next goal wins!"],
- coin:["Still tied! Per league rules, the ref will now flip his lucky coin. I wish I was kidding."],
+ so:["It's a shootout! Three rounds to decide this one, then sudden death!","The shootout! The goalies are stretching. The shooters are sweating. Here we go!","Overtime wasn't enough, so we're doing this the fun way. Shootout!"],
  final:["That's the game! The {w} win it, {a} to {b}!","Final horn! The {w} take this one, {a} to {b}!"],
  freeze:["{g} covers it up. Whistle."],
  face:["Puck is dropped!"],
@@ -950,13 +951,13 @@ function stepPuck(dt){
       P.passTo=null;}}
     if(netPuck(px,py))return;
     if(goalieSaves())return;
-    if(G.state!=='play')return;
+    if(G.state!=='play'&&G.state!=='shoot')return;
   }
   // trail
   const sp=hyp(P.vx,P.vy);
   P.trail.push({x:P.x,y:P.y,z:P.z}); if(P.trail.length>(sp>450?9:2))P.trail.shift();
   // pickups
-  if(G.state!=='play')return;
+  if(G.state!=='play'&&G.state!=='shoot')return;
   let best=null,bd=1e9;
   for(const s of G.sk){if(!s.onIce||s.down>0||s.pickCD>0)continue;
     let d=hyp(s.x+s.fx*12-P.x,s.y+s.fy*12-P.y)-(s.isG?8:0);
@@ -1092,16 +1093,15 @@ function endGame(){
 }
 function periodOver(){
   SFX.horn(); G.state='pend'; G.st=3.2; G.puck.owner=null;
-  if(G.ot){ if(!G.po){ // regular-season / exhibition OT ends in coin flip
-      say('coin',{},3); G.coin=true; G.st=4.5; return;}
+  if(G.ot){ if(!G.po){ // regular-season / exhibition OT ends in a shootout
+      if(G.score[0]===G.score[1]){startShootout();return;}
+      endGame();return;}
     say('period',{},2); return;}
   if(G.period>=3&&G.score[0]!==G.score[1]){G.st=0.1;return;}
   if(G.period>=3)say('ot',{},3); else say('period',{},2);
   cheer(0.5);
 }
 function afterPeriod(){
-  if(G.coin){G.coin=false;const w=Math.random()<0.5?0:1;G.score[w]++;G.goals.push({side:w,sc:'Lucky Coin',coin:true,per:G.period,clock:0});
-    pop(RK.CX,RK.CY,'COIN FLIP: '+G.teams[w].abbr+'!','#ffd23f',1.6);sayText('The coin says... the '+G.teams[w].name+'! Don’t blame me, blame physics.',3);setTimeout(()=>{if(G&&G.state!=='over')endGame();},2500);G.state='coinwait';return;}
   if(G.period>=3&&G.score[0]!==G.score[1]&&!G.ot){endGame();return;}
   if(G.ot&&G.po){G.period++;G.clock=G.plen*60;faceoff(RK.CX,RK.CY);return;}
   if(G.period>=3){G.ot=true;G.period++;G.clock=G.po?G.plen*60:Math.min(180,G.plen*60);if(typeof startIntermission==='function'&&G.mode!=='attract'&&SET.shows&&false){}faceoff(RK.CX,RK.CY);return;}
@@ -1110,6 +1110,106 @@ function afterPeriod(){
   beginNextPeriod();
 }
 function beginNextPeriod(){G.period++;G.clock=G.plen*60;faceoff(RK.CX,RK.CY,false);G.introT=1;}
+
+/* ---------- shootout (overtime decider) ---------- */
+function startShootout(){
+  G.state='shoot';
+  G.so={score:[0,0],att:0,side:1,phase:'intro',t:0,shooter:null,shot:false,result:null};
+  for(const s of G.sk)if(s.onIce&&!s.isG){s.onIce=false;s._hid=1;}
+  const P=G.puck; P.owner=null;P.vx=P.vy=0;P.vz=0;P.z=0;P.shot=null;P.shotBy=null;P.passTo=null;P.trail=[];
+  say('so',{},3);
+  setupSoAttempt();
+}
+function setupSoAttempt(){
+  const so=G.so; so.side=so.att%2===0?1:0; so.phase='intro'; so.t=0; so.shot=false; so.result=null;
+  const list=G.sk.filter(s=>s.side===so.side&&!s.isG);
+  const sh=list[Math.floor(so.att/2)%list.length];
+  so.shooter=sh;
+  sh.x=RK.CX;sh.y=RK.CY;sh.vx=0;sh.vy=0;sh.fx=0;sh.fy=adir(sh.side);
+  sh.windup=-1;sh.pickCD=0;sh.dekeT=0;sh.dekeCD=0;sh.checkT=0;sh.down=0;sh.spin=0;sh.ai.soDeked=0;
+  sh.onIce=true;delete sh._hid;
+  const g=goalie(1-so.side); g.x=RK.CX;g.y=ownGoalY(1-so.side)+adir(1-so.side)*14;g.vx=0;g.vy=0;g.fly=0;g.saveT=0;g.holdT=0;g.pickCD=0;
+  const P=G.puck; P.owner=sh;P.x=sh.x;P.y=sh.y;P.z=0;P.vx=sh.vx;P.vy=sh.vy;P.vz=0;P.shot=null;P.shotBy=null;P.passTo=null;P.last=sh;P.prev=null;P.beat=-1;P.trail=[];
+  const hp=PL.find(p=>p.on&&G.humans.includes(p.id)&&p.side===so.side);
+  if(hp)setCtrl(hp,sh);
+}
+function soAI(s,dt){
+  const gx=RK.CX, gy=goalY(s.side), ad=adir(s.side);
+  const dist=hyp(gx-s.x,gy-s.y);
+  if(s.windup>=0){s.windup+=dt;s.ix*=0.9;s.iy*=0.9;if(s.windup>=0.5)shoot(s,'slap',s.windup);return;}
+  moveTo(s,gx+clamp((s.x-gx)*0.4,-70,70),gy-ad*150,1);
+  s.turbo=dist>420&&s.tb>0.3;
+  if(dist<280&&!s.ai.soDeked){s.ai.soDeked=1;if(Math.random()<0.35){deke(s);return;}}
+  if(dist<210){shoot(s,'wrist');return;}
+}
+function soGoal(P,px,py,side){
+  const gl=goalY(side), top=side===0;
+  const crossed=top?(py>=gl&&P.y<gl):(py<=gl&&P.y>gl);
+  if(!crossed)return false;
+  const t=(gl-py)/((P.y-py)||1e-6), cx=px+(P.x-px)*t;
+  return Math.abs(cx-RK.CX)<RK.NHW-4&&P.z<27;
+}
+function resolveSo(res){
+  const so=G.so, sh=so.shooter, side=sh.side, P=G.puck;
+  so.result=res; so.phase='between'; so.t=0;
+  if(res==='goal'){
+    so.score[side]++;
+    pop(RK.CX,goalY(side)+adir(side)*-60,'GOAL!','#ffd23f',2.2);
+    if(side===0){SFX.horn();cheer(1.2);}else boo(0.8);
+    say('goal',{p:nm(sh),t:G.teams[side].name,g:nm(goalie(1-side))},3);
+    G.shake=8;
+  }else if(res==='save'){
+    pop(RK.CX,goalY(side),'SAVE!','#7fe08a',1.4);
+    if(side===0)groan();else cheer(0.6);
+    say('save',{g:nm(goalie(1-side))},1,0.5);
+  }else{
+    pop(RK.CX,goalY(side),'NO GOAL','#e8e8e8',1.2);
+    if(side===0)groan();else cheer(0.4);
+  }
+  P.owner=null;P.vx=P.vy=0;P.vz=0;
+  if(sh){sh.onIce=false;sh._hid=1;sh.windup=-1;if(sh.human>=0){const p=PL[sh.human];if(p&&p.ctrl===sh)p.ctrl=null;sh.human=-1;}}
+}
+function advanceSo(){
+  const so=G.so; so.att++;
+  if(so.att<6){setupSoAttempt();return;}
+  if(so.att%2===0&&so.score[0]!==so.score[1]){endShootout(so.score[0]>so.score[1]?0:1);return;}
+  setupSoAttempt();
+}
+function endShootout(w){
+  G.score[w]++;
+  G.goals.push({side:w,sc:'Shootout',so:true,per:G.period,clock:0});
+  for(const s of G.sk)if(s._hid){s.onIce=true;delete s._hid;}
+  G.so=null;
+  pop(RK.CX,RK.CY,G.teams[w].abbr+' WIN THE SHOOTOUT!','#ffd23f',1.8);
+  endGame();
+}
+function shootStep(dt){
+  const so=G.so, P=G.puck;
+  G.time+=dt;
+  if(so.phase==='intro'){
+    so.t+=dt; goaliesStep(dt);
+    if(so.t>=0.8){so.phase='attempt';so.t=0;}
+    return;
+  }
+  if(so.phase==='between'){
+    so.t+=dt; goaliesStep(dt); stepPuckLoose(dt);
+    if(so.t>=1.4)advanceSo();
+    return;
+  }
+  so.t+=dt;
+  const sh=so.shooter;
+  if(sh.human>=0)humanStep(PL[sh.human],dt); else soAI(sh,dt);
+  moveSkater(sh,dt);
+  goaliesStep(dt);
+  const px=P.x, py=P.y;
+  stepPuck(dt);
+  if(G.state==='whistle'){G.pending=null;G.state='shoot';resolveSo('save');return;}
+  if(!so.shot&&P.owner!==sh){so.shot=true;sh.pickCD=99;}
+  if(soGoal(P,px,py,sh.side)){resolveSo('goal');return;}
+  if(P.owner&&P.owner.isG){resolveSo('save');return;}
+  if(!P.owner&&hyp(P.vx,P.vy)<60){resolveSo('miss');return;}
+  if(so.t>=12){resolveSo('miss');return;}
+}
 
 function stepGame(dt){
   G.time+=dt; G.dropT+=dt;
@@ -1127,6 +1227,7 @@ function stepGame(dt){
     fxStep(dt);return;
   }
   if(G.state==='fight'){fightStep(dt);fxStep(dt);return;}
+  if(G.state==='shoot'){shootStep(dt);fxStep(dt);return;}
   if(G.state==='whistle'){
     G.st-=dt; for(const s of G.sk){if(s.onIce&&!s.isG){s.ix=s.iy=0;moveSkater(s,dt);}}
     stepPuckLoose(dt);
@@ -1145,7 +1246,7 @@ function stepGame(dt){
   if(G.state==='goal'){G.st-=dt;for(const s of G.sk){if(s.onIce&&!s.isG){if(s.celebrate>0){s.celebrate-=dt;s.ix=Math.cos(G.time*2+s.id);s.iy=Math.sin(G.time*2+s.id)*0.6;}else{s.ix*=0.9;s.iy*=0.9;}moveSkater(s,dt);}}stepPuckLoose(dt);
     if(G.st<=0)nextFaceoffAfterGoal(); fxStep(dt);return;}
   if(G.state==='pend'){G.st-=dt;for(const s of G.sk){if(s.onIce&&!s.isG){s.ix=s.iy=0;moveSkater(s,dt);}}stepPuckLoose(dt);if(G.st<=0)afterPeriod();fxStep(dt);return;}
-  if(G.state==='over'||G.state==='coinwait'||G.state==='inter'){G.st+=dt;for(const s of G.sk){if(s.onIce&&!s.isG){s.ix=s.iy=0;moveSkater(s,dt);}}fxStep(dt);return;}
+  if(G.state==='over'||G.state==='inter'){G.st+=dt;for(const s of G.sk){if(s.onIce&&!s.isG){s.ix=s.iy=0;moveSkater(s,dt);}}fxStep(dt);return;}
   // ---- live play ----
   G.clock-=dt;
   for(const s of G.sk){if(s.box>0){s.box-=dt;if(s.box<=0){s.box=0;s.onIce=true;s.x=6+20;s.y=RK.CY+(s.side===0?60:-60);s.vx=120;s.vy=0;s.down=0;s.boxKind=null;
@@ -1783,6 +1884,20 @@ function drawHUD(dt){
   cx.fillText(fmtClock(G.clock),VW/2,y0+h/2-6*k);
   cx.fillStyle='#9fc6ea';cx.font=`700 ${11*k}px sans-serif`;cx.fillText(G.ot?(G.po?'OT'+(G.period-3>1?G.period-3:''):'OT'):'PERIOD '+G.period,VW/2,y0+h/2+12*k);
   cx.restore();
+  // shootout panel
+  if(G.state==='shoot'&&G.so){
+    const so=G.so, sd=so.att>=6;
+    const pw=300*k, ph=42*k, px0=VW/2-pw/2, py0=y0+h+24*k;
+    cx.save();cx.globalAlpha=0.94;
+    cx.fillStyle='rgba(5,12,26,.88)';rrPath(cx,px0,py0,pw,ph,10*k);cx.fill();cx.strokeStyle='rgba(255,210,80,.55)';cx.lineWidth=1.5;cx.stroke();
+    cx.textAlign='center';cx.textBaseline='middle';
+    cx.fillStyle='#ffd23f';cx.font=`900 ${17*k}px -apple-system,"Segoe UI",sans-serif`;
+    cx.fillText('🥅 SHOOTOUT',VW/2,py0+ph*0.32);
+    cx.fillStyle='#fff';cx.font=`800 ${13*k}px -apple-system,"Segoe UI",sans-serif`;
+    const rn=sd?'Sudden death':'Round '+Math.min(3,Math.floor(so.att/2)+1)+' of 3';
+    cx.fillText(G.teams[0].abbr+' '+so.score[0]+'  –  '+so.score[1]+' '+G.teams[1].abbr+'   ·   '+rn,VW/2,py0+ph*0.74);
+    cx.restore();
+  }
   // radar
   if(VW>520||VH>VW){const rw=Math.min(54,VW*0.09),rh=rw*RK.L/RK.W*0.85,rx=VW-rw-12-(isTouch?0:0),ry=y0+(VH>VW?h+28:4);
     cx.save();cx.globalAlpha=0.85;cx.fillStyle='rgba(220,235,250,.85)';rrPath(cx,rx,ry,rw,rh,rw*0.22);cx.fill();
@@ -1799,7 +1914,8 @@ function drawHUD(dt){
   // banners
   let ban=null;
   if(G.state==='face'&&G.st>0.4&&(G.dropT>5||G.firstFace)&&G.introBanner)ban=G.introBanner;
-  if(G.state==='pend')ban=G.coin?'STILL TIED':'END OF PERIOD '+G.period;
+  if(G.state==='pend')ban=(G.ot&&!G.po)?'STILL TIED':'END OF PERIOD '+G.period;
+  if(G.state==='shoot'&&G.so&&G.so.phase==='intro')ban='SHOOTOUT';
   if(G.state==='face'&&G.st>1.2)ban=G.ot?'OVERTIME · NEXT GOAL WINS':'PERIOD '+G.period;
   if(G.state==='goal'&&G.st<3.4)ban=null;
   if(ban){const fs=clamp(VW/16,22,54);cx.save();cx.font=`900 italic ${fs}px -apple-system,"Segoe UI",sans-serif`;cx.textAlign='center';cx.textBaseline='middle';
@@ -1931,7 +2047,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v2.0</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
@@ -2095,7 +2211,7 @@ function endScreen(g,m){
   UI.paused=true; showTouch(false);
   const us=PL[0].side, won=g.score[us]>g.score[1-us];
   const vs=g.humans.length===2&&PL[1].side!==PL[0].side;
-  const coin=g.goals.some(x=>x.coin);
+  const so=g.goals.some(x=>x.so);
   const tag=vs?(g.score[0]>g.score[1]?'Player 1 takes it. Player 2 gets to pick dinner, as is tradition.':'Player 2 wins! Player 1 is “letting the ice settle.”')
     :won?pick(['The nachos taste better already.','Somebody call a dentist. They got schooled.','Cue the organ. Cue the dancing grandpas.','A win is a win. Even that one.'])
     :pick(['The bus ride home will be quiet.','Moral victory? No. Just a regular loss.','Shake it off. The Gravy Boat isn’t won in a day.','The coach is going to throw a sandwich.']);
@@ -2104,7 +2220,7 @@ function endScreen(g,m){
   if(m.mode==='season'){items.push({l:'▶ Continue season',cls:'primary',act:seasonHub});}
   else{items.push({l:'🔁 Rematch',cls:'primary',act:()=>startExhibition(UI.exh)});items.push({l:'🎯 New exhibition',act:exhibitionSetup});items.push({l:'🏠 Main menu',act:()=>{G=null;title();}});}
   screen({title:vs?'Final':won?'🎉 You win!':'Final',html:`<div class="big">${g.teams[0].em} ${g.score[0]} – ${g.score[1]} ${g.teams[1].em}</div>
-    <div class="tag">${esc(g.teams[0].abbr)} vs ${esc(g.teams[1].abbr)}${g.ot?(coin?' · decided by coin flip 🪙':' · overtime'):''} · Shots ${g.shots[0]}–${g.shots[1]} · Hits ${g.hits[0]}–${g.hits[1]}<br>${tag}</div>
+    <div class="tag">${esc(g.teams[0].abbr)} vs ${esc(g.teams[1].abbr)}${g.ot?(so?' · decided by shootout 🥅':' · overtime'):''} · Shots ${g.shots[0]}–${g.shots[1]} · Hits ${g.hits[0]}–${g.hits[1]}<br>${tag}</div>
     <div class="stars">${stars}</div>`,items,back:items[0].act});
   UI.inGame=false;
 }
