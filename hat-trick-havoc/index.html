@@ -319,7 +319,7 @@ addEventListener('keyup',e=>{KB[e.code]=false;});
 addEventListener('blur',()=>{for(const k in KB)KB[k]=false;});
 const anyKey=a=>a.some(k=>KB[k]);
 function padState(i){const gps=navigator.getGamepads?navigator.getGamepads():[];return gps[i]||null;}
-const PADMAP={shoot:[1],pass:[0],deke:[2],back:[3],turbo:[4,5,7,6],pause:[9,8],goalie:[10]}; // 2.3: L3 = goalie
+const PADMAP={shoot:[0],pass:[1],deke:[2],back:[3],turbo:[4,5,7,6],pause:[9,8],goalie:[10]}; // 2.3: L3 = goalie
 function padRead(gp){
   let x=gp.axes[0]||0,y=gp.axes[1]||0; const m=Math.hypot(x,y);
   if(m<0.22){x=0;y=0;}else{const k=Math.min(1,(m-0.22)/0.7)/m;x*=k;y*=k;}
@@ -657,7 +657,7 @@ function passTarget(s,ax,ay){
   if(m<0.2){dx=0;dy=adir(s.side);}else{dx/=m;dy/=m;}
   for(const t of G.sk){if(t===s||t.side!==s.side||!t.onIce||t.isG||t.down>0)continue;
     const vx=t.x-s.x,vy=t.y-s.y,d=hyp(vx,vy); if(d<30)continue;
-    const dot=(vx*dx+vy*dy)/d; let sc=dot*1.6-d/900;
+    const dot=(vx*dx+vy*dy)/d; if(s.human>=0&&dot<0.15)continue; let sc=dot*1.6-d/900; /* 2.5: a human pass never goes backwards */
     // openness
     let open=999;for(const o of G.sk){if(o.side===s.side||!o.onIce)continue;open=Math.min(open,segDist(o.x,o.y,s.x,s.y,t.x,t.y));}
     sc+=Math.min(open,80)/160; if(t.human>=0)sc+=0.15;
@@ -671,7 +671,7 @@ function pass(s,ax,ay,to){
   const t=to||passTarget(s,ax,ay);
   let tx,ty,spd;
   if(t){const d0=hyp(t.x-s.x,t.y-s.y);const lead=clamp(d0/700,0.12,0.45);tx=t.x+t.vx*lead;ty=t.y+t.vy*lead;spd=clamp(d0*1.5+320,460,860);}
-  else{const m=hyp(ax,ay)||1;const dx=m<0.2?s.fx:ax/m,dy=m<0.2?s.fy:ay/m;tx=s.x+dx*300;ty=s.y+dy*300;spd=620;}
+  else{const m=hyp(ax,ay)||1;const dx=m<0.2?(s.human>=0?0:s.fx):ax/m,dy=m<0.2?(s.human>=0?adir(s.side):s.fy):ay/m; /* 2.5: no stick = straight up ice */tx=s.x+dx*300;ty=s.y+dy*300;spd=620;}
   const [nx,ny]=norm(tx-P.x,ty-P.y);
   P.owner=null;P.vx=nx*spd;P.vy=ny*spd;P.vz=0;P.passTo=t;P.passT=1.4;P.prev=s;P.last=s;P.shot=null;P.shotBy=null;P.beat=-1;
   s.pickCD=0.25; s.windup=-1; SFX.pass(); s.follow=s.followD=0.2; s.followK='pass';
@@ -1023,7 +1023,7 @@ function humanStep(p,dt){
     const q=faceQuality(), opp=G.sk.find(t=>t.side===1-s.side&&t.pos==='C'&&t.onIce);
     const wing=side=>G.sk.find(t=>t.side===side&&(t.pos==='LD'||t.pos==='RD')&&t.onIce&&t!==s&&t!==opp);
     G.faceMeter=false;
-    if(q===0){const w=wing(s.side);if(w){P.owner=s;pass(s,0,0,w);pop(s.x,s.y-30,'WON THE DRAW','#9fe3ff',0.7);}}
+    if(q===0){P.owner=s;P.vx=P.vy=0;s.pickCD=0;{pop(s.x,s.y-30,'WON THE DRAW','#9fe3ff',0.7);}}
     else if(q===1){s.freeze=0.35;if(opp)opp.freeze=0.05;pop(s.x,s.y-30,'WEAK DRAW','#ffb84d',0.7);} // loose puck, the other centre gets a head start
     else if(opp){const w=wing(opp.side);P.owner=opp;if(w)pass(opp,0,0,w);pop(s.x,s.y-30,'LOST THE DRAW','#ff7a7a',0.7);}
   }
@@ -2415,7 +2415,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v2.4</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v2.5</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
@@ -2522,9 +2522,9 @@ function settings(back){
   screen({title:'Settings',items,back,hint:fs?'Fights and penalties can be turned off for a calmer game.':'On iPhone and iPad, tap Share → Add to Home Screen to play full screen.'});
 }
 function howTo(back){
-  const pad=`<div class="ctrl"><b>Left stick</b><span>Skate (hold LB/RB or a trigger for turbo)</span><b>B (hold)</b><span>Shoot: tap for a wrist shot, hold to wind up a slap shot</span><b>B on defense</b><span>Body check</span><b>A</b><span>Pass · on defense switch player · mash in fights</span><b>X</b><span>Deke / spin-o-rama · poke check on defense</span><b>Y</b><span>Backhand flip · poke check on defense</span><b>Menu</b><span>Pause</span><b>L3 (left stick click)</b><span>Take the goalie · press again to go back to a skater</span></div>`;
+  const pad=`<div class="ctrl"><b>Left stick</b><span>Skate (hold LB/RB or a trigger for turbo)</span><b>A (hold)</b><span>Shoot: tap for a wrist shot, hold to wind up a slap shot</span><b>A on defense</b><span>Body check</span><b>B</b><span>Pass up the ice to a teammate · on defense switch player · mash in fights</span><b>X</b><span>Deke / spin-o-rama · poke check on defense</span><b>Y</b><span>Backhand flip · poke check on defense</span><b>Menu</b><span>Pause</span><b>L3 (left stick click)</b><span>Take the goalie · press again to go back to a skater</span></div>`;
   const kb=`<div class="ctrl"><b>P1 keyboard</b><span>WASD skate · Space shoot (hold = slap) · E pass · Q deke · R backhand · Left Shift turbo · F goalie (Pro and up) · Esc pause</span><b>P2 keyboard</b><span>Arrows · Enter shoot · Period pass · Comma deke · Semicolon backhand · Right Shift turbo · M goalie</span><b>Touch</b><span>Drag on the left to skate. SHOOT (hold for a slap), PASS, DEKE, FLIP and TURBO on the right. GOALIE takes the net.</span></div>`;
-  const tips=`<div class="hint" style="text-align:left">⭐ <b>One-timer:</b> hold shoot while a pass is on its way to you and it’s off your stick the instant it arrives.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: mash A (or tap SHOOT) faster than the other guy.<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press SHOOT while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle.</b> Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
+  const tips=`<div class="hint" style="text-align:left">⭐ <b>One-timer:</b> hold shoot while a pass is on its way to you and it’s off your stick the instant it arrives.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: mash A or B (or tap SHOOT) faster than the other guy.<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press SHOOT while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle.</b> Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
   screen({title:'How to Play',wide:true,html:`<h2 style="font-size:17px;margin:4px 0">🎮 Xbox controller</h2>${pad}<h2 style="font-size:17px;margin:4px 0">⌨️ Keyboard & touch</h2>${kb}${tips}`,items:[{l:'← Got it',cls:'primary',act:back}],back});
 }
 
