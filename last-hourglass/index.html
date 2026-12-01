@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0a0604">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2712%27 fill=%27%23000%27/%3E%3Cpath d=%27M16 8h32M16 56h32%27 stroke=%27%23ddd%27 stroke-width=%275%27 stroke-linecap=%27round%27/%3E%3Cpath d=%27M20 10c0 14 10 18 10 22s-10 8-10 22h24c0-14-10-18-10-22s10-8 10-22z%27 fill=%27none%27 stroke=%27%23ddd%27 stroke-width=%273%27/%3E%3Cpath d=%27M24 52c2-8 6-10 8-10s6 2 8 10z%27 fill=%27%23e8b04a%27/%3E%3Cpath d=%27M25 16h14c-2 6-6 9-7 10-1-1-5-4-7-10z%27 fill=%27%23e8b04a%27/%3E%3C/svg%3E">
-<title>The Last Hourglass 2.3</title>
+<title>The Last Hourglass 2.4</title>
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #game{position:fixed;top:0;left:0;width:100%;height:100%;display:block;background:#000}
@@ -592,8 +592,8 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       idle: "taunt"
     },
     Qe = {
-      openingClimb: ["\u2014 A TALE OF THE LAST HOURGLASS 2.3 \u2014", "In a house with no address\u2026", "\u2026at the bottom of a stair with no top\u2026", "the living play cards with DEATH.", "Their stakes: the years of their lives."],
-      openingEndless: ["\u2014 A TALE OF THE LAST HOURGLASS 2.3 \u2014", "There is a night that never ends.", "Death keeps it for His favourite guests."],
+      openingClimb: ["\u2014 A TALE OF THE LAST HOURGLASS 2.4 \u2014", "In a house with no address\u2026", "\u2026at the bottom of a stair with no top\u2026", "the living play cards with DEATH.", "Their stakes: the years of their lives."],
+      openingEndless: ["\u2014 A TALE OF THE LAST HOURGLASS 2.4 \u2014", "There is a night that never ends.", "Death keeps it for His favourite guests."],
       cleared: [
         ["AND SO THEY CLIMBED\u2026", "past cobweb and candle,", "one step closer to the top of the stair."],
         ["THE BONES WERE COUNTED\u2026", "\u2026and, for now, theirs were not among them."],
@@ -609,7 +609,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       desc: "Your chips are the years of your life. Bet in whole years. Beat the dealer\u2019s hand without passing 21. When your hourglass runs dry, Death collects you."
     }, {
       label: "Playing a Hand",
-      desc: "A / Enter / H: Hit.  B / S: Stand.  X / D: Double (one more card, double the stake).  RB / P: Split a pair (once).  Blackjack pays 3 to 2."
+      desc: "Controller: Left stick up/down to choose, A to confirm. Keyboard: H to hit, S to stand, D to double, P to split. Blackjack pays 3 to 2."
     }, {
       label: "Cursed Cards",
       desc: "Press Y / C while betting to buy cursed cards with years (hold up to 3). Use them on your turn: peek at the next card, undo a hit, swap a card, peek at His hole card, protect a hand from busting."
@@ -1313,7 +1313,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       let s = this.state;
       this._clearTable(), s.menu = {
         id: "title",
-        title: "THE LAST HOURGLASS 2.3",
+        title: "THE LAST HOURGLASS 2.4",
         subtitle: this._bestText(),
         cursor: 0,
         owner: -1,
@@ -2851,6 +2851,25 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
         s.some(i => i.p === this.focusP) || (this.focusP = s[0].p)
       }
     }
+    _controllerTurnActions() {
+      const s = this.state;
+      if (this.debugAutoplay || s.screen !== "table" || s.phase !== "turns" ||
+          s.menu || this._next || s.turnSeat == null) return null;
+      const seat = s.seats[s.turnSeat];
+      if (!seat || seat.kind !== "human" || seat.collected || seat.cursesOpen) return null;
+      const actions = [["hit","Hit"],["stand","Stand"],["double","Double"],["split","Split"]]
+        .filter(([id]) => this._canAct(seat, id));
+      if (this._accuseWindow() && !seat.accused) actions.push(["accuse","Call Out Dealer"]);
+      if (seat.curses.length > 0) actions.push(["curse","Cursed Cards"]);
+      if (!actions.length) return null;
+      const key = this._roundId + ":" + seat.index + ":" + seat.activeHand;
+      if (this._controllerTurnKey !== key) {
+        this._controllerTurnKey = key;
+        this._controllerAction = null;
+      }
+      const selected = Math.max(0, actions.findIndex(([id]) => id === this._controllerAction));
+      return { seat, actions, selected };
+    }
     _tableCommand(t) {
       let s = this.state,
         i = t.cmd;
@@ -2878,6 +2897,22 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       if (a.cursesOpen) {
         this._curseMenuCommand(a, t), this._refresh();
         return
+      }
+      if (t.source === "gamepad" && s.phase === "turns" && ["up","down","a"].includes(i)) {
+        const menu = this._controllerTurnActions();
+        if (!menu || menu.seat !== a || a.p !== t.p) return;
+        if (i !== "a") {
+          const next = Q(menu.selected + (i === "down" ? 1 : -1), 0, menu.actions.length - 1);
+          if (next !== menu.selected) this._controllerAction = menu.actions[next][0], this._emit({type:"menuMove"});
+        } else {
+          const id = menu.actions[menu.selected][0];
+          if (id === "accuse") this._accuse(a);
+          else if (id === "curse") this._openCurses(a);
+          else this._doAction(a, id);
+          this._controllerAction = null;
+        }
+        this._refresh();
+        return;
       }
       if (!(s.phase === "turns" && s.turnSeat === a.index)) {
         ["a", "b", "x", "rb", "y"].includes(i) && this._emit({
@@ -4358,6 +4393,29 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
     }), gn(e, t, i)
   }
 
+  function drawControllerTurnMenu(ctx, menu) {
+    const w = 306, x = 1277, y = 64, row = 38, h = 89 + row * menu.actions.length;
+    ctx.save();
+    ctx.fillStyle = "rgba(13,10,10,.96)";
+    ctx.strokeStyle = "#af8254"; ctx.lineWidth = 2;
+    ctx.fillRect(x,y,w,h); ctx.strokeRect(x,y,w,h);
+    ctx.font = "bold 24px Georgia, serif"; ctx.fillStyle = "#f7e5c6";
+    ctx.fillText(menu.label + " • CHOOSE ACTION", x+15, y+30, w-30);
+    for (const [i, a] of menu.actions.entries()) {
+      const yy = y+43+i*row, chosen = i === menu.selected;
+      if (chosen) {
+        ctx.fillStyle="#553417"; ctx.strokeStyle="#efbb66";
+        ctx.fillRect(x+10,yy,w-20,row-4); ctx.strokeRect(x+10,yy,w-20,row-4);
+      }
+      ctx.font = chosen ? "bold 24px Georgia, serif" : "22px Georgia, serif";
+      ctx.fillStyle = chosen ? "#fff0cb" : "#e0d5c4";
+      ctx.fillText((chosen ? "▸  " : "     ") + a[1], x+20, yy+24, w-39);
+    }
+    ctx.font = "bold 19px system-ui, sans-serif"; ctx.fillStyle="#d9be95";
+    ctx.fillText("↕ Left stick     A Confirm", x+18, y+h-16, w-36);
+    ctx.restore();
+  }
+
   function qt(e, t, s, i) {
     let a = [];
     if (!e || !t) return a;
@@ -4377,7 +4435,8 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
           extraLines: r
         })
       }
-      o !== "title" && An(e, t, n), In(e, t, n), o === "intertitle" && !t.intertitle && l && ps(e, t, i, a)
+      o !== "title" && An(e, t, n), In(e, t, n), o === "intertitle" && !t.intertitle && l && ps(e, t, i, a);
+      if (o === "table" && !l && t.controllerTurnMenu) drawControllerTurnMenu(e, t.controllerTurnMenu);
     } catch (o) {
       if (!qt._warned) {
         qt._warned = !0;
@@ -9145,7 +9204,12 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       poll(t) {
         (!(t >= 0) || !Number.isFinite(t)) && (t = 1 / 60), this.t += Math.min(t, .25);
         let s = this.queue;
-        return this.queue = [], this._kbRepeat(s), this._pollPads(s), s
+        this.queue = [];
+        this._kbRepeat(s);
+        const padStart = s.length;
+        this._pollPads(s);
+        for (let i = padStart; i < s.length; i++) s[i].source = "gamepad";
+        return s
       }
       rumble(t, s = .5, i = 150) {
         let a = t == null || t < 0 ? this.slots.filter(Boolean) : [this.slots[t]],
@@ -9867,6 +9931,13 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
           prompt: a.prompt.replace(/\((A|B|X|Y|LB|RB)\)/g, (l, r) => "(K:" + o[r] + ")")
         })
       }
+      if (a && q.padCount > 0 && (q.lastDevice === "pad" || !q.lastDevice)) {
+        const m = te._controllerTurnActions();
+        if (m) n = Object.assign({}, n, {
+          prompt: m.seat.name + " • Left stick to choose • A to confirm",
+          controllerTurnMenu: { label: m.seat.name, actions: m.actions, selected: m.selected }
+        });
+      }
       a && (n = Object.assign({}, n, {
         device: {
           touchUI: !!q.touchMode,
@@ -9925,7 +9996,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
 })();
 </script>
 <script>
-/* THE LAST HOURGLASS 2.3 — sculpted Death, wall-only tarantula and a quicker Easy finale. */
+/* THE LAST HOURGLASS 2.4 — sculpted Death, wall-only tarantula and a quicker Easy finale. */
 (function () {
   "use strict";
 
@@ -10244,11 +10315,11 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       G._goTitle = function (t) {
         orig(t);
         if (this.state && this.state.menu && this.state.menu.id === "title") {
-          this.state.menu.title = "THE LAST HOURGLASS 2.3";
+          this.state.menu.title = "THE LAST HOURGLASS 2.4";
         }
       };
       if (G.state && G.state.menu && G.state.menu.id === "title") {
-        G.state.menu.title = "THE LAST HOURGLASS 2.3";
+        G.state.menu.title = "THE LAST HOURGLASS 2.4";
       }
     }
 
