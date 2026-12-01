@@ -1170,24 +1170,27 @@ const Crowd = {
       else if(p.state==='flee'){ bob = -Math.abs(Math.sin(p.t*14))*6; }
       const y = p.baseY + bob;
       ctx.save(); ctx.translate(p.x, y); ctx.scale(p.dir,1);
-      // body
-      ctx.fillStyle = p.color; rr(-11,-26,22,26,7); ctx.fill();
+      ctx.scale(1.12,1.12);
       // legs
-      ctx.fillStyle='#2b2b3a';
-      ctx.fillRect(-9,0,7,12); ctx.fillRect(2,0,7,12);
-      // arms
-      ctx.strokeStyle=p.color; ctx.lineWidth=5; ctx.lineCap='round';
-      ctx.beginPath();
-      if(armUp){ ctx.moveTo(-10,-20); ctx.lineTo(-20,-38); ctx.moveTo(10,-20); ctx.lineTo(20,-38); }
-      else if(p.state==='gasp'){ ctx.moveTo(-10,-20); ctx.lineTo(-8,-34); ctx.moveTo(10,-20); ctx.lineTo(8,-34); }
-      else { ctx.moveTo(-10,-20); ctx.lineTo(-14,-6); ctx.moveTo(10,-20); ctx.lineTo(14,-6); }
-      ctx.stroke();
+      shadePart(()=>{ rr(-9,-2,7,14,2.5); }, '#2b2b3a', {s:1.5, ow:2.6});
+      shadePart(()=>{ rr(2,-2,7,14,2.5); }, '#33334a', {s:1.5, ow:2.6});
+      // arms (behind for raised)
+      const arm=(sx,ex,ey)=>shadePart(()=>{ lp(sx,-20,ex,ey,3.4,2.8,0.3,0.3); }, p.color, {s:1.4, ow:2.6});
+      const hand=(x,y)=>shadePart(()=>{ ctx.arc(x,y,3.2,0,Math.PI*2); }, p.skin, {s:1, ow:2.2});
+      let A;
+      if(armUp) A=[[-10,-20,-20,-38],[10,-20,20,-38]];
+      else if(p.state==='gasp') A=[[-10,-20,-6,-34],[10,-20,6,-34]];
+      else A=[[-10,-20,-14,-6],[10,-20,14,-6]];
+      // body
+      shadePart(()=>{ ctx.moveTo(-11,0); ctx.quadraticCurveTo(-13,-18,-9,-26); ctx.quadraticCurveTo(0,-30,9,-26); ctx.quadraticCurveTo(13,-18,11,0); ctx.closePath(); }, p.color, {s:2.4, ow:2.8});
+      A.forEach(a=>{ arm(a[0],a[2],a[3]); hand(a[2],a[3]); });
       // head
-      ctx.fillStyle=p.skin; circle(0,-34,9);
-      ctx.fillStyle=p.hair; ctx.beginPath(); ctx.arc(0,-36,9,Math.PI,0); ctx.fill();
-      ctx.fillStyle='#222';
-      if(p.state==='gasp'){ circle(-3,-34,1.6); circle(3,-34,1.6); circle(0,-29,2.5); }
-      else { circle(-3,-34,1.4); circle(3,-34,1.4); ctx.beginPath(); ctx.arc(0,-31,3,0.1*Math.PI,0.9*Math.PI); ctx.stroke(); }
+      shadePart(()=>{ ctx.arc(0,-35,9,0,Math.PI*2); }, p.skin, {s:2, ow:2.6});
+      shadePart(()=>{ ctx.moveTo(-9.5,-34); ctx.quadraticCurveTo(-10,-46,0,-45.5); ctx.quadraticCurveTo(10,-46,9.5,-34); ctx.quadraticCurveTo(4,-40,-2,-38); ctx.quadraticCurveTo(-6,-37,-9.5,-34); }, p.hair, {s:1.6, ow:2.4});
+      ctx.fillStyle='#1a1a22'; ctx.strokeStyle='#1a1a22'; ctx.lineWidth=1.4;
+      if(p.state==='gasp'){ circle(-3.2,-34,1.6); circle(3.2,-34,1.6); circle(0,-29,2.5); }
+      else { circle(-3.2,-34,1.4); circle(3.2,-34,1.4); ctx.beginPath(); ctx.arc(0,-31,3,0.1*Math.PI,0.9*Math.PI); ctx.stroke(); }
+      ctx.fillStyle='rgba(255,105,105,0.3)'; circle(-5.5,-30.5,1.8); circle(5.5,-30.5,1.8);
       ctx.restore();
       // speech bubble
       if(p.line){
@@ -2330,8 +2333,8 @@ function renderTitle(t){
   // two fighters posing
   const f1 = {def:charById('grayscale'), id:'grayscale', state:'idle', stateT:0, atkKind:null, walkPhase:0, flash:0, buff:0, crits:0, stun:0, tauntBubble:null};
   const f2 = {def:charById('landfill'), id:'landfill', state:'idle', stateT:0, atkKind:null, walkPhase:0, flash:0, buff:0, crits:0, stun:0, tauntBubble:null};
-  ctx.save(); ctx.translate(180, GROUND); ctx.scale(1.15,1.15); drawBody(f1, t, false); ctx.restore();
-  ctx.save(); ctx.translate(790, GROUND); ctx.scale(-1.15,1.15); drawBody(f2, t, false); ctx.restore();
+  ctx.save(); ctx.translate(120, GROUND); ctx.scale(1.05,1.05); drawBody(f1, t, false); ctx.restore();
+  ctx.save(); ctx.translate(845, GROUND); ctx.scale(-1.05,1.05); drawBody(f2, t, false); ctx.restore();
   text('SUPERHERO', W/2, 110, 74, '#ffd21f');
   text('SHOWDOWN', W/2, 182, 74, '#ff5a3c');
   text('6 HEROES  •  6 VILLAINS  •  1 CITY  •  0 MERCY', W/2, 242, 20, '#ffffff');
@@ -2487,6 +2490,11 @@ function drawBursts(){
     const k = b.t/b.max;
     const s = k<0.25 ? 0.6+k*2 : 1.1-k*0.15;
     ctx.save(); ctx.translate(b.x, b.y); ctx.scale(s,s); ctx.globalAlpha = 1-k*0.7;
+    ctx.save(); ctx.globalCompositeOperation='lighter';
+    glowDot(0,0,70,b.color,0.7*(1-k)); glowDot(0,0,26,'#ffffff',0.9*(1-k));
+    ctx.strokeStyle=rgba('#ffffff',0.8*(1-k)); ctx.lineWidth=3;
+    for(let i=0;i<10;i++){ const a=i/10*Math.PI*2+0.3, r1=20+k*30, r2=48+k*60; ctx.beginPath(); ctx.moveTo(Math.cos(a)*r1,Math.sin(a)*r1); ctx.lineTo(Math.cos(a)*r2,Math.sin(a)*r2); ctx.stroke(); }
+    ctx.restore();
     ctx.fillStyle=b.color;
     ctx.beginPath();
     for(let i=0;i<12;i++){
