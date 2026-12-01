@@ -6590,7 +6590,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
         h === "title" ? C = .08 : h === "setup" ? C = .45 : h === "intertitle" ? C = .55 : h === "gameover" || h === "victory" ? C = .3 : h === "pause" && (C = .2), C && (a.fillStyle = `rgba(0,0,0,${C})`, a.fillRect(0, 0, 1600, 900));
         let U = [];
         try {
-          U = qt(a, t, n, r) || []
+          U = qt(a, t, n, r) || [], this._lh2Spider && this._lh2Spider(a)
         } catch (H) {
           this._uiWarned || (this._uiWarned = !0, console.warn("drawUI failed", H))
         }
@@ -10278,6 +10278,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
         origOverlays(ctx, state, layout, cards);
         drawPunBubble(ctx, state);
       };
+      R._lh2Spider = function (ctx) { drawSpider(ctx); };
 
       const origGrain = R.film && R.film.drawGrain && R.film.drawGrain.bind(R.film);
       if (origGrain) {
@@ -10290,7 +10291,6 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       R._lh2Window = function (ctx, t, flash, state) { drawWindow(ctx, t, flash, state); };
       R._lh2Dressing = function (ctx, state, layout, cards) {
         drawDressing(ctx, state);
-        drawSpider(ctx);
       };
       R._lh2Air = function (ctx, state, flash) {
         drawFog(ctx);
@@ -10625,15 +10625,100 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       ctx.restore();
     }
 
+    const SPIDER_R = 125;
+
+    function hudRects() {
+      const rects = [
+        { x: 8, y: 8, w: 390, h: 260 },
+        { x: 200, y: 838, w: 1200, h: 70 }
+      ];
+      const state = R.state;
+      if (state && state.seats && R._seatG) {
+        for (const p of state.seats) {
+          if (!p) continue;
+          const g = R._seatG(p.index);
+          if (!g || g.cx == null) continue;
+          const bottom = g.bottom != null ? g.bottom : (g.cy || 700) + 50;
+          rects.push({ x: g.cx - 126, y: bottom - 16, w: 252, h: 76 });
+        }
+        if (state.phase === "bet") {
+          const human = state.seats.find(p => p && p.kind === "human" && !p.collected);
+          const g = human && R._seatG(human.index);
+          const c = g && g.cx != null ? clamp(g.cx, 122, 1478) : 800;
+          const bottom = g && g.bottom != null ? g.bottom : 720;
+          const h = Math.min(bottom + 6, 778) - 144;
+          rects.push({ x: c - 140, y: h - 24, w: 280, h: 170 });
+        }
+      } else if (!state || state.phase === "bet") {
+        rects.push({ x: 650, y: 590, w: 300, h: 190 });
+      }
+      return rects;
+    }
+    function circleHitsRect(x, y, r, rect) {
+      const cx = clamp(x, rect.x, rect.x + rect.w);
+      const cy = clamp(y, rect.y, rect.y + rect.h);
+      return Math.hypot(x - cx, y - cy) < r;
+    }
+    function spiderClear(x, y, rad) {
+      if (x < 90 || x > 1510 || y < 400 || y > 790) return false;
+      return !hudRects().some(r => circleHitsRect(x, y, rad, r));
+    }
+    function segmentHitsHud(x1, y1, x2, y2, rad) {
+      const steps = 8;
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        if (!spiderClear(x1 + (x2 - x1) * u, y1 + (y2 - y1) * u, rad)) return true;
+      }
+      return false;
+    }
+    function pickFeltSpot(nearPlayer) {
+      const rad = SPIDER_R;
+      const state = R.state;
+      const tries = [];
+      if (nearPlayer && state && state.seats && R._seatG) {
+        const human = state.seats.find(p => p && p.kind === "human" && !p.collected);
+        const g = human && R._seatG(human.index);
+        if (g && g.cx != null) {
+          const cy = (g.cy != null ? g.cy : 620) - 20;
+          tries.push([g.cx - 230, cy], [g.cx + 230, cy], [g.cx - 260, cy + 20], [g.cx + 260, cy + 20]);
+        }
+      }
+      tries.push(
+        [360 + Math.random() * 140, 500 + Math.random() * 140],
+        [1160 + Math.random() * 160, 500 + Math.random() * 140],
+        [480 + Math.random() * 180, 430 + Math.random() * 110],
+        [920 + Math.random() * 180, 430 + Math.random() * 110]
+      );
+      for (const [x, y] of tries) {
+        if (spiderClear(x, y, rad)) return { x, y };
+      }
+      for (let i = 0; i < 28; i++) {
+        const x = 250 + Math.random() * 1100, y = 430 + Math.random() * 280;
+        if (spiderClear(x, y, rad)) return { x, y };
+      }
+      return { x: 400, y: 540 };
+    }
+    function aimSpider(s, x, y) {
+      s.path = [];
+      if (segmentHitsHud(s.x, s.y, x, y, SPIDER_R)) {
+        const aroundY = clamp(Math.min(s.y, y, 520) - 40, 430, 540);
+        if (spiderClear(s.x, aroundY, SPIDER_R)) s.path.push({ x: s.x, y: aroundY });
+        if (spiderClear(x, aroundY, SPIDER_R)) s.path.push({ x, y: aroundY });
+      }
+      s.path.push({ x, y });
+      const n = s.path.shift();
+      s.tx = n.x;
+      s.ty = n.y;
+    }
+
     function spawnSpider(force) {
       if (!high() && !force) return;
-      const edge = Math.random() < 0.5;
-      const x = force ? 640 : (edge ? 180 + Math.random() * 120 : 1280 + Math.random() * 120);
-      const y = force ? 620 : 580 + Math.random() * 120;
+      const start = force ? { x: 400, y: 540 } : pickFeltSpot(false);
+      const dest = force ? { x: 500, y: 560 } : pickFeltSpot(false);
       st.spider = {
-        x, y,
-        tx: force ? 880 : 700 + Math.random() * 200,
-        ty: force ? 640 : 560 + Math.random() * 100,
+        x: start.x, y: start.y,
+        tx: dest.x, ty: dest.y,
+        path: [],
         walk: !force,
         pause: force ? 3.2 : 0,
         phase: 0,
@@ -10648,30 +10733,20 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       if (s.pause > 0) {
         s.pause -= dt;
         s.phase += dt * 3;
+        if (!spiderClear(s.x, s.y, SPIDER_R)) {
+          const safe = pickFeltSpot(false);
+          s.x = safe.x;
+          s.y = safe.y;
+        }
         if (s.pause <= 0) {
           s.visits++;
           if (s.visits > 4 && Math.random() < 0.45) {
-            s.tx = s.x < 800 ? -120 : 1720;
-            s.ty = s.y + (Math.random() - 0.5) * 30;
             s.leaving = true;
+            aimSpider(s, s.x < 800 ? -120 : 1720, s.y + (Math.random() - 0.5) * 30);
           } else {
-            // often walk near the living player's cards
-            let nx = 280 + Math.random() * 1040;
-            let ny = 500 + Math.random() * 220;
-            const state = R.state;
-            if (state && state.seats && Math.random() < 0.55) {
-              const human = state.seats.find(p => p && p.kind === "human" && !p.collected);
-              const geo = human && R._seatG && R._seatG(human.index);
-              if (geo) {
-                nx = geo.cx + (Math.random() - 0.5) * 140;
-                ny = geo.cy - 20 - Math.random() * 70;
-              } else {
-                nx = 720 + Math.random() * 180;
-                ny = 600 + Math.random() * 80;
-              }
-            }
-            s.tx = nx;
-            s.ty = ny;
+            const nearCards = !!(R.state && R.state.phase && R.state.phase !== "bet" && Math.random() < 0.55);
+            const dest = pickFeltSpot(nearCards);
+            aimSpider(s, dest.x, dest.y);
           }
           s.walk = true;
         }
@@ -10685,12 +10760,18 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       s.phase += dt * 12;
       s.ang = Math.atan2(dy, dx);
       if (d < 10) {
+        if (s.path && s.path.length) {
+          const n = s.path.shift();
+          s.tx = n.x;
+          s.ty = n.y;
+          return;
+        }
         s.walk = false;
         if (s.leaving) { st.spider = null; st.spiderIn = 10 + Math.random() * 16; }
         else s.pause = 1.4 + Math.random() * 2.2;
       }
     }
-    function drawSpider(ctx) {
+        function drawSpider(ctx) {
       const s = st.spider;
       if (!s) return;
       ctx.save();
@@ -11041,22 +11122,28 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
         hx += 8 * Math.sin((1 - st.dealFlourish / 0.7) * Math.PI);
       }
       // overall head is a bit larger; the live face is scaled again to fill the hood
-      const sc = head.s * (1.28 + angry * 0.05 - recoil * 0.07 + lungeAmt * 0.46);
+      const hatSc = head.s * (1.74 + angry * 0.05 - recoil * 0.07 + lungeAmt * 0.46);
+      const faceSc = head.s * (2.08 + angry * 0.08 - recoil * 0.07 + lungeAmt * 0.50);
       const jawN = clamp(jaw / 14, 0, 1.45);
       ctx.save();
       ctx.translate(hx, hy);
       ctx.rotate(rot);
-      ctx.scale(sc, sc);
+      ctx.save();
+      ctx.scale(hatSc, hatSc);
       blit(ctx, bodyLook && bodyLook.headBack);
+      ctx.restore();
       if (jawN > 0.08) {
+        ctx.save();
+        ctx.scale(faceSc, faceSc);
         ctx.fillStyle = "#090808";
         ctx.beginPath();
-        ctx.ellipse(0, 70 + jawN * 10, 34, 7 + jawN * 12, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 72 + jawN * 10, 26, 6 + jawN * 11, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       }
       ctx.save();
-      ctx.scale(1.62, 1.62);
-      ctx.translate(0, 10);
+      ctx.scale(faceSc, faceSc);
+      ctx.translate(0, 8);
       drawGhoulHead(ctx, pal, {
         jaw: jawN,
         blinkL: st.blinkL,
@@ -11071,19 +11158,30 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       });
       ctx.restore();
       const isWidow = look.id === "widow";
-      if (!isWidow) blit(ctx, bodyLook && bodyLook.headFront);
+      if (!isWidow) {
+        ctx.save();
+        ctx.scale(hatSc, hatSc);
+        blit(ctx, bodyLook && bodyLook.headFront);
+        ctx.restore();
+      }
       if ((flash || 0) < 0.3) {
         const gleam = (mood === "grim" ? 0.35 : 0.55) + angry * 0.4 + lungeAmt * 0.3;
         ctx.save();
+        ctx.scale(faceSc, faceSc);
         ctx.globalCompositeOperation = "lighter";
         ctx.fillStyle = `rgba(255,245,220,${0.22 * gleam})`;
         ctx.beginPath();
-        ctx.ellipse(-22, -10, 16, 13, 0, 0, Math.PI * 2);
-        ctx.ellipse(22, -10, 16, 13, 0, 0, Math.PI * 2);
+        ctx.ellipse(-20, -16, 14, 11, 0, 0, Math.PI * 2);
+        ctx.ellipse(20, -16, 14, 11, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
-      if (isWidow) blit(ctx, bodyLook && bodyLook.headFront);
+      if (isWidow) {
+        ctx.save();
+        ctx.scale(hatSc, hatSc);
+        blit(ctx, bodyLook && bodyLook.headFront);
+        ctx.restore();
+      }
       ctx.restore();
     }
 
@@ -11103,24 +11201,28 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
         ctx.strokeStyle = "rgba(210,204,186,0.82)";
         ctx.lineWidth = 1.35 + (k % 3) * 0.35;
         ctx.beginPath();
-        ctx.moveTo(side * (32 + k * 2), -62 + k * 2);
-        ctx.bezierCurveTo(side * (48 + k * 3) + sway * 0.4, -40 + k * 2, side * (56 + k * 2) + sway, -8 + k, side * (50 + k) + sway, 28 + k * 5);
+        ctx.moveTo(side * (28 + k * 2), -66 + k * 2);
+        ctx.bezierCurveTo(side * (44 + k * 3) + sway * 0.4, -42 + k * 2, side * (50 + k * 2) + sway, -10 + k, side * (46 + k) + sway, 24 + k * 5);
         ctx.stroke();
       }
       ctx.restore();
 
       function skullPath(c) {
         c.beginPath();
-        c.moveTo(0, -86);
-        c.bezierCurveTo(36, -86, 56, -58, 56, -28);
-        c.bezierCurveTo(56, -8, 48, 2, 46, 16);
-        c.bezierCurveTo(50, 26, 44, 36, 34, 42);
-        c.bezierCurveTo(28, 47, 25, 54, 24, 62);
-        c.lineTo(-24, 62);
-        c.bezierCurveTo(-25, 54, -28, 47, -34, 42);
-        c.bezierCurveTo(-44, 36, -50, 26, -46, 16);
-        c.bezierCurveTo(-48, 2, -56, -8, -56, -28);
-        c.bezierCurveTo(-56, -58, -36, -86, 0, -86);
+        c.moveTo(0, -90);
+        c.bezierCurveTo(26, -92, 46, -76, 48, -48);
+        c.bezierCurveTo(54, -42, 57, -36, 54, -30);
+        c.bezierCurveTo(44, -24, 42, -16, 46, -8);
+        c.bezierCurveTo(64, 0, 66, 10, 50, 18);
+        c.bezierCurveTo(32, 24, 28, 36, 22, 48);
+        c.bezierCurveTo(16, 58, 11, 66, 7, 74);
+        c.lineTo(-7, 74);
+        c.bezierCurveTo(-11, 66, -16, 58, -22, 48);
+        c.bezierCurveTo(-28, 36, -32, 24, -50, 18);
+        c.bezierCurveTo(-66, 10, -64, 0, -46, -8);
+        c.bezierCurveTo(-42, -16, -44, -24, -54, -30);
+        c.bezierCurveTo(-57, -36, -54, -42, -48, -48);
+        c.bezierCurveTo(-46, -76, -26, -92, 0, -90);
         c.closePath();
       }
       skullPath(ctx);
@@ -11144,9 +11246,29 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       ctx.beginPath(); ctx.ellipse(22, -48, 12, 8, -0.2, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 1;
       // temple hollows
-      ctx.fillStyle = "rgba(20,16,12,0.28)";
-      ctx.beginPath(); ctx.ellipse(-40, -18, 12, 16, 0.4, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(40, -18, 12, 16, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(20,16,12,0.34)";
+      ctx.beginPath(); ctx.ellipse(-38, -16, 11, 15, 0.45, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(38, -16, 11, 15, -0.45, 0, Math.PI * 2); ctx.fill();
+      // brow ridge: lit shelf and a dark underside so the forehead isn't a smooth oval
+      ctx.fillStyle = "rgba(236,232,220,0.42)";
+      ctx.beginPath();
+      ctx.moveTo(-48, -40);
+      ctx.quadraticCurveTo(0, -52, 48, -40);
+      ctx.quadraticCurveTo(0, -34, -48, -40);
+      ctx.fill();
+      ctx.fillStyle = "rgba(18,14,12,0.45)";
+      ctx.beginPath();
+      ctx.moveTo(-50, -32);
+      ctx.quadraticCurveTo(0, -24, 50, -32);
+      ctx.quadraticCurveTo(0, -40, -50, -32);
+      ctx.fill();
+      // angular cheekbone highlights
+      ctx.fillStyle = "rgba(232,226,212,0.38)";
+      ctx.beginPath(); ctx.ellipse(-44, 8, 10, 6, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(44, 8, 10, 6, 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(16,12,10,0.38)";
+      ctx.beginPath(); ctx.ellipse(-28, 28, 14, 10, -0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(28, 28, 14, 10, 0.3, 0, Math.PI * 2); ctx.fill();
 
       // peeling skin flaps with a lighter rim so they read at table scale
       ctx.fillStyle = "rgba(70,36,28,0.82)";
@@ -11302,11 +11424,11 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       ctx.save();
       ctx.translate(0, jShift);
       ctx.beginPath();
-      ctx.moveTo(-36, 26);
-      ctx.quadraticCurveTo(-28, 68 + an.jaw * 8, 0, 74 + an.jaw * 5);
-      ctx.quadraticCurveTo(28, 68 + an.jaw * 8, 36, 26);
-      ctx.lineTo(30, 20);
-      ctx.quadraticCurveTo(0, 38, -30, 20);
+      ctx.moveTo(-26, 28);
+      ctx.quadraticCurveTo(-14, 66 + an.jaw * 7, 0, 72 + an.jaw * 5);
+      ctx.quadraticCurveTo(14, 66 + an.jaw * 7, 26, 28);
+      ctx.lineTo(20, 22);
+      ctx.quadraticCurveTo(0, 36, -20, 22);
       ctx.closePath();
       const jg = ctx.createLinearGradient(0, 24, 0, 74);
       jg.addColorStop(0, rgb(skin));
@@ -11316,19 +11438,19 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
 
       ctx.fillStyle = "#140a0a";
       ctx.beginPath();
-      ctx.moveTo(-32, 26);
-      ctx.quadraticCurveTo(0, 18 - an.jaw * 2, 32, 26);
-      ctx.quadraticCurveTo(0, 46 + an.jaw * 12, -32, 26);
+      ctx.moveTo(-22, 28);
+      ctx.quadraticCurveTo(0, 20 - an.jaw * 2, 22, 28);
+      ctx.quadraticCurveTo(0, 44 + an.jaw * 11, -22, 28);
       ctx.fill();
       ctx.fillStyle = "#4a2424";
       ctx.beginPath();
-      ctx.moveTo(-26, 26);
-      ctx.quadraticCurveTo(0, 22, 26, 26);
-      ctx.quadraticCurveTo(0, 32, -26, 26);
+      ctx.moveTo(-18, 28);
+      ctx.quadraticCurveTo(0, 24, 18, 28);
+      ctx.quadraticCurveTo(0, 33, -18, 28);
       ctx.fill();
       const teeth = [
-        [-20, 6.2, 9], [-13, 7.0, 13], [-6, 6.4, 11], [1, 7.4, 14],
-        [8, 6.5, 11], [15, 7.1, 12], [22, 5.8, 9]
+        [-16, 5.6, 9], [-10, 6.4, 12], [-4, 5.8, 10], [1, 6.8, 13],
+        [7, 5.8, 10], [12, 6.4, 11], [17, 5.2, 8]
       ];
       for (let i = 0; i < teeth.length; i++) {
         const [tx, tw, th] = teeth[i];
@@ -11343,15 +11465,15 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       ctx.fillStyle = "#e6e0d4";
       for (let i = -3; i <= 3; i++) {
         if (pal.host && i === 2) continue;
-        ctx.fillRect(i * 5.6 - 2.1, 40 + an.jaw * 8, 4.4, 5);
+        ctx.fillRect(i * 4.8 - 1.8, 40 + an.jaw * 8, 3.8, 5);
       }
       ctx.strokeStyle = "rgba(40,24,20,0.55)";
       ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.moveTo(-34, 30);
-      ctx.quadraticCurveTo(-42, 44, -30, 56);
-      ctx.moveTo(34, 30);
-      ctx.quadraticCurveTo(42, 44, 30, 56);
+      ctx.moveTo(-24, 32);
+      ctx.quadraticCurveTo(-28, 48, -20, 58);
+      ctx.moveTo(24, 32);
+      ctx.quadraticCurveTo(28, 48, 20, 58);
       ctx.stroke();
       ctx.restore();
 
@@ -11378,9 +11500,9 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
         }
       }
       if (pal.host || true) {
-        stitch(16, 8, 34, 26, 5);
-        stitch(-28, -44, -8, -28, 4);
-        stitch(10, 44 + jShift * 0.3, 28, 58 + jShift * 0.3, 3);
+        stitch(14, 10, 30, 28, 5);
+        stitch(-26, -46, -8, -30, 4);
+        stitch(8, 48 + jShift * 0.3, 18, 62 + jShift * 0.3, 3);
       }
 
       if (pal.wet) {
