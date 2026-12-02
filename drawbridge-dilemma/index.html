@@ -308,6 +308,7 @@ const Snd = {
   angry() { this.carHorn(rand(0.85, 1.12)); },
   points() { this.tone(880, 0.07, 'triangle', 0.05); this.tone(1320, 0.1, 'triangle', 0.04, { at: this.now() + 0.05 }); },
   bigPoints() { const t = this.now(); [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.07, { at: t + i * 0.07 })); },
+  ready() { this.tone(880, 0.25, 'sine', 0.06); this.tone(1175, 0.35, 'sine', 0.05, { at: this.now() + 0.09 }); },
   chime() { const t = this.now(); [784, 988, 1175, 1568].forEach((f, i) => { this.tone(f, 0.9, 'sine', 0.08, { at: t + i * 0.12, r: 0.8 }); this.tone(f * 2, 0.5, 'sine', 0.02, { at: t + i * 0.12 }); }); },
   trombone() { const t = this.now(); [[311, 0], [294, 0.42], [277, 0.84], [262, 1.26]].forEach(([f, o], i) => { const o2 = this.tone(f, i === 3 ? 1.3 : 0.4, 'sawtooth', 0.1, { lp: 1100, a: 0.04, at: t + o, r: 0.2 }); if (i === 3 && o2) { const l = this.ctx.createOscillator(), lg = this.ctx.createGain(); l.frequency.value = 6; lg.gain.value = 8; l.connect(lg); lg.connect(o2.frequency); l.start(t + o); l.stop(t + o + 1.4); } }); },
   scrape() { this.noiseBurst(0.9, 'bandpass', 2400, 2, 0.28, { to: 900 }); [97, 143, 211].forEach(f => this.tone(f, 0.8, 'sawtooth', 0.06, { lp: 600 })); this.tone(55, 0.5, 'sine', 0.35, { to: 30 }); },
@@ -468,7 +469,7 @@ function newRun(demo) {
   startShift(0);
 }
 function startShift(i) {
-  G.shiftIdx = i; G.endless = i >= 4 && !twoSpan(); const S = SH();
+  G.shiftIdx = i; G.endless = i >= 4 && !twoSpan(); G.ambNext = rand(25, 35); const S = SH();
   G.pal = S.pal; G.fog = S.fog ? 1 : 0; G.rain = !!S.rain; G.t = 0; G.shiftLeft = SHIFT_LEN;
   G.ships = []; G.fx = []; G.texts = []; G.quotes = []; G.gull = null; G.waveCd = [0, 0];
   G.stats = { cars: 0, ships: 0, angry: 0, near: 0, scrapes: 0, amb: 0, ambLost: 0, start: G.players.map(p => p.score) };
@@ -568,6 +569,14 @@ function updateSpan(sp, inp, dt) {
   if (pg < 0.02 && sp.gateA >= 0.02 || pg > 0.98 && sp.gateA <= 0.98) { if (!G.demo) Snd.gateClick(); }
   sp.histT += dt; if (sp.histT >= 0.1) { sp.histT = 0; sp.hist.push(sp.h); if (sp.hist.length > 30) sp.hist.shift(); }
   if (sp.jolt) sp.jolt = Math.max(0, sp.jolt - dt);
+  sp.nextReq = nextReqFor(sp); const rdy = sp.nextReq > 0 && sp.h >= sp.nextReq - 0.004;
+  if (rdy && !sp.wasReady && sp.vel > 0 && sp.nextReq < 1 && !sp.ai && !G.demo) Snd.ready();
+  sp.wasReady = rdy;
+}
+function nextReqFor(sp) {
+  let best = 0, be = 60;
+  for (const s of G.ships) { if (s.req <= 0 || s.gone || s.passed[sp.i]) continue; const e = shipETA(s, sp); if (e < be) { be = e; best = s.req; } }
+  return best;
 }
 function spanLabel(sp) {
   if (sp.stuck > 0) return ['JAMMED! TAP LIFT', '#ff6a5a'];
@@ -675,7 +684,7 @@ function spawnShip(type, dir, opts = {}) {
   else { const edge = farSpan().d + ROAD_HW; s.d = edge + vm * eta + s.len / 2; }
   if (opts.offset) s.d -= dir * opts.offset;
   G.ships.push(s);
-  if (!G.demo && T.req > 0) { if (type === 'cruise' || type === 'cargo') setTimeout(() => Snd.horn(type), 400); }
+  if (!G.demo && T.req > 0) { if (type === 'cruise' || type === 'cargo') setTimeout(() => { if (G.state === 'play') Snd.horn(type); }, 400); }
   return s;
 }
 function weightedPick(w) { let tot = 0; for (const k in w) tot += w[k]; let r = Math.random() * tot; for (const k in w) { r -= w[k]; if (r <= 0) return k; } return Object.keys(w)[0]; }
@@ -688,15 +697,15 @@ function shipETA(s, sp) {
 }
 function bigShips() { return G.ships.filter(s => s.req > 0 && !s.passed.every((p, i) => p || i >= G.spans.length) && !s.gone); }
 function shipDone(s) { for (let i = 0; i < G.spans.length; i++) if (!s.passed[i]) return false; return true; }
-function radioTarget() {
-  let best = null, be = Infinity;
-  for (const s of G.ships) { if (s.req <= 0 || s.defiant || shipDone(s) || s.entered.some((e, i) => e && i < G.spans.length)) continue; const e = s.hold ? shipETAfree(s) : shipETA(s); if (e < be) { be = e; best = s; } }
+function radioTarget(pi) {
+  let best = null, be = Infinity; const vd = twoSpan() && pi !== undefined ? (pi === 0 ? 1 : -1) : 0;
+  for (const s of G.ships) { if (vd && s.dir !== vd) continue; if (s.req <= 0 || s.defiant || shipDone(s) || s.entered.some((e, i) => e && i < G.spans.length)) continue; const e = s.hold ? shipETAfree(s) : shipETA(s); if (e < be) { be = e; best = s; } }
   return best;
 }
 function shipETAfree(s) { const sp = s.dir > 0 ? nearSpan() : farSpan(); const edge = s.dir > 0 ? sp.d - ROAD_HW : sp.d + ROAD_HW; return Math.max(0, (edge - bow(s)) * s.dir) / s.vmax; }
 function canStop(s) { const dist = (holdLine(s) - bow(s)) * s.dir; return dist > s.v * s.v / 2.0 * 0.9; }
 function doRadio(pi) {
-  const s = radioTarget(); if (!G.demo) Snd.radio();
+  const s = radioTarget(pi); if (!G.demo) Snd.radio();
   if (!s) { if (!G.demo) toast('📻 No ships to call right now'); return; }
   const who = s.captain + ' (' + s.name + ')';
   if (s.hold) { s.hold = false; say(who, pick(Q.go)); }
@@ -709,20 +718,19 @@ function updateShips(dt) {
   G.shipT -= dt;
   if (G.shipT <= 0) {
     const w = Object.assign({}, S.types); if (G.endless) { w.cargo = (w.cargo || 0) + G.endT / 40; w.cruise = (w.cruise || 0) + G.endT / 120; }
-    const type = weightedPick(w), dir = Math.random() < 0.64 ? 1 : -1;
-    const lastSame = G.ships.filter(s => s.dir === dir && s.req > 0).sort((a, b) => (b.d - a.d) * -dir)[0];
+    const type = weightedPick(w), dir = Math.random() < (twoSpan() ? 0.5 : 0.64) ? 1 : -1;
     spawnShip(type, dir);
     G.shipT = rand(S.shipGap[0], S.shipGap[1]) / sc / (twoSpan() ? 1.05 : 1) * (G.diff === 'easy' ? 1.15 : G.diff === 'hard' ? 0.92 : 1);
   }
   G.smallT -= dt;
   if (G.smallT <= 0) { const t = Math.random() < 0.55 ? 'kayak' : 'runabout'; const s = spawnShip(t, Math.random() < 0.5 ? 1 : -1, { eta: rand(18, 26) }); s.x = (s.dir > 0 ? 1 : -1) * rand(9, 13);
-    if (t === 'runabout' && Math.random() < 0.3) setTimeout(() => say('Tourist boat', pick(Q.tourist), 3), 3000);
+    if (t === 'runabout' && Math.random() < 0.3) setTimeout(() => { if (G.state === 'play') say('Tourist boat', pick(Q.tourist), 3); }, 3000);
     G.smallT = rand(S.small * 0.7, S.small * 1.4) * (G.event === 'fireworks' ? 0.5 : 1); }
   if (G.event === 'regatta' && !G.eventFired && G.t > 22 && !G.demo) {
     G.eventFired = true; G.regatta = { left: 5, clean: true }; for (let k = 0; k < 5; k++) { const s = spawnShip('sail', 1, { eta: 18, offset: k * 15, regatta: true }); s.x = rand(-6, 8); }
     banner('REGATTA!', 'Five sailboats in a row. Lift once for all of them.', 2.6);
   }
-  if (G.cruiseAt > 0 && G.t > G.cruiseAt && !G.demo) { G.cruiseAt = -1; spawnShip('cruise', 1, { eta: 26, cruiseName: 'Carolina Dream' }); setTimeout(() => Snd.horn('cruise'), 300); }
+  if (G.cruiseAt > 0 && G.t > G.cruiseAt && !G.demo) { G.cruiseAt = -1; spawnShip('cruise', 1, { eta: 26, cruiseName: 'Carolina Dream' }); setTimeout(() => { if (G.state === 'play') Snd.horn('cruise'); }, 300); }
   for (const s of G.ships) {
     let vt = s.vmax;
     if (s.scrapeCd > 0) s.scrapeCd -= dt;
@@ -824,7 +832,7 @@ function aiPartner(dt, pi) {
   for (const L of G.lanes) for (const c of L.cars) if (!c.committed && c.state === 'go' && c.type !== 'ambulance' && c.p > -100) { waiting++; minR = Math.min(minR, c.pat / c.patMax); }
   if (G.waveCd[pi] <= 0 && minR < 0.3) doWave(pi);
   const sk = AISK[G.demo ? 'steady' : G.ai]; if (!sk.hold) return;
-  const s = radioTarget(); if (!s) return;
+  const s = radioTarget(pi); if (!s) return;
   const sp = nearSpan(), eta = shipETA(s);
   const other = G.ships.find(o => o !== s && o.dir === s.dir && o.req > 0 && !shipDone(o) && Math.abs(o.d - s.d) < 80);
   if (!s.hold) {
@@ -850,6 +858,7 @@ function updateEvents(dt) {
     if (cands.length) { const c = pick(cands); G.gull = { c, t: 0 }; Snd.gull(); }
   }
   if (G.gull) { G.gull.t += dt; if (G.gull.t > 0.9 && G.gull.c.sandwich) { G.gull.c.sandwich = false; G.gull.c.bubble = { text: 'HEY! That was my sandwich!', t: 2.5 }; quote('“HEY! That was my sandwich!”, a driver'); } if (G.gull.t > 4) G.gull = null; }
+  if (G.endless && !G.demo) { G.ambNext -= dt; if (G.ambNext <= 0) { G.ambNext = rand(40, 55) / (1 + G.endT / 600); const L = pick(G.lanes); L.ambQ.push('ambulance'); L.next = Math.min(L.next, 0.2); } }
   if (G.endless) { G.endT += dt; if (G.endT > 30 && Math.random() < dt / 45) { const ev = pick(['festival', 'regatta', 'stuck', 'cruise']); G.event = ev; G.eventFired = false; G.t = 0; if (ev === 'cruise') G.cruiseAt = 1; banner(EVENT_TEXT[ev][0].toUpperCase(), '', 2.2); } }
 }
 function updateFx(dt) {
@@ -1209,7 +1218,7 @@ function drawBridge(sp) {
     ctx.strokeStyle = twoSpan() ? col('#e8e8e0', 0.7) : col('#e6c34a'); ctx.lineWidth = Math.max(1, sD * 0.12); ctx.setLineDash([sD * 3, sD * 3]); ctx.beginPath(); ctx.moveTo(px(xa, d), py(DECK, d)); ctx.lineTo(px(xb, d), py(DECK, d)); ctx.stroke(); ctx.setLineDash([]);
     // stop lines
     const xs = sg * -STOP_P; ctx.strokeStyle = col('#f2f2ea'); ctx.lineWidth = Math.max(1, sD * 0.35); ctx.beginPath();
-    if (sg < 0) { ctx.moveTo(px(-(-STOP_P), dn + 0.2), py(DECK, dn + 0.2)); ctx.lineTo(px(-(-STOP_P), twoSpan() ? df - 0.2 : d), py(DECK, twoSpan() ? df - 0.2 : d)); }
+    if (sg < 0 && (!twoSpan() || sp.i === 0)) { ctx.moveTo(px(-(-STOP_P), dn + 0.2), py(DECK, dn + 0.2)); ctx.lineTo(px(-(-STOP_P), twoSpan() ? df - 0.2 : d), py(DECK, twoSpan() ? df - 0.2 : d)); }
     else if (!twoSpan() || sp.i === 1) { ctx.moveTo(px(-STOP_P, twoSpan() ? dn + 0.2 : d), py(DECK, twoSpan() ? dn + 0.2 : d)); ctx.lineTo(px(-STOP_P, df - 0.2), py(DECK, df - 0.2)); }
     ctx.stroke();
   }
@@ -1254,8 +1263,10 @@ function drawBridge(sp) {
   // height marks on the left tower's inner leg
   if (sp.i === 0 || twoSpan()) for (const [r, c, t] of [[0.4, '#ffd84a', 'SAIL'], [0.7, '#ff9a3a', 'TUG'], [1, '#ff5a4a', 'SHIP']]) {
     const e = SPAN_BOT + r * LIFT + 1.8, X = px(-SPAN_HALF, dn - 0.5), Y = py(e, dn - 0.5), s2 = sc(dn);
-    ctx.fillStyle = c; ctx.fillRect(X - s2 * 1.4, Y - 1, s2 * 1.4, Math.max(2, s2 * 0.22));
-    if (s2 > 4.5) { ctx.font = '800 ' + Math.max(8, s2 * 0.75) + 'px sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = c; ctx.fillText(t, X - s2 * 1.6, Y + s2 * 0.3); }
+    const nx = sp.nextReq === r, ok = nx && sp.h >= r - 0.004, bw = s2 * (nx ? 2.4 : 1.4);
+    if (ok) light(X - bw / 2, Y, 18 + s2 * 2, 'white', 0.6 + 0.3 * Math.sin(G.time * 8));
+    ctx.fillStyle = ok ? '#ffffff' : c; ctx.fillRect(X - bw, Y - 1, bw, Math.max(nx ? 3 : 2, s2 * (nx ? 0.36 : 0.22)));
+    if (nx || s2 > 4.5) { ctx.font = '800 ' + Math.max(8, s2 * 0.75) + 'px sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = ok ? '#ffffff' : c; ctx.fillText(ok ? t + ' ✓' : t, X - bw - s2 * 0.2, Y + s2 * 0.3); }
   }
   if (twoSpan() && G.state === 'play') { const R = sp.owner === 1, X = px((R ? 1 : -1) * (SPAN_HALF + TOWER_W + 2), dn), Y = py(TOWER_TOP - 4, dn); ctx.font = '900 ' + Math.max(12, sc(dn) * 1.3) + 'px sans-serif'; ctx.textAlign = R ? 'left' : 'right'; ctx.fillStyle = sp.owner === 0 ? '#ffd27a' : '#8fd3ff'; ctx.fillText('P' + (sp.owner + 1) + (isAI(sp.owner) ? ' (AI)' : ''), X, Y); }
   // span lights at night
@@ -1441,7 +1452,7 @@ function drawOverlays() {
       const w = ctx.measureText(txt).width + 14, x = left ? 6 : W - 6 - w; ctx.fillStyle = 'rgba(20,10,10,0.7)'; rr(x, Y - 16, w, 20, 8); ctx.fill(); ctx.fillStyle = '#ffb3a0'; ctx.fillText(txt, left ? x + 7 : x + w - 7, Y - 2); }
   }
   // ship tags
-  const tgt = radioTarget();
+  const tgt = radioTarget(twoSpan() ? 0 : undefined);
   for (const s of G.ships) {
     if (s.req <= 0 || shipDone(s)) continue; const dd = Math.max(bow(s), stern(s)) < 30 ? 30 : (s.dir > 0 ? Math.max(30, s.d) : s.d);
     if (dd > 600) continue;
@@ -1655,7 +1666,7 @@ function selRow(rowId, attr, val) { $(rowId).querySelectorAll('[data-' + attr + 
 function refreshTitle() {
   selRow('modeRow', 'mode', G.mode); selRow('diffRow', 'diff', G.diff); selRow('aiRow', 'ai', G.ai);
   show('aiRow', G.mode === 'coopai' || G.mode === 'vsai');
-  $('modeHelp').textContent = MODE_HELP[G.mode] + (G.diff === 'easy' ? ' On Easy a scrape costs points, never the run.' : G.diff === 'normal' ? ' Three scrapes and the run is over.' : ' One scrape and the run is over.');
+  $('modeHelp').textContent = MODE_HELP[G.mode] + (G.diff === 'easy' ? ' On Easy a scrape costs points, never the run.' : G.diff === 'normal' ? ' Three scrapes and the run is over.' : ' One scrape and the run is over.') + (isTouch && !pads.length && (G.mode === 'coop' || G.mode === 'vs') ? ' Player 2 needs a controller or keyboard on this device.' : '');
   const b = store.get(bestKey(), 0), bs = store.get('bestShift', 0);
   $('bestLine').textContent = b ? 'Best on ' + DIFF[G.diff].label + (twoSpan() ? ' versus' : '') + ': ' + b.toLocaleString() + (bs ? ' · Best single shift: ' + bs.toLocaleString() : '') : 'No high score yet on ' + DIFF[G.diff].label + '. Go set one.';
   updatePadLine();
@@ -1717,7 +1728,7 @@ function pause() {
   $('bMusic').textContent = 'Music: ' + (Snd.musicOn ? 'On' : 'Off');
   showScreen('sPause');
 }
-function resume() { if (G.state !== 'paused') return; Snd.click(); G.state = 'play'; showScreen(null); }
+function resume() { if (G.state !== 'paused') return; Snd.click(); G.state = 'play'; showScreen(null); if (G.lanes.some(L => L.cars.some(c => c.type === 'ambulance' && c.state !== 'angry' && !c.scored))) Snd.setSiren(true); }
 addEventListener('blur', () => pause());
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
@@ -1854,7 +1865,7 @@ function step(dt, pd) {
   }
   updateLanes(dt); updateShips(dt); updateEvents(dt); updateFx(dt);
   if (!G.demo && Snd.ctx) {
-    let lv = 0, dir = 1; for (const sp of G.spans) { if (sp.ai && G.mode !== 'vsai') continue; const v = Math.abs(sp.vel) * liftTime(); if (v > lv) { lv = v; dir = sp.vel < 0 ? -1 : 1; } }
+    let lv = 0, dir = 1; for (const sp of G.spans) { if (sp.ai) continue; const v = Math.abs(sp.vel) * liftTime(); if (v > lv) { lv = v; dir = sp.vel < 0 ? -1 : 1; } }
     Snd.setMotor(clamp(lv, 0, 1), dir);
   }
   if (!G.demo && !G.over && !G.endless && G.shiftLeft <= 0 && G.state === 'play') endShift();
@@ -1884,7 +1895,7 @@ function hud(dt) {
   const sb = $('scoreBox'); $('radar').style.top = innerHeight > 520 ? (sb.offsetTop + sb.offsetHeight + 10) + 'px' : '';
   // radar
   const S = SH(), win = S.warn * 2.1 * (G.upg.radar ? 1.5 : 1) * (G.fog && !G.upg.radar ? 0.7 : 1);
-  const tgt = radioTarget();
+  const tgt = radioTarget(twoSpan() ? 0 : undefined);
   const rows = G.ships.filter(s => s.req > 0 && !shipDone(s)).map(s => ({ s, eta: s.hold ? shipETAfree(s) : shipETA(s) })).filter(r => r.eta < win || r.s.hold).sort((a, b) => a.eta - b.eta).slice(0, 5);
   $('shipList').innerHTML = rows.length ? rows.map(({ s, eta }) => {
     const inn = s.entered.some((e, i) => e && !s.passed[i] && i < G.spans.length);
