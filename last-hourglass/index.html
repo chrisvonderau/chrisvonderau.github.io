@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0a0604">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2712%27 fill=%27%23000%27/%3E%3Cpath d=%27M16 8h32M16 56h32%27 stroke=%27%23ddd%27 stroke-width=%275%27 stroke-linecap=%27round%27/%3E%3Cpath d=%27M20 10c0 14 10 18 10 22s-10 8-10 22h24c0-14-10-18-10-22s10-8 10-22z%27 fill=%27none%27 stroke=%27%23ddd%27 stroke-width=%273%27/%3E%3Cpath d=%27M24 52c2-8 6-10 8-10s6 2 8 10z%27 fill=%27%23e8b04a%27/%3E%3Cpath d=%27M25 16h14c-2 6-6 9-7 10-1-1-5-4-7-10z%27 fill=%27%23e8b04a%27/%3E%3C/svg%3E">
-<title>The Last Hourglass 2.6</title>
+<title>The Last Hourglass 2.7</title>
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #game{position:fixed;top:0;left:0;width:100%;height:100%;display:block;background:#000}
@@ -592,8 +592,8 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       idle: "taunt"
     },
     Qe = {
-      openingClimb: ["\u2014 A TALE OF THE LAST HOURGLASS 2.6 \u2014", "In a house with no address\u2026", "\u2026at the bottom of a stair with no top\u2026", "the living play cards with DEATH.", "Their stakes: the years of their lives."],
-      openingEndless: ["\u2014 A TALE OF THE LAST HOURGLASS 2.6 \u2014", "There is a night that never ends.", "Death keeps it for His favourite guests."],
+      openingClimb: ["\u2014 A TALE OF THE LAST HOURGLASS 2.7 \u2014", "In a house with no address\u2026", "\u2026at the bottom of a stair with no top\u2026", "the living play cards with DEATH.", "Their stakes: the years of their lives."],
+      openingEndless: ["\u2014 A TALE OF THE LAST HOURGLASS 2.7 \u2014", "There is a night that never ends.", "Death keeps it for His favourite guests."],
       cleared: [
         ["AND SO THEY CLIMBED\u2026", "past cobweb and candle,", "one step closer to the top of the stair."],
         ["THE BONES WERE COUNTED\u2026", "\u2026and, for now, theirs were not among them."],
@@ -1313,7 +1313,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       let s = this.state;
       this._clearTable(), s.menu = {
         id: "title",
-        title: "THE LAST HOURGLASS 2.6",
+        title: "THE LAST HOURGLASS 2.7",
         subtitle: this._bestText(),
         cursor: 0,
         owner: -1,
@@ -9864,6 +9864,34 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
     Us = -1,
     Ea = !!q.touchMode;
 
+  const hapticPriority = new Array(4);
+  function playEventHaptics(event, now, state, input) {
+    if (!input.rumble) return;
+    const seat = state.seats && state.seats.find(s => s.index === event.seat);
+    const player = seat && seat.kind === "human" ? seat.p : null;
+    let strength, ms, priority, targets = [0, 1, 2, 3];
+    if (event.type === "banish" || event.type === "gameOver") {
+      strength = 1; ms = event.type === "banish" ? 1520 : 1380; priority = 4;
+    } else if (event.type === "quake") {
+      strength = Math.max(.62, Math.min(.92, event.strength || .75)); ms = 740; priority = 3;
+    } else if (event.type === "collected" && player != null) {
+      strength = .82; ms = 820; priority = 3; targets = [player];
+    } else if (event.type === "payout" && player != null &&
+              event.delta < 0 && (event.result === "lose" || event.result === "bust")) {
+      strength = event.result === "bust" ? .36 : .29; ms = 190; priority = 2; targets = [player];
+    } else if (event.type === "crack") {
+      strength = .53; ms = 280; priority = 1;
+    } else if (event.type === "lightning") {
+      strength = .24; ms = 110; priority = 0;
+    } else return;
+    for (const p of targets) {
+      const active = hapticPriority[p];
+      if (active && active.until > now && active.priority >= priority) continue;
+      hapticPriority[p] = {until: now + ms, priority};
+      input.rumble(p, strength, ms);
+    }
+  }
+
   function Oa(e) {
     requestAnimationFrame(Oa);
     let t = (e - Ra) / 1e3;
@@ -9892,14 +9920,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
         s(Ys);
         continue
       }
-      s(() => pt.onEvent(n)), s(() => mt.onEvent(n)), s(() => {
-        if (n.type === "banish")
-          for (let o = 0; o < 4; o++) q.rumble && q.rumble(o, 1, 4e3);
-        if (n.type === "quake" || n.type === "crack")
-          for (let o = 0; o < 4; o++) q.rumble && q.rumble(o, n.type === "quake" ? Math.max(.6, n.strength || 1) : .7, n.type === "quake" ? 1800 : 500);
-        if (n.type === "collected" || n.type === "lightning")
-          for (let o = 0; o < 4; o++) q.rumble && q.rumble(o, n.type === "collected" ? 1 : .4, n.type === "collected" ? 600 : 250)
-      })
+      s(() => pt.onEvent(n)), s(() => mt.onEvent(n)), s(() => playEventHaptics(n, e, te.state, q))
     }
     let a = te.state;
     s(() => {
@@ -10001,7 +10022,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
 })();
 </script>
 <script>
-/* THE LAST HOURGLASS 2.6 — sculpted Death, wall-only tarantula and a quicker Easy finale. */
+/* THE LAST HOURGLASS 2.7 — sculpted Death, wall-only tarantula and a quicker Easy finale. */
 (function () {
   "use strict";
 
@@ -10320,11 +10341,11 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       G._goTitle = function (t) {
         orig(t);
         if (this.state && this.state.menu && this.state.menu.id === "title") {
-          this.state.menu.title = "THE LAST HOURGLASS 2.6";
+          this.state.menu.title = "THE LAST HOURGLASS 2.7";
         }
       };
       if (G.state && G.state.menu && G.state.menu.id === "title") {
-        G.state.menu.title = "THE LAST HOURGLASS 2.6";
+        G.state.menu.title = "THE LAST HOURGLASS 2.7";
       }
     }
 
@@ -10369,7 +10390,10 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
         };
       }
 
-      R._lh2Window = function (ctx, t, flash, state) { drawWindow(ctx, t, flash, state); };
+      R._lh2Window = function (ctx, t, flash, state) {
+        drawWindow(ctx, t, flash, state);
+        drawWallCandles(ctx, t);
+      };
       R._lh2Dressing = function (ctx, state, layout, cards) {
         drawDressing(ctx, state);
       };
@@ -10508,6 +10532,36 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       branch(800, 40, 0.4, 55, 3);
       branch(860, 90, 2.6, 40, 3);
       return { cracks, panes: [ [620, 8, 360, 210] ] };
+    }
+
+    const wallCandles = [[437,319,28],[463,319,45],[490,319,23],
+                         [1110,319,24],[1137,319,42],[1163,319,31]];
+    function drawWallCandles(ctx, t) {
+      ctx.save();
+      for (let side = 0; side < 2; side++) {
+        const x = side ? 1092 : 419;
+        ctx.fillStyle = "#25211f"; ctx.fillRect(x,319,91,6);
+        ctx.fillStyle = "rgba(141,112,90,.36)"; ctx.fillRect(x,319,91,1);
+      }
+      wallCandles.forEach(([x,y,h],j) => {
+        const top = y-h, f = .87 + .10 * Math.sin(t*4.1+j*2.2) + .05*Math.sin(t*8.2+j);
+        const wax = ctx.createLinearGradient(x-6,top,x+6,top);
+        wax.addColorStop(0,"#45362b"); wax.addColorStop(.45,"#ad9374"); wax.addColorStop(1,"#5b4737");
+        ctx.fillStyle=wax; ctx.fillRect(x-5,top,10,h);
+        ctx.fillStyle="#c4a582"; ctx.fillRect(x-5,top,10,2);
+        ctx.fillStyle="#3a2920";ctx.fillRect(x-1,top-5,2,5);
+        const g=ctx.createRadialGradient(x,top-9,0,x,top-9,49);
+        g.addColorStop(0,`rgba(248,178,91,${.24*f})`);
+        g.addColorStop(.4,`rgba(211,122,55,${.12*f})`);
+        g.addColorStop(1,"rgba(211,122,55,0)");
+        ctx.fillStyle=g;ctx.fillRect(x-49,top-58,98,98);
+        const lean=Math.sin(t*2.7+j*1.65)*2.3;
+        ctx.fillStyle="#e9a85a";ctx.beginPath();ctx.moveTo(x,top-4);
+        ctx.bezierCurveTo(x-5,top-7,x+lean-1,top-15*f,x+lean,top-19*f);
+        ctx.bezierCurveTo(x+lean+5,top-10,x+4,top-4,x,top-4);ctx.fill();
+        ctx.fillStyle="#fff0bc";ctx.beginPath();ctx.ellipse(x,top-7,1.6,3.3*f,0,0,Math.PI*2);ctx.fill();
+      });
+      ctx.restore();
     }
 
     function drawWindow(ctx, t, flash, state) {
