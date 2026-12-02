@@ -12074,10 +12074,10 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
     function puff(seatIdx) {
       const g = R.layout && R.layout.geo && R.layout.geo[seatIdx];
       if (!g) return;
-      const mx = g.cx + g.nx * 150, my = Math.min(800, g.cy + g.ny * 150);
+      const mx = g.cx + g.nx * 30, my = g.cy + g.ny * 30 + 20;
       const n = high() ? 9 : 4;
       for (let i = 0; i < n; i++) {
-        st.breath.push({ x: mx + rnd(-18, 18), y: my + rnd(-8, 8), vx: -g.nx * rnd(50, 110) + rnd(-30, 30), vy: -g.ny * rnd(50, 110) - rnd(15, 35), age: -i * 0.06, life: rnd(2.2, 3), s0: rnd(20, 30), s1: rnd(110, 170), a: rnd(0.3, 0.42) });
+        st.breath.push({ x: mx + rnd(-18, 18), y: my + rnd(-8, 8), vx: -g.nx * rnd(50, 110) + rnd(-30, 30), vy: -g.ny * rnd(50, 110) - rnd(15, 35), age: -i * 0.06, life: rnd(2.2, 3), s0: rnd(20, 30), s1: rnd(110, 170), a: rnd(0.38, 0.5) });
       }
       sndBreath();
     }
@@ -12182,47 +12182,52 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
       const H = st.hand; if (!H) return;
       const sh = ART.shoe, u = H.u;
       const reach = u < 0.3 ? Math.sin((u / 0.3) * Math.PI / 2) : u > 0.75 ? Math.cos(((u - 0.75) / 0.25) * Math.PI / 2) : 1;
-      const sx = 1330, sy = 300; // from the dark behind Death's right shoulder
-      const tx = sh.x + 6, ty = sh.y - 22;
+      const sx = 1700, sy = 560;
+      const tx = sh.x + 40, ty = sh.y + 26;
       const hx = sx + (tx - sx) * reach, hy = sy + (ty - sy) * reach;
       let tap = 0;
       for (const c of [0.42, 0.56]) { const d = Math.abs(u - c); if (d < 0.06) tap = Math.max(tap, 1 - d / 0.06); }
       const ang = Math.atan2(ty - sy, tx - sx);
+      const S = 2.1;
       ctx.save();
-      // sleeve
-      ctx.strokeStyle = "rgba(6,5,8,0.95)"; ctx.lineCap = "round"; ctx.lineWidth = 30;
-      ctx.beginPath(); ctx.moveTo(sx + 60, sy - 40); ctx.quadraticCurveTo((sx + hx) / 2 + 20, (sy + hy) / 2 - 40, hx + Math.cos(ang) * -48, hy + Math.sin(ang) * -48); ctx.stroke();
       // ghost glow
       ctx.globalCompositeOperation = "lighter";
-      const gg = ctx.createRadialGradient(hx, hy, 2, hx, hy, 70);
-      gg.addColorStop(0, "rgba(170,190,200,0.22)"); gg.addColorStop(1, "rgba(170,190,200,0)");
-      ctx.fillStyle = gg; ctx.fillRect(hx - 70, hy - 70, 140, 140);
+      const gg = ctx.createRadialGradient(hx, hy, 4, hx, hy, 130);
+      gg.addColorStop(0, "rgba(160,185,200,0.22)"); gg.addColorStop(1, "rgba(160,185,200,0)");
+      ctx.fillStyle = gg; ctx.fillRect(hx - 130, hy - 130, 260, 260);
       ctx.globalCompositeOperation = "source-over";
-      ctx.translate(hx, hy); ctx.rotate(ang);
-      // bony wrist + palm
-      ctx.fillStyle = "rgba(214,222,218,0.97)"; ctx.strokeStyle = "rgba(60,70,72,0.7)"; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(-46, -8); ctx.lineTo(-14, -12); ctx.quadraticCurveTo(0, -12, 4, -6); ctx.lineTo(4, 8); ctx.quadraticCurveTo(-2, 13, -14, 11); ctx.lineTo(-46, 7); ctx.closePath(); ctx.fill(); ctx.stroke();
-      // fingers (index taps)
+      // tattered sleeve from the dark edge
+      const bx = Math.cos(ang), by = Math.sin(ang), px = -by, py = bx;
+      const wx = hx - bx * 60, wy = hy - by * 60;
+      ctx.fillStyle = "rgba(10,9,12,0.96)";
+      ctx.beginPath();
+      ctx.moveTo(1700 + px * 70, sy + py * 70);
+      ctx.lineTo(wx + px * 26, wy + py * 26);
+      for (let k = 0; k <= 6; k++) { const f = -26 + k * 52 / 6, j = (k % 2 ? 12 : 0) + Math.sin(st.t * 6 + k) * 3; ctx.lineTo(wx + px * f + bx * j, wy + py * f + by * j); }
+      ctx.lineTo(wx - px * 26, wy - py * 26);
+      ctx.lineTo(1700 - px * 70, sy - py * 70);
+      ctx.closePath(); ctx.fill();
+      ctx.translate(hx, hy); ctx.rotate(ang); ctx.scale(S, S);
+      ctx.fillStyle = "rgba(214,222,218,0.97)"; ctx.strokeStyle = "rgba(60,70,72,0.7)"; ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.moveTo(-30, -7); ctx.lineTo(-14, -12); ctx.quadraticCurveTo(0, -12, 4, -6); ctx.lineTo(4, 8); ctx.quadraticCurveTo(-2, 13, -14, 11); ctx.lineTo(-30, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "rgba(120,130,130,0.5)";
+      for (const oy of [-6, -1.5, 3, 7]) { ctx.beginPath(); ctx.moveTo(-12, oy * 0.8); ctx.lineTo(2, oy); ctx.stroke(); }
+      ctx.strokeStyle = "rgba(60,70,72,0.7)";
       const fingers = [[-9, 1.0, -0.25], [-3, 1.12, -0.05], [3, 1.05, 0.12], [8, 0.85, 0.3]];
       fingers.forEach(([oy, len, spread], i) => {
-        const lift = i === 0 ? (1 - tap) * 0.55 : 0;
+        const lift = i === 1 ? (1 - tap) * 0.5 : 0;
         ctx.save(); ctx.translate(2, oy); ctx.rotate(spread * 0.5 - lift);
-        let x = 0;
         for (let seg = 0; seg < 3; seg++) {
           const L = [13, 10, 8][seg] * len;
-          ctx.fillStyle = "rgba(222,230,226,0.97)";
-          ctx.beginPath(); ctx.ellipse(x + L / 2, 0, L / 2 + 1, 2.6 - seg * 0.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          x += L; ctx.translate(x, 0); x = 0; ctx.rotate(0.22 + (i === 0 ? tap * 0.15 : 0.1));
+          ctx.fillStyle = "rgba(224,232,228,0.98)";
+          ctx.beginPath(); ctx.ellipse(L / 2, 0, L / 2 + 1, 2.6 - seg * 0.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.translate(L, 0); ctx.rotate(0.24 + (i === 1 ? tap * 0.2 : 0.12));
         }
         ctx.restore();
       });
       ctx.fillStyle = "rgba(218,226,222,0.97)";
-      ctx.beginPath(); ctx.ellipse(-8, 12, 9, 3, 0.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(-6, 12, 10, 3.2, 0.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
-      if (tap > 0.85) {
-        ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.25 * tap;
-        ctx.fillStyle = "rgba(180,200,210,1)"; ctx.beginPath(); ctx.ellipse(tx + 26, ty + 6, 14, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-      }
     }
     function drawWords(ctx) {
       if (!st.words.length) return;
