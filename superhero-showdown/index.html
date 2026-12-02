@@ -14,6 +14,7 @@
   .tbtn { position:absolute; z-index:10; width:58px; height:58px; border-radius:50%; border:3px solid #fff;
     background:rgba(20,20,40,.55); color:#fff; font-size:24px; font-family:inherit; font-weight:bold;
     display:flex; align-items:center; justify-content:center; user-select:none; cursor:pointer; }
+  .pad .tbtn { position:relative; }   /* buttons lay out inside their pad (they used to pile up off-screen) */
   .tbtn:active, .tbtn.on { background:rgba(255,207,63,.85); color:#222; transform:scale(.92); }
   .tbtn.small { width:52px; height:52px; font-size:13px; }
   .tbtn.big { width:66px; height:66px; font-size:26px; }
@@ -46,6 +47,7 @@
     <canvas id="cv" width="960" height="540"></canvas>
     <div id="topbar">
       <button class="mini" id="fsBtn">⛶ FULL SCREEN</button>
+      <button class="mini" id="fxBtn">✨ FX: HIGH</button>
       <button class="mini" id="muteBtn">🔊 SOUND ON</button>
       <button class="mini" id="touchBtn">📱 TOUCH: AUTO</button>
     </div>
@@ -176,7 +178,10 @@ const CROWD_LINES = [
  "I paid $40 for this seat!","THAT'S GOTTA HURT!","My grandma hits harder!","ENCORE! ENCORE!",
  "I'm live-streaming this!","Who's winning? Anyone?","I left the oven on!!",
 ];
-const BURST_WORDS = ["POW!","BAM!","WHAM!","SPLAT!","BOING!","ZONK!","KAPOW!","OINK?!","THWACK!","BLOOP!"];
+const BURST_WORDS = ["POW!","BAM!","WHAM!","SPLAT!","BOING!","ZONK!","KAPOW!","OINK?!","THWACK!","BLOOP!","KABLOOEY!","DOINK!","CLONK!","SPLORT!","YEET!"];
+const COMBO_LABELS = [[20,"THE CROWD HAS LOST ITS MIND!"],[15,"RIDICULOUS!"],[10,"UNSTOPPABLE!"],[7,"AWESOME!"],[5,"OUCH! THAT'S GONNA LEAVE A MARK!"],[3,"NICE!"]];
+const SPECIAL_QUIPS = ["KABLOOEY!","FWOOOMP!","HOT! HOT! HOT!","NOT COVERED BY WARRANTY!","INSURANCE WILL HEAR ABOUT THIS","WELL, THAT HAPPENED.","ORDER UP: ONE BOOM!","SOMEBODY CALL A VERY CONFUSED FIREFIGHTER"];
+const KO_QUIPS = ["Somebody call a very confused ambulance.","That's going to leave a mark. A big cartoon-shaped one.","Even the crowd winced. And they brought snacks.","Gravity 1, %L 0.","%W sends their regards. And a small bill.","Replay value: high. Dignity: low.","%L has left the building. Through the wall."];
 
 /* ---------------- AUDIO (all synthesized, no files) ---------------- */
 const AudioSys = {
@@ -247,6 +252,16 @@ const AudioSys = {
     this.noise(0.9,0.12,1000,0.4);
   },
   gasp(){ this.noise(0.35,0.14,1600,0.6,900); },
+  /* explosion: low thump + rumble + hiss + crackle, all synthesized */
+  boom(sc){
+    if(!this.ctx || this.muted) return; sc = sc||1;
+    this.tone(150,0.35+0.25*sc,'sine',0.6,34);
+    this.tone(78,0.6+0.4*sc,'triangle',0.32,26,0.03);
+    this.noise(0.5+0.4*sc,0.4,520,0.5,70);
+    this.noise(0.22,0.22,2600,0.9,400,0.01);
+    for(let i=0;i<Math.round(3+4*sc);i++) this.noise(0.04+Math.random()*0.04,0.1,2500+Math.random()*2500,2,900,0.18+i*0.07+Math.random()*0.05);
+  },
+  comboTick(n){ this.tone(420+Math.min(n,14)*55,0.09,'square',0.12); if(n>=5) this.tone(640+Math.min(n,14)*55,0.12,'triangle',0.1,0,0.05); },
   song:0, setSong(i){ if(this.song!==i){ this.song=i; this.step=0; } },
   /* --- tiny chiptune loop: bouncy C major, I–V–vi–IV --- */
   startMusic(){
@@ -328,6 +343,112 @@ function rumbleFighter(f, strong, weak, ms){
   if(f===Game.p1) rumble(0, strong, weak, ms);
   else if(f===Game.p2 && Game.mode==='versus') rumble(1, strong, weak, ms);
 }
+
+/* ---------------- BIG EFFECTS: explosions, fire, smoke (canvas sprites, nothing downloaded) ---------------- */
+const FX = {
+  low:false, p:[], rings:[], flashes:[], fires:[], scorch:[], spr:null,
+  init(){
+    const mk=(size, stops)=>{ const c=document.createElement('canvas'); c.width=c.height=size; const g=c.getContext('2d');
+      const gr=g.createRadialGradient(size/2,size/2,0,size/2,size/2,size/2); stops.forEach(q=>gr.addColorStop(q[0],q[1]));
+      g.fillStyle=gr; g.fillRect(0,0,size,size); return c; };
+    this.spr = {
+      f0: mk(64,[[0,'rgba(255,252,225,1)'],[0.22,'rgba(255,226,120,0.95)'],[0.55,'rgba(255,150,40,0.5)'],[1,'rgba(255,90,0,0)']]),
+      f1: mk(64,[[0,'rgba(255,205,90,0.95)'],[0.4,'rgba(255,115,25,0.75)'],[1,'rgba(210,45,0,0)']]),
+      f2: mk(64,[[0,'rgba(255,95,25,0.8)'],[0.5,'rgba(200,38,10,0.5)'],[1,'rgba(90,10,0,0)']]),
+      sm: mk(64,[[0,'rgba(70,64,62,0.95)'],[0.5,'rgba(56,52,52,0.6)'],[1,'rgba(40,38,38,0)']]),
+      sl: mk(64,[[0,'rgba(150,145,140,0.85)'],[0.5,'rgba(120,116,114,0.5)'],[1,'rgba(100,98,96,0)']]),
+      gl: mk(64,[[0,'rgba(255,255,255,1)'],[0.3,'rgba(255,240,200,0.6)'],[1,'rgba(255,200,120,0)']]),
+    };
+  },
+  n(base){ return Math.max(1, Math.round(base*(this.low?0.4:1))); },
+  add(o){ if(this.p.length>(this.low?240:640)) this.p.splice(0,40); this.p.push(o); },
+  clear(){ this.p.length=0; this.rings.length=0; this.flashes.length=0; this.fires.length=0; this.scorch.length=0; },
+  explosion(x,y,s){
+    s = s||1; const sq = Math.pow(s,0.75);
+    this.flashes.push({x,y,t:0,max:0.32,r:130*s});
+    this.rings.push({x,y,t:0,max:0.5,r1:12,r2:110*s+40,w:7,col:'255,236,190',flat:false});
+    if(s>=0.9) this.rings.push({x:clamp(x,40,W-40),y:GROUND+2,t:0,max:0.7,r1:10,r2:210*s,w:5,col:'255,196,120',flat:true});
+    for(let i=0,n=this.n(20*s);i<n;i++){
+      const a=rnd(0,6.283), sp=rnd(30,250)*sq;
+      this.add({k:'fire',x:x+rnd(-14,14)*s,y:y+rnd(-14,14)*s,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp*0.85-50*sq,age:0,life:rnd(0.5,0.95)*(0.8+0.25*s),size:rnd(56,104)*sq,drag:2.4});
+    }
+    for(let i=0,n=this.n(28*s);i<n;i++){
+      const a=rnd(0,6.283), sp=rnd(120,520)*sq;
+      this.add({k:'ember',x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-120,age:0,life:rnd(0.5,1.4),size:rnd(1.6,3.4)});
+    }
+    for(let i=0,n=this.n(9*s);i<n;i++){
+      this.add({k:'debris',x,y,vx:rnd(-260,260)*sq,vy:-rnd(160,460)*sq,age:0,life:rnd(0.8,1.5),size:rnd(4,9),rot:rnd(0,6),vr:rnd(-12,12),col:pick(['#2a2420','#4a3a2c','#6b5a48','#1d1d22'])});
+    }
+    for(let i=0,n=this.n(22*s);i<n;i++){
+      this.add({k:'smoke',x:x+rnd(-30,30)*s,y:y+rnd(-20,20)*s,vx:rnd(-40,40),vy:-rnd(30,110),age:0,delay:rnd(0.05,0.35),life:rnd(1.2,2.4),size:rnd(60,110)*sq,lt:Math.random()<0.35});
+    }
+    if(y>GROUND-220){ this.scorch.push({x:clamp(x,40,W-40),r:34+26*s,t:0,max:5}); if(this.scorch.length>5) this.scorch.shift(); }
+  },
+  sparks(x,y,n,col,dir){
+    for(let i=0,m=this.n(n);i<m;i++){
+      const a=(dir ? (dir>0?0:Math.PI)+rnd(-1.1,1.1) : rnd(0,6.283)), sp=rnd(180,560);
+      this.add({k:'spark',x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,age:0,life:rnd(0.18,0.4),col:col||'#ffd86a'});
+    }
+  },
+  puff(x,y,n,sz){
+    for(let i=0,m=this.n(n);i<m;i++) this.add({k:'smoke',x:x+rnd(-14,14),y:y+rnd(-10,10),vx:rnd(-30,30),vy:-rnd(30,80),age:0,delay:0,life:rnd(0.8,1.5),size:(sz||44)*rnd(0.8,1.3),lt:Math.random()<0.5});
+  },
+  flames(x,dur,w,follow){ this.fires.push({x,follow:follow||null,t:0,max:dur,w:w||50,acc:0}); },
+  update(dt){
+    for(const f of this.fires){
+      f.t+=dt; if(f.follow) f.x=f.follow.x;
+      const k=f.t/f.max, rate=(this.low?14:36)*(f.follow?0.7:1)*(k>0.75?(1-k)*4:1);
+      f.acc+=dt*rate;
+      while(f.acc>=1){
+        f.acc-=1;
+        const by = f.follow ? f.follow.y-rnd(8,120) : GROUND-rnd(0,8);
+        this.add({k:'fire',x:f.x+rnd(-f.w,f.w),y:by,vx:rnd(-12,12),vy:-rnd(70,150),age:0,life:rnd(0.45,0.85),size:rnd(26,48)*(f.follow?0.7:1),drag:0.6});
+        if(!f.follow && Math.random()<0.35) this.add({k:'smoke',x:f.x+rnd(-f.w,f.w),y:by-20,vx:rnd(-14,14),vy:-rnd(60,110),age:0,delay:0.1,life:rnd(1.2,1.9),size:rnd(34,56),lt:false});
+      }
+    }
+    if(this.fires.length) this.fires=this.fires.filter(f=>f.t<f.max);
+    let j=0;
+    for(let i=0;i<this.p.length;i++){
+      const p=this.p[i];
+      if(p.delay>0){ p.delay-=dt; this.p[j++]=p; continue; }
+      p.age+=dt; if(p.age>=p.life) continue;
+      if(p.k==='fire'){ const d=Math.exp(-p.drag*dt); p.vx*=d; p.vy=p.vy*d-110*dt; }
+      else if(p.k==='smoke'){ const d=Math.exp(-0.9*dt); p.vx*=d; p.vy=p.vy*d-14*dt; p.vx+=Math.sin(p.age*3+p.x)*8*dt; }
+      else if(p.k==='ember' || p.k==='spark'){ p.vy+=(p.k==='ember'?520:380)*dt; p.vx*=Math.exp(-0.8*dt); }
+      else if(p.k==='debris'){ p.vy+=900*dt; p.rot+=p.vr*dt; if(p.y>GROUND && p.vy>0){ p.y=GROUND; p.vy*=-0.35; p.vx*=0.6; } }
+      p.x+=p.vx*dt; p.y+=p.vy*dt; this.p[j++]=p;
+    }
+    this.p.length=j;
+    if(this.rings.length) this.rings=this.rings.filter(r=>(r.t+=dt)<r.max);
+    if(this.flashes.length) this.flashes=this.flashes.filter(r=>(r.t+=dt)<r.max);
+    if(this.scorch.length) this.scorch=this.scorch.filter(r=>(r.t+=dt)<r.max);
+  },
+  draw(){
+    const S=this.spr; if(!S) return;
+    if(!this.p.length && !this.rings.length && !this.flashes.length && !this.scorch.length) return;
+    ctx.save();
+    for(const q of this.scorch){ ctx.globalAlpha=0.5*Math.min(1,(q.max-q.t)/1.5); ctx.fillStyle='#120c0a'; ctx.beginPath(); ctx.ellipse(q.x,GROUND+8,q.r,q.r*0.2,0,0,6.283); ctx.fill(); }
+    for(const p of this.p){
+      if(p.delay>0) continue;
+      const k=p.age/p.life;
+      if(p.k==='smoke'){ const a=0.78*Math.min(1,k*7)*(1-k), sz=p.size*(0.55+k*1.3); ctx.globalAlpha=a; ctx.drawImage(p.lt?S.sl:S.sm,p.x-sz/2,p.y-sz/2,sz,sz); }
+      else if(p.k==='debris'){ ctx.globalAlpha=Math.min(1,(1-k)*2.2); ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot); ctx.fillStyle=p.col; ctx.fillRect(-p.size/2,-p.size/3,p.size,p.size*0.66); ctx.restore(); }
+    }
+    ctx.globalCompositeOperation='lighter';
+    for(const q of this.flashes){ const k=q.t/q.max, r=q.r*(0.6+k*0.6); ctx.globalAlpha=(1-k)*0.95; ctx.drawImage(S.gl,q.x-r,q.y-r,r*2,r*2); }
+    for(const p of this.p){
+      if(p.delay>0) continue;
+      const k=p.age/p.life;
+      if(p.k==='fire'){ const sz=p.size*(k<0.25?0.45+k*2.2:1.0-(k-0.25)*0.85); ctx.globalAlpha=Math.min(1,k*10)*(1-k*0.5); ctx.drawImage(k<0.28?S.f0:k<0.62?S.f1:S.f2,p.x-sz/2,p.y-sz/2,sz,sz); }
+      else if(p.k==='ember'){ const sz=p.size*5*(1-k*0.6); ctx.globalAlpha=(1-k)*(0.6+0.4*Math.sin(p.age*40)); ctx.drawImage(S.gl,p.x-sz/2,p.y-sz/2,sz,sz); }
+      else if(p.k==='spark'){ ctx.globalAlpha=1-k; ctx.strokeStyle=p.col; ctx.lineWidth=2.4; ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(p.x-p.vx*0.04,p.y-p.vy*0.04); ctx.stroke(); }
+    }
+    for(const q of this.rings){ const k=q.t/q.max, r=q.r1+(q.r2-q.r1)*(1-Math.pow(1-k,2)); ctx.globalAlpha=1; ctx.strokeStyle='rgba('+q.col+','+(0.85*(1-k)).toFixed(3)+')'; ctx.lineWidth=q.w*(1-k)+1;
+      ctx.beginPath(); if(q.flat) ctx.ellipse(q.x,q.y,r,r*0.2,0,0,6.283); else ctx.arc(q.x,q.y,r,0,6.283); ctx.stroke(); }
+    ctx.restore();
+  }
+};
+FX.init();
 
 /* ---------------- INPUT (keyboard + 2 gamepads + touch) ---------------- */
 const KEYMAP = [
@@ -445,6 +566,7 @@ function getInput(p){
 /* touch buttons */
 let touchMode = 'auto'; // auto | on | off
 const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints>0);
+function toggleFx(){ FX.low = !FX.low; Save.fxLow = FX.low; writeSave(); const b=document.getElementById('fxBtn'); if(b) b.textContent = FX.low ? '✨ FX: LOW' : '✨ FX: HIGH'; }
 function setupTouch(){
   document.querySelectorAll('.tbtn').forEach(btn=>{
     const p = +btn.dataset.p, k = btn.dataset.k;
@@ -478,6 +600,7 @@ function setupTouch(){
     const upd = ()=>{ fsb.textContent = isFs() ? '⛶ EXIT FULL' : '⛶ FULL SCREEN'; };
     document.addEventListener('fullscreenchange', upd); document.addEventListener('webkitfullscreenchange', upd);
   })();
+  (function(){ const b=document.getElementById('fxBtn'); b.textContent = FX.low ? '✨ FX: LOW' : '✨ FX: HIGH'; b.addEventListener('click', ()=>{ AudioSys.init(); toggleFx(); }); })();
   document.getElementById('muteBtn').addEventListener('click', ()=>{ AudioSys.init(); AudioSys.setMuted(!AudioSys.muted); });
   document.getElementById('pauseBtn').addEventListener('click', e=>{ e.stopPropagation(); AudioSys.init(); AudioSys.resume(); if(Game.state==='fight') Game.togglePause(); });
   document.getElementById('rotate').addEventListener('click', ()=>{ document.body.classList.add('rotok'); });
@@ -504,8 +627,8 @@ function fighterCenter(f){ return {x:f.x, y:f.y - f.h*0.55}; }
 function tryAttack(f, kind){
   if(f.state==='attack' || f.state==='hit' || f.stun>0 || f.ko) return;
   if(Game.phase!=='fight') return;
-  if(kind==='punch' && f.noPunch>0) { Game.announce("NO PUNCHING!", f); return; }
-  if(kind==='kick' && f.noKick>0) { Game.announce("NO KICKING!", f); return; }
+  if(kind==='punch' && f.noPunch>0) { Game.announce("NO PUNCHING!"); return; }
+  if(kind==='kick' && f.noKick>0) { Game.announce("NO KICKING!"); return; }
   const d = f.def;
   f.state='attack'; f.stateT=0; f.atkKind=kind; f.atkHit=false; f.atkSeq=(f.atkSeq||0)+1;
   f.atkDmg = (kind==='punch' ? d.punch : d.kick) * (f.buff>0?1.5:1);
@@ -513,7 +636,7 @@ function tryAttack(f, kind){
   AudioSys.whiff();
 }
 function tryJump(f){
-  if(f.noJump>0){ Game.announce("NO JUMPING!", f); return; }
+  if(f.noJump>0){ Game.announce("NO JUMPING!"); return; }
   if(f.onGround && f.state!=='attack' && f.stun<=0 && !f.ko){
     f.vy = -f.def.jump; f.onGround=false; f.state='jump'; f.stateT=0;
     AudioSys.jump();
@@ -530,56 +653,57 @@ function trySpecial(f, foe, opts){
   AudioSys.special(); AudioSys.slideWhistle();
   Game.shake = Math.max(Game.shake, 10);
   Game.addBurst(foe.x, foe.y-120, f.def.acc, f.def.special);
+  Game.specialFx(id, f, foe);
   if(id==='grayscale'){
     foe.stun = 1.6; damage(foe, 14, f, {kb:6});
-    Game.grayT = 3; Game.announce("COLOR DRAIN!", f);
+    Game.grayT = 3; Game.announce("COLOR DRAIN!", f.def.specialDesc);
   } else if(id==='understudy'){
-    Game.announce("ENCORE! I DO YOUR MOVE NOW!", f);
+    Game.announce("ENCORE! I DO YOUR MOVE NOW!", f.def.specialDesc);
     setTimeout(()=>{ if(!foe.ko && !f.ko) runSpecial(foe.def.id, f, foe, true); }, 450);
   } else if(id==='misscalc'){
-    f.crits = 3; Game.announce("LOADED DICE! 3 CRITS!", f);
+    f.crits = 3; Game.announce("LOADED DICE! 3 CRITS!", f.def.specialDesc);
     Game.floatText(f.x, f.y-170, "🎲🎲🎲", '#ffd94a', 26);
   } else if(id==='detour'){
     const oldX = f.x;
     f.x = clamp(foe.x - foe.facing*70, 60, W-60); f.facing = foe.facing;
     Game.addParticles(oldX, f.y-140, 14, '#ffe135', 'star');
     Game.coneDrop = {x:foe.x, y:-30, vy:0, t:0, caster:f};
-    Game.announce("REROUTE!", f);
+    Game.announce("REROUTE!", f.def.specialDesc);
   } else if(id==='cartographer'){
     const tx = f.x; f.x = foe.x; foe.x = tx;
     f.facing = f.x < foe.x ? 1 : -1; foe.facing = -f.facing;
     damage(foe, 10, f, {kb:8}); Game.shake = 14;
-    Game.announce("FOLD THE MAP!", f);
+    Game.announce("FOLD THE MAP!", f.def.specialDesc);
   } else if(id==='secondhand'){
     f.buff = 8; f.armor = true; f.hp = Math.min(f.maxhp, f.hp+8);
-    Game.announce("VINTAGE POWER!", f);
+    Game.announce("VINTAGE POWER!", f.def.specialDesc);
     Game.floatText(f.x, f.y-170, "+VINTAGE!", '#ff7f00', 22);
   } else if(id==='fineprint'){
     foe.stun = 3; damage(foe, 8, f, {kb:2});
-    Game.announce("BINDING CONTRACT!", f);
+    Game.announce("BINDING CONTRACT!", f.def.specialDesc);
     Game.floatText(foe.x, foe.y-170, "⛓ SIGNED! ⛓", '#cc0000', 22);
   } else if(id==='landfill'){
     foe.slow = 3; damage(foe, 16, f, {kb:10});
     Game.trashRain = {t:0.9, x:foe.x};
-    Game.announce("TRASHALANCHE!", f);
+    Game.announce("TRASHALANCHE!", f.def.specialDesc);
   } else if(id==='nostalgist'){
     foe.reverse = 4; Game.sepiaT = 4; damage(foe, 6, f, {kb:4});
-    Game.announce("IT'S 1974 AGAIN!", f);
+    Game.announce("IT'S 1974 AGAIN!", f.def.specialDesc);
   } else if(id==='mandate'){
     const rule = pick(['noJump','noPunch','noKick']);
     foe[rule] = 5;
     Game.ruleBanner = {text: rule==='noJump' ? "📋 NEW RULE: NO JUMPING!" : rule==='noPunch' ? "📋 NEW RULE: NO PUNCHING!" : "📋 NEW RULE: NO KICKING!", t:2.2};
-    Game.announce("NEW RULE!", f);
+    Game.announce("NEW RULE!", f.def.specialDesc);
     AudioSys.tone(440,0.2,'square',0.2); AudioSys.tone(440,0.2,'square',0.2,0,0.25);
   } else if(id==='unsubscriber'){
     foe.meter = 0; foe.stun = 1; damage(foe, 12, f, {kb:6});
     Game.glitchT = 1.2;
-    Game.announce("ACCOUNT DELETED!", f);
+    Game.announce("ACCOUNT DELETED!", f.def.specialDesc);
     Game.floatText(foe.x, foe.y-170, "404", '#00e5ff', 30);
   } else if(id==='doover'){
     const snap = f.hpHist.length ? f.hpHist[0] : null;
     if(snap){ f.hp = Math.max(f.hp, snap.hp); f.x = snap.x; f.y = snap.y; }
-    Game.announce("REWIND!", f);
+    Game.announce("REWIND!", f.def.specialDesc);
     Game.addParticles(f.x, f.y-90, 20, '#ffd21f', 'clock');
   }
 }
@@ -591,7 +715,7 @@ function runSpecial(id, caster, foe, copied){
   const foeHpBefore = foe.hp;
   trySpecial(real, foe, {free:true});
   real.def = keep;
-  if(copied) Game.announce("COPIED: "+charById(id).special+"!", real);
+  if(copied) Game.announce("COPIED: "+charById(id).special+"!", real.def.name+" borrows the move. No refunds!");
   return foeHpBefore - foe.hp;
 }
 
@@ -622,9 +746,17 @@ function damage(foe, amount, attacker, opts){
   // combo counter
   let combo = 0;
   if(attacker){
+    if(!(attacker.comboT>0)) attacker.comboDmg = 0;
     attacker.combo = (attacker.comboT>0 ? attacker.combo : 0) + 1; attacker.comboT = 1.1; combo = attacker.combo;
-    if(combo>=2){ Game.combo = {side: attacker===Game.p1 ? 0 : 1, n: combo, t: 1.4}; Game.score += combo*10; }
+    attacker.comboDmg = (attacker.comboDmg||0) + amt;
+    if(combo>=2){
+      let lab = ''; for(const L of COMBO_LABELS){ if(combo>=L[0]){ lab = L[1]; break; } }
+      Game.combo = {side: attacker===Game.p1 ? 0 : 1, n: combo, t: 1.8, pulse: 1, dmg: attacker.comboDmg, label: lab};
+      Game.score += combo*10; AudioSys.comboTick(combo);
+      if(attacker===Game.p1 && combo>(Save.bestCombo||0)){ Save.bestCombo = combo; writeSave(); }
+    }
     if(combo===5) Announcer.say('Awesome combo!');
+    if(combo===10) Announcer.say('Unstoppable!');
   }
   // knockback: kicks and long combos send them flying
   const dir = attacker ? (foe.x < attacker.x ? -1 : 1) : (foe.side===0 ? -1 : 1);
@@ -645,6 +777,10 @@ function damage(foe, amount, attacker, opts){
   Game.addParticles(c.x, c.y, crit?18:heavy?12:9, crit?'#ffd94a':'#ffb03a', 'star');
   Game.addParticles(c.x, c.y, heavy?10:6, '#ffffff', 'streak');
   Game.floatText(c.x, c.y-30, '-'+amt, crit?'#ffd94a':'#ffffff', crit?28:20);
+  FX.sparks(c.x, c.y, crit?22:heavy?16:10, crit?'#fff0a0':'#ffc24a', dir);
+  if(heavy) FX.puff(c.x, c.y+10, crit?3:2, 36);
+  if(crit) FX.explosion(c.x, c.y, 0.55);
+  if(combo>=2) Game.floatText(c.x+rnd(-26,26), c.y-62-rnd(0,18), combo+' HITS!', combo>=5?'#ff7a3c':'#ffe66d', 16+Math.min(combo,10)*2);
   if(crit) AudioSys.boing(); else AudioSys.punch();
   Crowd.react(crit?'big':'hit');
   if(foe.hp<=0) Game.koFighter(foe, attacker);
@@ -1846,8 +1982,9 @@ function drawPortrait(char, x, y, w, h, t){
   const ok = char.team==='hero' ? imgHeroesOk : imgVillainsOk;
   const idx = (char.team==='hero' ? HEROES : VILLAINS).findIndex(c=>c.id===char.id);
   if(ok && img.complete && img.naturalWidth){
-    const sw = 304, sh = Math.min(1280-90, sw*h/w);
-    ctx.drawImage(img, idx*320+8, 90, sw, sh, x, y, w, h);
+    const sw = 304, sh = Math.min(1280-90, sw*h/w), cy = (char.team==='hero' && h<120) ? 200 : 90;  // compact (2-row) cards sit lower on the hero art
+    if(char.team==='villain' && h<120){ const V=[[220,140],[610,150],[1000,215],[1190,175],[1380,150],[1670,140]][idx]||[idx*320+160,150]; ctx.drawImage(img, V[0]-150, V[1], sw, sh, x, y, w, h); }
+    else ctx.drawImage(img, idx*320+8, cy, sw, sh, x, y, w, h);
   } else {
     ctx.fillStyle = char.main; ctx.fillRect(x, y, w, h);
     ctx.fillStyle = 'rgba(255,255,255,0.25)';
@@ -1861,9 +1998,10 @@ function drawPortrait(char, x, y, w, h, t){
 
 /* ---------------- SAVED PROGRESS ---------------- */
 const SAVE_KEY = 'superheroShowdownSave_v1';
-const Save = { clearedHero:[], clearedVillain:[], hardClears:[], best:0 };
+const Save = { clearedHero:[], clearedVillain:[], hardClears:[], best:0, endlessBest:0, endlessScore:0, bestCombo:0, fxLow:false };
 try{ Object.assign(Save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); }catch(e){}
 function writeSave(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(Save)); }catch(e){} }
+FX.low = !!Save.fxLow;
 const villainLadderOpen = ()=> Save.clearedHero.length>0;
 const hardOpen = ()=> Save.clearedHero.length>0 || Save.clearedVillain.length>0;
 
@@ -1880,12 +2018,12 @@ const Game = {
   particles:[], bursts:[], floats:[],
   coneDrop:null, trashRain:null, ruleBanner:null,
   aiAggro:0, aiSkill:0, paused:false, confetti:[], hard:false, diff:1, menuLockUntil:0, newUnlock:null,
-  stage:0, impacts:[], flashT:0, combo:null, aiCooldown:0, pauseIdx:0,
+  stage:0, impacts:[], flashT:0, combo:null, aiCooldown:0, pauseIdx:0, bigTextSub2:null, endlessStart:0, endlessScore0:0,
   prevKeys:[{jump:false,punch:false,kick:false,special:false},{jump:false,punch:false,kick:false,special:false}],
   lastNav:0,
 
   announce(txt, sub){
-    this.bigText = txt; this.bigTextSub = sub||null; this.bigTextT = 1.4;
+    this.bigText = txt; this.bigTextSub = (typeof sub==='string' && sub) ? sub : null; this.bigTextSub2 = null; this.bigTextT = 1.4;
   },
   specialBanner(f){
     this.bigText = '★ ' + f.def.name.toUpperCase() + ': ' + f.def.special + ' ★';
@@ -1902,6 +2040,23 @@ const Game = {
         color, size:rnd(3,8), shape:shape||'star', rot:rnd(0,6.28), vr:rnd(-6,6)});
     }
   },
+  specialFx(id, f, foe){
+    const T = {grayscale:{foe:1.1}, understudy:{self:0.7}, misscalc:{self:0.55}, detour:{foe:0.5,self:0.5}, cartographer:{foe:1.3,ring:1},
+      secondhand:{self:0.8,aura:1}, fineprint:{foe:0.95}, landfill:{foe:1.8,fire:1}, nostalgist:{foe:1.0}, mandate:{foe:0.85},
+      unsubscriber:{foe:1.1}, doover:{self:0.5,ring:1}}[id] || {foe:0.8};
+    const fc = fighterCenter(foe), cc = fighterCenter(f), big = Math.max(T.foe||0, T.self||0);
+    if(T.foe) FX.explosion(fc.x, fc.y, T.foe);
+    if(T.self) FX.explosion(cc.x, cc.y, T.self);
+    if(T.fire) FX.flames(foe.x, 2.6, 70);
+    if(T.aura) FX.flames(f.x, 3.2, 22, f);
+    if(T.ring) FX.rings.push({x:cc.x,y:cc.y,t:0,max:0.7,r1:20,r2:260,w:8,col:'160,220,255',flat:false});
+    AudioSys.boom(big);
+    this.hitstop = Math.max(this.hitstop, 0.12);
+    this.shake = Math.max(this.shake, 8+6*big);
+    this.flashT = Math.max(this.flashT||0, 0.12);
+    rumbleFighter(foe, 1, 0.9, 380); rumbleFighter(f, 0.5, 0.6, 220);
+    if(T.foe) this.floatText(fc.x, foe.y-34, pick(SPECIAL_QUIPS), '#ffe66d', 19);
+  },
   addBurst(x,y,color,word){
     this.bursts.push({x, y, color, word, t:0, max:0.55});
     if(word && word!=='BLOCK!') AudioSys.noise(0.05,0.05,2400,2);
@@ -1910,6 +2065,8 @@ const Game = {
     this.floats.push({x, y, txt, color, size:size||20, t:0, max:1.1});
   },
   updateFx(dt){
+    if(!this.paused) FX.update(dt*(this.slowmo>0?0.4:1));
+    if(this.combo && this.combo.pulse>0) this.combo.pulse = Math.max(0, this.combo.pulse - dt*5);
     if(this.shake>0) this.shake = Math.max(0, this.shake - dt*22);
     if(this.hitstop>0) this.hitstop -= dt;
     if(this.slowmo>0) this.slowmo -= dt;
@@ -1932,6 +2089,7 @@ const Game = {
         if(victim) victim.stun = Math.max(victim.stun, 0.8);
         AudioSys.boing();
         this.addBurst(c.x, targetY, '#ffe135', 'CONK!');
+        FX.explosion(c.x, GROUND-30, 0.7); AudioSys.boom(0.7);
         this.coneDrop=null;
       }
     }
@@ -1973,7 +2131,7 @@ const Game = {
   diffName(){ return ['EASY','NORMAL','HARD'][this.diff]; },
   /* ----- pause menu ----- */
   pauseItems(){
-    const it = ['RESUME', AudioSys.muted ? 'SOUND: OFF' : 'SOUND: ON'];
+    const it = ['RESUME', AudioSys.muted ? 'SOUND: OFF' : 'SOUND: ON', FX.low ? 'EFFECTS: LOW' : 'EFFECTS: HIGH'];
     if(window.__toggleFs) it.push('FULL SCREEN');
     it.push('QUIT TO MENU'); return it;
   },
@@ -1987,6 +2145,7 @@ const Game = {
     AudioSys.init(); AudioSys.resume();
     if(it==='RESUME') this.togglePause();
     else if(it.startsWith('SOUND')) AudioSys.setMuted(!AudioSys.muted);
+    else if(it.startsWith('EFFECTS')) toggleFx();
     else if(it==='FULL SCREEN') window.__toggleFs();
     else if(it==='QUIT TO MENU'){ this.paused=false; this.state='title'; this.stage=0; AudioSys.setSong(0); Announcer.stop(); this.lockMenu(400); }
   },
@@ -2000,7 +2159,8 @@ const Game = {
     return -1;
   },
   allowed(p){ const a = this.activeChooser(); return p===undefined || a===-1 || a===p; },
-  modeCards(){ return ['ladder','vladder','versus']; },
+  modeCards(){ return ['ladder','vladder','endless','versus']; },
+  isEndless(){ return this.mode==='endless'; },
   menuConfirm(p){
     if(!this.allowed(p) && this.state!=='fight') return;
     AudioSys.init(); AudioSys.resume(); AudioSys.select();
@@ -2012,7 +2172,7 @@ const Game = {
     }
     else if(this.state==='select'){ this.confirmSelect(); }
     else if(this.state==='matchEnd'){ this.rematch(); }
-    else if(this.state==='ladderWin'){ this.state='title'; this.stage=0; AudioSys.setSong(0); }
+    else if(this.state==='ladderWin'){ this.continueEndless(); }
     else if(this.state==='fight'){ if(this.paused) this.pauseAction(this.pauseIdx); else this.togglePause(); }
   },
   menuBack(p){
@@ -2030,10 +2190,40 @@ const Game = {
     this.setDiff(levels[i]); AudioSys.select();
   },
   selList(){
-    if(this.mode==='versus') return HEROES.concat(VILLAINS);
+    if(this.mode==='versus' || this.mode==='endless') return HEROES.concat(VILLAINS);
     return this.mode==='vladder' ? VILLAINS : HEROES;
   },
   ladderFoes(){ return this.mode==='vladder' ? HEROES : VILLAINS; },
+  /* ENDLESS: fights 1-6 are the ladder (last one a boss), then it never stops: a boss every 6th fight, tougher every time */
+  endlessFoe(i){
+    const me = this.heroChar, opp = CHARS.filter(c=>c.team!==me.team), mates = CHARS.filter(c=>c.team===me.team && c.id!==me.id);
+    if(i<6) return opp[i];
+    const pool = opp.concat(mates);
+    return pool[(i-6) % pool.length];
+  },
+  foeAt(i){ return this.isEndless() ? this.endlessFoe(i) : this.ladderFoes()[i]; },
+  isBossFight(i){ return this.isEndless() ? (i%6===5) : i>=5; },
+  foeScale(i){
+    const boss = this.isBossFight(i), lap = Math.floor(i/6), d = this.diff, hard = this.hard;
+    let skill, cd, hp, mul;
+    if(!this.isEndless()){
+      if(d===0){ skill = Math.min(0.32, 0.03 + 0.05*i + (i>=5 ? 0.06 : 0)); cd = Math.max(0.6, 0.9 - 0.05*i); hp = boss ? 120 : 80 + 6*i; mul = boss ? 0.75 : 0.55 + 0.04*i; }
+      else { skill = Math.min(1.25, 0.08 + 0.15*i + (i>=5 ? 0.12 : 0) + (hard ? 0.18 : 0)); cd = 0; hp = boss ? 160 : 100 + 10*i; mul = boss ? 1.25 : 1 + 0.06*i; }
+    } else if(d===0){
+      skill = Math.min(0.45, 0.03 + 0.03*i + (boss ? 0.06 : 0)); cd = Math.max(0.45, 0.9 - 0.03*i);
+      hp = Math.min(260, boss ? 120 + 8*lap : 80 + 5*i); mul = Math.min(1.15, (boss ? 0.75 + 0.03*lap : 0.55 + 0.03*i));
+    } else {
+      skill = Math.min(hard ? 1.9 : 1.6, 0.08 + 0.12*i + (boss ? 0.12 : 0) + (hard ? 0.18 : 0)); cd = 0;
+      hp = Math.min(420, boss ? 160 + 10*lap : 100 + 8*i); mul = Math.min(2.4, boss ? 1.25 + 0.05*lap : 1 + 0.05*i);
+    }
+    if(d!==0 || this.isEndless()){ /* normal/hard handled below */ }
+    if(hard){ hp = Math.round(hp*1.15); mul += 0.12; }
+    return {skill, cd, hp, mul, boss};
+  },
+  continueEndless(){
+    this.mode='endless'; this.endlessStart=6; this.endlessScore0=this.score; this.ladder=6; this.newUnlock=null;
+    this.startLadderFight(this.heroChar);
+  },
   moveCursor(dx, dy){
     const n = this.selList().length, key = this.selStep===0 ? 'selP1' : 'selP2';
     let i = this[key];
@@ -2043,7 +2233,7 @@ const Game = {
   },
   beginSelect(mode){
     this.mode = mode; this.state='select'; this.selStep=0;
-    this.selP1=0; this.selP2 = mode==='versus' ? 6 : 0; this.ladder=0; this.score=0;
+    this.selP1=0; this.selP2 = mode==='versus' ? 6 : 0; this.ladder=0; this.score=0; this.endlessStart=0; this.endlessScore0=0;
   },
   confirmSelect(){
     const list = this.selList();
@@ -2056,18 +2246,16 @@ const Game = {
   },
   startLadderFight(heroChar){
     this.heroChar = heroChar;
-    // skill climbs every fight; the last opponent is a true boss
-    if(this.diff===0){
-      this.aiSkill = Math.min(0.32, 0.03 + 0.05*this.ladder + (this.ladder>=5 ? 0.06 : 0));
-      this.aiCooldown = Math.max(0.6, 0.9 - 0.05*this.ladder);
-    } else {
-      this.aiSkill = Math.min(1.25, 0.08 + 0.15*this.ladder + (this.ladder>=5 ? 0.12 : 0) + (this.hard ? 0.18 : 0));
-      this.aiCooldown = 0;
-    }
+    // skill climbs every fight; the last opponent is a true boss (Endless keeps climbing)
+    const sc = this.foeScale(this.ladder);
+    this.aiSkill = sc.skill; this.aiCooldown = sc.cd;
     this.aiAggro = Math.min(1, this.aiSkill);
     this.stage = this.ladder % STAGES.length;
-    this.setupFight(heroChar, this.ladderFoes()[this.ladder]);
-    if(this.ladder>=5){ this.announce('☠ FINAL BOSS ☠', this.p2.def.name.toUpperCase()+' — EXTRA HEALTH, HITS HARDER'); Announcer.say('Final boss!'); }
+    this.setupFight(heroChar, this.foeAt(this.ladder));
+    if(this.isEndless()){
+      this.announce(sc.boss ? '☠ BOSS FIGHT '+(this.ladder+1)+' ☠' : 'ENDLESS — FIGHT '+(this.ladder+1), this.p2.def.name.toUpperCase()+(sc.boss ? ' — EXTRA HEALTH, HITS HARDER' : '  •  BEST '+Save.endlessBest));
+      if(sc.boss) Announcer.say('Boss fight!');
+    } else if(sc.boss){ this.announce('☠ FINAL BOSS ☠', this.p2.def.name.toUpperCase()+' — EXTRA HEALTH, HITS HARDER'); Announcer.say('Final boss!'); }
   },
   startVersusFight(heroChar, villainChar){
     this.heroChar = heroChar; this.villainChar = villainChar;
@@ -2078,12 +2266,8 @@ const Game = {
   },
   applyFoeStats(f){
     if(!this.isLadder()) return;
-    const i = this.ladder, boss = i>=5;
-    let hp = boss ? 160 : 100 + 10*i;
-    let mul = boss ? 1.25 : 1 + 0.06*i;
-    if(this.diff===0){ hp = boss ? 120 : 80 + 6*i; mul = boss ? 0.75 : 0.55 + 0.04*i; }
-    if(this.hard){ hp = Math.round(hp*1.15); mul += 0.12; }
-    f.maxhp = hp; f.hp = hp; f.dmgMul = mul; f.boss = boss;
+    const sc = this.foeScale(this.ladder);
+    f.maxhp = sc.hp; f.hp = sc.hp; f.dmgMul = sc.mul; f.boss = sc.boss;
   },
   setupFight(c1, c2){
     this.p1 = makeFighter(c1, 0, 300);
@@ -2094,7 +2278,7 @@ const Game = {
     this.winner=null; this.crowdExcite=30;
     this.particles=[]; this.bursts=[]; this.floats=[]; this.confetti=[];
     this.coneDrop=null; this.trashRain=null; this.ruleBanner=null;
-    this.grayT=0; this.sepiaT=0; this.glitchT=0; this.impacts=[]; this.flashT=0; this.combo=null; this.paused=false;
+    this.grayT=0; this.sepiaT=0; this.glitchT=0; this.impacts=[]; this.flashT=0; this.combo=null; this.paused=false; FX.clear();
     AudioSys.setSong(STAGES[this.stage].song);
     Announcer.say('Round one');
     Crowd.init();
@@ -2113,13 +2297,22 @@ const Game = {
     this.timer=60; this.phase='intro'; this.phaseT=0;
     this.announce(this.round>=3 ? 'FINAL ROUND' : 'ROUND '+this.round);
     Announcer.say(this.round>=3 ? 'Final round' : 'Round two');
-    this.impacts=[]; this.combo=null;
+    this.impacts=[]; this.combo=null; FX.clear();
     AudioSys.bell();
   },
   koFighter(foe, attacker){
     foe.ko = true; foe.koT=0;
     this.phase='ko'; this.phaseT=0; this.slowmo=1.3;
     this.bigText='K.O.!'; this.bigTextSub = pick(foe.def.ko); this.bigTextT=1.8;
+    if(foe.hp<=0){
+      const last = !!(attacker && attacker.rounds>=1);
+      this.slowmo = last ? 2.0 : 1.6;
+      const fc = fighterCenter(foe);
+      FX.explosion(fc.x, fc.y, last ? 2.0 : 1.5); FX.flames(foe.x, last?3.2:2.2, 50);
+      AudioSys.boom(last ? 1.7 : 1.3);
+      this.shake = Math.max(this.shake, last?20:16); this.hitstop = Math.max(this.hitstop, 0.16);
+      this.bigTextSub2 = pick(KO_QUIPS).replace('%L', foe.def.name).replace('%W', attacker ? attacker.def.name : 'Somebody');
+    }
     this.score += 1000 + Math.round(this.crowdExcite)*5;
     AudioSys.ko(); AudioSys.cheer(); AudioSys.slideWhistle();
     Announcer.say('K.O.!');
@@ -2144,7 +2337,12 @@ const Game = {
     const perfect = winnerFighter.hp >= winnerFighter.maxhp;
     setTimeout(()=>Announcer.say(perfect ? 'Perfect! '+winnerFighter.def.name+' wins!' : winnerFighter.def.name+' wins!'), 900);
     this.lockMenu(1000);
-    if(this.score > Save.best){ Save.best = this.score; writeSave(); }
+    if(this.score > Save.best) Save.best = this.score;
+    if(this.isEndless()){
+      if(winnerFighter===this.p1 && this.ladder+1 > Save.endlessBest) Save.endlessBest = this.ladder+1;
+      if(this.score > Save.endlessScore) Save.endlessScore = this.score;
+    }
+    writeSave();
     AudioSys.cheer(); AudioSys.bell();
     for(let i=0;i<80;i++) this.confetti.push({x:rnd(0,W), y:-10, vx:rnd(-40,40), vy:rnd(60,160),
       life:rnd(1.5,3), color:pick(['#ff5a3c','#ffd21f','#36c','#39ff6a','#e33','#a4c']), size:rnd(4,9), rot:0, vr:rnd(-6,6)});
@@ -2166,7 +2364,11 @@ const Game = {
     setTimeout(()=>Announcer.say(this.mode==='vladder' ? 'The city is yours!' : 'You saved the city!'), 600);
   },
   rematch(){
-    if(this.isLadder() && this.winner===this.p1){
+    if(this.isEndless()){
+      if(this.winner===this.p1){ this.ladder++; }
+      else { this.ladder = this.endlessStart; this.score = this.endlessScore0; } // run over: start a new run
+      this.startLadderFight(this.heroChar);
+    } else if(this.isLadder() && this.winner===this.p1){
       if(this.ladder>=5){ this.winLadder(); return; }
       this.ladder++;
       this.startLadderFight(this.heroChar);
@@ -2223,8 +2425,8 @@ function update(dt, rawDt){
   if(Game.state==='title' || Game.state==='mode' || Game.state==='select'){
     const nv = menuNav();
     if(Game.state==='mode'){
-      Game.menuIdx = clamp(Game.menuIdx + nv.dx, 0, 2);
-      if(nv.dy && Game.menuIdx<2) Game.menuToggle(undefined, -nv.dy);
+      Game.menuIdx = clamp(Game.menuIdx + nv.dx, 0, Game.modeCards().length-1);
+      if(nv.dy && Game.modeCards()[Game.menuIdx]!=='versus') Game.menuToggle(undefined, -nv.dy);
     }
     if(Game.state==='select') Game.moveCursor(nv.dx, nv.dy);
     return;
@@ -2339,7 +2541,7 @@ function renderTitle(t){
   text('SUPERHERO', W/2, 110, 74, '#ffd21f');
   text('SHOWDOWN', W/2, 182, 74, '#ff5a3c');
   text('6 HEROES  •  6 VILLAINS  •  1 CITY  •  0 MERCY', W/2, 242, 20, '#ffffff');
-  if(Save.best>0 || Save.clearedHero.length) text('BEST SCORE '+Save.best+'   •   HEROES CLEARED '+Save.clearedHero.length+'/6   •   VILLAINS CLEARED '+Save.clearedVillain.length+'/6', W/2, 470, 15, '#9fd8ff');
+  if(Save.best>0 || Save.clearedHero.length || Save.endlessBest>0) text('BEST SCORE '+Save.best+(Save.bestCombo?'   •   BEST COMBO '+Save.bestCombo:'')+(Save.endlessBest?'   •   ENDLESS BEST '+Save.endlessBest:'')+'   •   HEROES CLEARED '+Save.clearedHero.length+'/6   •   VILLAINS CLEARED '+Save.clearedVillain.length+'/6', W/2, 470, 15, '#9fd8ff');
   const blink = Math.sin(t*4)>-0.2;
   if(blink) text('▶ PRESS A / ENTER / TAP TO START ◀', W/2, 310, 26, '#ffffff');
   text('Humans in the middle. Cheer loud. Somebody bring funnel cake.', W/2, 350, 16, '#ffe66d');
@@ -2353,9 +2555,10 @@ function renderMode(t){
   const cards = [
     {title:'1 PLAYER', sub:'HERO LADDER', desc:'Pick a hero.\nBeat 6 villains in a row.\nThey get tougher.\nThe last is a BOSS.', col:'#36c', locked:false},
     {title:'1 PLAYER', sub:'VILLAIN LADDER', desc: vl ? 'Pick a villain.\nTake down all 6 heroes.\nThe last is a BOSS.\nBe the bad guy!' : '🔒 LOCKED\nBeat the Hero Ladder\nwith any hero\nto unlock.', col:'#8a2be2', locked:!vl},
+    {title:'1 PLAYER', sub:'ENDLESS 🔥', desc:'Starts like the ladder,\nthen NEVER stops.\nBosses every 6th fight,\nfoes keep getting tougher.\nBEST STREAK: '+(Save.endlessBest||0), col:'#d4531a', locked:false},
     {title:'2 PLAYERS', sub:'VERSUS', desc:'Each player picks\nANY of the 12.\nP2 picks with pad 2.\nBest of 3 rounds.', col:'#e33', locked:false},
   ];
-  const cw=280, gap=20, x0=(W-(cw*3+gap*2))/2;
+  const cw=214, gap=14, x0=(W-(cw*4+gap*3))/2;
   cards.forEach((c,i)=>{
     const x = x0 + i*(cw+gap);
     const sel = Game.menuIdx===i;
@@ -2363,12 +2566,12 @@ function renderMode(t){
     rr(x, 110, cw, 270, 18); ctx.fill();
     ctx.lineWidth = sel?6:3; ctx.strokeStyle = sel?'#ffd21f':'#fff';
     rr(x, 110, cw, 270, 18); ctx.stroke();
-    text(c.title, x+cw/2, 156, 34, c.locked?'#aaa':'#ffffff');
-    text(c.sub, x+cw/2, 200, 24, c.locked?'#aaa':'#ffd21f');
-    c.desc.split('\n').forEach((ln,j)=> text(ln, x+cw/2, 250+j*26, 17, c.locked?'#ccc':'#ffffff'));
-    if(sel) text('▶ SELECTED ◀', x+cw/2, 360, 18, '#ffd21f');
+    text(c.title, x+cw/2, 152, 28, c.locked?'#aaa':'#ffffff');
+    text(c.sub, x+cw/2, 190, 20, c.locked?'#aaa':'#ffd21f');
+    c.desc.split('\n').forEach((ln,j)=> text(ln, x+cw/2, 232+j*25, 14.5, c.locked?'#ccc':'#ffffff'));
+    if(sel) text('▶ SELECTED ◀', x+cw/2, 362, 16, '#ffd21f');
   });
-  const ladderSel = Game.menuIdx<2;
+  const ladderSel = Game.modeCards()[Game.menuIdx]!=='versus';
   if(ladderSel){
     const hd = hardOpen();
     const names = ['EASY 🌱','NORMAL','HARD 🔥'], cols = ['#39ff6a','#ffffff','#ff8a3c'];
@@ -2382,12 +2585,12 @@ function renderMode(t){
 function renderSelect(t){
   const list = Game.selList();
   const sel = Game.selStep===0 ? Game.selP1 : Game.selP2;
-  const vs = Game.mode==='versus';
-  const label = Game.mode==='ladder' ? 'P1 — CHOOSE YOUR HERO' : Game.mode==='vladder' ? 'P1 — CHOOSE YOUR VILLAIN'
+  const vs = Game.mode==='versus', two = vs || Game.mode==='endless';
+  const label = Game.mode==='ladder' ? 'P1 — CHOOSE YOUR HERO' : Game.mode==='vladder' ? 'P1 — CHOOSE YOUR VILLAIN' : Game.mode==='endless' ? 'ENDLESS — CHOOSE YOUR FIGHTER'
     : Game.selStep===0 ? 'P1 — CHOOSE YOUR FIGHTER' : (padConnected[1] ? 'P2 — CHOOSE YOUR FIGHTER (PAD 2)' : 'P2 — CHOOSE YOUR FIGHTER');
-  text(label + (Game.isLadder() ? '   •  '+Game.diffName() : ''), W/2, 44, 28, Game.selStep===0 ? '#7fd4ff' : '#ff8a7a');
+  text(label + (Game.isLadder() ? '   •  '+Game.diffName() : ''), W/2, 44, 26, Game.selStep===0 ? '#7fd4ff' : '#ff8a7a');
   const cw=140, gap=12, x0=(W-(cw*6+gap*5))/2;
-  const ph = vs ? 92 : 150, ch = vs ? 136 : 208, rowGap = vs ? 146 : 0;
+  const ph = two ? 92 : 150, ch = two ? 136 : 208, rowGap = two ? 146 : 0;
   list.forEach((c,i)=>{
     const col = i%6, row = Math.floor(i/6);
     const x = x0+col*(cw+gap), y=80+row*rowGap;
@@ -2407,7 +2610,7 @@ function renderSelect(t){
     if(isSel){ ctx.strokeStyle='#fff'; ctx.lineWidth=3; rr(x-4,y-4,cw+8,ch,12); ctx.stroke(); }
   });
   const c = list[sel];
-  const py = vs ? 370 : 326, phh = vs ? 112 : 130;
+  const py = two ? 370 : 326, phh = two ? 112 : 130;
   ctx.fillStyle='rgba(20,20,40,0.85)'; rr(60, py, 840, phh, 14); ctx.fill();
   ctx.strokeStyle='#ffd21f'; ctx.lineWidth=3; rr(60, py, 840, phh, 14); ctx.stroke();
   text(c.name.toUpperCase()+'  —  SPECIAL: '+c.special, W/2, py+24, 22, '#ffd21f');
@@ -2416,7 +2619,7 @@ function renderSelect(t){
   if(Game._selTauntFor !== c.id){ Game._selTauntFor = c.id; Game._selTaunt = pick(c.taunts); }
   if(!vs) text('“'+Game._selTaunt+'”', W/2, py+104, 15, '#ffe66d');
   const blink = Math.sin(t*4)>-0.2;
-  if(blink) text(vs ? 'Stick/D-pad: ← → and ▲▼ for the other row  •  A to lock in  •  B back' : 'Stick/D-pad to choose  •  A / ENTER / TAP to confirm  •  ★ = cleared, 👑 = cleared on Hard', W/2, 500, 16, '#ffffff');
+  if(blink) text(vs ? 'Stick/D-pad: ← → and ▲▼ for the other row  •  A to lock in  •  B back' : Game.mode==='endless' ? 'Stick/D-pad: ← → ▲▼ pick any of the 12  •  A / ENTER / TAP to start your run' : 'Stick/D-pad to choose  •  A / ENTER / TAP to confirm  •  ★ = cleared, 👑 = cleared on Hard', W/2, 500, 16, '#ffffff');
   drawPadIndicators();
 }
 function renderFight(t){
@@ -2429,6 +2632,7 @@ function renderFight(t){
     text('P1', p1.x, p1.y-p1.h-26, 16, '#7fd4ff'); text('P2', p2.x, p2.y-p2.h-26, 16, '#ff8a7a');
   }
   drawParticles();
+  FX.draw();
   drawBursts();
   drawFloats();
   drawCone();
@@ -2445,6 +2649,7 @@ function renderFight(t){
     ctx.save(); ctx.translate(W/2, 196); ctx.scale(pop, pop);
     text(Game.bigText, 0, 0, 52, '#ffd21f');
     if(Game.bigTextSub) text(Game.bigTextSub, 0, 46, 20, '#ffffff');
+    if(Game.bigTextSub2) text(Game.bigTextSub2, 0, 76, 17, '#ffb3e0');
     ctx.restore();
   }
   if(Game.paused){
@@ -2541,9 +2746,15 @@ function drawHUD(t){
   ctx.globalAlpha=1;
   // combo counter
   if(Game.combo && Game.combo.n>=2){
-    const c = Game.combo, pop = 1 + Math.max(0, c.t-1.15)*2.2, x = c.side===0 ? 150 : W-150;
-    ctx.save(); ctx.translate(x, 122); ctx.scale(pop, pop); ctx.globalAlpha = clamp(c.t/0.4, 0, 1);
-    text(c.n+' HIT COMBO!', 0, 0, 26, c.n>=5 ? '#ff5a3c' : '#ffd21f');
+    const c = Game.combo, pop = 1 + c.pulse*0.45, x = c.side===0 ? 120 : W-120;
+    const col = c.n>=10 ? '#ff3b30' : c.n>=5 ? '#ff8a3c' : '#ffd21f';
+    ctx.save(); ctx.translate(x, 150); ctx.globalAlpha = clamp(c.t/0.4, 0, 1);
+    ctx.save(); ctx.scale(pop, pop); ctx.rotate(c.side===0 ? -0.06 : 0.06);
+    text(String(c.n), 0, 0, 64, col);
+    text(c.n===1?'HIT':'HITS', 0, 40, 24, '#ffffff');
+    ctx.restore();
+    if(c.label) text(c.label, 0, 70, c.label.length>14?13:17, '#ffe66d');
+    text(c.dmg+' damage', 0, 92, 14, '#ffffff');
     ctx.restore(); ctx.globalAlpha=1;
   }
   const bar = (x, flip, f)=>{
@@ -2583,7 +2794,8 @@ function drawHUD(t){
   meter(24, p1); meter(W-404, p2);
   // score + crowd excitement
   text('SCORE '+Game.score, W/2, 74, 16, '#ffffff');
-  if(Game.isLadder()) text('FIGHT '+(Game.ladder+1)+'/6  •  '+Game.diffName()+(p2.boss?'  ☠ BOSS':''), W/2, 94, 14, p2.boss?'#ff5a3c':Game.diff===0?'#39ff6a':Game.hard?'#ff8a3c':'#ffd21f');
+  if(Game.isEndless()) text('ENDLESS • FIGHT '+(Game.ladder+1)+' • BEST '+Save.endlessBest+' • '+Game.diffName()+(p2.boss?'  ☠ BOSS':''), W/2, 94, 14, p2.boss?'#ff5a3c':Game.diff===0?'#39ff6a':Game.hard?'#ff8a3c':'#ffd21f');
+  else if(Game.isLadder()) text('FIGHT '+(Game.ladder+1)+'/6  •  '+Game.diffName()+(p2.boss?'  ☠ BOSS':''), W/2, 94, 14, p2.boss?'#ff5a3c':Game.diff===0?'#39ff6a':Game.hard?'#ff8a3c':'#ffd21f');
   ctx.fillStyle='rgba(0,0,0,0.45)'; rr(W/2-90, H-30, 180, 16, 8); ctx.fill();
   ctx.fillStyle='#ff7fd0'; rr(W/2-86, H-27, 172*clamp(Game.crowdExcite/100,0,1), 10, 5); ctx.fill();
   text('❤ CROWD', W/2, H-38, 12, '#ffb3e0');
@@ -2618,7 +2830,11 @@ function renderMatchEnd(t, ladderWin){
   } else {
     text(Game.bigText, W/2, 110, 52, '#ffd21f');
     text('“'+Game.bigTextSub+'”', W/2, 162, 20, '#ffe66d');
-    if(Game.isLadder()){
+    if(Game.isEndless()){
+      const n = Game.ladder+1;
+      if(w===Game.p1){ const nf = Game.endlessFoe(n); text('Fight '+n+' won!  Streak '+n+'  •  BEST '+Save.endlessBest+'   Next: '+nf.name+(Game.isBossFight(n)?'  ☠ BOSS':''), W/2, 200, 18, '#fff'); }
+      else text('RUN OVER at fight '+n+'  •  BEST STREAK '+Save.endlessBest+'  •  press A for a new run', W/2, 200, 18, '#fff');
+    } else if(Game.isLadder()){
       const foes = Game.ladderFoes(), nxt = Math.min(5, Game.ladder+1);
       if(w===Game.p1) text('Opponent '+(Game.ladder+1)+' of 6 down! Next: '+foes[nxt].name+(nxt===5?'  ☠ FINAL BOSS':''), W/2, 200, 18, '#fff');
       else text('You lost this one... press A to try '+Game.p2.def.name+' again!', W/2, 200, 18, '#fff');
@@ -2633,7 +2849,10 @@ function renderMatchEnd(t, ladderWin){
   }
   text('SCORE: '+Game.score+'     BEST: '+Math.max(Save.best, Game.score), W/2, 420, 24, '#ffffff');
   const blink = Math.sin(t*4)>-0.2;
-  if(blink) text('▶ A / ENTER: CONTINUE   •   B / ESC: MENU ◀', W/2, 470, 20, '#ffd21f');
+  if(ladderWin){
+    text('Keep going? Endless picks up at fight 7 — bosses every 6th fight.', W/2, 452, 15, '#9fd8ff');
+    if(blink) text('▶ A / ENTER: ENDLESS  •  B / ESC: MENU ◀', W/2, 488, 20, '#ffd21f');
+  } else if(blink) text('▶ A / ENTER: '+(Game.isEndless() && w!==Game.p1 ? 'NEW RUN' : 'CONTINUE')+'   •   B / ESC: MENU ◀', W/2, 470, 20, '#ffd21f');
 }
 
 
@@ -2715,13 +2934,13 @@ function canvasClick(e){
     return;
   }
   if(Game.state==='mode'){
-    if(y > 392 && y < 450 && Game.menuIdx<2){ Game.menuToggle(undefined, 1); return; }
-    Game.menuIdx = clamp(Math.floor((x-30)/300), 0, 2);
+    if(y > 392 && y < 450 && Game.modeCards()[Game.menuIdx]!=='versus'){ Game.menuToggle(undefined, 1); return; }
+    Game.menuIdx = clamp(Math.floor((x-31)/228), 0, 3);
     Game.menuConfirm(); return;
   }
   if(Game.state==='select'){
     const cw=140, gap=12, x0=(W-(cw*6+gap*5))/2;
-    const vs = Game.mode==='versus';
+    const vs = Game.mode==='versus' || Game.mode==='endless';
     const col = Math.floor((x-x0)/(cw+gap));
     const row = vs ? (y>226 ? 1 : 0) : 0;
     const idx = col + row*6;
@@ -2732,7 +2951,7 @@ function canvasClick(e){
     return;
   }
   if(Game.state==='matchEnd'){ Game.rematch(); return; }
-  if(Game.state==='ladderWin'){ Game.state='title'; return; }
+  if(Game.state==='ladderWin'){ if(y>425 && x<W*0.58) Game.continueEndless(); else { Game.state='title'; Game.stage=0; AudioSys.setSong(0); } return; }
 }
 cv.addEventListener('click', canvasClick);
 cv.addEventListener('contextmenu', e=>e.preventDefault());
@@ -2741,7 +2960,7 @@ Crowd.init();
 requestAnimationFrame(loop);
 
 /* debug / test handle */
-window.SHOWDOWN = { STAGES, separate, Game, CHARS, HEROES, VILLAINS, makeFighter, damage, trySpecial, Crowd, AudioSys, getInput, aiInput, updateFighter, drawPortrait };
+window.SHOWDOWN = { FX, Save, STAGES, separate, Game, CHARS, HEROES, VILLAINS, makeFighter, damage, trySpecial, Crowd, AudioSys, getInput, aiInput, updateFighter, drawPortrait };
 </script>
 </body>
 </html>
