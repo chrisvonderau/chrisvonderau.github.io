@@ -44,7 +44,7 @@ UJ.Data = (() => {
   const chickLines = ["Hmph!", "Peep. Rude.", "I want my pony!", "Cheep shot!", "Put me down!", "I'm telling Mom!"];
   const waveQuips = ["Tidy jousting!", "Nobody tell their moms.", "Grumpicorns: 0. Rainbows: everything.", "Lances up, dignity optional.", "That'll leave a mark.", "Sparkles everywhere!"];
   const arenaQuips = [
-    "The meadow is safe. The butterflies send thanks.",
+    "The pit is cooled. The lava hand will sulk for a week.",
     "Cloud cleanup complete. Still bouncy, though.",
     "The caverns sparkle in your honor.",
     "Baron Von Grumpus is filing a complaint.",
