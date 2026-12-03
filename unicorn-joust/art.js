@@ -275,6 +275,17 @@ UJ.Art = (() => {
       for (let x = 16; x < w + 24; x += 5 + r() * 4) { c.beginPath(); c.moveTo(x, 16); c.lineTo(x + 2, 8 - r() * 5); c.lineTo(x + 4, 16); c.fill(); }
       if (type === "grass") { for (let i = 0; i < w / 45; i++) { const x = 24 + r() * (w - 8); c.fillStyle = ["#ff8fab", "#fff", "#ffe066", "#d0bfff"][i % 4]; for (let k = 0; k < 5; k++) { ell(c, x + Math.cos(k * 1.26) * 3, 12 + Math.sin(k * 1.26) * 3, 2, 2); c.fill(); } c.fillStyle = "#fab005"; ell(c, x, 12, 1.6, 1.6); c.fill(); } }
       else { for (let i = 0; i < w / 90; i++) { const x = 34 + r() * (w - 30); const pg = c.createRadialGradient(x - 3, 6, 1, x, 9, 11); pg.addColorStop(0, "#ffc078"); pg.addColorStop(1, "#e8590c"); c.fillStyle = pg; ell(c, x, 9, 10, 8); c.fill(); c.fillStyle = "#2b8a3e"; c.fillRect(x - 1, -1, 3, 4); c.fillStyle = "#ffe066"; c.beginPath(); c.moveTo(x - 5, 7); c.lineTo(x - 2, 5); c.lineTo(x - 2, 8); c.fill(); c.beginPath(); c.moveTo(x + 5, 7); c.lineTo(x + 2, 5); c.lineTo(x + 2, 8); c.fill(); } }
+    } else if (type === "rock") {
+      const g = c.createLinearGradient(0, 14, 0, H); g.addColorStop(0, "#9c8a74"); g.addColorStop(0.45, "#5e4b3c"); g.addColorStop(1, "#2a1d17");
+      c.fillStyle = g; platformShape(c, w, depth + 10, r, true); c.fill();
+      c.save(); c.clip(); c.fillStyle = "rgba(255,120,40,.28)"; c.fillRect(0, 44, w + 40, H);
+      c.fillStyle = "rgba(0,0,0,.22)"; for (let i = 0; i < w / 14; i++) { c.fillRect(22 + r() * w, 26 + r() * 40, 4 + r() * 8, 3 + r() * 4); }
+      c.strokeStyle = "#ff922b"; c.lineWidth = 2; c.shadowColor = "#ff6b00"; c.shadowBlur = 8;
+      for (let i = 0; i < w / 70; i++) { let x = 30 + r() * (w - 20), y = 40 + r() * 10; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 3; k++) { x += r() * 14 - 7; y += 6 + r() * 6; c.lineTo(x, y); } c.stroke(); }
+      c.restore();
+      c.fillStyle = "#b8a68e"; rr(c, 14, 12, w + 12, 12, 3); c.fill();
+      c.fillStyle = "#d9cbb5"; for (let x = 16; x < w + 18; x += 9 + r() * 10) c.fillRect(x, 12, 5 + r() * 6, 3);
+      c.fillStyle = "#6e5d4c"; for (let x = 16; x < w + 20; x += 7 + r() * 9) c.fillRect(x, 21, 4 + r() * 5, 3);
     } else if (type === "cloud") {
       c.fillStyle = "rgba(160,120,220,.35)"; for (let x = 24; x < w + 18; x += 22) { ell(c, x + 4, 32 + r() * 6, 18 + r() * 8, 13); c.fill(); }
       for (let x = 22; x < w + 20; x += 18) {
@@ -378,6 +389,18 @@ UJ.Art = (() => {
   function background(c, theme) {
     const r = rng(theme * 977 + 13);
     switch (theme) {
+      case 10: { // molten pit: classic arcade night over lava
+        sky(c, ["#05030f", "#0d0a2b", "#2a0f2e", "#5a1a1a"]);
+        stars(c, 41, 220, 420);
+        glow(c, 640, 820, 760, "#ff4d00", 0.5); glow(c, 220, 760, 300, "#ff922b", 0.25); glow(c, 1060, 760, 300, "#ff922b", 0.25);
+        c.fillStyle = "#1a0f1c"; // jagged far spires
+        for (let x = -300; x < 1650; x += 70 + r() * 90) { const h = 120 + r() * 260, wd = 30 + r() * 50; c.beginPath(); c.moveTo(x - wd, 720); c.lineTo(x - wd * 0.3, 720 - h); c.lineTo(x + wd * 0.2, 720 - h - 20 * r()); c.lineTo(x + wd, 720); c.fill(); }
+        c.fillStyle = "#2b1420";
+        for (let x = -300; x < 1650; x += 110 + r() * 120) { const h = 60 + r() * 140, wd = 50 + r() * 70; c.beginPath(); c.moveTo(x - wd, 720); c.lineTo(x - wd * 0.2, 720 - h); c.lineTo(x + wd * 0.3, 720 - h + 15); c.lineTo(x + wd, 720); c.fill(); }
+        c.globalAlpha = 0.5; c.fillStyle = "#ff6b00"; for (let i = 0; i < 40; i++) { c.fillRect(r() * 1500 - 100, 300 + r() * 380, 2, 2); } c.globalAlpha = 1;
+        // moon
+        glow(c, 1050, 130, 120, "#ffd8a8", 0.35); c.fillStyle = "#ffe8cc"; ell(c, 1050, 130, 34, 34); c.fill(); c.fillStyle = "rgba(180,120,90,.35)"; ell(c, 1040, 122, 8, 8); c.fill(); ell(c, 1062, 142, 6, 6); c.fill();
+        break; }
       case 0: // meadow sunrise
         sky(c, ["#3b4cca", "#9775fa", "#ffa8a8", "#ffd8a8"]);
         stars(c, 3, 60, 200);

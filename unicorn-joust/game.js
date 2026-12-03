@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const { Audio: AU, Input: IN, Data: D, Art: A } = UJ;
-  const cv = document.getElementById("game"), ctx = cv.getContext("2d");
+  const cv = document.getElementById("game"), mainCtx = cv.getContext("2d"); let ctx = mainCtx, lowCv = null, lowCtx = null, scanPat = null;
   const fsBtn = document.getElementById("fsBtn");
   const W = 1280, H = 720, FLOOR = 660, TAU = Math.PI * 2, BODY = 29, GRAV = 0.46;
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -28,7 +28,7 @@
   const KEY = "unicornJoust2";
   let save = { unlocked: 1, best: 0, settings: {} };
   try { save = Object.assign(save, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
-  const S = Object.assign({ mode: "quest", humans: 1, partner: "friend", diff: 0, arena: 0, music: true, sound: true }, save.settings);
+  const S = Object.assign({ mode: "quest", humans: 1, partner: "friend", diff: 0, arena: 0, music: true, sound: true, look: "retro" }, save.settings);
   S.arena = clamp(S.arena | 0, 0, 7); if (S.mode === "quest") S.arena = Math.min(S.arena, save.unlocked - 1);
   const qa = /[?&]arena=(\d)/.exec(location.search || ""); if (qa) { save.unlocked = 8; S.arena = clamp(+qa[1] - 1, 0, 7); }
   function persist() { save.settings = S; try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} }
@@ -61,13 +61,14 @@
   function musicTheme() {
     if (G.screen === "title" || G.screen === "menu") return 8;
     if (G.boss && G.boss.state !== "dying") return 9;
-    return G.arena.theme;
+    return G.arena.theme > 9 ? 5 : G.arena.theme;
   }
 
   // ---------- builders ----------
   function buildPlats() {
     const a = G.arena; G.plats = a.platforms.map((p, i) => ({ ...p, type: a.plat, seed: i * 31 + G.ai * 7 }));
-    if (a.hazard === "lava") { G.plats.push({ x: -20, y: FLOOR, w: 190, type: "cake", seed: 91, ledge: true }); G.plats.push({ x: 1110, y: FLOOR, w: 190, type: "cake", seed: 92, ledge: true }); }
+    if (a.hazard === "lava" && a.base) G.plats.push({ x: 360, y: FLOOR - 4, w: 560, type: a.plat, seed: 93, ledge: true });
+    else if (a.hazard === "lava") { G.plats.push({ x: -20, y: FLOOR, w: 190, type: a.plat, seed: 91, ledge: true }); G.plats.push({ x: 1110, y: FLOOR, w: 190, type: a.plat, seed: 92, ledge: true }); }
     else G.plats.push({ x: -60, y: FLOOR, w: W + 120, type: a.floor, floor: true, seed: 99 });
   }
   function makePlayer(i, control, role) {
@@ -117,7 +118,7 @@
     const n = IN.padCount();
     G.players.forEach((p) => { if (p.control === "human") p.padSlot = S.humans === 1 ? 0 : (p.idx < n ? p.idx : null); });
   }
-  function clearWorld() { G.foes = []; G.boss = null; G.eggs = []; G.chicks = []; G.pus = []; G.shards = []; G.pies = []; G.bolts = []; G.gust = null; G.parts = []; G.pops = []; G.amb = []; }
+  function clearWorld() { G.foes = []; G.boss = null; G.eggs = []; G.chicks = []; G.pus = []; G.shards = []; G.pies = []; G.bolts = []; G.gust = null; G.parts = []; G.pops = []; G.amb = []; G.hand = null; G.handT = 300; G.players && G.players.forEach((p) => (p.grabbed = false)); }
   function placePlayer(p) {
     const plat = p.idx === 0 ? G.plats[0] : G.plats[1] || G.plats[0];
     p.x = plat.x + plat.w / 2 + (p.idx ? 30 : -30); p.y = plat.y - BODY - 40; p.prevY = p.y; p.vx = 0; p.vy = -2; p.dir = p.idx ? -1 : 1;
@@ -650,7 +651,7 @@
     if (G.hitstop > 0) { G.hitstop--; updateFx(dt * 0.3); return; }
     updatePlayers(dt); updateFoes(dt);
     if (G.boss) updateBoss(G.boss, dt);
-    jousts(); updateEggs(dt); updatePowerups(dt); updatePies(dt); updateHazards(dt);
+    jousts(); updateEggs(dt); updatePowerups(dt); updatePies(dt); updateHazards(dt); if (G.arena.hand) updateHand(dt);
     updateFx(dt);
     if (G.demo || S.mode === "duel") return;
     if (G.phase === "intro") { G.phaseT -= dt; if (G.phaseT <= 0) startWave(); }
@@ -660,6 +661,43 @@
     if (hs.length && hs.every((p) => !p.alive && p.lives <= 0)) { G.overT += dt; if (G.overT > 90) { G.overT = 0; gameOver(); } } else G.overT = 0;
   }
 
+  // ---------- the Magma Mitt (classic lava hand) ----------
+  function updateHand(dt) {
+    let h = G.hand;
+    if (!h) {
+      G.handT = (G.handT == null ? 300 : G.handT) - dt; if (G.handT > 0 || G.phase === "intro") return;
+      const c = G.players.filter((p) => p.alive && p.y > FLOOR - 175 && (p.x < 340 || p.x > 940));
+      if (!c.length) { G.handT = 30; return; }
+      const tg = pick(c); G.hand = h = { x: tg.x, y: FLOOR + 70, tg, t: 0, state: "rise", grip: 0 };
+      AU.sfx.lava(); pop(tg.x, FLOOR - 30, pick(["Gimme!", "Grabby time!", "Come down here!", "Ooh, a snack!"]), "#ffa94d", 22); return;
+    }
+    const tg = h.tg; h.t += dt;
+    if (h.state === "rise") {
+      h.x += wrapDX(h.x, tg.x) * 0.12 * dt; h.y -= 6 * dt;
+      if (tg.alive && Math.abs(wrapDX(h.x, tg.x)) < 46 && Math.abs(h.y - (tg.y + 30)) < 34) { h.state = "grab"; h.t = 0; tg.grabbed = true; AU.sfx.crack(); rumbleP(tg, 0.7, 0.7, 260); pop(tg.x, tg.y - 70, "GRABBED! Flap flap flap!", "#ff8787", 24); }
+      else if (h.y < FLOOR - 190 || h.t > 80 || !tg.alive) h.state = "sink";
+    } else if (h.state === "grab") {
+      const pull = [0.18, 0.32, 0.42][S.diff];
+      tg.vy += pull * dt; h.x = tg.x; h.y = tg.y + 30;
+      if (!tg.alive || tg.y < FLOOR - 200 || h.t > 110) { if (tg.alive && tg.y < FLOOR - 200) { pop(tg.x, tg.y - 70, "Slipped free!", "#8ce99a", 24); AU.sfx.whoosh(); } tg.grabbed = false; h.state = "sink"; }
+    } else { h.y += 5 * dt; if (h.y > FLOOR + 90) { G.hand = null; G.handT = rand(260, 460) * (S.diff === 0 ? 1.6 : 1); } }
+  }
+  function drawHand() {
+    const h = G.hand; if (!h) return;
+    const t = G.t, top = h.y, x = h.x;
+    ctx.save();
+    const g = ctx.createLinearGradient(0, top, 0, FLOOR + 40); g.addColorStop(0, "#5c2b1a"); g.addColorStop(1, "#ff6b00");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - 20, FLOOR + 40); ctx.quadraticCurveTo(x - 26 + Math.sin(t * 0.2) * 4, (top + FLOOR) / 2, x - 16, top + 10); ctx.lineTo(x + 16, top + 10); ctx.quadraticCurveTo(x + 26 + Math.sin(t * 0.2 + 1) * 4, (top + FLOOR) / 2, x + 20, FLOOR + 40); ctx.fill();
+    ctx.strokeStyle = "#ffd43b"; ctx.lineWidth = 2; ctx.shadowColor = "#ff922b"; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.moveTo(x - 6, FLOOR + 30); ctx.lineTo(x + 4, (top + FLOOR) / 2); ctx.lineTo(x - 3, top + 18); ctx.stroke();
+    ctx.shadowBlur = 0;
+    const open = h.state === "grab" ? 0.2 : 1;
+    ctx.fillStyle = "#4a2416";
+    A.ell(ctx, x, top + 4, 24, 18); ctx.fill();
+    for (let i = 0; i < 4; i++) { const a = -2.3 + i * 0.5 * open + (1 - open) * 0.6, fx = x + Math.cos(a) * 22, fy = top + Math.sin(a) * 22; ctx.save(); ctx.translate(fx, fy); ctx.rotate(a + Math.PI / 2); ctx.fillStyle = "#4a2416"; A.rr(ctx, -6, -26, 12, 28, 6); ctx.fill(); ctx.fillStyle = "#ffa94d"; A.rr(ctx, -4, -26, 8, 6, 3); ctx.fill(); ctx.restore(); }
+    ctx.fillStyle = "#ffd43b"; A.ell(ctx, x - 7, top + 2, 3, 3); ctx.fill(); A.ell(ctx, x + 7, top + 2, 3, 3); ctx.fill();
+    ctx.restore();
+  }
   // ---------- menus ----------
   let rowsCache = [];
   function menuRows() {
@@ -671,6 +709,7 @@
     r.push({ k: "diff", label: "Difficulty", val: D.diffs[S.diff].name, desc: D.diffs[S.diff].desc });
     const lockMax = S.mode === "quest" ? save.unlocked - 1 : 7;
     r.push({ k: "arena", label: S.mode === "quest" ? "Start at" : "Arena", val: `${S.arena + 1}. ${D.arenas[S.arena].name}`, desc: S.mode === "quest" && lockMax < 7 ? `Arenas unlocked: ${lockMax + 1} of 8` : "" });
+    r.push({ k: "look", label: "Look", val: S.look === "hd" ? "Smooth HD" : "Retro 90s arcade" });
     r.push({ k: "music", label: "Music", val: S.music ? "On" : "Off" });
     r.push({ k: "sound", label: "Sound effects", val: S.sound ? "On" : "Off" });
     r.push({ k: "fs", label: "Full screen", val: fsSupported ? (isFs() ? "On" : "Off") : "Use Share > Add to Home Screen" });
@@ -685,6 +724,7 @@
       case "partner": if (S.mode === "quest") S.partner = S.partner === "friend" ? "solo" : "friend"; break;
       case "diff": S.diff = (S.diff + dir + 3) % 3; break;
       case "arena": S.arena = (S.arena + dir + lockMax + 1) % (lockMax + 1); break;
+      case "look": S.look = S.look === "hd" ? "retro" : "hd"; break;
       case "music": S.music = !S.music; AU.setMusic(S.music); break;
       case "sound": S.sound = !S.sound; AU.setSound(S.sound); break;
       case "fs": toggleFs(); break;
@@ -1049,12 +1089,23 @@
   }
   function render() {
     buildBg();
+    // Retro look: the world is drawn into a small canvas and blown up with hard pixels, like a 90s arcade board.
+    const retro = S.look !== "hd", realDpr = dpr;
+    let f = 1;
+    if (retro) {
+      f = Math.min(1, 336 / (H * sc * dpr));
+      const lw = Math.max(1, Math.round(cv.width * f)), lh = Math.max(1, Math.round(cv.height * f));
+      if (!lowCv) { lowCv = document.createElement("canvas"); lowCtx = lowCv.getContext("2d"); }
+      if (lowCv.width !== lw || lowCv.height !== lh) { lowCv.width = lw; lowCv.height = lh; }
+      f = lw / cv.width; ctx = lowCtx; dpr = realDpr * f; ctx.imageSmoothingEnabled = true;
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (bgCanvas) ctx.drawImage(bgCanvas, 0, 0); else { ctx.fillStyle = "#140f2e"; ctx.fillRect(0, 0, cv.width, cv.height); }
+    if (bgCanvas) ctx.drawImage(bgCanvas, 0, 0, bgCanvas.width * f, bgCanvas.height * f); else { ctx.fillStyle = "#140f2e"; ctx.fillRect(0, 0, cv.width * f, cv.height * f); }
     shX = G.shake ? rand(-G.shake, G.shake) : 0; shY = G.shake ? rand(-G.shake, G.shake) : 0;
     const { o, v0, v1 } = offsets();
     worldT(0); drawAmbient(G.arena.theme);
     if (isLava()) drawLava(v0, v1);
+    if (G.hand) drawHand();
     for (const off of o) {
       worldT(off); drawEntities(off, v0, v1);
       if (off === 0) { drawBolts(); }
@@ -1066,6 +1117,15 @@
     if (floorPlat && below > FLOOR + 96) { const col = { grass: "#4a2f1f", pumpkin: "#2b1b16", cloud: "#c5a3ff", crystal: "#15122b", stone: "#343a40", ice: "#4dabf7", rainbow: "#2b0f5c" }[floorPlat.type] || "#222"; ctx.fillStyle = col; ctx.fillRect(v0 - 10, FLOOR + 96, v1 - v0 + 20, below - FLOOR - 90); }
     for (const off of o) { worldT(off); drawParts(); }
     worldT(0); drawPops();
+    if (retro) {
+      ctx = mainCtx; dpr = realDpr;
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(lowCv, 0, 0, cv.width, cv.height); ctx.imageSmoothingEnabled = true;
+      // CRT scanlines, one dark line per blown-up pixel row
+      const step = Math.max(2, Math.round(1 / f));
+      if (!scanPat || scanPat.step !== step) { const pc = document.createElement("canvas"); pc.width = 2; pc.height = step; const px = pc.getContext("2d"); px.fillStyle = "rgba(0,0,0,.22)"; px.fillRect(0, step - Math.max(1, Math.round(step / 3)), 2, Math.max(1, Math.round(step / 3))); scanPat = ctx.createPattern(pc, "repeat"); scanPat.step = step; }
+      ctx.fillStyle = scanPat; ctx.fillRect(0, 0, cv.width, cv.height);
+    }
     if (G.screen !== "title" && G.screen !== "menu") drawHud();
     drawBanner();
     if (G.flash > 0) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = G.flash / 14; ctx.fillStyle = G.flashCol; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalAlpha = 1; }

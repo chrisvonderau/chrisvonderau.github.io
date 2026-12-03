@@ -3,8 +3,8 @@ window.UJ = window.UJ || {};
 UJ.Data = (() => {
   const P = (x, y, w) => ({ x, y, w });
   const arenas = [
-    { name: "Sunrise Meadow", tip: "Higher lance wins! Bonk them from above.", theme: 0, plat: "grass", floor: "grass", hazard: null,
-      platforms: [P(90, 545, 300), P(890, 545, 300), P(470, 445, 340), P(110, 335, 280), P(890, 335, 280), P(500, 220, 280)] },
+    { name: "Molten Pit", tip: "Old-school rules: rock ledges, hot lava, and a hand that grabs. Flap free!", theme: 10, plat: "rock", floor: "lava", hazard: "lava", hand: true, base: true,
+      platforms: [P(80, 530, 290), P(910, 530, 290), P(470, 420, 340), P(40, 300, 250), P(990, 300, 250), P(500, 185, 280)] },
     { name: "Cotton Candy Clouds", tip: "Everything is bouncy. Everything.", theme: 1, plat: "cloud", floor: "cloud", hazard: "bouncy",
       platforms: [P(60, 565, 240), P(520, 585, 240), P(980, 565, 240), P(280, 450, 220), P(780, 450, 220), P(40, 320, 200), P(1040, 320, 200), P(500, 305, 280), P(250, 190, 200), P(830, 190, 200)] },
     { name: "Crystal Caverns", tip: "Watch the ceiling. Crystals fall when they wobble!", theme: 2, plat: "crystal", floor: "crystal", hazard: "stalactite",
