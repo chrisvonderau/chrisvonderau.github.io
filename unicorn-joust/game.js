@@ -100,7 +100,7 @@
     }
   }
   function ring(x, y, col, r = 60) { G.parts.push({ x, y, vx: 0, vy: 0, life: 22, max: 22, size: r, col, kind: "ring", g: 0 }); }
-  function pop(x, y, text, col = "#fff", size = 26, o = {}) { G.pops.push({ x, y, text, col, size, life: o.life || 70, max: o.life || 70, vy: o.vy == null ? -0.9 : o.vy, bubble: o.bubble }); }
+  function pop(x, y, text, col = "#fff", size = 26, o = {}) { for (let k = 0; k < 6 && G.pops.some((q) => q.life > q.max - 40 && Math.abs(q.x - x) < 150 && Math.abs(q.y - y) < size * 1.1); k++) y -= size * 1.15; G.pops.push({ x, y, text, col, size, life: o.life || 70, max: o.life || 70, vy: o.vy == null ? -0.9 : o.vy, bubble: o.bubble }); }
   function banner(title, sub, t = 140, small) { G.banner = { title, sub, t, max: t, small }; }
   function rumbleP(p, s, w, ms) { if (p && p.control === "human" && p.padSlot != null) IN.rumble(p.padSlot, s, w, ms); }
   function rumbleAll(s, w, ms) { G.players.forEach((p) => rumbleP(p, s, w, ms)); }
@@ -209,14 +209,14 @@
   }
   function aiInput(p, dt) {
     p.aiT -= dt;
-    if (p.aiT <= 0) { p.aiT = p.role === "friend" ? 6 : [16, 10, 6][S.diff] * (G.demo ? 0.8 : 1); decide(p); }
+    if (p.aiT <= 0) { p.aiT = p.role === "friend" ? 9 : [16, 10, 6][S.diff] * (G.demo ? 0.8 : 1); decide(p); }
     return p.aiOut;
   }
   function decide(p) {
     let tgt = null, best = 1e9, kind = "";
     const consider = (o, k, w) => { const d = Math.hypot(wrapDX(p.x, o.x), o.y - p.y) * w; if (d < best) { best = d; tgt = o; kind = k; } };
     if (p.role === "rival") G.players.forEach((q) => { if (q !== p && q.alive) consider(q, "rider", 1); });
-    else { G.foes.forEach((e) => { if (e.spawning <= 0) consider(e, "rider", 1); }); if (G.boss && G.boss.state !== "dying" && G.boss.state !== "enter") consider(G.boss, "boss", 0.9); }
+    else { G.foes.forEach((e) => { if (e.spawning <= 0) consider(e, "rider", 1); }); if (G.boss && G.boss.state !== "dying" && G.boss.state !== "enter") consider(G.boss, "boss", p.role === "friend" && humans().some((h) => h.alive) ? 1.8 : 0.9); }
     G.chicks.forEach((c) => consider(c, "item", 0.6)); G.eggs.forEach((e) => consider(e, "item", 0.7)); G.pus.forEach((u) => consider(u, "item", 0.75));
     let mx = 0, wantY = 380;
     if (tgt) {
@@ -234,7 +234,7 @@
     if (isLava()) wantY = Math.min(wantY, FLOOR - 110);
     G.bolts.forEach((b) => { const d = wrapDX(b.x, p.x); if (Math.abs(d) < 90) mx = d >= 0 ? 1 : -1; });
     G.pies.forEach((pi) => { const d = wrapDX(pi.x, p.x); if (Math.abs(d) < 90 && pi.y < p.y && p.y - pi.y < 220) mx = d >= 0 ? 1 : -1; });
-    const skill = p.role === "friend" ? 0.95 : G.demo ? 0.8 : diff().ai;
+    const skill = p.role === "friend" ? 0.85 : G.demo ? 0.8 : diff().ai;
     if (Math.random() > skill) mx = pick([-1, 0, 1]);
     wantY = clamp(wantY, 70, FLOOR - 40);
     let flap = p.y > wantY + 6 || (p.vy > 5 && p.y > wantY - 30);
@@ -1012,7 +1012,7 @@
     }
     if (G.screen === "arenaClear" || G.screen === "gameover" || G.screen === "duelEnd" || G.screen === "victory") {
       ctx.fillStyle = "rgba(10,6,30,.5)"; dimAll();
-      card(290, 110, 700, 330 + rowsCache.length * ROW.h);
+      card(290, 110, 700, 384 + Math.max(1, rowsCache.length) * ROW.h);
       let title, sub;
       if (G.screen === "arenaClear") { title = `${G.arena.name} cleared!`; sub = D.arenaQuips[G.ai]; }
       else if (G.screen === "gameover") { title = "Game Over"; sub = G.overLine; }

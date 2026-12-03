@@ -22,7 +22,7 @@ UJ.Data = (() => {
   ];
 
   const diffs = [
-    { name: "Easy", desc: "Lots of lives, gentle foes, you win close calls. Finish it all!", lives: 5, maxLives: 9, speed: 0.68, flap: 1.55, tieWin: true, tie: 16, invuln: 210, hatch: 1.7, bossHp: [3, 4], hurts: false, continues: Infinity, waveLife: true, countAdj: -1, ai: 0.45 },
+    { name: "Easy", desc: "Lots of lives, gentle foes, you win close calls. Finish it all!", lives: 5, maxLives: 9, speed: 0.68, flap: 1.55, tieWin: true, tie: 16, invuln: 210, hatch: 1.7, bossHp: [4, 5], hurts: false, continues: Infinity, waveLife: true, countAdj: -1, ai: 0.45 },
     { name: "Normal", desc: "A fair fight. A few continues if things go sideways.", lives: 4, maxLives: 7, speed: 1, flap: 1, tieWin: false, tie: 8, invuln: 150, hatch: 1, bossHp: [5, 7], hurts: true, continues: 3, waveLife: false, countAdj: 0, ai: 0.75 },
     { name: "Hard", desc: "Fast, mean Grumpicorns. One continue. Good luck!", lives: 3, maxLives: 5, speed: 1.25, flap: 0.75, tieWin: false, tie: 6, invuln: 120, hatch: 0.72, bossHp: [7, 9], hurts: true, continues: 1, waveLife: false, countAdj: 1, ai: 1 },
   ];
