@@ -951,7 +951,7 @@
     const ease = 1 - Math.pow(1 - inA, 3);
     ctx.save(); ctx.globalAlpha = a;
     const y = b.small ? 200 : 260;
-    if (!b.small) { ctx.fillStyle = "rgba(20,12,44,.45)"; ctx.fillRect(0, y - 70, W, 160); }
+    if (!b.small) { ctx.fillStyle = "rgba(20,12,44,.45)"; ctx.fillRect(-W, y - 70, W * 3, 160); }
     ctx.translate(W / 2 + (1 - ease) * -200, y);
     if (b.title.startsWith("Arena ") && G.phase === "intro") {
       A.text(ctx, b.title.toUpperCase(), 0, -40, 26, "#ffd43b", { stroke: "#1b1036", strokeW: 6 });
@@ -963,6 +963,7 @@
     }
     ctx.restore();
   }
+  function dimAll() { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore(); }
   function card(x, y, w, h) {
     ctx.save(); ctx.shadowColor = "rgba(0,0,0,.4)"; ctx.shadowBlur = 30; ctx.fillStyle = "rgba(24,14,56,.82)"; A.rr(ctx, x, y, w, h, 26); ctx.fill(); ctx.restore();
     ctx.strokeStyle = "rgba(229,153,247,.45)"; ctx.lineWidth = 2; A.rr(ctx, x, y, w, h, 26); ctx.stroke();
@@ -983,7 +984,7 @@
   function drawScreens() {
     const t = G.t;
     if (G.screen === "title") {
-      ctx.fillStyle = "rgba(10,6,30,.25)"; ctx.fillRect(-W, 0, W * 3, H);
+      ctx.fillStyle = "rgba(10,6,30,.25)"; dimAll();
       A.logo(ctx, W / 2, 230, 1, t);
       A.text(ctx, "Lances up. Dignity optional.", W / 2, 380, 26, "#fff3bf", { stroke: "#1b1036", strokeW: 6, weight: 600 });
       const a = 0.55 + 0.45 * Math.sin(t * 0.09);
@@ -993,7 +994,7 @@
       return;
     }
     if (G.screen === "menu") {
-      ctx.fillStyle = "rgba(10,6,30,.35)"; ctx.fillRect(-W, 0, W * 3, H);
+      ctx.fillStyle = "rgba(10,6,30,.35)"; dimAll();
       A.logo(ctx, W / 2, 72, 0.42, t);
       card(230, 150, 820, rowsCache.length * ROW.h + 46);
       drawRows(rowsCache, true);
@@ -1004,13 +1005,13 @@
       return;
     }
     if (G.screen === "paused") {
-      ctx.fillStyle = "rgba(10,6,30,.55)"; ctx.fillRect(-W, 0, W * 3, H);
+      ctx.fillStyle = "rgba(10,6,30,.55)"; dimAll();
       card(410, 150, 460, rowsCache.length * ROW.h + 140);
       A.text(ctx, "Paused", W / 2, 200, 44, "#fff", { stroke: "#1b1036", strokeW: 8 });
       drawRows(rowsCache, false); return;
     }
     if (G.screen === "arenaClear" || G.screen === "gameover" || G.screen === "duelEnd" || G.screen === "victory") {
-      ctx.fillStyle = "rgba(10,6,30,.5)"; ctx.fillRect(-W, 0, W * 3, H);
+      ctx.fillStyle = "rgba(10,6,30,.5)"; dimAll();
       card(290, 110, 700, 330 + rowsCache.length * ROW.h);
       let title, sub;
       if (G.screen === "arenaClear") { title = `${G.arena.name} cleared!`; sub = D.arenaQuips[G.ai]; }
