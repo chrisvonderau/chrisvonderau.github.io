@@ -136,6 +136,7 @@ table.rep th{font:700 11px var(--body);letter-spacing:.08em;text-transform:upper
 table.rep th:first-child,table.rep td:first-child{text-align:left}
 table.rep td{padding:6px;border-top:1px solid rgba(255,255,255,.08);text-align:right;font-family:var(--num)}
 table.rep td:first-child{font-family:var(--body);font-weight:700}
+table.rep .nm{text-align:left;font-family:var(--body);font-weight:700}
 .pos{color:var(--ok)}.neg{color:var(--bad)}
 .notes{margin-top:10px;display:flex;flex-direction:column;gap:6px}
 .notes div{background:rgba(255,255,255,.06);border-radius:10px;padding:7px 10px;font-size:13.5px}
@@ -1272,7 +1273,7 @@ function floater(wx, wy, text, color) { const [x, y] = MAP.w2s(wx, wy); const f 
 function bubble(wx, wy, p, text, ms) {
   const v = MAP.view; let [x, y] = MAP.w2s(wx, wy - 30); x = clamp(x, v.x + 130, v.x + v.w - 130); y = clamp(y, v.y + 110, v.y + v.h - 10);
   const b = mk('div', 'bubble', `<b style="color:${p.color}">${p.icon} ${esc(p.name)}</b>${esc(text)}`); b.style.left = x + 'px'; b.style.top = y + 'px';
-  $('#floaters').appendChild(b); setTimeout(() => b.remove(), ms || 2600);
+  document.querySelectorAll('#floaters .bubble').forEach(o => o.remove()); $('#floaters').appendChild(b); setTimeout(() => b.remove(), ms || 2600);
 }
 function quip(p, kind) { const per = E.PERSONAS[p.persona]; if (!per || !per.quips[kind]) return null; return pick(per.quips[kind]); }
 async function banner(text, color) { const b = $('#banner'); b.innerHTML = ''; const d = mk('div', null, text); if (color) d.style.color = color; b.appendChild(d); await sleep(UI.fast ? 700 : 1300); d.remove(); }
@@ -1353,7 +1354,7 @@ function renderDock() {
     d.innerHTML = `<div class="thinking"><div class="who"><div class="av" style="background:${p.color}">${p.icon}</div></div><div style="font:800 20px var(--disp)">${esc(p.name)}</div><div>${p.partner ? 'Your computer partner' : 'Computer rival'} is making moves<div class="dots"><i></i><i></i><i></i></div></div><button class="b nav" data-dock="fast">${UI.fast ? 'Fast mode on ⏩' : 'Speed up ⏩'}</button></div>`;
     return;
   }
-  if (UI.mode === 'wait') { d.innerHTML = `<div class="thinking"><div class="dots"><i></i><i></i><i></i></div></div>`; return; }
+  if (UI.mode === 'wait') { d.innerHTML = `<div class="thinking"><div style="font:800 20px var(--disp)">Rent day on the Cape Fear</div><div>Collecting rents and paying the bills<div class="dots"><i></i><i></i><i></i></div></div></div>`; return; }
   const list0 = $('.list', d); const sc = list0 ? list0.scrollTop : 0;
   const f = E.monthlyFlow(G, p);
   let html = `<div class="who"><div class="av" style="background:${p.color}">${p.icon}</div><div><div class="nm">${esc(p.name)}</div><div class="sub">${p.ch13 ? `Chapter 13 plan · ${p.ch13.left} payments left` : `Cash flow ${f.net >= 0 ? '+' : ''}${M(f.net)}/mo`}</div></div><div class="cash"><b>${M(p.cash)}</b><span>Cash</span></div></div>`;
@@ -1746,7 +1747,7 @@ async function showResults() {
   const fresh = G.players.find(p => p.stats.filed > 0); if (fresh) awards.push(['🎈 Comeback Kid', fresh, 'Went broke and kept going']);
   const scIdx = E.SCENARIOS.findIndex(s => s.id === G.scen); const next = !G.family && r.win && scIdx >= 0 && scIdx < E.SCENARIOS.length - 1 ? E.SCENARIOS[scIdx + 1] : null;
   const html = `<div class="panel wide" style="text-align:center"><h2 style="font-size:32px">${head}</h2><p>${sub}</p>${stars ? `<div class="stars" style="font-size:34px">${'★'.repeat(stars)}<span class="off">${'★'.repeat(3 - stars)}</span></div>` : ''}
-    <table class="rep"><tr><th>#</th><th>Team</th><th>Net worth</th></tr>${ts.map((x, i) => `<tr><td>${['🥇', '🥈', '🥉'][i] || i + 1}</td><td style="text-align:left">${x.ps.map(p => `<span style="color:${p.color}">${p.icon}</span> ${esc(p.name)}`).join(' & ')}</td><td>${M(x.v)}</td></tr>`).join('')}</table>
+    <table class="rep"><tr><th style="width:40px">#</th><th class="nm">Team</th><th>Net worth</th></tr>${ts.map((x, i) => `<tr><td>${['🥇', '🥈', '🥉'][i] || i + 1}</td><td class="nm">${x.ps.map(p => `<span style="color:${p.color}">${p.icon}</span> ${esc(p.name)}`).join(' & ')}</td><td>${M(x.v)}</td></tr>`).join('')}</table>
     ${awards.length ? `<div class="notes" style="text-align:left">${awards.map(([a, p, d]) => `<div><b>${a}</b>: <span style="color:${p.color}">${p.icon} ${esc(p.name)}</span> · ${d}</div>`).join('')}</div>` : ''}
     <div class="actions" style="justify-content:center">${next ? `<button class="b pri big nav" data-s="next">Next: ${esc(next.name)} ›</button>` : ''}<button class="b big nav ${next ? '' : 'pri'}" data-s="again">Play again</button><button class="b big nav" data-s="menu">Main menu</button></div></div>`;
   const last = { cfg: GM.cfg, meta: GM };
@@ -1871,6 +1872,7 @@ addEventListener('pointerdown', () => AU.init());
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 MAP.init(); renderHUD(); title(); NAV.start();
 if (/auto/.test(location.search)) { window.__auto = true; SV.speed = 'fast'; }
+if (/adtest/.test(location.search)) setTimeout(() => spectacle({ id: 9, name: "Test", icon: "🐬", color: "#2bb3a3", cash: -42, pad: null }, true), 800);
 window.PCTUI = { E, UI, MAP, get G() { return G; }, startGame, familyCfg };
 
 })();
