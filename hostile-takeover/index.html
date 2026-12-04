@@ -27,7 +27,7 @@ html,body{margin:0;height:100%;background:#07060a;overflow:hidden;touch-action:n
 #menu.on{display:block;animation:fin .35s ease}
 @keyframes fin{from{opacity:0;transform:translate(-50%,-46%)}to{opacity:1;transform:translate(-50%,-50%)}}
 .logo{text-align:center;margin:4px 0 14px}
-.logo h1{margin:0;font:900 clamp(40px,9vw,74px)/.92 Georgia,"Times New Roman",serif;letter-spacing:3px;color:#c8231b;text-shadow:0 2px 0 #3a0806,0 6px 18px rgba(200,20,20,.45),0 0 2px #000;background:linear-gradient(180deg,#e2453a 0%,#a3150f 60%,#5c0705 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 3px 0 #200303)}
+.logo h1{margin:0;font:900 clamp(40px,9vw,74px)/.92 Georgia,"Times New Roman",serif;letter-spacing:3px;color:#e0392e;text-shadow:0 1px 0 #ff8a7a,0 3px 0 #5c0705,0 6px 20px rgba(220,30,20,.55),0 0 40px rgba(180,108,255,.25)}
 .tag{margin:10px 0 0;color:#b9a9c9;font-style:italic;letter-spacing:.5px}
 h2{margin:2px 0 6px;font:800 30px Georgia,serif;text-align:center;color:#e8dccb}
 h2.win{color:#d84a3a}h2.lose{color:#9aa7c7}
@@ -1273,10 +1273,10 @@ class Renderer {
   drawLighting(c) {
     const g = this.g, lx = this.lx, ls = this.ls, t = g.t;
     const dawn = g.sunrise ? 1 : Math.pow(g.dawnP, 2.2);
-    let dark = lerp(0.88, 0.2, dawn) - g.flash * 0.75; dark = clamp(dark, 0, 0.92);
+    let dark = lerp(0.8, 0.2, dawn) - g.flash * 0.75; dark = clamp(dark, 0, 0.92);
     lx.setTransform(1, 0, 0, 1, 0, 0); lx.globalCompositeOperation = 'source-over';
     lx.clearRect(0, 0, this.light.width, this.light.height);
-    lx.fillStyle = `rgba(4,6,16,${dark})`; lx.fillRect(0, 0, this.light.width, this.light.height);
+    lx.fillStyle = `rgba(6,9,26,${dark})`; lx.fillRect(0, 0, this.light.width, this.light.height);
     lx.setTransform(this.S * ls, 0, 0, this.S * ls, this.ox * ls, this.oy * ls);
     lx.globalCompositeOperation = 'destination-out';
     const lights = this.collectLights(); this.lights = lights;
@@ -1314,7 +1314,7 @@ class Renderer {
   }
   drawFog(c) {
     const g = this.g, V = this.view; c.setTransform(this.S, 0, 0, this.S, this.ox, this.oy);
-    const a = 0.55 * (1 - (g.sunrise ? 1 : g.dawnP) * 0.5);
+    const a = 0.32 * (1 - (g.sunrise ? 1 : g.dawnP) * 0.5);
     for (let k = 0; k < 2; k++) {
       c.save(); const sc = k ? 3.2 : 2.2, dx = g.t * (k ? 9 : -6), dy = g.t * (k ? 3 : 2);
       c.translate(dx, dy); c.scale(sc, sc); c.globalAlpha = a * (k ? 0.55 : 0.45); c.fillStyle = this.fog;
@@ -1355,7 +1355,7 @@ class Renderer {
     // lightning
     if (g.flash > 0) { c.fillStyle = `rgba(210,220,255,${g.flash * 0.35})`; c.fillRect(0, 0, W, H); }
     c.drawImage(this.vig, 0, 0, W, H);
-    c.save(); c.globalAlpha = 0.5; c.fillStyle = this.grain; c.translate(Math.random() * 128, Math.random() * 128); c.fillRect(-128, -128, W + 256, H + 256); c.restore();
+    c.save(); c.globalAlpha = 0.3; c.fillStyle = this.grain; c.translate(Math.random() * 128, Math.random() * 128); c.fillRect(-128, -128, W + 256, H + 256); c.restore();
     if (g.attract) return;
     // turning red pulse at screen edge for parasite low hp
     for (const p of g.players) if (p.host && !p.ai && p.host.hp / p.host.maxhp < 0.25) { c.fillStyle = `rgba(160,0,0,${0.12 + Math.sin(t * 8) * 0.06})`; c.fillRect(0, 0, W, H); break; }
@@ -1909,7 +1909,7 @@ class Game {
     // lantern throw
     if (z.item && z.item.kind === 'lantern') { this.throwItem(z, z.item); return; }
     const it = z.item ? ITEMS[z.item.kind] : null; const reach = d.reach + (it && it.reach || 0) + 6;
-    let dmg = d.dmg * (it && it.dmg ? 1 + it.dmg / d.dmg : 1) * (p ? (p.ctrl ? this.D.zDmg * (this.muts.claws ? 1.3 : 1) : 0.85) : this.frenzy(z) ? 0.9 : this.D.hordeDmg);
+    let dmg = d.dmg * (it && it.dmg ? 1 + it.dmg / d.dmg : 1) * (p ? (p.ctrl ? this.D.zDmg * (this.muts.claws ? 1.3 : 1) : 0.85) : this.frenzy(z) ? 0.75 : this.D.hordeDmg);
     let hit = null, hd = 1e9;
     this.near(z.x, z.y, reach + 20, o => { if (o.kind !== 'h' || o.turning) return; const dd = dist(o, z) - o.r; if (dd > reach) return; const ad = Math.abs(angDiff(z.face, Math.atan2(o.y - z.y, o.x - z.x))); if (ad > 1.1) return; if (dd < hd) { hd = dd; hit = o; } });
     if (hit) {
@@ -1925,10 +1925,10 @@ class Game {
     if ((t === TWIN || t === TDOOR) && this.barAt(tx, ty).hp > 0) { this.hitBarricade(z, tx, ty, p ? 1.6 : 1); return; }
     if (p) Audio2.play('claw', 0.6);
   }
-  frenzy(z) { const R = this.muts.pher ? 420 : 320; for (const e of this.pHosts || []) if (Math.abs(e.x - z.x) < R && Math.abs(e.y - z.y) < R) return true; return false; }
+  frenzy(z) { const R = this.muts.pher ? 340 : 240; for (const e of this.pHosts || []) if (Math.abs(e.x - z.x) < R && Math.abs(e.y - z.y) < R) return true; return false; }
   hitBarricade(z, tx, ty, mul = 1) {
     const b = this.barAt(tx, ty); if (!b || b.hp <= 0) return; const d = ZT[z.type]; z.atkCd = d.cd;
-    b.hp -= d.dmg * (d.bar || 1) * mul * 0.9 * (z.host && z.host.ctrl ? 1 : this.frenzy(z) ? 0.85 : (this.D.bar ?? 1)); Audio2.play('wood', this.onScreen(z) ? 0.7 : 0.2);
+    b.hp -= d.dmg * (d.bar || 1) * mul * 0.9 * (z.host && z.host.ctrl ? 1 : this.frenzy(z) ? 0.6 : (this.D.bar ?? 1)); Audio2.play('wood', this.onScreen(z) ? 0.7 : 0.2);
     for (let k = 0; k < 4; k++) this.part('splinter', (tx + 0.5) * TS, (ty + 0.5) * TS, 20, { s: rand(40, 120) });
     if (b.hp <= 0) this.breakBarricade(tx, ty);
   }
