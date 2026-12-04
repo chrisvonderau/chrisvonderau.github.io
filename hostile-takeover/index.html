@@ -1371,7 +1371,7 @@ class Renderer {
     if (g.msg) { const m = g.msg, a = clamp(m.t / 0.4, 0, 1) * clamp((m.max - m.t) / 0.15 + 0.3, 0, 1); c.globalAlpha = a; c.textAlign = 'center'; const fs = m.big ? (compact ? 22 : 34) : (compact ? 15 : 20); c.font = `800 ${fs}px Georgia, 'Times New Roman', serif`; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,0.85)'; const y = H * 0.3; c.strokeText(m.text, W / 2, y); c.fillStyle = m.big ? '#f2e3c8' : '#e8e0d0'; c.fillText(m.text, W / 2, y); c.globalAlpha = 1; }
     // tips
     if (g.tipQueue.length && g.state === 'play') { const tip = g.tipQueue[0], a = clamp(g.tipT / 0.4, 0, 1) * clamp((6 - g.tipT) / 0.5, 0, 1); c.globalAlpha = a; c.font = `600 ${compact ? 12 : 15}px system-ui, sans-serif`; c.textAlign = 'center'; const lines = this.wrap(c, tip, Math.min(W - 40, 560)); const lh = compact ? 16 : 20, bh = lines.length * lh + 16, by = H - (IS_TOUCH ? 190 : 70) - bh; c.fillStyle = 'rgba(12,10,18,0.78)'; this.rr(c, W / 2 - Math.min(W - 30, 580) / 2, by, Math.min(W - 30, 580), bh, 10); c.fill(); c.strokeStyle = 'rgba(180,140,255,0.35)'; c.stroke(); c.fillStyle = '#efe6ff'; lines.forEach((l, i) => c.fillText(l, W / 2, by + 20 + i * lh)); c.globalAlpha = 1; }
-    if (g.state === 'over') { const a = clamp(g.overT / 1.2, 0, 1); c.fillStyle = `rgba(0,0,0,${a * 0.45})`; c.fillRect(0, 0, W, H); c.globalAlpha = a; c.textAlign = 'center'; c.font = `800 ${compact ? 28 : 52}px Georgia, serif`; c.lineWidth = 6; c.strokeStyle = '#000'; const txt = g.over === 'z' ? 'THE HOUSE HAS FALLEN' : g.sunrise ? 'DAWN BREAKS' : 'THE PARASITE IS DEAD'; c.strokeText(txt, W / 2, H * 0.45); c.fillStyle = g.over === 'z' ? '#d84a3a' : '#ffd28a'; c.fillText(txt, W / 2, H * 0.45); c.globalAlpha = 1; }
+    if (g.state === 'over' && !(typeof UI !== 'undefined' && UI.screen)) { const a = clamp(g.overT / 1.2, 0, 1); c.fillStyle = `rgba(0,0,0,${a * 0.45})`; c.fillRect(0, 0, W, H); c.globalAlpha = a; c.textAlign = 'center'; c.font = `800 ${compact ? 28 : 52}px Georgia, serif`; c.lineWidth = 6; c.strokeStyle = '#000'; const txt = g.over === 'z' ? 'THE HOUSE HAS FALLEN' : g.sunrise ? 'DAWN BREAKS' : 'THE PARASITE IS DEAD'; c.strokeText(txt, W / 2, H * 0.45); c.fillStyle = g.over === 'z' ? '#d84a3a' : '#ffd28a'; c.fillText(txt, W / 2, H * 0.45); c.globalAlpha = 1; }
   }
   rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
   wrap(c, text, maxW) { const words = text.split(' '), lines = []; let cur = ''; for (const w of words) { const tt = cur ? cur + ' ' + w : w; if (c.measureText(tt).width > maxW && cur) { lines.push(cur); cur = w; } else cur = tt; } if (cur) lines.push(cur); return lines; }
@@ -1718,7 +1718,7 @@ class Game {
     this.rebuildGrid();
     if (play) { this.flowT -= dt; if (this.flowT <= 0) { this.flowT = 0.5; this.computeFlow(); } }
     // dawn
-    const dawnP = clamp(this.t / this.dawnLen, 0, 1); this.dawnP = dawnP;
+    const dawnP = this.state === 'over' ? this.dawnP : clamp(this.t / this.dawnLen, 0, 1); this.dawnP = dawnP;
     if (play) {
       const hour = Math.floor(dawnP * 8.5) + 21; // 9pm -> 5:30am
       if ((hour === 24 || hour === 26 || hour === 27) && !this.hourShown[hour] && !this.cuckooBusy()) { this.hourShown[hour] = 1; this.say(CUCKOO.hour[hour === 24 ? 0 : hour === 26 ? 1 : 2]); }
