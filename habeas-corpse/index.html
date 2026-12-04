@@ -276,7 +276,7 @@ body.in-pad .gl-pad, body.in-key .gl-key { display: inline-flex; }
 /* verdict */
 .vd { position: absolute; inset: 0; pointer-events: none !important; }
 .vd > * { pointer-events: auto; }
-.vd-head { position: absolute; left: 0; right: 0; top: 60px; text-align: center; font-size: 34px; text-shadow: 0 2px 6px #000; }
+.vd-head { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); white-space: nowrap; padding: 4px 30px; background: rgba(8,7,6,0.9); border: 1px solid var(--gold); border-radius: 8px; color: var(--gold); text-align: center; font-size: 34px; text-shadow: 0 2px 6px #000; z-index: 2; }
 .vd-tally { position: absolute; left: 340px; right: 340px; top: 112px; display: flex; justify-content: space-around; padding: 12px; background: rgba(8,7,6,0.88); border: 2px solid var(--cream); border-radius: 8px; font-size: 26px; }
 .vd-tally .ng { color: var(--teal); } .vd-tally .gu { color: var(--ember); }
 .vd-tally b { font-size: 46px; margin-left: 10px; }
@@ -496,7 +496,7 @@ body.reduce-motion #grain { display: none; }
 .clerk-port { width: 220px; height: 240px; }
 
 /* ===================== v2: spectacle, modes, full screen ===================== */
-#backdrop { position: absolute; inset: -30px; z-index: 0; pointer-events: none; filter: blur(14px) brightness(0.28) saturate(0.7); }
+#backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none; filter: blur(14px) brightness(0.28) saturate(0.7); }
 #backdrop svg { width: 100%; height: 100%; display: block; }
 #stage { z-index: 1; box-shadow: 0 0 60px rgba(0,0,0,0.9); }
 canvas.amb { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; z-index: 0; pointer-events: none; }
@@ -518,7 +518,7 @@ body[data-screen="trial"] .toast { max-width: 352px; font-size: 16px; padding: 8
 .floor.f0 { color: #0b0a09; background: var(--teal); }
 .floor.f1 { color: #0b0a09; background: var(--gold); }
 .hand-zone.cpu-floor .hand { opacity: 0.72; }
-.hand-zone.cpu-floor::before { content: 'Counselor Graves has the floor\2026'; position: absolute; left: 0; right: 0; top: -26px; text-align: center; font: 18px var(--mono); color: var(--gold); text-shadow: 0 0 8px #000; z-index: 30; }
+.hand-zone.cpu-floor::before { content: 'Counselor Graves has the floor\2026'; position: absolute; left: 50%; top: 38%; transform: translateX(-50%); white-space: nowrap; padding: 10px 22px; border: 1px solid var(--gold); border-radius: 8px; background: rgba(10,8,6,0.86); font: 20px var(--mono); color: var(--gold); box-shadow: 0 6px 24px #000; z-index: 30; pointer-events: none; }
 .played-card.cpu .card { box-shadow: 0 0 26px rgba(216,178,90,0.7); }
 .stampmini.bossmini { background: #6b1d12; color: #f6e3c0; border-color: #d9583b; }
 .node.type-boss { box-shadow: 0 0 22px rgba(217,88,59,0.45); }
@@ -5191,7 +5191,16 @@ body[data-screen="trial"] .toast { max-width: 352px; font-size: 16px; padding: 8
   ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (ev) {
     doc.addEventListener(ev, function () { UI.layout(); UI.$$('[data-fslabel]').forEach(function (b) { b.textContent = UI.fsLabel(); }); });
   });
+  // nothing in the game should ever scroll the frame (focus, taps or automation can nudge overflow:hidden boxes)
+  UI.pinScroll = function () {
+    ['viewport', 'stage'].forEach(function (id) {
+      var el = document.getElementById(id); if (!el || el._pinned) return; el._pinned = true;
+      el.addEventListener('scroll', function () { if (el.scrollTop || el.scrollLeft) { el.scrollTop = 0; el.scrollLeft = 0; } });
+    });
+    window.addEventListener('scroll', function () { if (window.scrollY || window.scrollX) window.scrollTo(0, 0); });
+  };
   UI.layout = function () {
+    try { UI.pinScroll(); } catch (e) { /* ignore */ }
     var vw = window.innerWidth || W, vh = window.innerHeight || H;
     var portrait = vh > vw * 1.05;
     var rot = doc.getElementById('rotate-hint');
