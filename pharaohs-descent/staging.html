@@ -670,6 +670,11 @@ function buildLevel(){
   G.keys = 0; G.crushes = 0; G.doorHint = 0; G.timer = lv.timer ? Math.max(60, lv.timer + D().timer) : 0; G.lvlDeaths = 0;
   traps = []; parts = []; pops = []; shots = [];
   motes = Array.from({length:46}, () => ({x:Math.random()*W, y:TOP + Math.random()*(H-TOP), vx:(Math.random()-.5)*4, vy:-1-Math.random()*3, ph:Math.random()*7}));
+  const taken = [];
+  const clearCol = c => c >= 1 && c <= COLS-2 && !obel.some(o => o.x === c && o.y <= 7) && !taken.includes(c) && !(lv.boss && Math.abs(lv.boss[0]-c) < 2 && lv.boss[1] <= 3);
+  PL.forEach((p, i) => { const want = PL.length > 1 ? (i ? 12 : 8) : 10; let c = want;
+    for (let k = 0; k < 10; k++){ const t = want + (k%2 ? (k+1)/2 : -k/2); if (clearCol(t)){ c = t; break; } }
+    p.sx = c; taken.push(c, c-1, c+1); });
   for (const p of PL){
     p.relics = Math.max(1, lv.relics + D().relic + 2*bl(p,'hoard'));
     p.shield = bl(p,'isis') ? 1 : 0;
@@ -823,7 +828,7 @@ const KEYS1 = {KeyW:[0,-1], KeyS:[0,1], KeyA:[-1,0], KeyD:[1,0]};
 const KEYS2 = {ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0]};
 const KD = Object.assign({}, KEYS1, KEYS2);
 function heldDir(p){ const k = p.kstack; return k.length ? KD[k[k.length-1]] : null; }
-function spdOf(p){ return 4.2 * (1 + .2*bl(p,'swift')) * (p.kind === 'rival' ? D().rival : 1); }
+function spdOf(p){ return 4.2 * (1 + .2*bl(p,'swift')) * (p.kind === 'rival' ? D().rival : p.kind === 'friend' ? .85 : 1); }
 function playerUpdate(p, dt){
   if (p.inv > 0) p.inv -= dt;
   if (p.stun > 0){ p.stun -= dt; p.dir = null; return; }
@@ -1311,8 +1316,10 @@ function aiUpdate(p, dt){
   const start = aiMap(p);
   /* pick a goal: keys, oil when the lamp is low, treasure, the open door (rival), else stay near a teammate */
   const cand = [];
-  for (const k of keys) if (!k.got) cand.push({i:idx(k.x,k.y), w:0});
-  for (const t of treasure) if (!t.got) cand.push({i:idx(t.x,t.y), w:p.kind === 'rival' ? 3 : 5});
+  const hAlive = humans().some(alive);
+  for (const k of keys) if (!k.got && (p.kind !== 'friend' || !hAlive)) cand.push({i:idx(k.x,k.y), w:0});
+  if (p.kind === 'friend' && ne.e && ne.d < 7) cand.push({i:idx(clamp(Math.round(ne.e.x),0,COLS-1), clamp(Math.round(ne.e.y),1,ROWS-1)), w:3});
+  for (const t of treasure) if (!t.got) cand.push({i:idx(t.x,t.y), w:p.kind === 'rival' ? 3 : 10});
   if (L().night && G.oil < .55) for (const o of oils) if (!o.got) cand.push({i:idx(o.x,o.y), w:-12});
   if (doorOpen() && p.kind === 'rival') cand.push({i:idx(door.x,door.y), w:-4});
   if (L().flood && p.breath < .75 && under(p.y)){ for (let x=0;x<COLS;x++) for (let y=1;y<ROWS;y++) if (y < G.wy - 1 && canEnter(x,y)) cand.push({i:idx(x,y), w:-30}); }
@@ -1911,7 +1918,7 @@ const DIFF_TXT = {easy:'5 lives, slower tombs, extra traps and time. Built so yo
 const MODE_SHORT = {solo:'Solo', coop:'Co-op 2P', friend:'+ Computer friend', vsai:'Vs computer', vs2:'Vs 2P'};
 function showTitle(focusAct){
   G.state = 'title';
-  const un = prog.unlock[G.diff] || 0; if (G.startLvl > un) G.startLvl = un;
+  G.lives = D().lives; const un = prog.unlock[G.diff] || 0; if (G.startLvl > un) G.startLvl = un;
   if (G.lvl !== G.startLvl || G.loop || !PL.length){ setupPlayers(); G.lvl = G.startLvl; G.loop = 0; buildLevel(); }
   const chip = (act, txt, on, cls) => `<button type="button" class="opt-chip${cls ? ' ' + cls : ''}" data-act="${act}" aria-pressed="${on}">${txt}</button>`;
   const modes = Object.keys(MODES).map(k => chip('m:' + k, MODE_SHORT[k], G.mode === k)).join('');
