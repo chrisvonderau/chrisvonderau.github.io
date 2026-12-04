@@ -112,8 +112,8 @@ h1,h2,h3{font-family:var(--hd);font-weight:400;letter-spacing:.04em;margin:0}
 .coopcard{font-size:clamp(14px,1.9vmin,18px);font-weight:700}.coopcard big{display:block;font-family:var(--hd);font-size:28px;color:var(--red)}
 /* glimpse */
 #s-glimpse{flex-direction:column;align-items:center;justify-content:center;gap:12px}
-#glimpseCv{width:min(80vw,62vh);aspect-ratio:3/4;border:5px solid var(--ink);box-shadow:8px 8px 0 var(--ink);background:#222}
-.gbar{width:min(80vw,62vh);height:16px;border:3px solid var(--ink);background:#fff;border-radius:10px;overflow:hidden}.gbar i{display:block;height:100%;background:var(--red)}
+#glimpseCv{width:min(80vw,50vh);aspect-ratio:3/4;border:5px solid var(--ink);box-shadow:8px 8px 0 var(--ink);background:#222}
+.gbar{width:min(80vw,50vh);height:16px;border:3px solid var(--ink);background:#fff;border-radius:10px;overflow:hidden}.gbar i{display:block;height:100%;background:var(--red)}
 .bigmsg{font-family:var(--hd);font-size:clamp(30px,6vmin,64px);color:#fff;-webkit-text-stroke:2px var(--ink);text-shadow:4px 4px 0 var(--ink);text-align:center;line-height:1}
 /* lineup */
 #s-lineup{flex-direction:column;gap:8px}
@@ -157,6 +157,11 @@ h1,h2,h3{font-family:var(--hd);font-weight:400;letter-spacing:.04em;margin:0}
 }
 .bub.me{background:#fff3b0;align-self:flex-end;max-width:85%}.bub.me.p2{background:#d6fbff}.bub.w2{background:#e6ffe0}
 #bQ{white-space:nowrap}
+.case .t{padding-right:30px}
+.res canvas{max-width:min(190px,28vh)}
+.res .card{padding:6px}
+#s-result .wrap{gap:8px}
+.stamp{font-size:clamp(30px,6vmin,60px)}
 </style>
 </head>
 <body>
@@ -844,7 +849,7 @@ const foc=[null,null];
 function scope(){return ovOn()?$('#ovBox'):$('#s-'+scr)}
 function fItems(){return $$('.f',scope()).filter(e=>!e.disabled&&e.offsetParent!==null)}
 function setF(p,el){if(foc[p])foc[p].classList.remove(p?'fy':'fx');foc[p]=el;if(el){el.classList.add(p?'fy':'fx');try{el.scrollIntoView({block:'nearest',inline:'nearest'})}catch(e){}}}
-function resetFocus(){setF(0,null);setF(1,null);const it=fItems();setF(0,it.find(e=>e.dataset.def)||it[0]||null)}
+function resetFocus(){setF(0,null);setF(1,null);if(!ovOn()&&['build','lineup','glimpse'].includes(scr)&&scr!=='glimpse')return;const it=fItems();setF(0,it.find(e=>e.dataset.def)||it[0]||null)}
 function nav(p,dir){const it=fItems();const cur=foc[p];if(!cur||!it.includes(cur)){setF(p,it[0]||null);return}
  const r=cur.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let best=null,bs=1e9;
  it.forEach(e=>{if(e===cur)return;const q=e.getBoundingClientRect();const x=q.left+q.width/2-cx,y=q.top+q.height/2-cy;let a,b;
@@ -946,7 +951,8 @@ function statement(w,id){
   return{text:phrase(id,C.mis[id],true),id,opt:C.mis[id],clear:true,mis:true}}
  const pc=C.d===0||isDisg?1:Math.min(1,C.lv.clear*w.clar*(C.d===2?.8:1)+asked*.35);
  const clear=rand()<pc;return{text:phrase(id,truth,clear),id,opt:truth,clear:clear||truth===cat.def}}
-function sayW(w,st,pre){const text=(pre?pick(w.pre)+' ':'')+st.text;
+function joinPre(p,t){return /[,:]$/.test(p)&&!/^I[ ']/.test(t)?p+' '+t.charAt(0).toLowerCase()+t.slice(1):p+' '+t}
+function sayW(w,st,pre){const text=pre?joinPre(pick(w.pre),st.text):st.text;
  C.mq.push({who:w.name,cls:w.vi?'w2':'',text,wi:w.vi,voice:Object.assign({vi:w.vi},w.voice),onShow:()=>{if(st.opt!=null){C.told[st.id]=st;if(C.sid)C.sid.heard.push({id:st.id,opt:st.opt,clear:st.clear,t:1.5+rand()*2.5})}}})}
 function sayLine(w,text){C.mq.push({who:w.name,cls:w.vi?'w2':'',text,wi:w.vi,voice:Object.assign({vi:w.vi},w.voice)})}
 function note(text,cls,who){C.mq.push({who:who||'',cls:cls||'note',text,wi:-1,silent:!who})}
@@ -997,7 +1003,7 @@ function drawComic(){const cv=$('#comic');const c=fit(cv);const W=cv.width,H=cv.
  panelFrame(c,...R[1],.8,(c,w,h)=>{SCENES.draw(c,cd.scene,w,h,t,o);c.fillStyle='rgba(10,5,25,.45)';c.fillRect(0,0,w,h);
   const run=((comicT-.8)*.25)%1;const s=Math.min(w,h)*.17;FACE.silhouette(c,C.wit[0].view,w*(.25+run*.5),h*.48,s,'#120c14');
   c.font=`${s*.9}px serif`;c.textAlign='center';c.fillText(cd.loot,w*(.25+run*.5)+s*1.3,h*.62);
-  burst(c,w*.74,h*.24,Math.min(w,h)*.2,12,'#ffd23f');c.fillStyle='#e63946';c.font=`${Math.min(w,h)*.1}px Impact,sans-serif`;c.fillText(cd.sfx,w*.74,h*.27);
+  const br=Math.min(w,h)*.2;burst(c,w*.74,h*.24,br,12,'#ffd23f');c.fillStyle='#e63946';let fs=Math.min(w,h)*.1;c.font=`900 ${fs}px Impact,Arial Black,sans-serif`;const mw=c.measureText(cd.sfx).width;if(mw>br*1.3){fs*=br*1.3/mw;c.font=`900 ${fs}px Impact,Arial Black,sans-serif`}c.fillText(cd.sfx,w*.74,h*.24+fs*.35);
   cap(c,w,h,'Somebody makes a run for it!','#ffd23f',true)});
  panelFrame(c,...R[2],1.6,(c,w,h)=>{c.fillStyle=C.lv.color;c.fillRect(0,0,w,h);for(let i=0;i<24;i++){c.save();c.translate(w*.3,h*.6);c.rotate(i/24*Math.PI*2+t*.1);c.fillStyle='rgba(255,255,255,.18)';c.fillRect(0,-8*d,w*2,16*d);c.restore()}
   const w0=C.wit[0];const s=Math.min(w*.22,h*.24);FACE.draw(c,w0.face,w*.28,h*.55,s,{talk:Math.abs(Math.sin(t*12))*.7,rim:'#fff'});
@@ -1181,7 +1187,7 @@ function renderResult(){const {pl,best,sid}=RES,vs=C.mode==='vs';const cd=C.cd;
  <div class="res">${cards}${wrongPick}</div><div class="checks">${checks}</div>
  ${best.ok?`<div class="panel conf" style="padding:12px"><b>The crook confesses:</b> “${esc(cd.conf)}”</div>`:`<div class="panel conf" style="padding:12px"><b>Chief:</b> “Wrong one, rookie. The real crook got away. Back to the easel!”</div>`}
  <div class="row">${btns}</div>`;
- setTimeout(()=>{pl.forEach(r=>drawSketch($('#rs'+r.p),C.sk[r.p]));if(sid)drawSketch($('#rsS'),C.sid.f);const cf=copy(C.cul);drawSketch($('#rsC'),cf);if(wrongPick)drawSketch($('#rsW'),C.sus[C.lock[0]].f);resetFocus()},30);
+ $('#resWrap').scrollTop=0;setTimeout(()=>{pl.forEach(r=>drawSketch($('#rs'+r.p),C.sk[r.p]));if(sid)drawSketch($('#rsS'),C.sid.f);const cf=copy(C.cul);drawSketch($('#rsC'),cf);if(wrongPick)drawSketch($('#rsW'),C.sus[C.lock[0]].f);resetFocus();$('#resWrap').scrollTop=0},30);
  if(best.ok){setTimeout(()=>AUDIO.speak(cd.conf,{pitch:.8+rand()*.5,rate:1,vi:3}),900);for(let i=0;i<best.st;i++)setTimeout(()=>AUDIO.sfx('star'),300+i*250)}
  if(RES.rankUp)setTimeout(()=>{AUDIO.sfx('star');overlay(`<div class="title-strip" style="color:var(--yel)">Promoted!</div><p style="text-align:center;font-weight:800;font-size:20px">You're now a <b>${esc(RES.rankUp.n)}</b>.</p>${nextRank(totalStars())?`<p style="text-align:center">Next rank at ★ ${nextRank(totalStars()).s}.</p>`:''}<div class="row"><button class="btn f" data-act="ov:ok" data-def="1">Nice! <span class="k">A</span></button></div>`,{ok:closeOv},closeOv)},1400);
  else if(cd.final&&best.ok&&!NIGHT)setTimeout(()=>overlay(`<div class="title-strip" style="color:var(--yel)">The Chameleon is caught!</div><p style="text-align:center;font-weight:700">Every case file is closed. Go back for 3 stars on every case, try Hard mode, or see how long you last on the Night Shift.</p><div class="row"><button class="btn f" data-act="ov:ok" data-def="1">Hero of the precinct <span class="k">A</span></button></div>`,{ok:closeOv},closeOv),1400)}
