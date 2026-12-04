@@ -1401,7 +1401,7 @@ class Renderer {
   drawScreen(c) {
     const g = this.g, dpr = this.dpr, W = this.cw / dpr, H = this.ch / dpr, t = g.t;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const mm = (g.attract || g.state === 'intro') ? null : this.mmLayout(W, H);
+    const mm = (g.attract || g.state === 'intro') ? null : this.mmLayout(W, H); this.mmL = mm;
     this.drawMoon(c, W, H, mm);
     if (g.flash > 0) { c.fillStyle = `rgba(210,220,255,${g.flash * 0.55})`; c.fillRect(0, 0, W, H); }
     if (g.flash > 0.4) this.drawBolt(c, W, H);
@@ -1620,10 +1620,10 @@ class Renderer {
     }
     const S = this.S, ox = this.ox, oy = this.oy, sc = e => [(e.x * S + ox) / dpr, (e.y * S + oy) / dpr], off = ([sx, sy]) => sx < 0 || sx > W || sy < 0 || sy > H, t = g.t, bot = H - (IS_TOUCH ? 30 : 24);
     const mark = (sx, sy, col, sz, label) => {
-      const x = clamp(sx, 20, W - 20), y = clamp(sy, 76, bot), a = Math.atan2(sy - y, sx - x);
+      const x = clamp(sx, 20, W - 20); let y = clamp(sy, 76, bot); const M = this.mmL; if (M && x > M.x - 16 && y < M.y + M.h + 16) y = M.y + M.h + 18; const a = Math.atan2(sy - y, sx - x);
       c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = 'rgba(0,0,0,0.6)'; c.beginPath(); c.moveTo(sz + 2, 0); c.lineTo(-sz * 0.6 - 2, -sz * 0.7 - 2); c.lineTo(-sz * 0.6 - 2, sz * 0.7 + 2); c.fill();
       c.fillStyle = col; c.beginPath(); c.moveTo(sz, 0); c.lineTo(-sz * 0.6, -sz * 0.7); c.lineTo(-sz * 0.6, sz * 0.7); c.fill(); c.restore();
-      if (label) { c.font = '700 10px system-ui, sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(0,0,0,0.7)'; c.fillText(label, x + 1 - Math.cos(a) * 16, y + 4 - Math.sin(a) * 16); c.fillStyle = col; c.fillText(label, x - Math.cos(a) * 16, y + 3 - Math.sin(a) * 16); }
+      if (label) { c.font = '700 10px system-ui, sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(0,0,0,0.7)'; c.fillText(label, x + 1 - Math.cos(a) * 26, y + 4 - Math.sin(a) * 18); c.fillStyle = col; c.fillText(label, x - Math.cos(a) * 26, y + 3 - Math.sin(a) * 18); }
     };
     const zp = g.players.filter(p => !p.ai && p.role === 'z'), hp = g.players.some(p => !p.ai && p.role !== 'z');
     for (const p of zp) if (p.host && p.best && !p.best.dead) { const q = sc(p.best); if (off(q)) mark(q[0], q[1], `rgba(255,255,255,${0.75 + Math.sin(t * 8) * 0.25})`, 9, 'LEAP'); }
@@ -2469,10 +2469,11 @@ class Game {
     for (const p of this.players) { if (p.ai) continue; const e = p.host || p.wraith || p.human; if (e) pts.push(e); }
     if (!pts.length) for (const p of this.players) { const e = p.host || p.wraith || p.human; if (e) pts.push(e); }
     if (!pts.length) pts.push({ x: this.W / 2, y: this.H / 2 });
+    if (this.camZ) pts.length = Math.min(pts.length, 1);
     let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9; for (const e of pts) { minx = Math.min(minx, e.x); maxx = Math.max(maxx, e.x); miny = Math.min(miny, e.y); maxy = Math.max(maxy, e.y); }
     const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2 - 10;
     const vw = R.cw / R.dpr, vh = R.ch / R.dpr; const base = clamp(Math.sqrt(vw * vh / 150000), 1.1, 3.2);
-    let z = base; const need = Math.max((maxx - minx + 340) / vw, (maxy - miny + 320) / vh) * z; if (need > 1) z = z / need; z = Math.max(z, base * 0.45);
+    let z = base; const need = Math.max((maxx - minx + 340) / vw, (maxy - miny + 320) / vh) * z; if (need > 1) z = z / need; z = Math.max(z, base * 0.45); if (this.camZ) z = base * this.camZ;
     if (this.state === 'intro') { this.cam.x = lerp(this.W / 2, cx, 1 - this.introT / 3.2); this.cam.y = lerp(this.H / 2, cy, 1 - this.introT / 3.2); this.cam.z = lerp(base * 0.6, z, 1 - this.introT / 3.2); }
     else { const k = Math.min(1, dt * 4); this.cam.x = lerp(this.cam.x, cx, k); this.cam.y = lerp(this.cam.y, cy, k); this.cam.z = lerp(this.cam.z, z, Math.min(1, dt * 2)); }
     const hw = vw / this.cam.z / 2, hh = vh / this.cam.z / 2;
@@ -2506,7 +2507,9 @@ const UI = {
     const sp = new URLSearchParams(location.search);
     if (sp.has('shot')) { // photo mode for cover images: live scene, no menus
       this.shot = true; this.shotAct = (+sp.get('shot') || 1) - 1; this.startAttract();
+      if (sp.has('z')) this.attract.camZ = +sp.get('z');
       const ff = +sp.get('t') || 35; for (let i = 0; i < ff * 30; i++) this.attract.update(1 / 30);
+      this.freeze = sp.has('freeze');
       this.pbtn.style.display = 'none';
     } else { this.startAttract(); this.title(); }
     requestAnimationFrame(t => this.loop(t));
@@ -2725,7 +2728,7 @@ const UI = {
     const g = this.game || this.attract;
     try {
       if (this.game) { if (!this.paused) this.game.update(dt); }
-      else if (this.attract) { this.attract.update(dt); if (this.attract.state === 'over' && this.attract.overT > 4) this.startAttract(); }
+      else if (this.attract) { if (!this.freeze) this.attract.update(dt); if (this.attract.state === 'over' && this.attract.overT > 4) this.startAttract(); }
       g && g.renderer.draw();
     } catch (e) { console.error(e); }
     Audio2.updateMusic(); Input.endFrame();
