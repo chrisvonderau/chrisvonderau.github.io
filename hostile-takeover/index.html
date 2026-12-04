@@ -2398,8 +2398,12 @@ const UI = {
     document.addEventListener('webkitfullscreenchange', () => this.resize());
     const unlock = () => { Audio2.unlock(); Audio2.setVol(); };
     addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
-    this.startAttract();
-    this.title();
+    const sp = new URLSearchParams(location.search);
+    if (sp.has('shot')) { // photo mode for cover images: live scene, no menus
+      this.shot = true; this.shotAct = (+sp.get('shot') || 1) - 1; this.startAttract();
+      const ff = +sp.get('t') || 35; for (let i = 0; i < ff * 30; i++) this.attract.update(1 / 30);
+      this.pbtn.style.display = 'none';
+    } else { this.startAttract(); this.title(); }
     requestAnimationFrame(t => this.loop(t));
   },
   resize() { for (const g of [this.game, this.attract]) if (g) g.renderer.resize(); },
@@ -2414,7 +2418,7 @@ const UI = {
   },
   toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(this.toastT); this.toastT = setTimeout(() => el.classList.remove('on'), 3800); },
   startAttract() {
-    const g = new Game({ mode: 'solo', friend: true, diff: 1, act: randi(0, 3), controls: [null] });
+    const g = new Game({ mode: 'solo', friend: true, diff: 1, act: this.shot ? this.shotAct : randi(0, 3), controls: [null] });
     g.attract = true; g.state = 'play'; g.introT = 0; g.tipQueue = []; this.attract = g;
   },
   /* ---------- controls for human players ---------- */
