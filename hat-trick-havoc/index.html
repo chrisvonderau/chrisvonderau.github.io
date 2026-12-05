@@ -442,7 +442,8 @@ function mkSkater(side,team,r,id){
     ai:{dec:0,wt:0.5,one:0},stride:rnd(6),celebrate:0,freeze:0,oneT:0,fly:0,bite:0,biteT:0,react:0,hpx:0,lastHit:-9,hadPuck:-9,trip:0};
 }
 function newGame(o){
-  G={mode:o.mode,diff:o.diff??SET.diff,plen:o.plen??SET.plen,teams:[TEAMS[o.home],TEAMS[o.away]],home:o.home,away:o.away,
+  const quick=o.mode==='exh'&&!!o.quick;
+  G={mode:o.mode,quick,diff:o.diff??SET.diff,plen:quick?1.5:(o.plen??SET.plen),teams:[TEAMS[o.home],TEAMS[o.away]],home:o.home,away:o.away,
      sk:[],score:[0,0],shots:[0,0],hits:[0,0],period:1,clock:0,state:'face',st:0,time:0,
      humans:o.humans||[],fight:null,pending:null,fx:{pops:[],parts:[],slams:[],hats:[]},shake:0,goalLight:0,ot:false,po:!!o.playoff, // 2.2: goalLight
      sgame:o.sgame||null,lastSay:0,colorT:20,chantT:12,dropT:9,ref:{x:RK.CX,y:RK.CY,vx:0,vy:0,show:1},
@@ -1269,6 +1270,10 @@ function endGame(){
   if(typeof onGameOver==='function')onGameOver();
 }
 function periodOver(){
+  if(G.quick){
+    if(G.score[0]===G.score[1]){SFX.horn();startShootout();}else endGame();
+    return;
+  }
   SFX.horn(); G.state='pend'; G.st=3.2; G.puck.owner=null;
   if(G.ot){ if(!G.po){ // regular-season / exhibition OT ends in a shootout
       if(G.score[0]===G.score[1]){startShootout();return;}
@@ -2409,7 +2414,7 @@ function title(focus){
   mixAttract(true);
   const S=loadSeason();
   const items=[
-    {l:'⚡ Quick Game',cls:'primary',act:()=>startExhibition(UI.exh||defaultExh(),true)},
+    {l:'⚡ Quick Game · 90 seconds',cls:'primary',act:()=>startExhibition(UI.exh||defaultExh(),true)},
     {l:S?(S.phase==='done'?'🏆 Season · see the results':'🏒 Continue Season · '+esc(TEAMS[S.team].name)):'🏒 New Season',act:()=>S?seasonHub():newSeasonSetup()},
     {l:'🎯 Exhibition',act:exhibitionSetup},
     {l:'🎮 How to Play',act:()=>howTo(title)},
@@ -2598,11 +2603,11 @@ function endScreen(g,m){
   const pgLine=pg?`<div class="potg">🏅 <b>Player of the Game</b> — ${esc(nm(pg))}${streakMarkFor(g,pg,m)} · ${esc(pg.team.abbr)} · ${pg.isG?pg.saves+' saves, '+pg.ga+' GA':pg.goals+' G, '+pg.ast+' A, '+pg.hits+' hits'}</div>`:'';
   const items=[];
   if(m.mode==='season'){items.push({l:'▶ Continue season',cls:'primary',act:seasonHub});}
-  else{items.push({l:'🔁 Rematch',cls:'primary',act:()=>startExhibition(UI.exh)});items.push({l:'🎯 New exhibition',act:exhibitionSetup});items.push({l:'🏠 Main menu',act:()=>{G=null;title();}});}
+  else{items.push({l:'🔁 Rematch',cls:'primary',act:()=>m.quick?startMatch({...m,pl:g.humans.length===2?(vs?'vs':'coop'):m.pl}):startExhibition(UI.exh)});items.push({l:'🎯 New exhibition',act:exhibitionSetup});items.push({l:'🏠 Main menu',act:()=>{G=null;title();}});}
   const rr=rpReady(); // 2.2: replay the last great play from the end screen
   if(rr)items.push({l:'📼 Replay: '+rr.label,act:()=>rpStart(rr,{kind:'end',g,m})});
   screen({title:vs?'Final':won?'🎉 You win!':'Final',html:`<div class="big">${g.teams[0].em} ${g.score[0]} – ${g.score[1]} ${g.teams[1].em}</div>
-    <div class="tag">${esc(g.teams[0].abbr)} vs ${esc(g.teams[1].abbr)}${g.ot?(so?' · decided by shootout 🥅':' · overtime'):''} · Shots ${g.shots[0]}–${g.shots[1]} · Hits ${g.hits[0]}–${g.hits[1]}<br>${tag}</div>
+    <div class="tag">${esc(g.teams[0].abbr)} vs ${esc(g.teams[1].abbr)}${so?' · decided by shootout 🥅':g.ot?' · overtime':''} · Shots ${g.shots[0]}–${g.shots[1]} · Hits ${g.hits[0]}–${g.hits[1]}<br>${tag}</div>
     ${pgLine}<div class="stars">${stars}</div>`,items,back:items[0].act});
   UI.inGame=false;
 }
