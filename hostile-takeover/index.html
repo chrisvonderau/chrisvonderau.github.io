@@ -5776,7 +5776,7 @@ class Renderer {
   drawLighting(c) {
     const g = this.g, lx = this.lx, ls = this.ls, t = g.t;
     const dawn = g.sunrise ? 1 : Math.pow(g.dawnP, 2.2);
-    let dark = lerp(0.72, 0.18, dawn) - g.flash * 0.8; dark = clamp(dark, 0, 0.92);
+    let dark = lerp(0.72, 0.18, dawn) * (g.darkK || 1) - g.flash * 0.8; dark = clamp(dark, 0, 0.92);
     lx.setTransform(1, 0, 0, 1, 0, 0); lx.globalCompositeOperation = 'source-over';
     lx.clearRect(0, 0, this.light.width, this.light.height);
     lx.fillStyle = `rgba(6,9,26,${dark})`; lx.fillRect(0, 0, this.light.width, this.light.height);
@@ -9778,6 +9778,53 @@ if (typeof World3D !== 'undefined') {
       const g = this.g, k = g.t - e.readyAt;
       if (k >= 0 && k < 0.24 && g.t - e.lastAtk < 2.6) f.rider.aura.material.opacity = 0.42 * (1 - k / 0.24) + 0.16;
     }
+  };
+}
+
+/* ===== Hostile Takeover: easier to see (Dec 5) =====
+   Brightness setting (default Bright): brighter night, thinner fog, lighter 2D darkness.
+   Survivors get a soft warm lift; doors and boarded windows glow faintly so you can find them. */
+{
+  if (Save.d.bright == null) Save.d.bright = 1;
+  const LV = ['Classic', 'Bright', 'Brighter', 'Brightest'];
+  const T = { hemi: [0.47, 0.64, 0.8, 0.98], amb: [0.22, 0.34, 0.45, 0.58], moon: [0.95, 1.15, 1.3, 1.5], exp: [1.2, 1.34, 1.46, 1.6], fogn: [1.25, 1.7, 2.1, 2.6], fogf: [3.2, 4.2, 5.2, 6.4], dark: [1, 0.78, 0.64, 0.5], hum: [0, 0.07, 0.1, 0.13], open: [0, 0.35, 0.5, 0.65] };
+  const lvl = () => clamp(Save.d.bright | 0, 0, 3);
+  const apply = g => {
+    const b = lvl(); g.darkK = T.dark[b];
+    if (typeof W3 !== 'undefined' && W3.P) for (const k of ['hemi', 'amb', 'moon', 'exp', 'fogn', 'fogf']) W3.P[k] = T[k][b];
+  };
+  const P = Game.prototype, oUpd = P.update;
+  P.update = function (dt) { apply(this); return oUpd.call(this, dt); };
+
+  // settings row
+  const oSet = UI.settings, oShow = UI.show;
+  UI.settings = function (from) {
+    this._addBright = true; try { return oSet.call(this, from); } finally { this._addBright = false; }
+  };
+  UI.show = function (screen, html, items, sel) {
+    if (this._addBright && screen === 'settings' && items && !items.some(i => i.label === 'Brightness')) {
+      items = items.slice(); const at = Math.max(0, items.findIndex(i => i.label === 'Volume'));
+      items.splice(at, 0, { opt: 1, label: 'Brightness', val: () => LV[lvl()], change: d => { Save.d.bright = (lvl() + d + 4) % 4; Save.save(); if (this.game) apply(this.game); if (this.attract) apply(this.attract); }, hint: () => ['Classic: the original dark night.', 'Bright: easier to see, still spooky.', 'Brighter: lots of moonlight.', 'Brightest: as clear as a night gets.'][lvl()] });
+    }
+    return oShow.call(this, screen, html, items, sel);
+  };
+
+  // doors and boarded windows: a faint warm glow so they read at night
+  const W = World3D.prototype, oBO = W.buildOpening, oPose = W.poseFig;
+  W.buildOpening = function (op) {
+    const r = oBO.call(this, op);
+    const own = m => { if (!m || !m.emissive) return m; const c = m.clone(); c.emissive = new THREE.Color(0xff9a50); c.emissiveIntensity = 0; (this._openMats || (this._openMats = [])).push(c); return c; };
+    if (op.slab) op.slab.material = own(op.slab.material);
+    if (op.brace) op.brace.material = own(op.brace.material);
+    for (const p of op.planks || []) p.material = own(p.material);
+    for (const p of op.inner || []) p.material = own(p.material);
+    return r;
+  };
+  W.poseFig = function (f, e, dt, t) {
+    oPose.call(this, f, e, dt, t);
+    const b = lvl();
+    if (this._openMats && this._openLv !== b) { this._openLv = b; for (const m of this._openMats) m.emissiveIntensity = T.open[b] * 0.22; }
+    if (!f.z && f.mm && !(e.hurtT > 0) && !(e.turning > 0)) { const L = T.hum[b]; for (const m of f.mm) if (m.emissive) m.emissive.setRGB(L, L * 0.92, L * 0.82); }
   };
 }
 
