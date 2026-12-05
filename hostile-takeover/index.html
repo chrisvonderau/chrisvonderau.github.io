@@ -1577,7 +1577,7 @@ class Renderer {
         case 'dust': c.fillStyle = `rgba(120,105,85,${0.35 * (1 - f)})`; c.beginPath(); c.arc(p.x, y, p.size * (2 + f * 4), 0, TAU); c.fill(); break;
         case 'smoke': c.fillStyle = `rgba(40,40,44,${0.4 * (1 - f)})`; c.beginPath(); c.arc(p.x, y, 8 + f * 20, 0, TAU); c.fill(); break;
         case 'tornado': c.save(); c.translate(p.x, y); c.rotate(p.rot + p.t * p.spin); c.globalAlpha = Math.sin(f * Math.PI); c.fillStyle = p.col; if (p.debris) c.fillRect(-3, -1.5, 6, 3); else { c.beginPath(); c.arc(0, 0, p.size, 0, TAU); c.fill(); } c.restore(); c.globalAlpha = 1; break;
-        case 'ring': { const r = p.size * (0.15 + f * 0.85); c.strokeStyle = `rgba(${p.col || '200,170,255'},${0.6 * (1 - f)})`; c.lineWidth = 3; c.beginPath(); c.ellipse(p.x, p.y, r, r * 0.6, 0, 0, TAU); c.stroke(); } break;
+        case 'ring': { const r = p.size * (0.15 + f * 0.85); c.strokeStyle = `rgba(${p.col || '200,170,255'},${0.3 * (1 - f)})`; c.lineWidth = 2; c.beginPath(); c.ellipse(p.x, p.y, r, r * 0.6, 0, 0, TAU); c.stroke(); } break;
         default: add.push(p);
       }
     }
@@ -2029,7 +2029,7 @@ function W3G(k) {
     case 'cone': g = new THREE.ConeGeometry(1, 1, 14); break;
     case 'head': g = new THREE.CylinderGeometry(1, 1, 1, 22, 1, false, -Math.PI, TAU); break;
     case 'torso': { g = new THREE.BoxGeometry(1, 1, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setX(i, p.getX(i) * 0.8); g.computeVertexNormals(); break; }
-    case 'ring': g = new THREE.RingGeometry(0.82, 1, 40); g.rotateX(-Math.PI / 2); break;
+    case 'ring': g = new THREE.RingGeometry(0.9, 1, 48); g.rotateX(-Math.PI / 2); break;
     case 'disk': g = new THREE.CircleGeometry(1, 28); g.rotateX(-Math.PI / 2); break;
     case 'beam': g = new THREE.ConeGeometry(1, 1, 20, 1, true); g.translate(0, -0.5, 0); g.rotateX(-Math.PI / 2); break;
     case 'plane': g = new THREE.PlaneGeometry(1, 1); break;
@@ -2286,58 +2286,112 @@ class World3D {
 const FIG = { tex: {} };
 function figHemi() { if (W3.geo.hemi) return W3.geo.hemi; W3.geo.hemi = new THREE.SphereGeometry(1, 18, 9, 0, TAU, 0, Math.PI / 2).toNonIndexed(); return W3.geo.hemi; }
 function hexRGB(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; }
-// baked face: skin colour + features, wrapped around the head cylinder (u=0.5 is the front)
+// rotting-flesh mottle, shared by zombie skin and faces
+function rotDraw(x, w, h, r, k) {
+  k = k || 1;
+  for (let i = 0; i < 30 * k; i++) { x.fillStyle = ['rgba(38,54,28,0.30)', 'rgba(92,58,82,0.26)', 'rgba(150,146,72,0.20)', 'rgba(20,26,16,0.28)', 'rgba(120,128,96,0.22)'][i % 5]; x.beginPath(); x.ellipse(r() * w, r() * h, 3 + r() * 12, 2 + r() * 8, r() * 3, 0, TAU); x.fill(); }
+  x.strokeStyle = 'rgba(48,30,58,0.55)'; x.lineWidth = 1;
+  for (let i = 0; i < 7 * k; i++) { let px = r() * w, py = r() * h; x.beginPath(); x.moveTo(px, py); for (let s = 0; s < 6; s++) { px += (r() - 0.5) * 14; py += (r() - 0.5) * 14; x.lineTo(px, py); } x.stroke(); }
+  for (let i = 0; i < 3 * k; i++) { const sx = r() * w, sy = r() * h, rr = 2 + r() * 4; x.fillStyle = 'rgba(190,170,120,0.55)'; x.beginPath(); x.ellipse(sx, sy, rr + 1.6, rr * 0.8 + 1.4, 0, 0, TAU); x.fill(); x.fillStyle = 'rgba(70,6,12,0.9)'; x.beginPath(); x.ellipse(sx, sy, rr, rr * 0.8, 0, 0, TAU); x.fill(); }
+}
+function rotSkin(skin, seed) {
+  const key = 'rs' + skin + (seed % 4); if (FIG.tex[key]) return FIG.tex[key];
+  FIG.tex[key] = cvTex(128, 128, (x, w, h) => { x.fillStyle = skin; x.fillRect(0, 0, w, h); rotDraw(x, w, h, seeded(seed * 13 + 5), 1.6); }, true);
+  return FIG.tex[key];
+}
+// organic head: a sphere with the face (u = 0.5) turned to +z; zombies get lumpy, gaunt skulls
+function headGeo(z, v) {
+  const key = 'hd' + (z ? 'z' + v : 'h'); if (W3.geo[key]) return W3.geo[key];
+  const g = new THREE.SphereGeometry(1, 30, 20); g.rotateY(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), zz = p.getZ(i), k = 1;
+    if (y < -0.25) { x *= 0.88 + (y + 1) * 0.16; }                       // jaw taper
+    if (zz > 0.25 && y > -0.35 && y < 0.15 && Math.abs(x) > 0.45) k *= z ? 0.88 : 0.96; // cheeks (gaunt on the dead)
+    if (zz > 0.3 && y > 0.05 && y < 0.32 && Math.abs(x) < 0.55 && Math.abs(x) > 0.12) k *= z ? 0.9 : 0.97; // eye sockets
+    if (zz > 0.2 && y > 0.36 && y < 0.5) k *= 1.03;                        // brow ridge
+    if (z) k *= 1 + 0.055 * Math.sin(x * 7.3 + v * 2.1) * Math.cos(y * 5.9 + v) * Math.sin(zz * 6.1 + v * 3);
+    p.setXYZ(i, x * k, y * k, zz * k);
+  }
+  g.computeVertexNormals(); W3.geo[key] = g; return g;
+}
+// baked face, wrapped round the head sphere (u = 0.5 is the front; y 0..128 runs crown to chin)
 function faceTex(kind, skin, v) {
-  const key = 'f' + kind + skin + v; if (FIG.tex[key]) return FIG.tex[key];
-  const t = cvTex(256, 80, (x, w, h) => {
+  const key = 'f2' + kind + skin + v; if (FIG.tex[key]) return FIG.tex[key];
+  const t = cvTex(256, 128, (x, w, h) => {
     x.fillStyle = skin; x.fillRect(0, 0, w, h);
-    x.fillStyle = 'rgba(255,255,255,0.10)'; x.fillRect(0, 0, w, 10);
-    x.fillStyle = 'rgba(0,0,0,0.10)'; x.fillRect(0, h - 10, w, 10);
-    const cx = 128, ink = '#1a1012';
+    const cx = 128, ink = '#1a1012', r = seeded(v * 97 + skin.length * 7 + kind.length);
     x.lineCap = 'round'; x.lineJoin = 'round';
     if (kind === 'z') {
-      // rot patches
-      x.fillStyle = 'rgba(70,90,50,0.45)'; x.beginPath(); x.ellipse(cx - 26 + v * 9, 22, 12, 8, 0.4, 0, TAU); x.fill();
-      x.fillStyle = 'rgba(60,20,40,0.35)'; x.beginPath(); x.ellipse(cx + 40, 50, 10, 14, 0, 0, TAU); x.fill();
-      // sunken sockets (eyes glow as meshes on top)
-      for (const s of [-1, 1]) { const g = x.createRadialGradient(cx + s * 15, 34, 1, cx + s * 15, 34, 11); g.addColorStop(0, '#120608'); g.addColorStop(0.6, 'rgba(40,14,24,0.85)'); g.addColorStop(1, 'rgba(40,14,24,0)'); x.fillStyle = g; x.beginPath(); x.ellipse(cx + s * 15, 34, 11, 10, 0, 0, TAU); x.fill(); }
-      // jagged grin
-      x.fillStyle = '#1a0608'; x.beginPath(); x.moveTo(cx - 18, 54); x.quadraticCurveTo(cx, 70, cx + 18, 53); x.quadraticCurveTo(cx, 60, cx - 18, 54); x.fill();
-      x.fillStyle = '#e8dcbc'; for (let k = 0; k < 6; k++) { const tx = cx - 14 + k * 5.6; x.beginPath(); x.moveTo(tx, 56 + (k % 2)); x.lineTo(tx + 4, 56 + (k % 2)); x.lineTo(tx + 2, 61 + (k % 3)); x.fill(); }
-      x.fillStyle = 'rgba(150,10,14,0.85)'; x.fillRect(cx + 6, 60, 2.4, 12); x.beginPath(); x.arc(cx + 7.2, 72, 2.2, 0, TAU); x.fill();
-      if (v === 1) { x.strokeStyle = '#2a1418'; x.lineWidth = 2; x.beginPath(); x.moveTo(cx - 34, 14); x.lineTo(cx + 22, 20); for (let k = 0; k < 7; k++) { const sx = cx - 30 + k * 8; x.moveTo(sx, 10); x.lineTo(sx + 1, 24); } x.stroke(); }
-      if (v === 2) { x.fillStyle = 'rgba(120,10,12,0.7)'; x.beginPath(); x.ellipse(cx - 30, 44, 8, 5, 0.5, 0, TAU); x.fill(); }
+      rotDraw(x, w, h, r, 1.3);
+      // bruised, sunken sockets with milky slack eyes (the glow meshes sit in them)
+      for (const s of [-1, 1]) {
+        const ex = cx + s * 17, ey = 55;
+        let g = x.createRadialGradient(ex, ey, 2, ex, ey, 17); g.addColorStop(0, 'rgba(18,6,14,1)'); g.addColorStop(0.45, 'rgba(46,16,40,0.9)'); g.addColorStop(1, 'rgba(70,40,70,0)'); x.fillStyle = g; x.beginPath(); x.ellipse(ex, ey, 17, 14, 0, 0, TAU); x.fill();
+        x.strokeStyle = 'rgba(30,14,24,0.7)'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(ex - 11, ey - 13 + s * 2); x.lineTo(ex + 11, ey - 11 - s * 2); x.stroke();
+      }
+      // rotted nose: two dark slits
+      x.fillStyle = '#160808'; x.beginPath(); x.ellipse(cx - 4, 72, 2.2, 3.6, 0.3, 0, TAU); x.ellipse(cx + 4, 72, 2.2, 3.6, -0.3, 0, TAU); x.fill();
+      // torn, hanging-open mouth with broken teeth
+      x.fillStyle = '#5a1a22'; x.beginPath(); x.moveTo(cx - 24, 82); for (let k = 0; k <= 8; k++) x.lineTo(cx - 24 + k * 6, 80 + (k % 2 ? -2 : 1) + r() * 2); x.quadraticCurveTo(cx + 26, 104, cx, 108); x.quadraticCurveTo(cx - 26, 104, cx - 24, 82); x.fill();
+      x.fillStyle = '#0e0306'; x.beginPath(); x.moveTo(cx - 19, 85); x.quadraticCurveTo(cx, 82, cx + 19, 85); x.quadraticCurveTo(cx + 18, 101, cx, 104); x.quadraticCurveTo(cx - 18, 101, cx - 19, 85); x.fill();
+      for (let k = 0; k < 7; k++) { if (r() < 0.25) continue; const tx = cx - 17 + k * 5.2, tl = 4 + r() * 4; x.fillStyle = r() < 0.4 ? '#b8a878' : '#ddd0a8'; x.beginPath(); x.moveTo(tx, 84); x.lineTo(tx + 4.2, 84); x.lineTo(tx + 2.6 + r(), 84 + tl); x.lineTo(tx + 0.8, 84 + tl - 1); x.fill(); }
+      for (let k = 0; k < 4; k++) { const tx = cx - 10 + k * 6; x.fillStyle = '#c8b890'; x.fillRect(tx, 100 - r() * 3, 3.6, 3 + r() * 2); }
+      // drool of old blood
+      x.fillStyle = 'rgba(110,6,12,0.9)'; x.fillRect(cx + 8, 102, 3, 16 + r() * 8); x.beginPath(); x.arc(cx + 9.5, 120, 2.6, 0, TAU); x.fill();
+      if (v === 1) { // torn cheek: teeth showing through the side
+        x.fillStyle = '#3a0c12'; x.beginPath(); x.ellipse(cx + 34, 86, 12, 9, -0.3, 0, TAU); x.fill(); x.fillStyle = '#d8ccA0'; for (let k = 0; k < 4; k++) x.fillRect(cx + 26 + k * 4.4, 84, 3.2, 6);
+        x.strokeStyle = '#2a1418'; x.lineWidth = 2; x.beginPath(); x.moveTo(cx - 44, 20); x.lineTo(cx + 10, 30); for (let k = 0; k < 7; k++) { const sx = cx - 40 + k * 8; x.moveTo(sx, 18 + k); x.lineTo(sx + 1, 32 + k); } x.stroke();
+      }
+      if (v === 2) { // skull showing through a peeled scalp
+        x.fillStyle = '#4a1418'; x.beginPath(); x.ellipse(cx - 26, 24, 22, 14, 0.2, 0, TAU); x.fill(); x.fillStyle = '#e6dcc0'; x.beginPath(); x.ellipse(cx - 26, 24, 17, 10, 0.2, 0, TAU); x.fill();
+        x.strokeStyle = '#6a5a48'; x.lineWidth = 1.4; x.beginPath(); x.moveTo(cx - 38, 20); x.lineTo(cx - 28, 26); x.lineTo(cx - 20, 22); x.lineTo(cx - 12, 30); x.stroke();
+      }
       return;
     }
-    // cheeks
-    x.fillStyle = 'rgba(255,110,110,0.28)'; for (const s of [-1, 1]) { x.beginPath(); x.arc(cx + s * 25, 50, 7, 0, TAU); x.fill(); }
-    if (kind === 'scared') {
-      for (const s of [-1, 1]) { x.fillStyle = '#fbf7ee'; x.beginPath(); x.ellipse(cx + s * 15, 34, 7, 8.5, 0, 0, TAU); x.fill(); x.fillStyle = ink; x.beginPath(); x.arc(cx + s * 15, 35, 3, 0, TAU); x.fill(); }
-      x.strokeStyle = ink; x.lineWidth = 3; x.beginPath(); x.moveTo(cx - 22, 20); x.lineTo(cx - 9, 16); x.moveTo(cx + 22, 20); x.lineTo(cx + 9, 16); x.stroke();
-      x.fillStyle = '#2a0c10'; x.beginPath(); x.ellipse(cx, 58, 6, 8, 0, 0, TAU); x.fill(); x.fillStyle = '#c84a5a'; x.beginPath(); x.ellipse(cx, 62, 3.5, 3, 0, 0, TAU); x.fill();
-      return;
+    // frightened human: pale, wide eyes, brows up, sweat
+    const sh = x.createLinearGradient(0, 0, 0, h); sh.addColorStop(0, 'rgba(255,255,255,0.10)'); sh.addColorStop(0.55, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(60,30,30,0.22)'); x.fillStyle = sh; x.fillRect(0, 0, w, h);
+    x.fillStyle = 'rgba(255,120,120,0.14)'; for (const s of [-1, 1]) { x.beginPath(); x.ellipse(cx + s * 27, 76, 9, 6, 0, 0, TAU); x.fill(); }
+    const scared = kind === 'scared', cop = kind === 'cop', iris = ['#5a3a1e', '#3a6a9a', '#4a6a3a'][v % 3];
+    if (cop) {
+      x.fillStyle = '#0c0e14'; x.beginPath(); x.moveTo(cx - 30, 48); x.lineTo(cx + 30, 48); x.lineTo(cx + 28, 62); x.quadraticCurveTo(cx + 17, 69, cx + 5, 60); x.lineTo(cx - 5, 60); x.quadraticCurveTo(cx - 17, 69, cx - 28, 62); x.closePath(); x.fill();
+      x.fillStyle = 'rgba(150,190,255,0.55)'; x.fillRect(cx - 24, 51, 9, 2.6); x.fillRect(cx + 10, 51, 9, 2.6);
+    } else for (const s of [-1, 1]) {
+      const ex = cx + s * 16, ey = 56, ew = scared ? 9 : 8, eh = scared ? 8.5 : 6.6;
+      x.fillStyle = 'rgba(80,40,40,0.25)'; x.beginPath(); x.ellipse(ex, ey + 6, ew, 3, 0, 0, TAU); x.fill();
+      x.fillStyle = '#f6f2e8'; x.beginPath(); x.ellipse(ex, ey, ew, eh, 0, 0, TAU); x.fill();
+      x.fillStyle = iris; x.beginPath(); x.arc(ex + s * -0.5, ey, scared ? 3 : 3.6, 0, TAU); x.fill();
+      x.fillStyle = ink; x.beginPath(); x.arc(ex + s * -0.5, ey, scared ? 1.4 : 1.9, 0, TAU); x.fill();
+      x.fillStyle = '#fff'; x.beginPath(); x.arc(ex + 1.4, ey - 1.6, 1, 0, TAU); x.fill();
+      x.strokeStyle = ink; x.lineWidth = 1.8; x.beginPath(); x.ellipse(ex, ey, ew, eh, 0, Math.PI * 1.08, Math.PI * 1.92); x.stroke();
     }
-    if (kind === 'cop') {
-      x.fillStyle = '#0c0e14'; x.beginPath(); x.moveTo(cx - 26, 28); x.lineTo(cx + 26, 28); x.lineTo(cx + 24, 40); x.quadraticCurveTo(cx + 15, 46, cx + 5, 39); x.lineTo(cx - 5, 39); x.quadraticCurveTo(cx - 15, 46, cx - 24, 40); x.closePath(); x.fill();
-      x.fillStyle = 'rgba(150,190,255,0.55)'; x.fillRect(cx - 21, 31, 8, 2.4); x.fillRect(cx + 9, 31, 8, 2.4);
-      x.strokeStyle = ink; x.lineWidth = 3.2; x.beginPath(); x.moveTo(cx - 10, 58); x.lineTo(cx + 12, 56); x.stroke();
-      x.strokeStyle = 'rgba(90,50,30,0.5)'; x.lineWidth = 2; x.beginPath(); x.moveTo(cx - 12, 52); x.quadraticCurveTo(cx, 48, cx + 12, 52); x.stroke();
-      return;
+    // brows: raised and pinched up in the middle (worry)
+    const pal2 = 'rgba(52,32,20,0.95)'; x.strokeStyle = pal2; x.lineWidth = 3.4;
+    for (const s of [-1, 1]) { const by = scared ? 38 : 42; x.beginPath(); x.moveTo(cx + s * 27, by + 5); x.quadraticCurveTo(cx + s * 17, by + 2, cx + s * 7, by - 3); x.stroke(); }
+    x.strokeStyle = 'rgba(90,50,40,0.35)'; x.lineWidth = 1.2; for (let k = 0; k < 3; k++) { x.beginPath(); x.moveTo(cx - 8, 30 - k * 4); x.quadraticCurveTo(cx, 27 - k * 4, cx + 8, 30 - k * 4); x.stroke(); }
+    // nostrils
+    x.fillStyle = 'rgba(70,30,26,0.55)'; x.beginPath(); x.ellipse(cx - 3.4, 72, 1.8, 1.2, 0, 0, TAU); x.ellipse(cx + 3.4, 72, 1.8, 1.2, 0, 0, TAU); x.fill();
+    // mouth
+    const mo = scared ? 3 : v;
+    if (mo === 3) { // screaming
+      x.fillStyle = '#2a0a0e'; x.beginPath(); x.ellipse(cx, 90, 10, 13, 0, 0, TAU); x.fill(); x.fillStyle = '#f2ece0'; x.fillRect(cx - 7, 78.5, 14, 3.5); x.fillStyle = '#c04a5a'; x.beginPath(); x.ellipse(cx, 97, 6, 4, 0, 0, TAU); x.fill();
+      x.strokeStyle = 'rgba(150,200,255,0.6)'; x.lineWidth = 2; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(cx + s * 16, 64); x.quadraticCurveTo(cx + s * 18, 80, cx + s * 17, 92); x.stroke(); }
+    } else if (mo === 0) { // gritted teeth grimace
+      x.fillStyle = '#2a0a0e'; x.beginPath(); x.moveTo(cx - 14, 86); x.quadraticCurveTo(cx, 80, cx + 14, 86); x.quadraticCurveTo(cx, 96, cx - 14, 86); x.fill();
+      x.fillStyle = '#f2ece0'; x.fillRect(cx - 11, 84, 22, 5); x.strokeStyle = 'rgba(40,20,20,0.6)'; x.lineWidth = 1; for (let k = -2; k <= 2; k++) { x.beginPath(); x.moveTo(cx + k * 4.4, 84); x.lineTo(cx + k * 4.4, 89); x.stroke(); }
+    } else if (mo === 1) { // gasping O
+      x.fillStyle = '#2a0a0e'; x.beginPath(); x.ellipse(cx, 88, 6, 7.5, 0, 0, TAU); x.fill();
+    } else { // trembling frown
+      x.strokeStyle = ink; x.lineWidth = 3; x.beginPath(); x.moveTo(cx - 12, 91); for (let k = 1; k <= 6; k++) x.lineTo(cx - 12 + k * 4, 87 + (k % 2 ? -1.5 : 1.5) - Math.sin(k / 6 * Math.PI) * 2); x.stroke();
     }
-    // eyes: classic toy dots with a gleam
-    for (const s of [-1, 1]) { x.fillStyle = ink; x.beginPath(); x.ellipse(cx + s * 14, 34, 4.2, 5.6, 0, 0, TAU); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.arc(cx + s * 14 + 1.4, 32, 1.5, 0, TAU); x.fill(); }
-    x.strokeStyle = 'rgba(40,24,16,0.85)'; x.lineWidth = 2.6;
-    x.beginPath(); if (v === 1) { x.moveTo(cx - 20, 22); x.lineTo(cx - 9, 25); x.moveTo(cx + 20, 22); x.lineTo(cx + 9, 25); } else { x.moveTo(cx - 20, 24); x.quadraticCurveTo(cx - 14, 20, cx - 8, 23); x.moveTo(cx + 20, 24); x.quadraticCurveTo(cx + 14, 20, cx + 8, 23); } x.stroke();
-    x.strokeStyle = ink; x.lineWidth = 3.2;
-    if (v === 2) { x.fillStyle = '#2a0c10'; x.beginPath(); x.moveTo(cx - 14, 50); x.quadraticCurveTo(cx, 68, cx + 14, 50); x.closePath(); x.fill(); x.fillStyle = '#fbf7ee'; x.fillRect(cx - 10, 50, 20, 4); }
-    else if (v === 1) { x.beginPath(); x.moveTo(cx - 12, 56); x.quadraticCurveTo(cx + 4, 60, cx + 14, 51); x.stroke(); }
-    else { x.beginPath(); x.arc(cx, 46, 13, 0.25 * Math.PI, 0.75 * Math.PI); x.stroke(); }
+    // sweat beads
+    x.fillStyle = 'rgba(200,230,255,0.85)'; for (const [sx, sy] of [[cx + 30, 34], [cx - 34, 46], [cx + 22, 22]]) { x.beginPath(); x.moveTo(sx, sy - 4); x.quadraticCurveTo(sx + 3, sy + 1, sx, sy + 3); x.quadraticCurveTo(sx - 3, sy + 1, sx, sy - 4); x.fill(); }
   });
   FIG.tex[key] = t; return t;
 }
 // torso front/back print
 function torsoTex(kind, pal, z, V, back, seed) {
-  const key = ['t', kind, pal.shirt, pal.pants, pal.vest, z ? 1 : 0, pal.turned ? 1 : 0, V.ribs ? 1 : 0, back ? 1 : 0, seed, pal.overalls ? 1 : 0].join('|');
+  const key = ['t', kind, pal.skin, pal.shirt, pal.pants, pal.vest, z ? 1 : 0, pal.turned ? 1 : 0, V.ribs ? 1 : 0, back ? 1 : 0, seed, pal.overalls ? 1 : 0].join('|');
   if (FIG.tex[key]) return FIG.tex[key];
   const t = cvTex(128, 128, (x, w, h) => {
     const sh = pal.shirt || '#555'; x.fillStyle = sh; x.fillRect(0, 0, w, h);
@@ -2365,6 +2419,9 @@ function torsoTex(kind, pal, z, V, back, seed) {
     if (z) {
       const b = 0.55 + (pal.blood || 0.3) * 0.4;
       for (let k = 0; k < 4; k++) { x.fillStyle = `rgba(${90 + r() * 40 | 0},8,10,${b * (0.6 + r() * 0.4)})`; x.beginPath(); x.ellipse(16 + r() * 96, 16 + r() * 80, 7 + r() * 12, 5 + r() * 9, r() * 3, 0, TAU); x.fill(); x.fillRect(16 + r() * 90, 30 + r() * 40, 3, 14 + r() * 20); }
+      // ragged holes: rotten skin showing through the cloth, grime from the grave
+      { const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(40,36,24,0.15)'); gr.addColorStop(1, 'rgba(40,34,20,0.55)'); x.fillStyle = gr; x.fillRect(0, 0, w, h); }
+      for (let k = 0; k < 3; k++) { const hx = 14 + r() * 100, hy = 20 + r() * 86, hr = 7 + r() * 9; x.fillStyle = '#120a08'; x.beginPath(); for (let a2 = 0; a2 < 12; a2++) { const an = a2 / 12 * TAU, rr = hr * (1.15 + (a2 % 2 ? 0.25 : -0.1)); x.lineTo(hx + Math.cos(an) * rr, hy + Math.sin(an) * rr * 0.8); } x.fill(); x.fillStyle = pal.skin || '#7a8460'; x.beginPath(); for (let a2 = 0; a2 < 12; a2++) { const an = a2 / 12 * TAU, rr = hr * (1 + (a2 % 2 ? 0.2 : -0.15)); x.lineTo(hx + Math.cos(an) * rr, hy + Math.sin(an) * rr * 0.8); } x.fill(); x.fillStyle = 'rgba(70,40,60,0.5)'; x.beginPath(); x.ellipse(hx, hy, hr * 0.5, hr * 0.35, 0, 0, TAU); x.fill(); }
       if (V.ribs && !back && !pal.turned) { x.fillStyle = '#2a080c'; x.beginPath(); x.ellipse(cx - 8, 52, 26, 24, 0, 0, TAU); x.fill(); x.fillStyle = '#e8dcc0'; for (let k = 0; k < 4; k++) { x.beginPath(); x.ellipse(cx - 8, 36 + k * 11, 22 - k * 2, 3.2, 0, 0, TAU); x.fill(); } x.fillStyle = '#6a1018'; x.beginPath(); x.ellipse(cx - 10, 54, 6, 8, 0, 0, TAU); x.fill(); }
       else { x.fillStyle = 'rgba(25,8,12,0.8)'; x.beginPath(); x.ellipse(cx - 18, 44, 9, 7, 0.3, 0, TAU); x.fill(); }
       if (kind === 'runner') { x.fillStyle = 'rgba(240,240,235,0.85)'; x.fillRect(6, 0, 7, h); x.fillRect(w - 13, 0, 7, h); }
@@ -2372,7 +2429,8 @@ function torsoTex(kind, pal, z, V, back, seed) {
       // torn hem
       x.fillStyle = '#05040a'; x.beginPath(); x.moveTo(0, h); for (let k = 0; k <= 8; k++) x.lineTo(k * 16, h - 6 - (k % 2 ? 12 : 2) - r() * 6); x.lineTo(w, h); x.fill();
     }
-    // toy plastic sheen
+    // cloth sheen (none on grave rags)
+    if (z && !pal.turned) return;
     const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,0.16)'); g.addColorStop(0.35, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.18)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
   });
   FIG.tex[key] = t; return t;
@@ -2388,11 +2446,12 @@ Object.assign(World3D.prototype, {
     const z = o.z, pal = o.pal || {}, kind = pal.kind || (z ? o.type : 'civilian'), V = this.R.charVar({ seed: o.seed });
     const skin = o.skin || pal.skin || '#d0a080', turned = !!pal.turned, human = !z || turned;
     const M = (c, r, e) => new THREE.MeshStandardMaterial(Object.assign({ color: C3(c), roughness: r || 0.55, metalness: 0 }, e || {}));
-    const mSkin = M(skin, 0.5), mShirt = M(pal.shirt || '#555', 0.6), mPants = M(pal.pants || '#333', 0.6);
+    const seedI = Math.floor((o.seed || 0) * 7) | 0, dirty = c => z ? mixHex(c, '#3a3428', 0.38) : c;
+    const mSkin = z ? new THREE.MeshStandardMaterial({ map: rotSkin(skin, seedI), roughness: 0.62 }) : M(skin, 0.5), mShirt = M(dirty(pal.shirt || '#555'), 0.8), mPants = M(dirty(pal.pants || '#333'), 0.8);
     const shoeC = z && !turned ? shade(pal.pants || '#333', -0.5) : kind === 'cook' ? '#d8d8d4' : kind === 'santa' || kind === 'cop' || kind === 'reverend' ? '#141414' : '#3a2416';
-    const mShoe = this.col(shoeC, 0.45), mFace = new THREE.MeshStandardMaterial({ map: faceTex(z && !turned ? 'z' : kind === 'cop' ? 'cop' : 'h', skin, z ? (V.stitch ? 1 : V.patch === 2 ? 2 : 0) : Math.floor(o.seed * 3) % 3), roughness: 0.5 });
+    const mShoe = this.col(shoeC, 0.45), mFace = new THREE.MeshStandardMaterial({ map: faceTex(z ? 'z' : kind === 'cop' ? 'cop' : 'h', skin, z ? (V.stitch ? 1 : V.patch === 2 ? 2 : 0) : Math.floor(o.seed * 3) % 3), roughness: z ? 0.62 : 0.5 });
     const fseed = Math.floor(o.seed * 4) % 4;
-    const mFront = new THREE.MeshStandardMaterial({ map: torsoTex(kind, pal, z, V, false, fseed), roughness: 0.55 }), mBack = new THREE.MeshStandardMaterial({ map: torsoTex(kind, pal, z, V, true, fseed), roughness: 0.55 });
+    const mFront = new THREE.MeshStandardMaterial({ map: torsoTex(kind, Object.assign({ shirt: dirty(pal.shirt || '#555') }, pal, { shirt: dirty(pal.shirt || '#555') }), z, V, false, fseed), roughness: 0.55 }), mBack = new THREE.MeshStandardMaterial({ map: torsoTex(kind, Object.assign({}, pal, { shirt: dirty(pal.shirt || '#555') }), z, V, true, fseed), roughness: 0.55 });
     const mats = { skin: mSkin, shirt: mShirt, pants: mPants, face: mFace, front: mFront, back: mBack };
     const mesh = (geo, mat, sx, sy, sz, x, y, zz, parent) => { const m = new THREE.Mesh(W3G(geo), mat); m.scale.set(sx, sy, sz); m.position.set(x, y, zz); m.castShadow = true; m.receiveShadow = true; if (parent) parent.add(m); return m; };
     const brute = z && o.type === 'brute', bloat = z && o.type === 'bloater', runner = z && o.type === 'runner';
@@ -2417,26 +2476,31 @@ Object.assign(World3D.prototype, {
     if (brute) for (const s of [-1, 1]) { mesh('sph', this.col('#5a5e64', 0.35, { metalness: 0.6 }), 4.6, 3, 4.6, s * 7.6, 15.6, 0, body); for (let k = 0; k < 3; k++) mesh('cone', this.col('#b8bcc4', 0.3, { metalness: 0.8 }), 0.9, 3, 0.9, s * (6 + k * 1.6), 18.4, -1 + k, body); }
     let belly = null, boils = [];
     if (bloat) { belly = mesh('sph', new THREE.MeshStandardMaterial({ color: C3(shade(skin, -0.05)), roughness: 0.35, emissive: 0x000000 }), 9, 8.5, 7.5, 0, 7.5, 3.8, body); mats.belly = belly.material; for (let k = 0; k < 6; k++) { const a = k * 1.1 - 2.6, b = mesh('sph', new THREE.MeshBasicMaterial({ color: 0xa8ff60 }), 1.3 + (k % 2) * 0.5, 1.3 + (k % 2) * 0.5, 1, Math.sin(a) * 7.5, 7.5 + Math.cos(k * 2.1) * 4.5, 3.8 + Math.cos(a) * 6.6, body); b.castShadow = false; boils.push(b); } }
+    const rags = [];
+    if (z && !bloat) { const r = seeded(seedI * 11 + 3), mr = M(shade(dirty(pal.shirt || '#555'), -0.12), 0.9); for (let k = 0; k < 5; k++) { const rg = new THREE.Group(); rg.position.set((r() - 0.5) * 12 * wx, 3.4, r() < 0.5 ? 3.7 : -3.7); body.add(rg); mesh('box', mr, 1.6 + r() * 2.4, 4 + r() * 5, 0.5, 0, -2.6, 0, rg).position.y = -(2 + r() * 2.4); rg.rotation.z = (r() - 0.5) * 0.5; rags.push(rg); } }
     // arms (pivot at shoulder, hang along -Y)
-    const arms = [], sleeve = shade(pal.shirt || '#555', -0.04), mSleeve = M(sleeve, 0.6); mats.sleeve = mSleeve;
+    const arms = [], sleeve = shade(dirty(pal.shirt || '#555'), -0.04), mSleeve = M(sleeve, 0.6); mats.sleeve = mSleeve;
     for (const s of [-1, 1]) {
       const A = new THREE.Group(); A.position.set(s * 7.9 * wx, 14.2, 0); body.add(A);
       const one = z && V.oneArm && !turned && s < 0;
       mesh('cyl', mSleeve, 2.3 * (brute ? 1.3 : 1), 6.5, 2.3 * (brute ? 1.3 : 1), 0, -3, 0, A);
       if (one) { mesh('cyl', this.col('#7a0c10', 0.6), 2.2, 0.6, 2.2, 0, -6.4, 0, A); mesh('cyl', this.col('#efe6cc', 0.5), 0.9, 2, 0.9, 0, -7.2, 0, A); }
-      else { mesh('cyl', z && !turned ? mSkin : mSleeve, 2.05 * (brute ? 1.3 : 1), 5.4, 2.05 * (brute ? 1.3 : 1), 0, -8.6, 0, A); const hand = mesh('sph', mSkin, 2.4 * (brute ? 1.4 : 1), 2.4 * (brute ? 1.4 : 1), 2.4 * (brute ? 1.4 : 1), 0, -11.6, 0, A); if (z) for (let k = -1; k <= 1; k++) mesh('cone', this.col('#2a1a14', 0.6), 0.45, 2.4, 0.45, k * 0.9, -13.8, 0.6, A).rotation.x = Math.PI; }
+      else { mesh('cyl', z && !turned ? mSkin : mSleeve, 2.05 * (brute ? 1.3 : 1), 5.4, 2.05 * (brute ? 1.3 : 1), 0, -8.6, 0, A); const hb = brute ? 1.4 : 1; if (z) { mesh('box', mSkin, 3 * hb, 3 * hb, 1.5 * hb, 0, -11.9, 0.3, A); for (let k = -1.5; k <= 1.5; k++) { const fg = mesh('box', mSkin, 0.65 * hb, 3.4 * hb, 0.7 * hb, k * 0.75 * hb, -14.4 * (brute ? 1.04 : 1), 0.9, A); fg.rotation.x = -0.35 - (k % 2 ? 0.2 : 0); mesh('cone', this.col('#2a1a14', 0.6), 0.32 * hb, 1.4 * hb, 0.32 * hb, k * 0.75 * hb, -16.4 * (brute ? 1.04 : 1), 1.6, A).rotation.x = Math.PI - 0.4; } }
+      else mesh('sph', mSkin, 2.3, 2.5, 2.2, 0, -11.6, 0, A); }
       A.rotation.z = s * 0.08; arms.push(A);
     }
     // neck + head
     const head = new THREE.Group(); head.position.y = 16.2; body.add(head);
     mesh('cyl', mSkin, 2.6, 1.6, 2.6, 0, 0.6, 0, head);
-    const hd = new THREE.Mesh(W3G('head'), [mFace, mSkin, mSkin]); hd.scale.set(5.3, 9.6, 5.3); hd.position.y = 6.2; hd.castShadow = true; hd.receiveShadow = true; head.add(hd);
+    const hd = new THREE.Mesh(headGeo(z, seedI % 3), mFace); if (z) hd.scale.set(5.1, 5.7, 5.4); else hd.scale.set(5.3, 5.5, 5.6); hd.position.y = 6.3;
+    for (const s of [-1, 1]) mesh('sph', mSkin, 0.9, 1.5, 1.1, s * 5.1, 6.4, -0.2, head);
+    if (!z) { const ns = mesh('sph', mSkin, 1.1, 1.6, 1.3, 0, 5.2, 5.3, head); ns.rotation.x = -0.3; } hd.castShadow = true; hd.receiveShadow = true; head.add(hd);
     const top = 11;
     let eyes = [];
     if (z && !turned || z && turned) {
-      const ec = o.type === 'brute' ? 0xff5a3a : o.type === 'runner' ? 0xffe060 : o.type === 'bloater' ? 0xb0ff60 : 0xd8ff7a;
-      const em = new THREE.MeshBasicMaterial({ color: new THREE.Color(ec).multiplyScalar(1.6) });
-      for (const s of [-1, 1]) { const a = s * 0.36, e = new THREE.Mesh(W3G('sphL'), em); e.scale.setScalar(1.25); e.position.set(Math.sin(a) * 4.9, 6.2 - 9.6 / 2 + 9.6 * (1 - 34 / 80), Math.cos(a) * 4.9); head.add(e); eyes.push(e); }
+      const ec = o.type === 'brute' ? 0xc8644a : o.type === 'runner' ? 0xd8c878 : o.type === 'bloater' ? 0xb8c888 : 0xd6d4b8;
+      const em = new THREE.MeshBasicMaterial({ color: new THREE.Color(ec).multiplyScalar(0.85) });
+      for (const s of [-1, 1]) { const a = s * 0.42, e = new THREE.Mesh(W3G('sphL'), em); e.scale.set(0.95, 0.75, 0.6); e.position.set(Math.sin(a) * 4.35, 6.3 + 5.7 * Math.cos(Math.PI * 55 / 128) * 0.98, Math.cos(a) * 4.45); head.add(e); eyes.push(e); }
     }
     const showHair = !pal.bald && human;
     if (z && V.brain && !turned) { mesh('sph', this.col('#e48aa0', 0.35), 4.2, 2.6, 4.2, 0, top, -0.5, head); }
@@ -2456,7 +2520,7 @@ Object.assign(World3D.prototype, {
     const sc = (o.scale || 1) * 1.15; root.scale.setScalar(sc);
     root.traverse(m => { if (m.isMesh) m.userData.fig = true; });
     this.scene.add(root);
-    return { root, body, head, legs, arms, mats, eyes, wpn, shield, belly, boils, z, human, kind, type: o.type, sc, skin, rider: null, ring: null, flames: null, scared: false, wpnName: o.wpn, faceKind: mFace.map };
+    return { rags, root, body, head, legs, arms, mats, eyes, wpn, shield, belly, boils, z, human, kind, type: o.type, sc, skin, rider: null, ring: null, flames: null, scared: false, wpnName: o.wpn, faceKind: mFace.map };
   },
   mkHat(head, hat, top) {
     const g = new THREE.Group(); g.position.y = top - 0.5; head.add(g);
@@ -2608,26 +2672,34 @@ Object.assign(World3D.prototype, {
     const legA = z ? 0.55 : 0.75 + run * 0.25;
     for (let i = 0; i < 2; i++) { const s = i ? -1 : 1, drag = z && e.type === 'walker' && i === 1; const L = f.legs[i]; L.position.y = low ? 7 : 12.5; L.rotation.x = low ? -1.25 + Math.sin(ph + i * Math.PI) * 0.35 : Math.sin(ph) * legA * mv * s * (drag ? 0.35 : 1); L.rotation.z = 0; }
     body.position.set(0, low ? 7 : 12.5 + Math.abs(Math.sin(ph)) * 1.1 * mv, 0);
-    let lean = z ? 0.1 + (e.type === 'runner' ? 0.28 : 0) + Math.sin(ph * 0.5) * 0.05 + bite * 0.35 : run * 0.14;
+    const sd = e.seed || 0, style = Math.floor(sd * 10) % 3, tilt = (Math.floor(sd * 100) % 2 ? 1 : -1);
+    const panic = !z && ((e.panic || 0) > 0 || (e.hurtT || 0) > 0);
+    let lean = z ? 0.2 + (e.type === 'runner' ? 0.3 : 0) + Math.sin(ph * 0.5) * 0.06 + bite * 0.35 : panic ? 0.22 + run * 0.1 : run * 0.14 - 0.07;
     if (low) lean = 1.32;
-    body.rotation.set(lean, 0, z ? Math.sin(ph * 0.5) * 0.06 : 0);
+    body.rotation.set(lean, z ? Math.sin(ph * 0.5) * 0.14 * mv : 0, z ? Math.sin(ph) * (e.type === 'walker' ? 0.16 : 0.08) * Math.max(mv, 0.3) + tilt * 0.06 : 0);
+    if (!z && !panic && !(e.turning > 0)) body.position.y -= 0.9; // knees bent, braced
+    if (f.rags) f.rags.forEach((rg, i) => { rg.rotation.x = Math.sin(t * 3.1 + i * 1.7) * (0.12 + mv * 0.3); });
     // arms
     const A0 = f.arms[0], A1 = f.arms[1];
     if (z) {
       const wob = Math.sin((e.anim || 0) * 3) * 0.12;
       if (low) { A0.rotation.set(-2.5 + Math.sin(ph) * 0.4, 0, 0.1); A1.rotation.set(-2.5 - Math.sin(ph) * 0.4, 0, -0.1); }
-      else { A0.rotation.set(-1.45 + wob - bite * 0.45, 0, 0.12); A1.rotation.set(-1.45 - wob - bite * 0.45, 0, -0.12); }
-      f.head.rotation.set(low ? -1.1 : 0.12, 0, Math.sin(t * 1.3 + (e.seed || 0)) * 0.16);
+      else if (e.type === 'runner' || style === 0 || bite > 0.05) { A0.rotation.set(-1.4 + wob - bite * 0.5, 0, 0.14); A1.rotation.set(-1.5 - wob - bite * 0.5, 0, -0.1); }
+      else if (style === 1) { A0.rotation.set(-0.25 + Math.sin(ph) * 0.35 * mv, 0, 0.2); A1.rotation.set(-1.35 - wob, 0, -0.14); }
+      else { A0.rotation.set(-0.75 + Math.sin(ph) * 0.2, 0.1, 0.22); A1.rotation.set(-0.6 - Math.sin(ph) * 0.2, -0.1, -0.24); }
+      f.head.rotation.set(low ? -1.1 : 0.3 + Math.sin(t * 0.9 + sd) * 0.1 - bite * 0.4, Math.sin(t * 0.6 + sd * 3) * 0.2, tilt * 0.32 + Math.sin(t * 1.1 + sd) * 0.14);
     } else if (e.turning > 0) {
       A0.rotation.set(-1.2 + Math.sin(t * 22) * 0.9, 0, 0.3); A1.rotation.set(-1.2 + Math.cos(t * 19) * 0.9, 0, -0.3); f.head.rotation.set(Math.sin(t * 17) * 0.25, 0, Math.sin(t * 13) * 0.3);
     } else if (e.melee) {
-      const p = 1 - sw; A1.rotation.set(sw > 0 ? -2.7 + p * 2.5 : -0.55 + Math.sin(ph) * 0.2 * mv, 0, -0.08);
-      A0.rotation.set(Math.sin(ph) * 0.6 * mv, 0, 0.1); f.head.rotation.set(0, 0, 0);
+      const p = 1 - sw, jt = (Math.random() - 0.5) * 0.06;
+      if (panic && sw <= 0) { A1.rotation.set(-2.5 + Math.sin(t * 15) * 0.4, 0, -0.3); A0.rotation.set(-2.6 + Math.cos(t * 13) * 0.45, 0, 0.35); f.head.rotation.set(-0.1, Math.sign(Math.sin(t * 2.2 + sd)) * 1.1, 0); }
+      else { A1.rotation.set(sw > 0 ? -2.7 + p * 2.5 : -1.9 + jt + Math.sin(ph) * 0.2 * mv, 0, -0.1); A0.rotation.set(sw > 0 ? Math.sin(ph) * 0.6 * mv : -1.75 + jt, 0, sw > 0 ? 0.1 : 0.55); f.head.rotation.set(-0.08 + jt, Math.sin(t * 1.6 + sd) * 0.45, jt); }
     } else {
       const kick = e.flash > 0 ? 0.28 : 0, pistol = e.wpnName === 'pistol';
       A1.rotation.set(-Math.PI / 2 + kick + (e.reloadT > 0 ? 0.7 : 0), 0, pistol ? -0.12 : -0.05);
-      if (e.shield && e.shieldDown <= 0) A0.rotation.set(-1.25, 0, 0.15); else A0.rotation.set(-Math.PI / 2 + kick + 0.08, 0, pistol ? 0.5 : 0.62);
-      f.head.rotation.set(0, 0, 0);
+      const jt = (Math.random() - 0.5) * 0.05; A1.rotation.x += jt;
+      if (panic && !(e.flash > 0)) { A0.rotation.set(-2.4 + Math.sin(t * 14) * 0.4, 0, 0.4); f.head.rotation.set(-0.12, Math.sign(Math.sin(t * 2.4 + sd)) * 0.9, 0); }
+      else { if (e.shield && e.shieldDown <= 0) A0.rotation.set(-1.25, 0, 0.15); else A0.rotation.set(-Math.PI / 2 + kick + 0.08 + jt, 0, pistol ? 0.5 : 0.62); f.head.rotation.set(jt - 0.05, Math.sin(t * 1.3 + sd) * 0.18 + jt, jt); }
     }
     if (f.shield) f.shield.visible = e.shield && e.shieldDown <= 0;
     // collapse after the parasite leaves
@@ -2636,7 +2708,7 @@ Object.assign(World3D.prototype, {
     const hurt = (e.hurtT || 0) > 0;
     if (hurt !== f.hurtOn) { f.hurtOn = hurt; for (const k of ['skin', 'shirt', 'pants', 'sleeve', 'front', 'back', 'face']) if (f.mats[k]) f.mats[k].emissive.setRGB(hurt ? 0.55 : 0, hurt ? 0.06 : 0, hurt ? 0.06 : 0); }
     if (!z) {
-      if (turnP > 0) { const k = clamp((turnP - 0.2) / 0.7, 0, 1); f.mats.skin.color.set(mixHex(e.pal.skin, '#a3ab92', k)); f.mats.face.color.setRGB(1 - k * 0.25, 1 - k * 0.1, 1 - k * 0.3); }
+      if (turnP > 0) { const k = clamp((turnP - 0.2) / 0.7, 0, 1); f.mats.skin.color.set(mixHex(e.pal.skin, '#7f8a66', k)); f.mats.face.color.setRGB(1 - k * 0.25, 1 - k * 0.1, 1 - k * 0.3); }
       const scared = turnP > 0 || (e.panic || 0) > 0 || hurt;
       if (scared !== f.scared) { f.scared = scared; f.mats.face.map = scared ? faceTex('scared', f.skin, 0) : f.faceKind; f.mats.face.needsUpdate = true; }
     }
@@ -2651,7 +2723,7 @@ Object.assign(World3D.prototype, {
     const rp = p || (!z && e.ctrl ? e.ctrl : null);
     if (rp && !(z && e.collapse > 0 && false)) {
       if (!f.ring) { f.ring = new THREE.Mesh(W3G('ring'), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); f.ring.position.y = 0.6; f.ring.renderOrder = 2; root.add(f.ring); }
-      f.ring.visible = true; f.ring.material.color.set(`rgb(${rp.colRGB})`); const rr = ((e.r || 13) + 7) / f.sc; f.ring.scale.set(rr, 1, rr); f.ring.material.opacity = 0.55 + Math.sin(t * 5) * 0.2;
+      f.ring.visible = true; f.ring.material.color.set(`rgb(${rp.colRGB})`); const rr = ((e.r || 13) + 7) / f.sc; f.ring.scale.set(rr, 1, rr); f.ring.material.opacity = 0.26 + Math.sin(t * 4) * 0.07;
       if (z && e.collapse > 0) f.ring.material.color.setRGB(1, 0.25, 0.25);
     } else if (f.ring) f.ring.visible = false;
     // burning
@@ -2703,7 +2775,7 @@ Object.assign(World3D.prototype, {
       if (!m) { m = this.mkItem(it.kind); this.itemMeshes.set(it, m); }
       m.seen = seen; const held = !!it.held;
       m.g.position.set(it.x, held ? 16 : (it.z || 0) + 2 + Math.sin(t * 3 + it.x) * 1.2, it.y); m.g.rotation.y = held ? Math.PI / 2 - (it.held.face || 0) : t * 0.8 + it.x;
-      if (m.ring) { m.ring.visible = !held && !(it.z > 2); m.ring.position.set(it.x, 0.7, it.y); m.ring.material.opacity = 0.25 + Math.sin(t * 3 + it.x) * 0.12; }
+      if (m.ring) { m.ring.visible = !held && !(it.z > 2); m.ring.position.set(it.x, 0.7, it.y); m.ring.material.opacity = 0.14 + Math.sin(t * 3 + it.x) * 0.06; }
     }
     for (const [it, m] of this.itemMeshes) if (m.seen !== seen) { this.scene.remove(m.g); if (m.ring) this.scene.remove(m.ring); this.itemMeshes.delete(it); }
   },
@@ -2794,7 +2866,7 @@ Object.assign(World3D.prototype, {
       if (b && !b.dead) {
         const q1 = this.proj(z.x, 44, z.y), q2 = this.proj(b.x, 30, b.y);
         if (q1 && q2) { c.setTransform(1, 0, 0, 1, 0, 0); c.strokeStyle = `rgba(${p.colRGB},0.35)`; c.lineWidth = 2 * q2.k; c.setLineDash([4 * q2.k, 7 * q2.k]); c.beginPath(); c.moveTo(q1.x, q1.y); c.quadraticCurveTo((q1.x + q2.x) / 2, Math.min(q1.y, q2.y) - 60 * q2.k, q2.x, q2.y); c.stroke(); c.setLineDash([]); }
-        if (A(b.x, b.y, 24)) { const r = (b.r || 13) + 10; c.save(); c.rotate(t * 2); c.strokeStyle = `rgba(${p.colRGB},0.95)`; c.lineWidth = 2.4; c.setLineDash([6, 5]); c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke(); c.setLineDash([]); c.restore(); if (b.kind === 'z') { c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(-14, r + 4, 28, 3); c.fillStyle = `rgba(${p.colRGB},0.9)`; c.fillRect(-14, r + 4, 28 * clamp(b.hp / b.maxhp, 0, 1), 3); } }
+        if (A(b.x, b.y, 24)) { const r = (b.r || 13) + 10; c.save(); c.rotate(t * 2); c.strokeStyle = `rgba(${p.colRGB},0.55)`; c.lineWidth = 1.6; c.setLineDash([5, 6]); c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke(); c.setLineDash([]); c.restore(); if (b.kind === 'z') { c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(-14, r + 4, 28, 3); c.fillStyle = `rgba(${p.colRGB},0.9)`; c.fillRect(-14, r + 4, 28 * clamp(b.hp / b.maxhp, 0, 1), 3); } }
       }
       const f = clamp(z.hp / z.maxhp, 0, 1), sc = ZT[z.type].scale;
       if (A(z.x, z.y, 6)) { c.strokeStyle = f < 0.3 ? `rgba(255,80,60,${0.7 + Math.sin(t * 12) * 0.3})` : `rgba(${p.colRGB},0.85)`; c.lineWidth = 3; c.beginPath(); c.ellipse(0, 0, z.r + 15, (z.r + 15) * 0.55, 0, Math.PI * 0.15, Math.PI * 0.15 + Math.PI * 1.7 * f); c.stroke(); }
@@ -2836,9 +2908,9 @@ class Zombie {
   }
 }
 function zPalette(seed, type) {
-  const r = seeded(seed * 1000 | 0), sk = ['#8f9a82', '#7d8a74', '#9aa08a', '#8a8f7c', '#a09a86'][Math.floor(r() * 5)];
+  const r = seeded(seed * 1000 | 0), sk = ['#6f7d58', '#7a8460', '#62704f', '#7c7a5c', '#6a7466'][Math.floor(r() * 5)];
   const shirts = ['#4a4038', '#3a4450', '#5a3a3a', '#44503a', '#5a5248', '#2e2e36', '#6a5a4a'], pants = ['#2e3442', '#3a342c', '#2a2a2a', '#45403a'];
-  return { skin: type === 'bloater' ? '#9aa47a' : sk, shirt: shirts[Math.floor(r() * shirts.length)], pants: pants[Math.floor(r() * pants.length)], hair: r() < 0.5 ? '#2a221c' : '#4a4a44', hat: null, zombie: true, bald: r() < 0.3, blood: r(), kind: type };
+  return { skin: type === 'bloater' ? '#7e8a58' : sk, shirt: shirts[Math.floor(r() * shirts.length)], pants: pants[Math.floor(r() * pants.length)], hair: r() < 0.5 ? '#2a221c' : '#4a4a44', hat: null, zombie: true, bald: r() < 0.3, blood: r(), kind: type };
 }
 class Human {
   constructor(type, name, x, y, g) {
@@ -3318,7 +3390,7 @@ class Game {
     h.dead = true; this.stats.turned++;
     const z = new Zombie('fresh', h.x, h.y); z.mem = HT[h.type].mem; z.memName = h.name; z.memText = HT[h.type].memText; z.memJoke = HT[h.type].joke; z.memBoss = h.boss;
     z.memAmmo = { pistol: 10, rifle: 5, shotgun: 4, flamer: 60 }[z.mem] || 0; if (h.boss) { z.maxhp = z.hp = 200; z.memAmmo *= 2; }
-    z.pal = Object.assign({}, h.pal, { zombie: true, turned: true, skin: '#a3ab92', blood: 0.7 }); z.name = h.name; z.face = h.face;
+    z.pal = Object.assign({}, h.pal, { zombie: true, turned: true, skin: '#7f8a66', blood: 0.7 }); z.name = h.name; z.face = h.face;
     this.zs.push(z);
     for (let k = 0; k < 20; k++) this.part('dust', h.x, h.y, 4, { s: rand(40, 140) });
     if (h.turnClaim && !h.turnClaim.host && !h.turnClaim.out) { const p = h.turnClaim; const w = p.wraith; if (w) w.dead = true; this.possess(p, z); }
