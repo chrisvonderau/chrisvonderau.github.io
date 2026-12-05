@@ -5969,7 +5969,7 @@ class Renderer {
         const f = clamp(p.host.hp / p.host.maxhp, 0, 1); c.fillStyle = 'rgba(255,255,255,0.1)'; c.fillRect(bx, by, bw, 7); c.fillStyle = f < 0.3 ? '#e0503a' : p.color; c.fillRect(bx, by, bw * f, 7);
         const z = p.host, pf = z.powerCd > 0 ? clamp(1 - z.powerCd / ({ walker: 6, runner: 4, brute: 2.6, crawler: 3.5, bloater: 99, fresh: 2 }[z.type] || 6), 0, 1) : 1;
         c.font = `600 ${compact ? 9 : 11}px system-ui, sans-serif`; c.fillStyle = pf >= 1 ? '#f0e0ff' : '#8a80a0';
-        const pwr = z.type === 'fresh' ? (z.mem && ['pistol', 'rifle', 'shotgun', 'flamer'].includes(z.mem) ? `B: Memory (${z.memAmmo})` : 'B: Memory') : 'B: ' + ZT[z.type].power;
+        const pwr = z.type === 'fresh' ? (g.memLabel ? 'B: ' + g.memLabel(z) : z.mem && ['pistol', 'rifle', 'shotgun', 'flamer'].includes(z.mem) ? `B: Memory (${z.memAmmo})` : 'B: Memory') : 'B: ' + ZT[z.type].power;
         c.fillText(pwr + (pf >= 1 ? ' ready' : ''), bx, by + (compact ? 19 : 23));
         if (p.chain > 1) { c.textAlign = 'right'; c.fillStyle = '#b8f0a0'; c.fillText('chain x' + p.chain, x + pw - 10, by + (compact ? 19 : 23)); c.textAlign = 'left'; }
       } else if (p.wraith) {
@@ -8262,6 +8262,7 @@ const UI = {
       <tr><td>Aim (humans)</td><td>Right stick</td><td>Mouse</td><td>Auto aim</td></tr>
       <tr><td>Pause</td><td>Start</td><td>Esc or P</td><td>&#10074;&#10074;</td></tr></table>
       <p><b>You do the work.</b> Your pack follows you and never moves on its own. Press <b>RB</b> to send it at the window you are facing, or at a human. The pack can pin a survivor, but only your bite turns them. Tap <b>A</b> as your ring pulses for a <b>PERFECT</b> claw. Leap from body to body quickly for <b>leap chains</b>; in co-op, leap within three seconds of your partner for a <b>tag team</b> bonus.</p>
+      <p><b>Every night</b> brings three goals worth a star each, and a <b>Hunter</b> who stalks you with a rifle. Turned survivors keep a move on <b>B</b>: a cop's flashlight freezes people, a cook throws a cleaver, Santa tosses a present. Survivors fight back now, so watch the ones with bats.</p>
       <p><b>Every night has a twist:</b> a corn maze and a tractor at the farm, a bell tower at the church, jail cells at the precinct, and the fuse box at the mall. Bosses get angry at half health. Earn up to three <b>stars</b> a night to unlock new starting bodies and parasite colors.</p>
       <p><b>Bodies:</b> Runners are fast. Brutes smash boards and shields. Crawlers slip through vents. Bloaters explode, so leave first. Lightning and the UV lamp give away which zombie you are in.</p>
       <p>Rods, chains and lanterns lie around. Either side can use them. Thrown lanterns start fires. The cuckoo clock has opinions.</p></div>`,
@@ -9825,6 +9826,289 @@ if (typeof World3D !== 'undefined') {
     const b = lvl();
     if (this._openMats && this._openLv !== b) { this._openLv = b; for (const m of this._openMats) m.emissiveIntensity = T.open[b] * 0.22; }
     if (!f.z && f.mm && !(e.hurtT > 0) && !(e.turning > 0)) { const L = T.hum[b]; for (const m of f.mm) if (m.emissive) m.emissive.setRGB(L, L * 0.92, L * 0.82); }
+  };
+}
+
+/* ===== Hostile Takeover: six upgrades (Dec 5, pass 4) =====
+   1. Hit feel: a short freeze, screen shake and rumble on PERFECT claws, bites and turns.
+   2. Survivors fight back: bat swingers come out at you, a pinned survivor shoves free, one gets Grandpa's shotgun, funnier barks.
+   3. Three goals each night with a star rating (best stars saved per house).
+   4. The Hunter: one armed survivor stalks your host every night.
+   5. Host powers: cops and guards get a flashlight stun, the cook throws a cleaver, Santa throws a present.
+   6. Music that follows you: quiet while you sneak, louder as your pack grows and the fight starts, a low sting on every bite. */
+{
+  const P = Game.prototype;
+  const me = g => g.players && g.players.find(p => p.role === 'z' && p.ctrl && !p.ai);
+  const mine = z => !!(z && z.host && z.host.ctrl && !z.host.ai);
+
+  /* ---------- 1. hit feel ---------- */
+  P.hitFeel = function (stop, shake, p, lo, hi, ms) {
+    this.hitStop = Math.max(this.hitStop || 0, stop);
+    this.shake = Math.max(this.shake || 0, shake);
+    if (p && p.ctrl) p.ctrl.rumble(lo, hi, ms);
+  };
+  const oUpd = P.update;
+  P.update = function (dt) {
+    const real = dt;
+    if (this.hitStop > 0 && this.state === 'play') { this.hitStop -= dt; dt *= 0.06; }
+    const r = oUpd.call(this, dt);
+    if (this.state === 'play' || this.state === 'over') this.music5(real);
+    if (this.state === 'play' && this.pdOn && this.pdOn()) { this.objTick(dt); this.stalkTick(dt); }
+    return r;
+  };
+  const oBar = P.hitBarricade;
+  P.hitBarricade = function (z, tx, ty, mul) {
+    const r = oBar.call(this, z, tx, ty, mul);
+    if (this._perf && mine(z)) this.hitFeel(0.05, 4, z.host, 0.7, 0.5, 90);
+    return r;
+  };
+
+  /* ---------- 2. survivors fight back: barks ---------- */
+  BARKS.hurt.push('Not the face, Gary!', 'I just got this shirt!', 'Ow! Rude!', 'I bruise like a peach!');
+  BARKS.see.push('Is that... Uncle Ray?', 'Nobody panic! I\'m panicking!', 'Get the good bat!');
+  BARKS.fight = ['Batter up!', 'This is for my lawn!', 'I paid good money for this bat!', 'Not in my house!', 'Swing, batter batter!'];
+  BARKS.free = ['Get OFF me!', 'Personal space!', 'Nope! Nope! Nope!', 'I bench press, you know!'];
+  BARKS.shot = ['Grandpa\'s shotgun! Finally!', 'Two shells. Make \'em count.', 'Who keeps a shotgun in the pantry? Me. I do.'];
+
+  /* hurtHuman: bite feel, music sting, power credit */
+  const oHurt = P.hurtHuman;
+  P.hurtHuman = function (h, dmg, z) {
+    const before = h && !h.dead && !h.turning;
+    const r = oHurt.call(this, h, dmg, z);
+    if (before && mine(z) && this.state === 'play') {
+      const perf = this._perf > 0;
+      this.hitFeel(perf ? 0.08 : 0.035, perf ? 5 : 2.5, z.host, perf ? 0.8 : 0.35, perf ? 0.9 : 0.45, perf ? 140 : 90);
+      this.sting(perf ? 1 : 0);
+      if (h.pinT > this.t) h.pinT = Math.max(h.pinT, this.t + 1.5); // keep them pinned while you work
+    }
+    return r;
+  };
+  const oST = P.startTurning;
+  P.startTurning = function (h, z) {
+    const r = oST.call(this, h, z);
+    if (mine(z) && this.pdOn && this.pdOn()) {
+      this.hitFeel(0.12, 7, z.host, 1, 0.9, 260); this.sting(2);
+      this.stats.myTurns = (this.stats.myTurns || 0) + 1;
+      if (z.powerT != null && this.t - z.powerT < 4) this.stats.powerTurn = 1;
+      if (h === this.bossRef) this.stats.bossTurned = 1;
+      if (h.stalker) { this.stats.hunterTurned = 1; this.message('THE HUNTER IS NOW THE HUNTED', 2.6, true); }
+    }
+    return r;
+  };
+
+  /* pinned survivors shove free if you don't bite them in time; melee survivors come out swinging */
+  const oUH = P.updateHuman;
+  P.updateHuman = function (h, dt, play) {
+    if (play && this.pdOn && this.pdOn() && !h.turning && !h.ctrl && h.pinT && this.t > h.pinT && h.hp <= 2) {
+      h.pinT = 0; h.hp = h.maxhp * 0.3; h.stun = 0; h.barkT = 0; h.panic = 1.5;
+      this.near(h.x, h.y, 70, o => { if (o.kind === 'z' && !o.host) { const a = Math.atan2(o.y - h.y, o.x - h.x); o.vx += Math.cos(a) * 260; o.vy += Math.sin(a) * 260; o.stun = Math.max(o.stun, 0.8); } });
+      this.part('ring', h.x, h.y, 2, { s: 0, vz: 0, life: 0.4, size: 90, col: '255,210,150' });
+      this.addFloat(h.x, h.y - 70, 'SHOVED FREE!', '#ffd9a0', 1.4, 14); this.bark(h, BARKS.free);
+    }
+    return oUH.call(this, h, dt, play);
+  };
+  const oThink = P.humanThink;
+  P.humanThink = function (h) {
+    oThink.call(this, h);
+    if (!(this.pdOn && this.pdOn())) return;
+    if (h.stalker) return this.stalkThink(h);
+    if (h.w.melee && !h.boss && h.hp > h.maxhp * 0.35 && !(h.panic > 0)) {
+      let best = null, bd = 170;
+      for (const p of this.players) { const z = p.role === 'z' && p.host; if (!z || z.dead) continue; const d = dist(z, h); if (d < bd && this.los(h, z)) { bd = d; best = z; } }
+      if (best) {
+        if (h.target !== best) { h.react = Math.min(h.react || 0.3, 0.25); if (Math.random() < 0.5) this.bark(h, BARKS.fight); }
+        h.target = best; h.goal = { x: best.x, y: best.y }; h.path = this.pathfind(h, h.goal); h.repairing = null;
+      }
+    }
+  };
+
+  /* ---------- 3. three goals a night ---------- */
+  const POOL = [
+    { id: 'turn', make: g => { const n = [2, 3, 3, 4][g.o.diff] || 3; return { text: `Turn ${n} survivors with your bite`, ok: () => (g.stats.myTurns || 0) >= n }; } },
+    { id: 'perfect', make: g => { const n = [3, 5, 6, 8][g.o.diff] || 5; return { text: `Land ${n} PERFECT claws`, ok: () => (g.stats.perfect || 0) >= n }; } },
+    { id: 'boss', make: g => ({ text: `Turn ${g.act.boss ? g.act.boss[1] : 'the boss'}`, ok: () => !!g.stats.bossTurned }) },
+    { id: 'early', make: g => ({ text: 'Break in before 1 AM', ok: () => g.breachP != null && g.breachP < 4 / 8.5 }) },
+    { id: 'power', make: g => ({ text: `Turn someone right after a host power (${BTN('b')})`, ok: () => !!g.stats.powerTurn }) },
+    { id: 'hunter', make: g => ({ text: 'Turn the Hunter who stalks you', ok: () => !!g.stats.hunterTurned }) },
+    { id: 'chain', make: g => ({ text: 'Leap through 3 bodies in a row', ok: () => (g.stats.bestChain || 0) >= 3 }) },
+    { id: 'nodie', make: g => ({ text: 'Win without losing a life', ok: () => g.over === 'z' && !g.stats.deaths, end: true }) }
+  ];
+  P.objInit = function () {
+    if (this.objs || !(this.pdOn && this.pdOn()) || this.humansPlayer) return;
+    const pool = POOL.filter(o => o.id !== 'turn' && (o.id !== 'boss' || this.act.boss));
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const pick3 = [POOL[0]].concat(pool.slice(0, 2));
+    if (this.o.diff === 0 && !pick3.some(o => o.id === 'hunter')) pick3[2] = POOL.find(o => o.id === 'hunter'); // Easy: goals you can always reach
+    this.objs = pick3.map(o => Object.assign({ id: o.id, done: false, doneT: 0 }, o.make(this)));
+    this.objShowT = 10;
+  };
+  P.objTick = function (dt) {
+    if (!this.objs) this.objInit(); if (!this.objs) return;
+    this.objShowT = Math.max(0, (this.objShowT || 0) - dt);
+    this._objT = (this._objT || 0) - dt; if (this._objT > 0) return; this._objT = 0.4;
+    for (const o of this.objs) if (!o.done && !o.end && o.ok()) {
+      o.done = true; o.doneT = this.t; this.objShowT = 4;
+      this.message(`GOAL DONE: ${o.text}  ★`, 2.4, true); Audio2.play('latch', 0.6);
+      const p = me(this); if (p && p.ctrl) p.ctrl.rumble(0.4, 0.4, 160);
+    }
+  };
+  P.objStars = function () {
+    if (!this.objs) return null;
+    for (const o of this.objs) if (!o.done && o.end && o.ok()) o.done = true;
+    return this.objs.filter(o => o.done).length;
+  };
+  const oBB = P.breakBarricade;
+  P.breakBarricade = function (tx, ty) { if (this.breachP == null && this.state === 'play') this.breachP = this.dawnP || 0; return oBB.call(this, tx, ty); };
+
+  /* ---------- 4. the Hunter ---------- */
+  const HUNTERS = ['Dale "Deadeye" Pruitt', 'Bo "Trophy" Haskins', 'Merle "Muzzle" Dupree', 'Vance "Two Tags" Coyle'];
+  const HLINES = ['Here, parasite parasite parasite...', 'I\'ve hunted bigger. Well, hairier.', 'My podcast is gonna LOVE this.', 'Hold still. I need this for the wall.', 'I can smell you. Also, I can smell me. Long night.'];
+  P.stalkTick = function (dt) {
+    if (this.stalkDone || this.humansPlayer) return;
+    if (this.t < this.dawnLen * (this.o.diff === 0 ? 0.2 : 0.14)) return;
+    const p = me(this); if (!p || !p.host) return;
+    this.stalkDone = true;
+    let sp = null, bd = -1; for (const s of this.map.spawns) { const d = Math.hypot(s.x - p.host.x, s.y - p.host.y); if (d > 500 && (bd < 0 || d < bd)) { bd = d; sp = s; } }
+    if (!sp) sp = pick(this.map.spawns);
+    const h = new Human('hunter', pick(HUNTERS), sp.x, sp.y, this);
+    h.stalker = true; h.wpnName = 'rifle'; h.w = WPN.rifle; h.mag = WPN.rifle.mag; h.res = WPN.rifle.res; h.melee = false;
+    h.maxhp = h.hp = h.maxhp * [0.8, 1.3, 1.5, 1.7][this.o.diff]; h.spd *= 0.92; h.planks = 0; h.huntBarkT = 6;
+    this.hs.push(h); this.hunterRef = h; if (this.hTotal) this.hTotal++;
+    this.message('A HUNTER IS STALKING YOU', 3, true);
+    this.addFloat(h.x, h.y - 64, pick(HLINES), '#ffd9a0', 3.5, 14);
+    if (!this.cuckooBusy()) this.say('Cuckoo! Oh, it\'s the guy with the podcast. Turn him before he reviews you.');
+    Audio2.play('rifle', 0.4);
+  };
+  P.stalkThink = function (h) {
+    let best = null, bd = 1e9;
+    for (const p of this.players) { const z = p.role === 'z' && p.host; if (!z || z.dead) continue; const d = dist(z, h); if (d < bd) { bd = d; best = z; } }
+    if (!best) return;
+    const see = bd < (h.w.range || 400) && this.los(h, best);
+    if (see) { if (h.target !== best) h.react = Math.max(0.35, this.D.react); h.target = best; }
+    // keep a hunting distance: close in when far, hold when in range
+    const want = see && bd < 230 ? null : { x: best.x, y: best.y };
+    if (want && (!h.goal || Math.hypot(want.x - h.goal.x, want.y - h.goal.y) > 60 || !h.path || !h.path.length)) { h.goal = want; h.path = this.pathfind(h, h.goal); }
+    else if (!want) { h.goal = { x: h.x, y: h.y }; h.path = null; }
+    h.repairing = null; h.panic = 0;
+    h.huntBarkT = (h.huntBarkT || 0) - 0.35;
+    if (h.huntBarkT <= 0 && bd < 600) { h.huntBarkT = rand(9, 14); this.addFloat(h.x, h.y - 60, pick(HLINES), '#ffd9a0', 2.6, 13); }
+  };
+
+  /* ---------- 5. host powers you trigger ---------- */
+  HT.cop.mem = 'flash'; HT.cop.memText = 'remembers the police flashlight (B: blind them, they freeze)';
+  HT.guard.mem = 'flash'; HT.guard.memText = 'remembers the mall-cop flashlight (B: blind them, they freeze)';
+  HT.cook.mem = 'cleaver'; HT.cook.memText = 'remembers the cleaver (B: throw it)';
+  HT.santa.mem = 'gift'; HT.santa.memText = 'remembers the presents (B: toss one, they stop to open it)';
+  const LABEL = { flash: 'Flashlight', cleaver: 'Cleaver throw', gift: 'Toss a present', locks: 'Bust boards', uv: 'UV flash', scream: 'Scream', pistol: 'Pistol', rifle: 'Rifle', shotgun: 'Shotgun', flamer: 'Flamer' };
+  P.memLabel = function (z) { const L = LABEL[z.mem] || 'Memory'; return ['pistol', 'rifle', 'shotgun', 'flamer'].includes(z.mem) ? `${L} (${z.memAmmo})` : L; };
+  const oZP = P.zPower;
+  P.zPower = function (z, p) {
+    if (p && p.ctrl && !p.ai && z.powerCd <= 0) z.powerT = this.t;
+    return oZP.call(this, z, p);
+  };
+  const oMP = P.memPower;
+  P.memPower = function (z, p) {
+    const m = z.mem;
+    if (m === 'flash') {
+      z.powerCd = 5; Audio2.play('latch', 0.7);
+      const a = z.face; let n = 0;
+      for (let k = 0; k < 10; k++) { const aa = a + rand(-0.45, 0.45), s = rand(200, 320); const q = this.part('spark', z.x + Math.cos(a) * 20, z.y + Math.sin(a) * 20, 18, { s: 0, life: 0.35 }); if (q) { q.vx = Math.cos(aa) * s; q.vy = Math.sin(aa) * s; } }
+      this.part('ring', z.x + Math.cos(a) * 90, z.y + Math.sin(a) * 90, 2, { s: 0, vz: 0, life: 0.35, size: 150, col: '255,240,190' });
+      this.near(z.x, z.y, 240, o => { if (o.kind === 'h' && !o.turning && Math.abs(angDiff(a, Math.atan2(o.y - z.y, o.x - z.x))) < 0.6 && this.los(z, o)) { o.stun = Math.max(o.stun, o.boss ? 1 : 2); n++; this.addFloat(o.x, o.y - 50, pick(['My eyes!', 'License and registration?!', 'Turn off your brights!']), '#fff2c0', 1.4); } });
+      if (!n) this.addFloat(z.x, z.y - 50, 'Click. Nobody there.', '#e8e0c8', 1.2);
+      return;
+    }
+    if (m === 'cleaver') {
+      z.powerCd = 3; Audio2.play('leap', 0.6);
+      let a = z.face; const t = this.nearestHumanInCone(z, a, 0.5, 300); if (t) a = Math.atan2(t.y - z.y, t.x - z.x);
+      this.ray(z, z.x + Math.cos(a) * 18, z.y + Math.sin(a) * 18 - 4, a, 300, 34, 60, 'z');
+      for (let k = 0; k < 6; k++) this.part('spark', z.x + Math.cos(a) * 30, z.y + Math.sin(a) * 30, 18, { s: rand(40, 120), life: 0.3 });
+      this.addFloat(z.x, z.y - 54, pick(['THWACK!', 'Order up!', 'Chop chop!']), '#ffe0b0', 1.1, 14);
+      return;
+    }
+    if (m === 'gift') {
+      z.powerCd = 7; Audio2.play('pickup', 0.8);
+      const t = this.nearestHumanInCone(z, z.face, 0.8, 320), at = t || { x: z.x + Math.cos(z.face) * 180, y: z.y + Math.sin(z.face) * 180 };
+      this.part('ring', at.x, at.y, 2, { s: 0, vz: 0, life: 0.6, size: 140, col: '200,40,40' });
+      this.near(at.x, at.y, 140, o => { if (o.kind === 'h' && !o.turning) { o.stun = Math.max(o.stun, o.boss ? 1.2 : 2.6); this.addFloat(o.x, o.y - 50, pick(['Ooh, for me?', 'Socks. Again.', 'Is this... a fruitcake?']), '#ffd0d0', 1.6); } });
+      return;
+    }
+    return oMP.call(this, z, p);
+  };
+
+  /* ---------- 6. music that follows you ---------- */
+  P.sting = function (k) {
+    if (!Audio2.ok || !Audio2.mus) return;
+    if (k >= 2) { [146.8, 174.6, 220].forEach((f, i) => Audio2.tone(f, 1.1, 'triangle', 0.075, i * 0.03, null, 0.01, Audio2.mus)); Audio2.tone(73.4, 1.2, 'sine', 0.2, 0, 55, 0.005, Audio2.mus); }
+    else Audio2.tone(k ? 98 : 82, 0.22, 'sine', k ? 0.16 : 0.1, 0, 55, 0.005, Audio2.mus);
+  };
+  P.music5 = function (dt) {
+    if (!(this.pdOn && this.pdOn()) || typeof UI === 'undefined' || UI.game !== this) return;
+    const p = me(this), e = p && (p.host || p.wraith);
+    let target = 0.15;
+    if (e) {
+      let nh = 0; this.near(e.x, e.y, 300, o => { if (o.kind === 'h' && !o.turning) nh++; });
+      const pack = this.packCount ? this.packCount() / Math.max(1, this.packCap()) : 0;
+      const fight = p.host && p.host.lastAtk != null && this.t - p.host.lastAtk < 2.5 ? 0.2 : 0;
+      const seen = p.host && p.host.spotted > 0 ? 0.2 : 0;
+      target = 0.05 + pack * 0.35 + Math.min(3, nh) * 0.12 + fight + seen + (this.dawnP > 0.85 ? 0.2 : 0) + (this.ws.length ? 0.15 : 0);
+    }
+    if (this.state === 'over') target = 0.1;
+    this._mi = lerp(this._mi == null ? Audio2.intensity : this._mi, clamp(target, 0, 1), Math.min(1, dt * 1.2));
+    Audio2.intensity = this._mi;
+    if (Audio2.mus) Audio2.mus.gain.value = Save.d.music * 0.55 * (0.55 + 0.45 * this._mi);
+  };
+  const oEnd = UI.endGame;
+  UI.endGame = function () { const r = oEnd.apply(this, arguments); if (Audio2.setVol) Audio2.setVol(); return r; };
+
+  /* ---------- hookups: init, Grandpa's shotgun, HUD, results ---------- */
+  const oPI = P.postInit;
+  P.postInit = function (opt) {
+    const r = oPI ? oPI.call(this, opt) : undefined;
+    if (this.pdOn && this.pdOn() && !this.humansPlayer) {
+      const c = this.hs.filter(h => !h.boss && h.w.melee);
+      if (c.length > 1) { const h = pick(c); h.wpnName = 'shotgun'; h.w = WPN.shotgun; h.mag = 2; h.res = 2; h.melee = false; h.barkT = 0; this.bark(h, BARKS.shot); }
+      this.objInit();
+    }
+    return r;
+  };
+
+  const R = Renderer.prototype, oDS = R.drawScreen;
+  R.drawScreen = function (c) {
+    oDS.call(this, c);
+    const g = this.g; if (g.attract || g.state !== 'play' || !g.objs) return;
+    const dpr = this.dpr, W = this.cw / dpr, H = this.ch / dpr, compact = W < 640;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const shown = g.players.filter(p => !p.ai || (p.role === 'z' && g.o.friend)).length;
+    const xR = W - 10 - (W >= 760 ? 48 : 0);
+    let y = 10 + (shown > 1 ? (compact ? 50 : 62) + 8 : 0) + (W < 760 ? 46 : 0);
+    const done = g.objs.filter(o => o.done).length, stars = '★'.repeat(done) + '☆'.repeat(g.objs.length - done);
+    const fs = compact ? 10 : 12;
+    c.textAlign = 'right';
+    if (g.objShowT > 0) {
+      c.font = `700 ${fs}px system-ui, sans-serif`;
+      const w = Math.max(...g.objs.map(o => c.measureText('✓ ' + o.text).width)) + 22, lh = fs + 8, hgt = lh * (g.objs.length + 1) + 8;
+      c.globalAlpha = Math.min(1, g.objShowT * 2);
+      c.fillStyle = 'rgba(10,8,18,0.72)'; this.rr(c, xR - w, y, w, hgt, 9); c.fill(); c.strokeStyle = 'rgba(255,214,120,0.35)'; c.lineWidth = 1; c.stroke();
+      c.fillStyle = '#ffd878'; c.fillText(`TONIGHT'S GOALS  ${stars}`, xR - 10, y + lh);
+      g.objs.forEach((o, i) => { c.fillStyle = o.done ? '#b8f0a0' : '#ece4f4'; c.fillText((o.done ? '✓ ' : '• ') + o.text, xR - 10, y + lh * (i + 2)); });
+      c.globalAlpha = 1;
+    } else {
+      c.font = `800 ${fs}px system-ui, sans-serif`; const txt = `GOALS ${stars}`, w = c.measureText(txt).width + 18;
+      c.fillStyle = 'rgba(10,8,18,0.6)'; this.rr(c, xR - w, y, w, fs + 12, 8); c.fill();
+      c.fillStyle = '#ffd878'; c.fillText(txt, xR - 9, y + fs + 3);
+    }
+  };
+
+  const oStats = UI.statsHtml;
+  UI.statsHtml = function (g) {
+    const base = oStats.call(this, g);
+    const n = g.objStars ? g.objStars() : null; if (n == null) return base;
+    const key = 'a' + (g.actIdx || 0) + (g.endlessLevel ? 'e' : '');
+    Save.d.stars = Save.d.stars || {}; if (!g._starsSaved) { g._starsSaved = true; if (n > (Save.d.stars[key] || 0)) { Save.d.stars[key] = n; Save.save(); } }
+    const best = Save.d.stars[key] || n;
+    const list = g.objs.map(o => `<div style="color:${o.done ? '#b8f0a0' : '#a89ab8'}">${o.done ? '★' : '☆'} ${o.text}</div>`).join('');
+    return `<div class="stars" style="margin:8px 0 10px;text-align:center"><div style="font-size:30px;color:#ffd060;letter-spacing:6px">${'★'.repeat(n)}<span style="color:#55506a">${'★'.repeat(3 - n)}</span></div><div style="font-size:13px;line-height:1.6">${list}</div><div class="hint" style="font-size:12px">Best on this house: ${'★'.repeat(best)}${'☆'.repeat(3 - best)}</div></div>` + base;
   };
 }
 
