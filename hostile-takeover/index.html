@@ -9482,7 +9482,7 @@ if (typeof World3D !== 'undefined') {
       f.outl.on(true); const pu = 0.5 + Math.sin(t * 5) * 0.5;
       f.outl.mat.opacity = 0.75 + pu * 0.25; f.outl.xmat.opacity = 0.45 + pu * 0.2;
       if (!f.mHurt) { const c = f.outl.c; for (const m of f.mm) if (m.emissive && !m.emissiveMap) m.emissive.setRGB(c.r * (0.1 + pu * 0.12), c.g * (0.1 + pu * 0.12), c.b * (0.1 + pu * 0.12)); f.mGlow = true; }
-      if (f.vein) f.vein.value = 1.6 + pu * 0.8;
+      if (f.vein) f.vein.value = 1.0 + pu * 0.45;
     } else {
       if (f.outl) f.outl.on(false);
       if (f.mGlow && !f.mHurt) { f.mGlow = false; for (const m of f.mm) if (m.emissive && !m.emissiveMap) m.emissive.setRGB(0, 0, 0); }
@@ -9498,7 +9498,10 @@ if (typeof World3D !== 'undefined') {
     const mat = new THREE.MeshBasicMaterial({ color: c, side: THREE.BackSide, skinning: true, fog: false, transparent: true, opacity: 0.9, depthWrite: false });
     mat.onBeforeCompile = sh => { sh.uniforms.uOut = { value: th }; sh.vertexShader = 'uniform float uOut;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * uOut;'); };
     mat.customProgramCacheKey = () => 'outl' + th.toFixed(5);
-    const xmat = new THREE.MeshBasicMaterial({ color: c, skinning: true, fog: false, transparent: true, opacity: 0.5, depthWrite: false, depthFunc: THREE.GreaterDepth });
+    const xmat = new THREE.MeshBasicMaterial({ color: c, skinning: true, fog: false, transparent: true, opacity: 0.5, depthWrite: false, depthFunc: THREE.GreaterDepth , stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.KeepStencilOp });
+    // the body marks the stencil where it is visible, so the see-through silhouette only shows where something hides it
+    for (const m of f.mm) { m.stencilWrite = true; m.stencilRef = 1; m.stencilFunc = THREE.AlwaysStencilFunc; m.stencilZPass = THREE.ReplaceStencilOp; }
+    mat.stencilWrite = true; mat.stencilRef = 1; mat.stencilFunc = THREE.NotEqualStencilFunc; mat.stencilZPass = THREE.KeepStencilOp;
     for (const m of skins) {
       for (const [mt, ro] of [[mat, 1], [xmat, 6]]) { const o = new THREE.SkinnedMesh(m.geometry, mt); o.bind(m.skeleton, m.bindMatrix); o.position.copy(m.position); o.quaternion.copy(m.quaternion); o.scale.copy(m.scale); o.frustumCulled = false; o.renderOrder = ro; o.userData.fig = true; m.parent.add(o); list.push(o); }
     }
