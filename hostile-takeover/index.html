@@ -8257,11 +8257,11 @@ const UI = {
       <tr><td>Leap / Reload</td><td>X or LB</td><td>Space or K</td><td>LEAP</td></tr>
       <tr><td>Host power / Board up</td><td>B or LT</td><td>L or right click</td><td>POWER</td></tr>
       <tr><td>Grab / throw</td><td>Y</td><td>E</td><td>GRAB</td></tr>
-      <tr><td>Send the horde</td><td>RB</td><td>F or middle click</td><td>HORDE</td></tr>
+      <tr><td>Send your pack</td><td>RB</td><td>F or middle click</td><td>HORDE</td></tr>
       <tr><td>Use tractor, bell, cells, fuse box</td><td>Y (stand next to it)</td><td>E</td><td>GRAB</td></tr>
       <tr><td>Aim (humans)</td><td>Right stick</td><td>Mouse</td><td>Auto aim</td></tr>
       <tr><td>Pause</td><td>Start</td><td>Esc or P</td><td>&#10074;&#10074;</td></tr></table>
-      <p><b>Lead the horde.</b> Zombies near you go into a frenzy and rip through boards. Press <b>RB</b> to send every zombie near you at the window you are facing, or at a human. Leap from body to body quickly for <b>leap chains</b>; in co-op, leap within three seconds of your partner for a <b>tag team</b> bonus.</p>
+      <p><b>You do the work.</b> Your pack follows you and never moves on its own. Press <b>RB</b> to send it at the window you are facing, or at a human. The pack can pin a survivor, but only your bite turns them. Tap <b>A</b> as your ring pulses for a <b>PERFECT</b> claw. Leap from body to body quickly for <b>leap chains</b>; in co-op, leap within three seconds of your partner for a <b>tag team</b> bonus.</p>
       <p><b>Every night has a twist:</b> a corn maze and a tractor at the farm, a bell tower at the church, jail cells at the precinct, and the fuse box at the mall. Bosses get angry at half health. Earn up to three <b>stars</b> a night to unlock new starting bodies and parasite colors.</p>
       <p><b>Bodies:</b> Runners are fast. Brutes smash boards and shields. Crawlers slip through vents. Bloaters explode, so leave first. Lightning and the UV lamp give away which zombie you are in.</p>
       <p>Rods, chains and lanterns lie around. Either side can use them. Thrown lanterns start fires. The cuckoo clock has opinions.</p></div>`,
@@ -9630,6 +9630,154 @@ if (typeof World3D !== 'undefined') {
       }
     }
     if (mine && f.rider && f.rider.aura) f.rider.aura.material.opacity = 0.16 + Math.sin(t * 5) * 0.05;
+  };
+}
+
+/* ===== Hostile Takeover: you do the work (Dec 5, pass 2) =====
+   When a person plays the parasite:
+   1. The horde is a small pack that follows you. It never breaks boards on its own; it only storms a window when you send it (RB).
+   2. The pack can pin a survivor, but only a parasite's bite finishes them. No survivor turns without you.
+   3. Timed claws: tap A as your ring pulses for a PERFECT hit (bigger damage, streaks). Holding A is the slow way.
+   4. Tighter camera and fewer bodies on screen. */
+{
+  const P = Game.prototype;
+  P.pdOn = function () {
+    if (this._pd != null) return this._pd;
+    if (this.attract || !this.players || !this.players.length) return false;
+    return (this._pd = this.o.mode !== 'humans' && this.players.some(p => p.role === 'z' && p.ctrl));
+  };
+
+  /* ---------- 1. a small pack ---------- */
+  P.packCap = function () {
+    const two = this.players.filter(p => p.role === 'z').length > 1;
+    return ([7, 6, 5, 5][this.o.diff] || 6) + Math.min(2, this.act.id || 0) + (two ? 2 : 0);
+  };
+  P.packCount = function () { let n = 0; for (const z of this.zs) if (!z.dead && !z.host) n++; return n; };
+  const oSpawn = P.spawnZombie, oSPH = P.spawnPlayerHost, oPI = P.postInit;
+  P.spawnZombie = function (type, sp) {
+    if (this.pdOn() && !this._pdAllow && this.packCount() >= this.packCap()) return null;
+    return oSpawn.call(this, type, sp);
+  };
+  P.spawnPlayerHost = function (p, first) { this._pdAllow = true; try { return oSPH.call(this, p, first); } finally { this._pdAllow = false; } };
+  P.postInit = function (opt) {
+    this._pdAllow = true; let r; try { r = oPI && oPI.call(this, opt); } finally { this._pdAllow = false; }
+    if (this.pdOn() && this.tipQueue) this.tipQueue = this.tipQueue.map(t => /horde only goes wild/.test(t) ? `Your pack follows you. Press ${typeof BTN === 'function' ? BTN('c') : 'RB'} to send them at a window. They never move without you.` : t);
+    if (this.pdOn() && this.tipQueue && !this.guide) this.tipQueue.push(`Tap ${typeof BTN === 'function' ? BTN('a') : 'A'} as your ring pulses for a PERFECT claw. Only your bite turns a survivor.`);
+    return r;
+  };
+
+  // the pack shadows the nearest parasite; it only fights a human right next to it
+  const oAI = P.aiZombie;
+  P.aiZombie = function (z, dt) {
+    if (!this.pdOn() || z.cmdT > 0 || z.stun > 0) return oAI.call(this, z, dt);
+    const h = this.nearestHuman(z, 80);
+    if (h && this.los(z, h, false)) return oAI.call(this, z, dt);
+    let lead = null, ld = 1e9;
+    for (const p of this.players) { if (p.role !== 'z') continue; const e = p.host || p.wraith || p.lastSeen; if (!e) continue; const d = Math.hypot(e.x - z.x, e.y - z.y); if (d < ld) { ld = d; lead = e; } }
+    if (!lead) { z.vx *= 0.9; z.vy *= 0.9; return; }
+    const ang = (z.seed || 0) % 6.283, rad = 70 + ((z.seed || 0) % 50);
+    const tx = lead.x + Math.cos(ang) * rad, ty = lead.y + Math.sin(ang) * rad * 0.8, d = Math.hypot(tx - z.x, ty - z.y);
+    if (d < 26) { z.vx *= 0.85; z.vy *= 0.85; return; }
+    if (!this.clearWalk(z, { x: tx, y: ty })) return oAI.call(this, z, dt); // route around walls (boards are left alone, see below)
+    const a = Math.atan2(ty - z.y, tx - z.x); let sp = this.zSpeed(z) * (d > 260 ? 1.15 : d < 80 ? 0.6 : 0.9);
+    let vx = Math.cos(a) * sp, vy = Math.sin(a) * sp;
+    this.near(z.x, z.y, 40, o => { if (o !== z && o.kind === 'z') { const dx = z.x - o.x, dy = z.y - o.y, dd = Math.hypot(dx, dy) || 1; if (dd < z.r + o.r) { vx += dx / dd * 60; vy += dy / dd * 60; } } });
+    z.vx = lerp(z.vx, vx, dt * 4); z.vy = lerp(z.vy, vy, dt * 4); z.face = lerp(z.face, z.face + angDiff(z.face, a), dt * 6);
+  };
+
+  // boards: the pack only breaks them when sent; your own claws hit harder
+  const oBar = P.hitBarricade;
+  P.hitBarricade = function (z, tx, ty, mul = 1) {
+    if (this.pdOn()) {
+      if (!z.host && !(z.cmdT > 0)) { z.atkCd = Math.max(z.atkCd, 0.8); return; }
+      if (z.host && z.host.ctrl) mul *= 1.3;
+    }
+    if (this._perf) mul *= this._perf;
+    return oBar.call(this, z, tx, ty, mul);
+  };
+
+  /* ---------- 2. only your bite finishes them ---------- */
+  const oHurt = P.hurtHuman;
+  P.hurtHuman = function (h, dmg, z) {
+    if (this._perf) dmg *= this._perf;
+    if (this.pdOn() && h && !h.dead && !h.turning && !(z && z.host) && h.hp - dmg < 1) {
+      dmg = Math.max(0, h.hp - 1);
+      if (!(h.pinT > this.t)) { h.pinT = this.t + 3.5; h.stun = Math.max(h.stun || 0, 1.4); this.addFloat(h.x, h.y - 56, 'PINNED! Bite them!', '#ffc83c', 1.6, 14); }
+    }
+    return oHurt.call(this, h, dmg, z);
+  };
+
+  // the computer friend only rallies the pack when it is near you, and less often
+  const oUP = P.updatePlayer;
+  P.updatePlayer = function (p, dt, play) {
+    if (!(this.pdOn() && p.ai && p.role === 'z' && p.aiCmdT != null)) return oUP.call(this, p, dt, play);
+    if (p.aiCmdT <= dt + 0.02) { const me = this.players.find(q => q.ctrl && q.role === 'z' && q.host); if (!me || !p.host || dist(me.host, p.host) > 450) p.aiCmdT = 3; }
+    const before = p.aiCmdT, r = oUP.call(this, p, dt, play);
+    if (p.aiCmdT > before + 1) p.aiCmdT *= 1.6;
+    return r;
+  };
+
+  /* ---------- 3. timed claws ---------- */
+  const oCH = P.controlHost, oZA = P.zAttack, oUZ = P.updateZombie;
+  P.controlHost = function (p, z, s, dt) {
+    if (this.pdOn() && p.ctrl && s) {
+      this._press = !!s.attackP;
+      if (s.attackP && z.atkCd > 0.12) z.early = this.t; // jumped the beat
+    }
+    try { return oCH.call(this, p, z, s, dt); } finally { this._press = false; }
+  };
+  P.zAttack = function (z, p) {
+    if (!(this.pdOn() && p && p.ctrl) || z.atkCd > 0) return oZA.call(this, z, p);
+    const late = this.t - (z.readyAt ?? -9), rhythm = z.lastAtk != null && this.t - z.lastAtk < 2.6;
+    const perfect = this._press && rhythm && late >= -0.02 && late < 0.24 && !(this.t - (z.early ?? -9) < 0.3);
+    if (perfect) { z.streak = Math.min(4, (z.streak || 0) + 1); this._perf = 1.5 + 0.2 * z.streak; } else z.streak = 0;
+    let r; try { r = oZA.call(this, z, p); } finally { this._perf = 0; }
+    z.lastAtk = this.t; z.readyAt = this.t + Math.max(0, z.atkCd); z.beatDone = false;
+    if (perfect) {
+      p.ctrl.rumble(0.6, 0.6, 90); Audio2.play('latch', 0.5);
+      this.part('ring', z.x, z.y, 2, { s: 0, vz: 0, life: 0.35, size: 90, col: p.colRGB });
+      this.addFloat(z.x, z.y - 64, z.streak > 1 ? `PERFECT x${z.streak}` : 'PERFECT', p.color, 0.9, 15);
+      this.stats.perfect = (this.stats.perfect || 0) + 1;
+    }
+    return r;
+  };
+  // the beat: a light tick and a ring pulse the moment your next claw is ready
+  P.updateZombie = function (z, dt, play) {
+    const r = oUZ.call(this, z, dt, play);
+    const p = z.host;
+    if (p && p.ctrl && this.pdOn() && !z.beatDone && z.readyAt != null && this.t >= z.readyAt && this.t - z.lastAtk < 2.6) {
+      z.beatDone = true; p.ctrl.rumble(0.12, 0, 40);
+      this.part('ring', z.x, z.y, 2, { s: 0, vz: 0, life: 0.24, size: 56, col: p.colRGB });
+    }
+    return r;
+  };
+  if (P.guideSteps) {
+    const oGS = P.guideSteps;
+    P.guideSteps = function () {
+      const S = oGS.call(this);
+      if (this.pdOn() && S[1]) S[1].text = `Claw the boards: tap ${BTN('a')} each time your ring pulses`;
+      if (this.pdOn() && S[2]) S[2].text = `Your pack waits for you. Send them at a window: ${BTN('c')}`;
+      return S;
+    };
+  }
+
+  /* ---------- 4. tighter camera ---------- */
+  const oCF = P.camFrame;
+  if (oCF) P.camFrame = function (dt) {
+    if (!this.pdOn()) return oCF.call(this, dt);
+    const keep = this.camZ; this.camZ = (keep || 1) * 1.22;
+    try { return oCF.call(this, dt); } finally { this.camZ = keep; }
+  };
+
+  // spotlight pulse on the 3D aura at the beat
+  const W = World3D.prototype, oPose = W.poseFig;
+  W.poseFig = function (f, e, dt, t) {
+    oPose.call(this, f, e, dt, t);
+    const p = e && e.host;
+    if (p && p.ctrl && f.rider && f.rider.aura && e.readyAt != null) {
+      const g = this.g, k = g.t - e.readyAt;
+      if (k >= 0 && k < 0.24 && g.t - e.lastAtk < 2.6) f.rider.aura.material.opacity = 0.42 * (1 - k / 0.24) + 0.16;
+    }
   };
 }
 
