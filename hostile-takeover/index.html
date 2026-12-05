@@ -9963,9 +9963,15 @@ if (typeof World3D !== 'undefined') {
   /* ---------- 4. the Hunter ---------- */
   const HUNTERS = ['Dale "Deadeye" Pruitt', 'Bo "Trophy" Haskins', 'Merle "Muzzle" Dupree', 'Vance "Two Tags" Coyle'];
   const HLINES = ['Here, parasite parasite parasite...', 'I\'ve hunted bigger. Well, hairier.', 'My podcast is gonna LOVE this.', 'Hold still. I need this for the wall.', 'I can smell you. Also, I can smell me. Long night.'];
-  P.stalkTick = function (dt) {
+  const oCE = P.checkEnd;
+  P.checkEnd = function (dt) {
+    // the Hunter always shows up: if the house falls before he arrives, he arrives now
+    if (!this.stalkDone && !this.humansPlayer && this.pdOn && this.pdOn() && !this.bossPending && !this.hs.some(h => !h.dead)) this.stalkTick(0, true);
+    return oCE.call(this, dt);
+  };
+  P.stalkTick = function (dt, force) {
     if (this.stalkDone || this.humansPlayer) return;
-    if (this.t < this.dawnLen * (this.o.diff === 0 ? 0.2 : 0.14)) return;
+    if (!force && this.t < this.dawnLen * (this.o.diff === 0 ? 0.2 : 0.14)) return;
     const p = me(this); if (!p || !p.host) return;
     this.stalkDone = true;
     let sp = null, bd = -1; for (const s of this.map.spawns) { const d = Math.hypot(s.x - p.host.x, s.y - p.host.y); if (d > 500 && (bd < 0 || d < bd)) { bd = d; sp = s; } }
