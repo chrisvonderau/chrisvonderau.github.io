@@ -10303,7 +10303,7 @@ if (typeof UI !== 'undefined') {
   };
 }
 
-/* ===== polish7: button prompts, Easy safety net, stuck hints, turn combos, pizza guy ===== */
+/* ===== polish7: button prompts, stuck hints, turn combos, pizza guy ===== */
 {
   const P = Game.prototype;
   const helpMode = () => Save.d.btnHelp || 'auto'; // auto | always | off
@@ -10315,7 +10315,6 @@ if (typeof UI !== 'undefined') {
   Object.assign(CUCKOO, {
     stuckH: ['Cuckoo! The humans are over THERE. Follow my arrow, champ.', 'Cuckoo! Snacks this way. The arrow knows.', 'Cuckoo! I see a survivor. Big arrow. Can\'t miss it.'],
     stuckB: ['Cuckoo! That window is begging for it. Follow my arrow.', 'Cuckoo! Boards are weak over there. Claw them, or send your pack.', 'Cuckoo! Window, arrow, claws. Simple as that.'],
-    saved: ['Cuckoo! Caught you. Easy mode has a safety net.', 'Cuckoo! Nearly a puddle. I gave you a nudge.'],
     combo: ['Cuckoo! Two at once? Show-off.', 'Cuckoo! It\'s a party and everyone\'s invited.', 'Cuckoo! I\'m running out of clapping hands.'],
     pizza: ['Cuckoo! Did somebody order a large pepperoni... to a siege?', 'Cuckoo! Pizza\'s here. Thirty minutes or he\'s yours.']
   });
@@ -10325,15 +10324,6 @@ if (typeof UI !== 'undefined') {
   const oUpd = P.update;
   P.update = function (dt) {
     const play = this.state === 'play' && !this.attract;
-    if (play) {
-      // Easy safety net: leap for him a split second before the body drops
-      if (this.o.diff === 0) for (const p of this.players) {
-        const z = p.host; if (!z || !p.ctrl || p.ai || !(z.collapse > 0) || z.collapse > 0.22) continue;
-        const best = p.best || this.bestTarget(p, z, null); if (!best) continue;
-        p.best = best; this.tryLeap(p, z, null); this.addFloat(z.x, z.y - 60, 'SAVED YOU!', '#9ef0ff', 1.6, 16);
-        this.p7saved = (this.p7saved || 0) + 1; if (this.p7saved <= 2 && !this.cuckooBusy()) this.say(CUCKOO.saved[this.p7saved - 1], 4);
-      }
-    }
     const out = oUpd.call(this, dt);
     if (!play || this.state !== 'play') { this.p7prompts = null; return out; }
     // button prompts
@@ -10362,7 +10352,7 @@ if (typeof UI !== 'undefined') {
     if (p.wraith) return { k: 'x', text: 'Lock on to a body' };
     const z = p.host; if (!z) return null;
     const frac = z.hp / z.maxhp;
-    if ((z.collapse > 0 || frac < 0.3) && p.best) return { k: 'x', text: z.collapse > 0 ? 'LEAP NOW!' : 'Body failing: LEAP!', urgent: true };
+    if ((z.collapse > 0 || frac < 0.22) && p.best) return { k: 'x', text: z.collapse > 0 ? 'LEAP NOW!' : 'Body failing: LEAP!', urgent: true };
     let pin = null, near = null, nd = 95;
     this.near(z.x, z.y, 120, o => { if (o.kind !== 'h' || o.dead || o.turning) return; const d = dist(o, z); if ((o.pinT > this.t || o.stun > 0.3) && d < 110) pin = o; if (d < nd) { nd = d; near = o; } });
     if (pin) return { k: 'a', text: 'BITE them!', urgent: true };
