@@ -30,6 +30,7 @@ html,body{margin:0;height:100%;background:#07060a;overflow:hidden;touch-action:n
 .tb.a{right:0;bottom:58px;background:radial-gradient(circle at 40% 35%,#5fa35a,#1f4a1c)}
 .tb.x{right:116px;bottom:58px;background:radial-gradient(circle at 40% 35%,#5a7ed0,#1b2f63)}
 .tb.y{right:58px;bottom:116px;background:radial-gradient(circle at 40% 35%,#c9a63a,#5a4510)}
+.tb.c{right:150px;bottom:150px;width:58px;height:58px;font-size:10px;background:radial-gradient(circle at 40% 35%,#9a6ad8,#3a1a6a)}
 .tb.b{right:58px;bottom:0;background:radial-gradient(circle at 40% 35%,#c4544a,#5a1612)}
 #pausebtn{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:40px;height:40px;border-radius:10px;background:rgba(12,10,18,.6);border:1px solid rgba(255,255,255,.18);color:#ddd;display:none;align-items:center;justify-content:center;text-align:center;line-height:40px;font-size:14px;z-index:6;cursor:pointer}
 #menu{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 28px));max-height:calc(100% - 28px);overflow-y:auto;box-sizing:border-box;padding:22px 24px 18px;background:linear-gradient(180deg,rgba(16,10,18,.9),rgba(8,6,10,.93));border:1px solid rgba(160,60,60,.35);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.7),0 0 0 1px rgba(0,0,0,.6) inset;display:none;z-index:10;touch-action:pan-y;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
@@ -62,6 +63,11 @@ table.stats td:last-child{text-align:right;font-weight:700}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(20,14,24,.92);border:1px solid rgba(255,255,255,.15);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .3s;z-index:20;pointer-events:none;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
 @media (max-height:480px){#menu{padding:12px 16px}.logo h1{font-size:38px}.logo{margin:0 0 8px}.it{padding:8px 12px}h2{font-size:22px}#tbtns{transform:scale(.85);transform-origin:bottom right}}
+.score{text-align:center;font-size:26px;font-weight:900;letter-spacing:2px;color:#ffe070;margin:4px 0 2px;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+.stars{text-align:center;font-size:34px;margin:2px 0 0;letter-spacing:6px}
+.stars span{color:rgba(255,255,255,.18)}
+.stars .on{color:#ffd23c;text-shadow:0 0 12px rgba(255,200,60,.7)}
+.unlock{text-align:center;font-weight:800;color:#c8f0a0;background:rgba(80,140,40,.18);border:1px solid rgba(160,230,110,.35);border-radius:10px;padding:6px 10px;margin:6px 0}
 
 </style>
 </head>
@@ -75,6 +81,7 @@ table.stats td:last-child{text-align:right;font-weight:700}
   <div class="tb y" data-b="y"><i>GRAB</i></div>
   <div class="tb x" data-b="x"><i>LEAP</i></div>
   <div class="tb a" data-b="a"><i>CLAW</i></div>
+  <div class="tb c" data-b="c"><i>HORDE</i></div>
 </div>
 <div id="pausebtn" title="Pause">&#10074;&#10074;</div>
 <div id="menu"></div>
@@ -4261,8 +4268,8 @@ const Input = {
     addEventListener('blur', () => { this.keys = {}; });
     const cv = document.getElementById('game');
     cv.addEventListener('mousemove', e => { this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.lastMove = performance.now(); });
-    cv.addEventListener('mousedown', e => { if (e.button === 0) this.mouse.l = true; if (e.button === 2) this.mouse.r = true; Audio2.unlock(); });
-    addEventListener('mouseup', e => { if (e.button === 0) this.mouse.l = false; if (e.button === 2) this.mouse.r = false; });
+    cv.addEventListener('mousedown', e => { if (e.button === 0) this.mouse.l = true; if (e.button === 2) this.mouse.r = true; if (e.button === 1) { this.mouse.m = true; e.preventDefault(); } Audio2.unlock(); });
+    addEventListener('mouseup', e => { if (e.button === 0) this.mouse.l = false; if (e.button === 2) this.mouse.r = false; if (e.button === 1) this.mouse.m = false; });
     cv.addEventListener('contextmenu', e => e.preventDefault());
     // touch: virtual stick on left half; buttons are DOM elements
     const tz = document.getElementById('touchzone');
@@ -4343,7 +4350,8 @@ class Control {
       if (mx || my) { s.mx = mx; s.my = my; }
       const ax = dz(p.axes[2] || 0), ay = dz(p.axes[3] || 0);
       if (Math.hypot(ax, ay) > 0.35) { s.ax = ax; s.ay = ay; s.aim = true; }
-      if (Input.padBtn(p, 0) || Input.padBtn(p, 7) || Input.padBtn(p, 5)) s.attack = true;
+      if (Input.padBtn(p, 0) || Input.padBtn(p, 7)) s.attack = true;
+      if (Input.padBtn(p, 5)) s.cmd = true;
       if (Input.padBtn(p, 2) || Input.padBtn(p, 4)) s.jump = true;
       if (Input.padBtn(p, 1) || Input.padBtn(p, 6)) s.power = true;
       if (Input.padBtn(p, 3)) s.grab = true;
@@ -4359,6 +4367,7 @@ class Control {
       if (K.KeyK || K.Space) s.jump = true;
       if (K.KeyL || Input.mouse.r) s.power = true;
       if (K.KeyE || K.KeyI) s.grab = true;
+      if (K.KeyF || Input.mouse.m) s.cmd = true;
       if (K.KeyR) s.reload = true;
       if (K.KeyQ) s.uv = true;
       if (K.Escape || K.KeyP) s.pause = true;
@@ -4375,13 +4384,14 @@ class Control {
       if (K.Period || K.Numpad2) s.jump = true;
       if (K.Slash || K.Numpad3) s.power = true;
       if (K.KeyM || K.Numpad0) s.grab = true;
+      if (K.KeyN || K.Numpad4) s.cmd = true;
       if (K.Period || K.Numpad2) s.reload = true;
       if (K.Semicolon) s.uv = true;
     };
     const useTouch = () => {
       const t = Input.touch;
       if (t.stick) { let dx = t.stick.x - t.stick.ox, dy = t.stick.y - t.stick.oy; const m = Math.hypot(dx, dy); if (m > 8) { s.mx = dx / Math.max(m, 45); s.my = dy / Math.max(m, 45); } }
-      if (t.btn.a) s.attack = true; if (t.btn.x) { s.jump = true; s.reload = true; } if (t.btn.b) s.power = true; if (t.btn.y) s.grab = true;
+      if (t.btn.a) s.attack = true; if (t.btn.x) { s.jump = true; s.reload = true; } if (t.btn.b) s.power = true; if (t.btn.y) s.grab = true; if (t.btn.c) s.cmd = true;
     };
     if (this.type === 'merged') { useKb1(); useTouch(); Input.pads.forEach(p => usePad(p)); }
     else if (this.type === 'kb1') { useKb1(); useTouch(); }
@@ -4389,7 +4399,7 @@ class Control {
     else usePad(this.padObj());
     s.mx = clamp(s.mx, -1, 1); s.my = clamp(s.my, -1, 1);
     // edges
-    for (const k of ['attack', 'jump', 'power', 'grab', 'reload', 'uv', 'pause']) s[k + 'P'] = s[k] && !this.prev[k];
+    for (const k of ['attack', 'jump', 'power', 'grab', 'reload', 'uv', 'pause', 'cmd']) s[k + 'P'] = s[k] && !this.prev[k];
     this.prev = s; this.s = s;
     return s;
   }
@@ -4504,9 +4514,15 @@ const Audio2 = {
   // dark synth score: D minor, slow; intensity adds pulse + toms
   chords: [[50, 53, 57], [46, 50, 53], [48, 52, 55], [45, 49, 52]],
   mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); },
+  mhit(when, dur, f, type, vol) {
+    const c = this.ctx, t = c.currentTime + when, s = c.createBufferSource(); s.buffer = this.noiseBuf;
+    const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = 1.2;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(fl); fl.connect(g); g.connect(this.mus); s.start(t, Math.random()); s.stop(t + dur + 0.02);
+  },
   updateMusic() {
     if (!this.ok || !this.musicOn) return;
-    const c = this.ctx, spb = 60 / 72 / 2; // eighth notes at 72 bpm
+    const c = this.ctx, spb = 60 / (72 + 26 * (this.fall || 0)) / 2; // eighth notes, 72 bpm rising to ~98 as the house falls
     while (this.nextBeat < c.currentTime + 0.25) {
       const t0 = this.nextBeat - c.currentTime, st = this.step, bar = Math.floor(st / 16) % 4, ch = this.chords[bar], I = this.intensity;
       if (st % 16 === 0) { // pad
@@ -4525,6 +4541,11 @@ const Audio2 = {
       if (I > 0.35) this.tone(this.mtof(ch[0] - 12), spb * 0.8, 'sawtooth', 0.025 * I, t0, null, 0.01, this.mus);
       // toms
       if (I > 0.7 && (st % 16 === 12 || st % 16 === 14)) this.tone(st % 16 === 12 ? 110 : 90, 0.3, 'sine', 0.2, t0, 55, 0.005, this.mus);
+      // the house falling: soft hats, then snare, then stabs (all low and gentle, no shrill highs)
+      const F = this.fall || 0;
+      if (F > 0.25 && st % 2 === 1) this.mhit(t0, 0.05, 4200, 'bandpass', 0.03 * Math.min(1, F * 1.5));
+      if (F > 0.5 && st % 8 === 4) { this.mhit(t0, 0.16, 1400, 'bandpass', 0.07); this.tone(180, 0.1, 'triangle', 0.05, t0, 120, 0.004, this.mus); }
+      if (F > 0.8 && st % 16 === 0) ch.forEach(m => this.tone(this.mtof(m + 12), spb * 1.2, 'triangle', 0.04, t0, null, 0.01, this.mus));
       this.nextBeat += spb; this.step++;
     }
   }
@@ -6062,7 +6083,7 @@ class Renderer {
     if (zp.length) {
       const cx = W / 2, cy = H / 2, list = [];
       for (const h of g.hs) { if (h.dead) continue; const q = sc(h); if (off(q)) list.push([Math.hypot(q[0] - cx, q[1] - cy), q, h]); }
-      list.sort((a, b) => a[0] - b[0]); for (const [, q, h] of list.slice(0, 6)) mark(q[0], q[1], h.turning > 0 ? `rgba(122,208,112,${0.7 + Math.sin(t * 8) * 0.3})` : h.boss ? '#ff4a3a' : 'rgba(255,160,64,0.9)', h.boss ? 9 : 7);
+      list.sort((a, b) => a[0] - b[0]); for (const [, q, h] of list.slice(0, 3)) mark(q[0], q[1], h.turning > 0 ? `rgba(122,208,112,${0.7 + Math.sin(t * 8) * 0.3})` : h.boss ? '#ff4a3a' : 'rgba(255,160,64,0.9)', h.boss ? 9 : 7);
     }
     if (hp) { for (const z of g.zs) if (!z.dead && z.host) { const q = sc(z); if (off(q)) mark(q[0], q[1], z.host.color, 8); } }
   }
@@ -6763,11 +6784,11 @@ Object.assign(World3D.prototype, {
     // dawn / lightning / fog
     const dawn = g.sunrise ? 1 : Math.pow(g.dawnP || 0, 2.2), fl = clamp(g.flash || 0, 0, 1);
     const fogC = this.fogC || (this.fogC = new THREE.Color()); fogC.setRGB(lerp(0.045, 0.42, dawn), lerp(0.06, 0.3, dawn), lerp(0.13, 0.33, dawn));
-    this.scene.fog.color.copy(fogC); this.scene.fog.near = d * W3PAR('fogn', 1.05); this.scene.fog.far = d * W3PAR('fogf', 2.6); this.scene.background.copy(fogC);
-    this.hemi.intensity = W3PAR('hemi', 0.4) * (1 + dawn * 0.8) + fl * 2.2; this.hemi.color.setRGB(lerp(0.36, 0.85, dawn), lerp(0.42, 0.66, dawn), lerp(0.7, 0.62, dawn));
+    this.scene.fog.color.copy(fogC); this.scene.fog.near = d * W3PAR('fogn', 1.25); this.scene.fog.far = d * W3PAR('fogf', 3.2); this.scene.background.copy(fogC);
+    this.hemi.intensity = W3PAR('hemi', 0.47) * (1 + dawn * 0.8) + fl * 2.2; this.hemi.color.setRGB(lerp(0.36, 0.85, dawn), lerp(0.42, 0.66, dawn), lerp(0.7, 0.62, dawn));
     this.amb.intensity = W3PAR('amb', 0.22) + dawn * 0.3;
     this.moon.intensity = W3PAR('moon', 0.95) * (1 + dawn * 0.7) + fl * 2.5; this.moon.color.setRGB(lerp(0.62, 1, dawn), lerp(0.7, 0.68, dawn), lerp(1, 0.45, dawn));
-    r.toneMappingExposure = W3PAR('exp', 1.12);
+    r.toneMappingExposure = W3PAR('exp', 1.2);
     const md = this.md || (this.md = new THREE.Vector3(-0.55, 1, -0.42).normalize());
     this.moon.position.copy(T).addScaledVector(md, 900); this.moon.target.position.copy(T); this.moon.target.updateMatrixWorld();
     const vw3 = 2 * d * Math.tan(fov / 2 * Math.PI / 180) * cam.aspect, ext = clamp(Math.max(vw3, vh / zoom * 1.6) * 0.62, 260, 1500), sc2 = this.moon.shadow.camera;
@@ -7322,6 +7343,7 @@ class Game {
     if (this.act.id > 1 && Math.random() < 0.6) this.cuckooT = 30;
     if (o.act === 0 && !this.endlessLevel && !this.humansPlayer) this.tipQueue = ['Left stick moves your host. A claws. The ring shows your next body.', 'X: LEAP out of this body into the ringed one. Do it before your host dies!', 'B: host power. Y: grab rods, chains and lanterns.', 'The horde only goes wild near you. Lead them to a window and they will tear the boards off.', 'Humans turn when bitten. A fresh turn is the best body there is.'];
     if (this.humansPlayer) this.tipQueue = o.mode === 'humans' ? ['You defend the house. Hold A to shoot, X reloads, B boards a window, LB is your UV lamp.', 'Your UV lamp reveals which zombie the parasite is riding. Kill the host, then shoot the wraith!', 'Survive until dawn, or kill the parasite for good.'] : ['P1 is the parasite. P2 defends the house: A shoot, X reload, B board up, LB UV lamp.'];
+    if (this.postInit) this.postInit(o);
   }
   hordeMul() { return (this.humansPlayer ? this.D.hordeH : this.D.horde) * (1 + this.act.id * 0.08 + this.endlessLevel * 0.12); }
   pickType() { const w = this.act.waves; let tot = 0; for (const k in w) tot += w[k]; let r = Math.random() * tot; for (const k in w) { r -= w[k]; if (r <= 0) return k; } return 'walker'; }
@@ -8083,7 +8105,7 @@ class Game {
     if (this.camZ) pts.length = Math.min(pts.length, 1);
     let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9; for (const e of pts) { minx = Math.min(minx, e.x); maxx = Math.max(maxx, e.x); miny = Math.min(miny, e.y); maxy = Math.max(maxy, e.y); }
     const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2 - 22;
-    const vw = R.cw / R.dpr, vh = R.ch / R.dpr; const base = clamp(Math.sqrt(vw * vh / 120000), 1.3, 3.4);
+    const vw = R.cw / R.dpr, vh = R.ch / R.dpr; const base = clamp(Math.sqrt(vw * vh / 120000), 1.3, 3.4) * 1.15;
     let z = base; const need = Math.max((maxx - minx + 340) / vw, (maxy - miny + 320) / vh) * z; if (need > 1) z = z / need; z = Math.max(z, base * 0.45); if (this.camZ) z = base * this.camZ;
     if (this.state === 'intro') { this.cam.x = lerp(this.W / 2, cx, 1 - this.introT / 3.2); this.cam.y = lerp(this.H / 2, cy, 1 - this.introT / 3.2); this.cam.z = lerp(base * 0.6, z, 1 - this.introT / 3.2); }
     else { const k = Math.min(1, dt * 4); this.cam.x = lerp(this.cam.x, cx, k); this.cam.y = lerp(this.cam.y, cy, k); this.cam.z = lerp(this.cam.z, z, Math.min(1, dt * 2)); }
@@ -8102,7 +8124,7 @@ const MODES = [
 ];
 const UI = {
   game: null, attract: null, paused: false, screen: null, sel: 0, items: [], last: 0, pauseLock: 0,
-  opts: { mode: 0, diff: 0, act: 0 }, run: null,
+  opts: { mode: 0, diff: 0, act: 0, start: 0, skin: 0 }, run: null,
   init() {
     Input.init();
     this.menuEl = document.getElementById('menu');
@@ -8189,8 +8211,8 @@ const UI = {
     this.tb.style.display = show ? 'flex' : 'none'; this.tz.style.display = show ? 'block' : 'none';
     this.pbtn.style.display = this.game && !this.screen ? 'block' : 'none';
     if (show) {
-      const p = this.game.players[0], lab = p && p.role === 'h' ? { a: 'FIRE', x: 'RELOAD', b: 'BOARD', y: 'GRAB' } : { a: 'CLAW', x: 'LEAP', b: 'POWER', y: 'GRAB' };
-      this.tb.querySelectorAll('[data-b]').forEach(b => { b.querySelector('i').textContent = lab[b.dataset.b]; });
+      const p = this.game.players[0], lab = p && p.role === 'h' ? { a: 'FIRE', x: 'RELOAD', b: 'BOARD', y: 'GRAB', c: '' } : { a: 'CLAW', x: 'LEAP', b: 'POWER', y: 'GRAB', c: 'HORDE' };
+      this.tb.querySelectorAll('[data-b]').forEach(b => { b.querySelector('i').textContent = lab[b.dataset.b]; b.style.display = lab[b.dataset.b] ? '' : 'none'; });
     }
     if (!show) { Input.touch.btn = {}; Input.touch.stick = null; const st = document.getElementById('stick'); if (st) st.style.display = 'none'; }
   },
@@ -8200,7 +8222,8 @@ const UI = {
     const canEndless = !!Save.d.endless;
     this.show('title', `<div class="logo"><h1>HOSTILE<br>TAKEOVER</h1><p class="tag">You are the thing inside the thing.</p></div>`, [
       { label: 'Play', sub: 'Four nights. One parasite. Many, many bodies.', go: () => this.setup() },
-      { label: 'Endless Night', sub: canEndless ? 'Every night gets worse.' : 'Survive all four acts to unlock', dis: !canEndless, go: () => this.setup(true) },
+      { label: 'Daily Challenge', sub: dailyInfo().sub, go: () => this.newDaily() },
+      { label: 'Endless Night', sub: canEndless ? 'Every night gets worse.' + (Save.d.endlessBest ? ` Your best: Night ${Save.d.endlessBest}.` : '') : 'Survive all four acts to unlock', dis: !canEndless, go: () => this.setup(true) },
       { label: 'How to Play', go: () => this.help() },
       { label: 'Settings', go: () => this.settings('title') }
     ]);
@@ -8213,6 +8236,9 @@ const UI = {
       { opt: 1, label: 'Difficulty', val: () => DIFF[o.diff].name, change: d => { o.diff = clamp(o.diff + d, 0, 3); }, hint: () => ['Easy: lots of lives, slow decay, sloppy shooters. You can finish the whole game.', 'Normal: the way the night was meant to go.', 'Hard: fewer lives, sharper aim, faster rot.', 'Nightmare: they have been waiting for you.'][o.diff] }
     ];
     if (!endless) items.push({ opt: 1, label: 'Night', val: () => `${ACTS[o.act].sub}: ${ACTS[o.act].name}`, change: d => { o.act = (o.act + d + Save.d.unlocked) % Save.d.unlocked; }, hint: () => Save.d.unlocked < 4 ? `Win a night to unlock the next. ${ACTS[o.act].intro}` : ACTS[o.act].intro });
+    const st = starsTotal();
+    items.push({ opt: 1, label: 'Start As', val: () => START_TYPES[o.start].name + (st < START_TYPES[o.start].need ? ' (locked)' : ''), change: d => { o.start = (o.start + d + START_TYPES.length) % START_TYPES.length; }, hint: () => `Your first body. ${st < START_TYPES[o.start].need ? `Earn ${START_TYPES[o.start].need} stars to unlock it.` : 'Unlocked.'} You have ${st} of 12 stars. Stars: win the night, win before 3 AM, win without dying.` });
+    items.push({ opt: 1, label: 'Parasite Color', val: () => SKINS[o.skin].name + (st < SKINS[o.skin].need ? ' (locked)' : ''), change: d => { o.skin = (o.skin + d + SKINS.length) % SKINS.length; }, hint: () => st < SKINS[o.skin].need ? `Earn ${SKINS[o.skin].need} stars to unlock ${SKINS[o.skin].name}. You have ${st}.` : `${SKINS[o.skin].name}. Very fashionable for a brain slug.` });
     items.push({ label: 'Begin', sub: '', go: () => this.newRun(endless) }, { label: 'Back', go: () => this.title() });
     this.show('setup', `<h2>${endless ? 'Endless Night' : 'New Night'}</h2><p class="hint"></p>`, items, items.length - 2);
   },
@@ -8228,9 +8254,12 @@ const UI = {
       <tr><td>Leap / Reload</td><td>X or LB</td><td>Space or K</td><td>LEAP</td></tr>
       <tr><td>Host power / Board up</td><td>B or LT</td><td>L or right click</td><td>POWER</td></tr>
       <tr><td>Grab / throw</td><td>Y</td><td>E</td><td>GRAB</td></tr>
+      <tr><td>Send the horde</td><td>RB</td><td>F or middle click</td><td>HORDE</td></tr>
+      <tr><td>Use tractor, bell, cells, fuse box</td><td>Y (stand next to it)</td><td>E</td><td>GRAB</td></tr>
       <tr><td>Aim (humans)</td><td>Right stick</td><td>Mouse</td><td>Auto aim</td></tr>
       <tr><td>Pause</td><td>Start</td><td>Esc or P</td><td>&#10074;&#10074;</td></tr></table>
-      <p><b>Lead the horde.</b> Zombies near you go into a frenzy and rip through boards. Without you they just rattle the windows.</p>
+      <p><b>Lead the horde.</b> Zombies near you go into a frenzy and rip through boards. Press <b>RB</b> to send every zombie near you at the window you are facing, or at a human. Leap from body to body quickly for <b>leap chains</b>; in co-op, leap within three seconds of your partner for a <b>tag team</b> bonus.</p>
+      <p><b>Every night has a twist:</b> a corn maze and a tractor at the farm, a bell tower at the church, jail cells at the precinct, and the fuse box at the mall. Bosses get angry at half health. Earn up to three <b>stars</b> a night to unlock new starting bodies and parasite colors.</p>
       <p><b>Bodies:</b> Runners are fast. Brutes smash boards and shields. Crawlers slip through vents. Bloaters explode, so leave first. Lightning and the UV lamp give away which zombie you are in.</p>
       <p>Rods, chains and lanterns lie around. Either side can use them. Thrown lanterns start fires. The cuckoo clock has opinions.</p></div>`,
       [{ label: 'Back', go: back }]);
@@ -8248,16 +8277,17 @@ const UI = {
   /* ---------- runs ---------- */
   newRun(endless) {
     const o = this.opts, m = MODES[o.mode].id;
-    this.run = { mode: m === 'friend' ? 'solo' : m, friend: m === 'friend', diff: o.diff, act: endless ? 0 : o.act, muts: {}, endless: endless ? 1 : 0 };
+    this.run = { mode: m === 'friend' ? 'solo' : m, friend: m === 'friend', diff: o.diff, act: endless ? 0 : o.act, muts: {}, endless: endless ? 1 : 0, start: o.start, skin: o.skin, round: 1, swap: false };
     this.startNight();
   },
   startNight() {
     const r = this.run; this.hide(); this.paused = false;
-    this.game = new Game({ mode: r.mode, friend: r.friend, diff: r.diff, act: r.act, muts: r.muts, endlessLevel: r.endless, controls: this.controlsFor(r.friend ? 'friend' : r.mode) });
+    const ctr = this.controlsFor(r.friend ? 'friend' : r.mode); if (r.swap && ctr.length > 1) ctr.reverse();
+    this.game = new Game({ mode: r.mode, friend: r.friend, diff: r.diff, act: r.act, muts: r.muts, endlessLevel: r.endless, controls: ctr, daily: r.daily, start: r.start, skin: r.skin, round: r.round });
     if (r.endless) this.game.message(`ENDLESS NIGHT ${r.endless}`, 3, true);
     this.syncTouch();
   },
-  endGame() { this.game = null; this.paused = false; this.syncTouch(); },
+  endGame() { this.game = null; this.paused = false; Audio2.fall = 0; this.syncTouch(); },
   onPause() {
     if (!this.game || this.paused || this.screen || this.game.state === 'over' || performance.now() < this.pauseLock) return;
     this.paused = true; Audio2.play('ui'); this.pauseMenu();
@@ -8277,8 +8307,8 @@ const UI = {
   },
   statsHtml(g) {
     const s = g.stats, row = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
-    if (g.humansPlayer && g.o.mode === 'humans') return `<table class="stats">${row('Survivors', g.hs.filter(h => !h.dead).length)}${row('Zombies put down', s.zkills)}${row('Time', this.clockAt(g))}</table>`;
-    return `<table class="stats">${row('Humans turned', s.turned)}${row('Bodies worn', s.hosts)}${row('Best leap chain', s.bestChain)}${row('Parasite deaths', s.deaths)}${row('Time', this.clockAt(g))}</table>`;
+    if (g.humansPlayer && g.o.mode === 'humans') return (g.resultHtml || '') + `<table class="stats">${row('Survivors', g.hs.filter(h => !h.dead).length)}${row('Zombies put down', s.zkills)}${row('Time', this.clockAt(g))}</table>`;
+    return (g.resultHtml || '') + `<table class="stats">${row('Humans turned', s.turned)}${row('Bodies worn', s.hosts)}${row('Best leap chain', s.bestChain)}${row('Parasite deaths', s.deaths)}${row('Time', this.clockAt(g))}</table>`;
   },
   clockAt(g) { const mins = Math.floor(clamp(g.dawnP || 0, 0, 1) * 540); const h = (21 + Math.floor(mins / 60)) % 24, m = mins % 60; return `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`; },
   levelOver(g) {
@@ -8348,6 +8378,642 @@ const UI = {
   }
 };
 addEventListener('load', () => UI.init());
+
+/* ===== Hostile Takeover: Round 10 upgrades =====
+   Horde command, guided first night, a twist per night, two-phase bosses, leap chains and tag teams,
+   stars and unlocks, daily challenge, endless best, versus side swap, building music, last-human finale,
+   better-looking humans. Everything wraps the existing systems so the old code paths still work. */
+
+/* ---------- tables ---------- */
+const START_TYPES = [
+  { t: 'walker', name: 'Shambler', need: 0 }, { t: 'runner', name: 'Runner', need: 2 }, { t: 'brute', name: 'Brute', need: 4 },
+  { t: 'crawler', name: 'Crawler', need: 6 }, { t: 'bloater', name: 'Bloater', need: 8 }
+];
+const SKINS = [
+  { name: 'Violet', col: '#b46cff', rgb: '180,108,255', need: 0 }, { name: 'Toxic Green', col: '#7cff5a', rgb: '124,255,90', need: 3 },
+  { name: 'Blood Red', col: '#ff4a4a', rgb: '255,74,74', need: 5 }, { name: 'Ember Gold', col: '#ffc23a', rgb: '255,194,58', need: 9 },
+  { name: 'Ghost White', col: '#e8f4ff', rgb: '232,244,255', need: 12 }
+];
+const DAILY_MODS = {
+  fast: 'Short Night: dawn comes 25% sooner', tough: 'Tough Crowd: humans have 30% more health', bloat: 'Bloater Season: three times the Bloaters',
+  storm: 'Thunderstorm: lightning every few seconds', bloodmoon: 'Blood Moon: the horde moves 20% faster'
+};
+const H_SKIN = ['#f1c9a5', '#e0ac7f', '#c68a5e', '#9a6440', '#6e4529', '#4a2e1c'];
+const H_HAIR = ['#16110e', '#3b2414', '#6a4022', '#c9a25a', '#a8a6a2', '#8c3a1a'];
+const MDL_SRC = { human_a: { cloth: '#af6c1c', skin: '#af8d68', hair: '#312515' }, human_Lis: { cloth: '#bd8e30', skin: '#c09264', hair: '#5f311e', hair2: '#2a2929' } };
+Save.d.stars = Save.d.stars || {}; Save.d.endlessBest = Save.d.endlessBest || 0;
+
+Object.assign(CUCKOO, {
+  cmd: ['Cuckoo! Did you just yell "sic \'em" at a pile of corpses? It worked. Wow.', 'Cuckoo! A group project where everyone actually shows up!', 'Cuckoo! That\'s not a horde, that\'s a conga line with ambition.'],
+  combo: ['Cuckoo! Body hopping! Very good cardio.', 'Cuckoo! Three bodies in eight seconds. Even I\'m dizzy, and I live in a box.', 'Cuckoo! You change bodies faster than I change batteries.'],
+  tractor: ['Cuckoo! Nobody\'s licensed to drive that. Especially you.', 'Cuckoo! Zero to fifteen in about a week. Look out!'],
+  bell: ['Cuckoo! Ding dong, the dead are... very much here.', 'Cuckoo! That bell has never been rung this enthusiastically.'],
+  blackout: ['Cuckoo! Who turned off the lights? Oh. You did.', 'Cuckoo! The food court freezers just died. Free corn dogs!'],
+  cells: ['Cuckoo! Jailbreak! Somebody call the... oh. They\'re all in here.', 'Cuckoo! Those boys were in for parking tickets. Look at them now.'],
+  phase2: ['Cuckoo! Uh oh. He\'s taking it personally now.', 'Cuckoo! The boss is mad. I\'d leap if I were you.'],
+  finale: ['Cuckoo! Last one! Make it count!', 'Cuckoo! And then there was one.'],
+  guide: ['Cuckoo! First night? Follow the arrow. I\'ll heckle.'],
+  daily: ['Cuckoo! Daily challenge! Same night for everybody. Well, everybody in this house.']
+});
+Object.assign(BARKS, {
+  cmd: ['They\'re all coming to this window!', 'Here comes the whole herd!', 'Brace that board!', 'Why are they all looking at ME?'],
+  tractor: ['It took the tractor!', 'Is that Grandpa\'s tractor?!', 'Get out of the corn!', 'That thing doesn\'t even have brakes!'],
+  dark: ['Who killed the lights?!', 'I can\'t see a thing!', 'Flashlights! Anybody!'],
+  inmates: ['The cells are open!', 'Inmates! Inmates!', 'Who had the keys?!'],
+  bell: ['Who\'s ringing the bell?!', 'Not the bell! It riles them up!']
+});
+
+/* ---------- helpers ---------- */
+function starsTotal() { let n = 0; for (const k in Save.d.stars) n += Save.d.stars[k] || 0; return n; }
+function BTN(k) {
+  const pad = Input.pads && Input.pads.length;
+  if (pad) return { a: 'A', x: 'X', b: 'B', y: 'Y', c: 'RB' }[k];
+  if (IS_TOUCH) return { a: 'CLAW', x: 'LEAP', b: 'POWER', y: 'GRAB', c: 'HORDE' }[k];
+  return { a: 'J', x: 'Space', b: 'L', y: 'E', c: 'F' }[k];
+}
+function shadeHex(h, f) { const c = hexRGB(h); return '#' + c.map(v => Math.round(clamp(v * f, 0, 255)).toString(16).padStart(2, '0')).join(''); }
+function dailyInfo() {
+  const d = new Date(), key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  let h = 2166136261; for (const ch of key) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const act = h % 4, ids = Object.keys(DAILY_MODS), a = (h >>> 3) % ids.length; let b = (h >>> 7) % ids.length; if (b === a) b = (b + 1) % ids.length;
+  const mods = [ids[a], ids[b]], best = Save.d.daily && Save.d.daily.key === key ? Save.d.daily.best : 0;
+  return { key, act, mods, best, sub: `${ACTS[act].name}. ${mods.map(m => DAILY_MODS[m].split(':')[0]).join(' + ')}.${best ? ` Today's best: ${best}.` : ''}` };
+}
+UI.newDaily = function () {
+  const d = dailyInfo();
+  this.run = { mode: 'solo', friend: false, diff: this.opts.diff, act: d.act, muts: {}, endless: 0, daily: { key: d.key, mods: d.mods }, start: 0, skin: this.opts.skin, round: 1 };
+  this.startNight();
+};
+
+/* ---------- better-looking humans: real skin tones, hair colours, outfits that match the job ---------- */
+const _mdlVarTex = mdlVarTex;
+mdlVarTex = function (key, v) {
+  if (typeof v !== 'string' || !MDL_SRC[key]) return _mdlVarTex(key, typeof v === 'string' ? 0 : v);
+  const id = key + '#' + v; if (MDL.tex[id]) return MDL.tex[id];
+  const base = MDL.tex[key]; if (!base) return base;
+  const [cloth, skin, hair] = v.split('|'), S = MDL_SRC[key], map = {};
+  if (cloth && cloth !== '-') map[S.cloth] = cloth;
+  if (skin) map[S.skin] = skin;
+  if (hair) { map[S.hair] = hair; if (S.hair2) map[S.hair2] = shadeHex(hair, 0.72); }
+  let t = base; try { t = mdlRecolor(base, map); } catch (e) { }
+  MDL.tex[id] = t; return t;
+};
+if (typeof World3D !== 'undefined') {
+  const P3 = World3D.prototype, oMk = P3.mkFig, oPose = P3.poseFig, oBO = P3.buildObj, oUF = P3.updateFigs;
+  Object.assign(P3, {
+    mkFig(o) {
+      const pal = o.pal || {};
+      if ((!o.z || pal.turned) && !pal.mdlvS && typeof MDL_HUMANS !== 'undefined') {
+        const r = Math.floor((o.seed || 0) * 977) + (pal.kind || '').length * 3, ht = HT[pal.kind], keep = ht && (ht.boss || pal.kind === 'santa');
+        if (!pal.mdl || !MDL_HUMANS.includes(pal.mdl)) pal.mdl = MDL_HUMANS[r % 2];
+        const skin = keep && pal.skin ? pal.skin : H_SKIN[(r >> 1) % H_SKIN.length], hair = keep && pal.hair ? pal.hair : H_HAIR[(r >> 3) % H_HAIR.length];
+        pal.mdlv = `${pal.shirt || '-'}|${skin}|${hair}`; pal.mdlvS = 1;
+      }
+      const f = oMk.call(this, o);
+      if (f && f.model && !o.z) {
+        f.lift = HT[pal.kind] && HT[pal.kind].boss ? 0.3 : 0.22;
+        for (const m of f.mm) if (m.map) { m.emissiveMap = m.map; m.emissive.setRGB(f.lift, f.lift, f.lift); m.needsUpdate = true; }
+        f.liftOn = true;
+      }
+      return f;
+    },
+    poseFig(f, e, dt, t) {
+      oPose.call(this, f, e, dt, t);
+      if (f.lift) { if (f.mHurt) f.liftOn = false; else if (!f.liftOn) { f.liftOn = true; for (const m of f.mm) m.emissive.setRGB(f.lift, f.lift, f.lift); } }
+    },
+    buildObj(B, o) {
+      const k = o.kind, x = o.x * TS, z = o.y * TS, w = o.w * TS, h = o.h * TS, cx = x + w / 2, cz = z + h / 2, C = (c, r, e) => this.col(c, r, e);
+      if (k === 'corn') {
+        const rng = seeded(o.x * 131 + o.y * 7 + 3), stalk = C('#7a7a32', 0.9), leaf = C('#5e7f2a', 0.85), ear = C('#c8a040', 0.7), tas = C('#a08a4a', 0.9);
+        for (let i = 0; i < 4; i++) {
+          const sx = x + 8 + (i % 2) * 22 + rng() * 10, sz = z + 8 + (i >> 1) * 22 + rng() * 10, H = 30 + rng() * 9;
+          B.cyl(stalk, sx, 0, sz, 1.2, H);
+          for (let l = 0; l < 3; l++) { const a = rng() * TAU, ly = 8 + l * 8 + rng() * 4; B.add(leaf, W3G('box'), sx + Math.cos(a) * 5, ly, sz + Math.sin(a) * 5, 12, 0.5, 2.6, -a, 0, -0.45); }
+          B.add(ear, W3G('sphL'), sx + 1.6, H * 0.62, sz, 1.7, 4.4, 1.7); B.add(tas, W3G('cone'), sx, H + 3, sz, 2, 6, 2);
+        }
+        return;
+      }
+      if (k === 'belltower') {
+        const st = C('#6e6a62', 0.95), dk = C('#141210', 0.9), roof = C('#3a2e2a', 0.8), gold = C('#c8a040', 0.3, { metalness: 0.8 });
+        B.box(st, cx, 0, cz, 86, 52, 86); B.box(dk, cx, 0, cz + 43.4, 20, 32, 1); B.box(C('#8a857c', 0.9), cx, 52, cz, 90, 3, 90);
+        for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B.box(st, cx + a * 37, 55, cz + b * 37, 12, 26, 12);
+        B.box(C('#8a857c', 0.9), cx, 81, cz, 92, 5, 92); B.add(roof, W3G('cone'), cx, 86 + 26, cz, 54, 52, 54, Math.PI / 4);
+        B.add(gold, W3G('cone'), cx, 69, cz, 12, 15, 12); B.cyl(gold, cx, 60, cz, 13, 2.2); B.cyl(dk, cx, 76, cz, 1.2, 6);
+        return;
+      }
+      if (k === 'fusebox') {
+        const mt = C('#5a6066', 0.4, { metalness: 0.6 });
+        B.box(C('#2a2c30', 0.5, { metalness: 0.6 }), cx, 0, cz, 5, 44, 5); B.box(mt, cx, 18, cz, 26, 28, 12);
+        B.box(C('#e0c020', 0.6), cx, 28, cz + 6.2, 12, 9, 0.6); B.box(C('#141414'), cx, 26, cz + 6.6, 3, 5, 0.4); B.box(C('#3a3e44', 0.4, { metalness: 0.6 }), cx, 46, cz, 30, 2, 14);
+        return;
+      }
+      if (k === 'bars' && o.cell) {
+        if (!this.cellBars) { this.cellBars = new THREE.Group(); this.scene.add(this.cellBars); }
+        const bm = C('#7a7e84', 0.35, { metalness: 0.8 }), cm = C('#5a5e64', 0.4, { metalness: 0.7 });
+        const add = (mat, geo, px, py, pz, sx, sy, sz) => { const m = new THREE.Mesh(W3G(geo), mat); m.position.set(px, py, pz); m.scale.set(sx, sy, sz); m.castShadow = true; this.cellBars.add(m); };
+        for (let i = 0; i < 6; i++) add(bm, 'cyl', x + 4 + i * 8, 20, z + h - 6, 1.3, 40, 1.3);
+        add(cm, 'box', cx, 39.5, z + h - 6, w, 3, 3); add(cm, 'box', cx, 15, z + h - 6, w, 2, 3);
+        return;
+      }
+      return oBO.call(this, B, o);
+    },
+    updateFigs(dt, t) {
+      oUF.call(this, dt, t);
+      const g = this.g;
+      if (g.tractor) {
+        if (!this.tractorG) this.tractorG = this.mkTractor();
+        const T = g.tractor, G = this.tractorG; G.position.set(T.x, 0, T.y); G.rotation.y = -T.face;
+        const sp = (T.v || 0) * dt / 12; for (const wl of G.userData.wheels) wl.rotation.y += sp * wl.userData.k;
+        if (T.driver && T.driver.host) { const f = this.figs.get(T.driver.host); if (f) f.root.position.y = 15; }
+      }
+      if (this.cellBars) this.cellBars.visible = !g.cellsOpen;
+    },
+    mkTractor() {
+      const G = new THREE.Group(), red = this.col('#b0301e', 0.55), blk = this.col('#161616', 0.85), yel = this.col('#d8b030', 0.5), dk = this.col('#2a2a2a', 0.6);
+      const add = (mat, geo, px, py, pz, sx, sy, sz, rx, par) => { const m = new THREE.Mesh(W3G(geo), mat); m.position.set(px, py, pz); m.scale.set(sx, sy, sz); if (rx) m.rotation.x = rx; m.castShadow = true; m.receiveShadow = true; (par || G).add(m); return m; };
+      add(red, 'box', 2, 13, 0, 44, 8, 20); add(red, 'box', 13, 23, 0, 22, 14, 17); add(dk, 'box', 24.5, 23, 0, 2, 12, 15);
+      add(blk, 'box', -7, 20, 0, 9, 3, 11); add(blk, 'box', -11.5, 25, 0, 2, 9, 11); add(dk, 'cyl', 2, 27, 0, 0.8, 10, 0.8); add(blk, 'cyl', 2.5, 32, 0, 5, 0.8, 5);
+      add(dk, 'cyl', 16, 35, -5, 1.4, 14, 1.4); add(red, 'box', -9, 26, -14, 24, 2, 8); add(red, 'box', -9, 26, 14, 24, 2, 8);
+      const head = new THREE.Mesh(W3G('sph'), new THREE.MeshBasicMaterial({ color: 0xffe9a0 })); head.scale.setScalar(2); head.position.set(25, 26, 5); G.add(head);
+      const h2 = head.clone(); h2.position.z = -5; G.add(h2);
+      const wheels = [];
+      for (const [wx, wz, r, k] of [[-9, 14, 12, 1], [-9, -14, 12, 1], [15, 11, 7, 1.7], [15, -11, 7, 1.7]]) {
+        const hub = new THREE.Group(); hub.position.set(wx, r, wz); hub.rotation.x = Math.PI / 2; G.add(hub);
+        add(blk, 'cyl', 0, 0, 0, r, 6, r, 0, hub); add(yel, 'cyl', 0, 0, 0, r * 0.45, 6.4, r * 0.45, 0, hub);
+        for (let s = 0; s < 4; s++) { const sp = add(blk, 'box', 0, 0, 0, r * 2.05, 6.2, 1.6, 0, hub); sp.rotation.y = s * Math.PI / 4; }
+        hub.userData.k = k; wheels.push(hub);
+      }
+      G.userData.wheels = wheels; this.scene.add(G); return G;
+    }
+  });
+}
+
+/* ---------- night twists (built into each map) ---------- */
+const TWIST_ADD = {
+  farm(m) {
+    m.twist = 'tractor'; m.cornTiles = [];
+    for (let y = 9; y <= 21; y++) for (let x = 1; x <= 7; x++) if (m.get(x, y) === TG) { m.obj('corn', x, y, 1, 1, TG); m.cornTiles.push(m.i(x, y)); }
+    m.tractorPos = { x: 34.5 * TS, y: 10.5 * TS };
+  },
+  church(m) { m.twist = 'bell'; m.obj('belltower', 19, 34, 2, 2, TBIG); m.belltower = { x: 20 * TS, y: 35 * TS }; },
+  police(m) {
+    m.twist = 'cells'; m.obj('bars', 27, 9); m.obj('bars', 29, 9);
+    for (const o of m.objs) if (o.kind === 'bars' && o.y === 9 && o.x >= 26 && o.x <= 31) o.cell = true;
+    m.cellTiles = []; for (let x = 26; x <= 31; x++) if (m.get(x, 9) === TFURN) m.cellTiles.push({ tx: x, ty: 9 });
+  },
+  mall(m) { m.twist = 'fuse'; m.obj('fusebox', 5, 12, 1, 1, TBIG); m.fusebox = { x: 5.5 * TS, y: 12.5 * TS }; }
+};
+for (const A of ACTS) {
+  const ob = A.build;
+  A.build = function () { const m = ob(); const f = TWIST_ADD[m.theme]; if (f) { try { f(m); } catch (e) { console.warn('twist', e); } } return m; };
+}
+
+/* ---------- simulation ---------- */
+{
+  const P = Game.prototype;
+  const o = {};
+  for (const k of ['update', 'aiZombie', 'updateZombie', 'frenzy', 'zSpeed', 'controlHost', 'updatePlayer', 'possess', 'tryLeap', 'startTurning', 'finishTurning', 'checkEnd', 'updateCamera', 'los', 'hurtZombie', 'hurtHuman', 'humanFire', 'fireWeapon', 'breakBarricade', 'killZombie', 'spawnBoss']) o[k] = P[k];
+  Object.assign(P, {
+    postInit(opt) {
+      this.score = 0; this.cmdMarks = []; this.inter = []; this.slowT = 0; this.slowS = 1; this.finT = 0; this.blackT = 0;
+      this.stats.cmds = 0; this.hTotal = this.hs.length + 1; this.mods = {};
+      const m = this.map, me = this.players[0], solo = me && me.ctrl && me.role === 'z';
+      if (opt.controls && opt.controls[0]) Audio2.fall = 0;
+      // twists
+      if (m.twist === 'tractor') {
+        this.cornSet = new Set(m.cornTiles);
+        const T = this.tractor = { kind: 't', x: m.tractorPos.x, y: m.tractorPos.y, r: 20, face: Math.PI / 2, v: 0, vx: 0, vy: 0, cd: 0, fuel: 12, driver: null };
+        this.inter.push({ kind: 'tractor', label: 'Drive the tractor', r: 62, pos: () => T, ok: () => !T.driver, cdv: () => T.cd, use: (p, z) => this.startDrive(p, z) });
+        this.twistTip = `TWIST: The corn field hides you from the guns. And there's a tractor by the barn. Stand next to it and press ${BTN('y')}.`;
+      } else if (m.twist === 'bell') {
+        const it = { kind: 'bell', label: 'Ring the bell', r: 100, cd: 0, pos: () => m.belltower, use: (p, z) => this.ringTower(p, z, it) }; this.inter.push(it);
+        this.twistTip = `TWIST: The bell tower by the front path. Ring it (${BTN('y')}) and the whole horde goes wild for twelve seconds.`;
+      } else if (m.twist === 'cells') {
+        const it = { kind: 'cells', label: 'Pick the cell lock', r: 74, pos: z => { let b = null, bd = 1e9; for (const c of m.cellTiles) { const q = { x: (c.tx + 0.5) * TS, y: (c.ty + 0.5) * TS }, d = z ? dist(q, z) : 0; if (d < bd) { bd = d; b = q; } } return b; }, ok: () => !this.cellsOpen && !this.pick, use: (p, z) => { this.pick = { t: 1.5, p, at: { x: z.x, y: z.y }, tick: 0 }; this.addFloat(z.x, z.y - 60, 'Picking the lock...', '#e8dcff', 1.5); } };
+        this.inter.push(it);
+        this.twistTip = `TWIST: The holding cells are full. Get inside, stand at the bars and press ${BTN('y')} to set the inmates loose. Inmates make great bodies.`;
+      } else if (m.twist === 'fuse') {
+        const it = { kind: 'fuse', label: 'Pull the fuses', r: 78, cd: 0, pos: () => m.fusebox, use: (p, z) => this.blackout(p, z, it) }; this.inter.push(it);
+        this.twistTip = `TWIST: The fuse box is on the west wall, outside. Press ${BTN('y')} there for a blackout: no lights, no UV lamps, terrible aim.`;
+      }
+      // daily challenge
+      if (opt.daily) {
+        for (const k of opt.daily.mods) this.mods[k] = true;
+        if (this.mods.fast) { this.dawnLen *= 0.75; this.bossTime *= 0.75; }
+        if (this.mods.tough) for (const h of this.hs) { h.maxhp *= 1.3; h.hp = h.maxhp; }
+        if (this.mods.bloat) this.act = Object.assign({}, this.act, { waves: Object.assign({}, this.act.waves, { bloater: this.act.waves.bloater * 3 }) });
+        if (this.mods.storm) { this.storm = true; this.lightT = 6; }
+        if (this.mods.bloodmoon) this.bloodmoon = true;
+        this.daily = opt.daily; this.say(pick(CUCKOO.daily), 5);
+        this.tipQueue.unshift('DAILY CHALLENGE: ' + opt.daily.mods.map(k => DAILY_MODS[k]).join('. ') + '.');
+      }
+      // unlocks: starting body and parasite colour (player one, parasite side)
+      const st = starsTotal();
+      if (me && me.role === 'z') {
+        const sk = SKINS[opt.skin || 0]; if (sk && opt.skin && st >= sk.need) { me.color = sk.col; me.colRGB = sk.rgb; }
+      }
+      // guided first night
+      const guide = opt.act === 0 && !this.endlessLevel && !this.humansPlayer && !opt.daily && solo && !Save.d.guideDone;
+      if (guide) this.setupGuide(me);
+      else if (me && me.role === 'z' && me.host && opt.start) {
+        const S = START_TYPES[opt.start]; if (S && st >= S.need && S.t !== me.host.type) { const z0 = me.host, nz = this.spawnZombie(S.t, { x: z0.x, y: z0.y }); if (nz) { this.possess(me, nz, true); z0.dead = true; } }
+      }
+      if (this.twistTip && !guide && !this.attract) this.tipQueue.push(this.twistTip);
+      if (opt.round === 2) this.tipQueue.unshift('ROUND 2: SIDES SWAPPED. Player 2 is now the parasite. Player 1 defends the house.');
+    },
+    slow(dur, s) { if (this.attract) return; if (this.slowT > 0 && this.slowS < s) { this.slowT = Math.max(this.slowT, dur * 0.5); return; } this.slowT = dur; this.slowS = s; },
+    addScore(n, x, y) { if (!n) return; this.score += n; if (x != null) this.addFloat(x, y - 70, '+' + n, '#ffe08a', 1.2, 13); },
+    zHuman() { return this.players.some(p => p.role === 'z' && p.ctrl); },
+
+    /* guide */
+    setupGuide(me) {
+      const z = me.host; let best = null, bd = 1e9;
+      for (const [i, b] of this.map.bar) { if (b.kind !== 'win') continue; const tx = i % this.map.w, ty = (i / this.map.w) | 0, cx = (tx + 0.5) * TS, cy = (ty + 0.5) * TS, d = Math.hypot(cx - z.x, cy - z.y); if (d < bd) { bd = d; best = { tx, ty, cx, cy, b }; } }
+      if (!best) return;
+      let pos = null;
+      for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+        const nx = best.tx + dx, ny = best.ty + dy; if (this.map.inside[this.map.i(nx, ny)] || !this.map.walk(nx, ny)) continue;
+        for (const s of [3, 2]) if (this.map.walk(best.tx + dx * s, best.ty + dy * s)) { pos = { x: (best.tx + dx * s + 0.5) * TS, y: (best.ty + dy * s + 0.5) * TS }; break; }
+        if (pos) break;
+      }
+      if (!pos) return;
+      z.x = pos.x; z.y = pos.y;
+      for (let k = 0; k < 5; k++) this.spawnZombie('walker', { x: pos.x + rand(-60, 60), y: pos.y + rand(-50, 50) });
+      this.guide = { step: 0, win: best, t: 0 }; this.tipQueue = []; this.cuckooT = 30;
+      this.say(pick(CUCKOO.guide), 5);
+    },
+    guideSteps() {
+      return [
+        { text: 'Walk your zombie to the glowing window', goal: () => this.guide.win, done: p => p.host && Math.hypot(p.host.x - this.guide.win.cx, p.host.y - this.guide.win.cy) < 105 },
+        { text: `Claw the boards off: press ${BTN('a')} again and again`, goal: () => this.guide.win, done: () => this.guide.win.b.hp <= 0 || this.breachShown },
+        { text: `Send the whole horde at a window: press ${BTN('c')}`, goal: null, done: () => this.stats.cmds > 0 },
+        { text: `Leap into the ringed body: press ${BTN('x')}`, goal: p => p.best, done: () => this.stats.leaps > 0 },
+        { text: 'Bite a human. Bitten humans turn into great new bodies', goal: p => { const e = p.host || p.wraith; if (!e) return null; let b = null, bd = 1e9; for (const h of this.hs) if (!h.dead && !h.turning) { const d = dist(h, e); if (d < bd) { bd = d; b = h; } } return b; }, done: () => this.stats.turned > 0 || this.hs.some(h => h.turning > 0) }
+      ];
+    },
+    tickGuide(dt) {
+      const G = this.guide; if (!G || G.done) return; const p = this.players[0]; G.t += dt;
+      const S = this.guideSteps(), s = S[G.step]; if (!s) return;
+      if (s.done(p)) {
+        G.step++; Audio2.play('uiok');
+        if (G.step >= S.length) { G.done = true; Save.d.guideDone = true; Save.save(); this.message('You\'re a natural. The rest of the night is yours.', 3, true); this.tipQueue.push('A fresh turn remembers their old job. A turned cop can shoot!'); if (this.twistTip) this.tipQueue.push(this.twistTip); }
+      }
+    },
+
+    /* horde command */
+    hordeCommand(p, z, s) {
+      if ((p.cmdCd || 0) > 0) { if (p.ctrl) Audio2.play('empty', 0.4); return 0; }
+      let ax, ay;
+      if (s && s.aim) { ax = s.ax; ay = s.ay; } else if (s && (s.mx || s.my)) { const m = Math.hypot(s.mx, s.my); ax = s.mx / m; ay = s.my / m; } else { ax = Math.cos(z.face); ay = Math.sin(z.face); }
+      let px = z.x + ax * 240, py = z.y + ay * 240; if (s && s.at) { px = s.at.x; py = s.at.y; }
+      let bar = null, bd = 150;
+      for (const [i, b] of this.map.bar) { if (b.hp <= 0) continue; const tx = i % this.map.w, ty = (i / this.map.w) | 0, cx = (tx + 0.5) * TS, cy = (ty + 0.5) * TS, d = Math.hypot(cx - px, cy - py); if (d < bd) { bd = d; bar = { tx, ty }; } }
+      let hum = null;
+      if (bar) { px = (bar.tx + 0.5) * TS; py = (bar.ty + 0.5) * TS; }
+      else { let hd = 190; for (const h of this.hs) if (!h.dead && !h.turning) { const d = Math.hypot(h.x - px, h.y - py); if (d < hd) { hd = d; hum = h; } } if (hum) { px = hum.x; py = hum.y; } }
+      let n = 0;
+      this.near(z.x, z.y, 560, e => { if (e.kind === 'z' && !e.host && !e.dead && e.collapse <= 0 && dist(e, z) < 560) { e.cmdT = 10; e.cmdX = px; e.cmdY = py; e.cmdBar = bar; e.cmdH = hum; e.cmdSt = 0; e.cmdL = null; n++; if (Math.random() < 0.3) e.groanT = rand(0, 0.8); } });
+      p.cmdCd = 2.5; this.stats.cmds++;
+      this.cmdMarks.push({ x: px, y: py, t: 2.2, col: p.colRGB, n });
+      this.part('ring', px, py, 2, { s: 0, vz: 0, life: 0.8, size: 140, col: p.colRGB });
+      if (p.ctrl) {
+        Audio2.play('groan', 1.3); Audio2.play('groan', 1); p.ctrl.rumble(0.4, 0.3, 160);
+        this.addFloat(z.x, z.y - 64, n ? `SIC 'EM! (${n})` : 'Nobody\'s listening...', n ? '#d8c8ff' : '#bbb', 1.4, 15);
+        if (n && !this.cmdJoked && !this.cuckooBusy() && Math.random() < 0.6) { this.cmdJoked = true; this.say(pick(CUCKOO.cmd)); }
+        const h = this.hs.find(h => !h.dead && !h.turning && !h.ctrl && Math.hypot(h.x - px, h.y - py) < 260); if (h && n > 2) this.bark(h, BARKS.cmd);
+      }
+      return n;
+    },
+    aiCommanded(z, dt) {
+      if (z.stun > 0) return true;
+      const near = this.nearestHuman(z, 80); if (near && this.los(z, near, false)) return false;
+      let tx = z.cmdX, ty = z.cmdY;
+      if (z.cmdBar) {
+        const b = this.barAt(z.cmdBar.tx, z.cmdBar.ty);
+        if (!b || b.hp <= 0) { z.cmdBar = null; z.cmdT = Math.min(z.cmdT, 4); return false; }
+        tx = (z.cmdBar.tx + 0.5) * TS; ty = (z.cmdBar.ty + 0.5) * TS;
+        if (Math.hypot(tx - z.x, ty - z.y) < TS * 0.5 + z.r + 14) { z.face = Math.atan2(ty - z.y, tx - z.x); z.vx *= 0.8; z.vy *= 0.8; if (z.atkCd <= 0) this.hitBarricade(z, z.cmdBar.tx, z.cmdBar.ty, 1.25); return true; }
+      } else if (z.cmdH) {
+        if (z.cmdH.dead || z.cmdH.turning) { z.cmdH = null; z.cmdT = 0; return false; }
+        if (!this.clearWalk(z, z.cmdH)) { const f = this.flowDir(z); if (!f) return false; tx = f.x; ty = f.y; } else { tx = z.cmdH.x; ty = z.cmdH.y; }
+      } else if (Math.hypot(tx - z.x, ty - z.y) < 50) { z.cmdT = 0; return false; }
+      // stuck? give up and let the normal brain take over
+      z.cmdSt += dt; if (z.cmdSt > 1.2) { if (z.cmdL && Math.hypot(z.x - z.cmdL.x, z.y - z.cmdL.y) < 14) { z.cmdT = 0; return false; } z.cmdL = { x: z.x, y: z.y }; z.cmdSt = 0; }
+      const a = Math.atan2(ty - z.y, tx - z.x), sp = this.zSpeed(z); let vx = Math.cos(a) * sp, vy = Math.sin(a) * sp;
+      this.near(z.x, z.y, 40, e => { if (e !== z && e.kind === 'z') { const dx = z.x - e.x, dy = z.y - e.y, d = Math.hypot(dx, dy) || 1; if (d < z.r + e.r) { vx += dx / d * 60; vy += dy / d * 60; } } });
+      z.vx = lerp(z.vx, vx, dt * 4); z.vy = lerp(z.vy, vy, dt * 4); z.face = lerp(z.face, z.face + angDiff(z.face, a), dt * 6);
+      return true;
+    },
+    aiZombie(z, dt) { if (z.cmdT > 0 && this.aiCommanded(z, dt)) return; return o.aiZombie.call(this, z, dt); },
+    updateZombie(z, dt, play) { if (z.cmdT > 0) z.cmdT -= dt; if (z.frT > 0) z.frT -= dt; return o.updateZombie.call(this, z, dt, play); },
+    frenzy(z) { if (z.cmdT > 0 || z.frT > 0) return true; return o.frenzy.call(this, z); },
+    zSpeed(z) { let s = o.zSpeed.call(this, z); if (!z.host && (z.cmdT > 0 || z.frT > 0)) s *= 1.15; if (this.bloodmoon) s *= 1.2; return s; },
+
+    /* interactables */
+    nearInter(z) {
+      for (const it of this.inter) { if (it.ok && !it.ok()) continue; const q = it.pos(z); if (q && dist(q, z) < it.r) return it; }
+      return null;
+    },
+    controlHost(p, z, s, dt) {
+      if (p.drive) return this.driveTractor(p, z, s, dt);
+      if (s.cmdP) this.hordeCommand(p, z, s);
+      if (s.grabP && z.stun <= 0 && !z.collapse) {
+        const it = this.nearInter(z);
+        if (it) { const cd = it.cdv ? it.cdv() : it.cd || 0; if (cd > 0) this.addFloat(z.x, z.y - 60, `Not yet. ${Math.ceil(cd)} seconds.`, '#ddd', 1.2); else it.use(p, z); s = Object.assign({}, s, { grabP: false }); }
+      }
+      return o.controlHost.call(this, p, z, s, dt);
+    },
+    startDrive(p, z) {
+      const T = this.tractor; if (T.driver || T.cd > 0) return;
+      T.driver = p; T.fuel = 12; p.drive = true; z.driving = true; z.x = T.x; z.y = T.y; Audio2.play('smash', 0.6);
+      if (p.ctrl) { this.message(`TRACTOR! Run 'em down. ${BTN('y')} hops off.`, 2.6, true); if (!this.cuckooBusy()) this.say(pick(CUCKOO.tractor)); }
+      const h = this.hs.find(h => !h.dead && !h.turning && !h.ctrl); if (h) { h.barkT = 0; this.bark(h, BARKS.tractor); }
+    },
+    endDrive(p) {
+      const T = this.tractor; if (!T) { p.drive = false; return; }
+      T.driver = null; T.cd = 25; T.v = 0; p.drive = false;
+      const z = p.host; if (z) { z.driving = false; z.x = T.x + Math.cos(T.face + Math.PI / 2) * 30; z.y = T.y + Math.sin(T.face + Math.PI / 2) * 30; this.collide(z); }
+    },
+    driveTractor(p, z, s, dt) {
+      const T = this.tractor; T.fuel -= dt;
+      if (z.collapse > 0) { this.endDrive(p); this.tryLeap(p, z, s); return; }
+      if (s.jumpP) { this.endDrive(p); this.tryLeap(p, z, s); return; }
+      if (s.grabP || T.fuel <= 0) { if (T.fuel <= 0 && p.ctrl) this.addFloat(T.x, T.y - 60, 'Out of gas!', '#ffd0a0', 1.4); this.endDrive(p); return; }
+      if (s.cmdP) this.hordeCommand(p, z, s);
+      const m = Math.hypot(s.mx, s.my);
+      if (m > 0.15) { const tf = Math.atan2(s.my, s.mx); T.face += angDiff(T.face, tf) * Math.min(1, dt * 3.2); T.v = lerp(T.v, 175 * Math.min(1, m), dt * 2.5); } else T.v = lerp(T.v, 0, dt * 3);
+      T.vx = Math.cos(T.face) * T.v; T.vy = Math.sin(T.face) * T.v; T.x += T.vx * dt; T.y += T.vy * dt; this.collide(T);
+      z.x = T.x; z.y = T.y; z.vx = z.vy = 0; z.face = T.face;
+      T.snd = (T.snd || 0) - dt; if (T.snd <= 0) { T.snd = 0.32; Audio2.tone(46 + T.v * 0.08, 0.34, 'sawtooth', 0.045, 0, 40, 0.02); }
+      if (Math.random() < dt * 8) this.part('smoke', T.x + Math.cos(T.face) * 16, T.y + Math.sin(T.face) * 16, 34, { s: 10, vz: 40, life: 1, size: rand(3, 6) });
+      if (T.v > 55) {
+        const fx = T.x + Math.cos(T.face) * 34, fy = T.y + Math.sin(T.face) * 34, tx = Math.floor(fx / TS), ty = Math.floor(fy / TS), b = this.barAt(tx, ty);
+        if (b && b.hp > 0) { this.breakBarricade(tx, ty); this.shake = Math.max(this.shake, 8); T.v *= 0.4; p.ctrl && p.ctrl.rumble(1, 0.6, 260); }
+        this.near(T.x, T.y, 50, h => {
+          if (h.kind !== 'h' || h.turning || h.dead || dist(h, T) > T.r + h.r + 6 || (h.tracT || 0) > this.t) return;
+          h.tracT = this.t + 0.8; this.hurtHuman(h, 45 * this.D.zDmg, z); const a = Math.atan2(h.y - T.y, h.x - T.x); h.vx += Math.cos(a) * 340; h.vy += Math.sin(a) * 340; h.stun = Math.max(h.stun, 0.6);
+          Audio2.play('smash', 0.8); this.blood(h.x, h.y, 10, a); this.addFloat(h.x, h.y - 55, pick(['BONK!', 'Moo?', 'Not the tractor!']), '#ffd0a0', 1.2, 15);
+        });
+      }
+    },
+    ringTower(p, z, it) {
+      it.cd = 30; Audio2.play('bell', 1.2); this.shake = Math.max(this.shake, 5); this.flash = Math.max(this.flash, 0.15);
+      const q = this.map.belltower; this.part('ring', q.x, q.y, 2, { s: 0, vz: 0, life: 1.2, size: 700, col: '255,220,150' });
+      let n = 0; for (const e of this.zs) if (!e.dead && !e.host) { e.frT = 12; n++; }
+      for (const h of this.hs) if (!h.dead && !h.turning && !h.boss) { h.panic = Math.max(h.panic, 3); h.stun = Math.max(h.stun, 0.8); }
+      this.addFloat(q.x, q.y - 120, 'DONNNG!', '#ffe0a0', 1.6, 22);
+      if (p.ctrl) { this.message(`THE HORDE GOES WILD! (${n})`, 2.4, true); if (!this.cuckooBusy()) this.say(pick(CUCKOO.bell)); p.ctrl.rumble(0.8, 0.5, 500); }
+      const h = this.hs.find(h => !h.dead && !h.turning && !h.ctrl); if (h) { h.barkT = 0; this.bark(h, BARKS.bell); }
+    },
+    openCells() {
+      const m = this.map; this.cellsOpen = true; this.pick = null;
+      for (const c of m.cellTiles) m.set(c.tx, c.ty, TF);
+      this.flowT = 0; Audio2.play('smash'); Audio2.play('wood'); this.shake = Math.max(this.shake, 6);
+      for (const c of m.cellTiles) for (let k = 0; k < 4; k++) this.part('spark', (c.tx + 0.5) * TS, (c.ty + 0.5) * TS, 20, { s: rand(40, 140), life: 0.4 });
+      const jokes = ['Also remembers he was innocent. Allegedly.', 'Also remembers his one phone call. Wasted it on pizza.', 'Also remembers the guard\'s nap schedule.', 'Also remembers he only had two days left.'];
+      [[27, 7.6], [29, 7.6], [31, 7.6], [26.6, 8.2]].forEach(([x, y], i) => {
+        const z = new Zombie('fresh', x * TS, y * TS); z.mem = 'locks'; z.memName = 'Inmate #' + randi(100, 999); z.name = z.memName; z.memText = HT.mechanic.memText; z.memJoke = jokes[i % jokes.length]; z.memAmmo = 0; z.maxhp = z.hp = 130;
+        z.pal = { kind: 'inmate', zombie: true, turned: true, skin: '#7f8a66', blood: 0.6, mdl: MDL_HUMANS ? MDL_HUMANS[i % 2] : null, mdlv: `#d8661a|${H_SKIN[(i * 2 + 1) % 6]}|${H_HAIR[i % 6]}`, mdlvS: 1 };
+        this.zs.push(z);
+      });
+      this.message('JAILBREAK!', 2.4, true); if (!this.cuckooBusy()) this.say(pick(CUCKOO.cells));
+      const h = this.hs.find(h => !h.dead && !h.turning && !h.ctrl); if (h) { h.barkT = 0; this.bark(h, BARKS.inmates); }
+      this.addScore(150);
+    },
+    blackout(p, z, it) {
+      it.cd = 55; this.blackT = 25; Audio2.play('smash', 0.7); Audio2.play('glass', 0.5); this.shake = Math.max(this.shake, 4);
+      for (let k = 0; k < 24; k++) this.part('spark', this.map.fusebox.x, this.map.fusebox.y, 34, { s: rand(40, 180), life: rand(0.3, 0.7) });
+      for (const h of this.hs) if (!h.dead && !h.turning && !h.boss) h.panic = Math.max(h.panic, 2);
+      if (p.ctrl) { this.message('BLACKOUT! 25 seconds of darkness.', 2.4, true); if (!this.cuckooBusy()) this.say(pick(CUCKOO.blackout)); }
+      const h = this.hs.find(h => !h.dead && !h.turning && !h.ctrl); if (h) { h.barkT = 0; this.bark(h, BARKS.dark); }
+    },
+
+    /* players */
+    updatePlayer(p, dt, play) {
+      if (p.cmdCd > 0) p.cmdCd -= dt; if (p.tagT > 0) p.tagT -= dt;
+      if (p.drive && (!p.host || p.host.dead)) this.endDrive(p);
+      if (play && p.ai && p.role === 'z' && p.host && !p.out && !this.attract) {
+        if (p.aiCmdT == null) p.aiCmdT = rand(5, 9);
+        p.aiCmdT -= dt;
+        if (p.aiCmdT <= 0) { p.aiCmdT = rand(7, 11) * (this.o.mode === 'humans' ? [2, 1.5, 1.2, 1][this.o.diff] : 1); const h = this.nearestHuman(p.host, 800); if (h) this.hordeCommand(p, p.host, { at: { x: h.x, y: h.y } }); }
+      }
+      return o.updatePlayer.call(this, p, dt, play);
+    },
+    possess(p, z, quiet) {
+      const r = o.possess.call(this, p, z, quiet);
+      if (!quiet && p.role === 'z' && !this.attract) {
+        p.combo = this.t - (p.lastLatch ?? -99) < 8 ? (p.combo || 1) + 1 : 1; p.lastLatch = this.t;
+        if (p.combo >= 2) {
+          this.addScore(50 * p.combo); this.addFloat(z.x, z.y - 78, `LEAP CHAIN x${p.combo}`, p.color, 1.6, 17);
+          if (p.ctrl && p.combo === 3 && !this.cuckooBusy() && Math.random() < 0.7) this.say(pick(CUCKOO.combo));
+        }
+        const q = this.players.find(q => q !== p && q.role === 'z' && q.lastLatch != null && this.t - q.lastLatch < 3 && this.t - q.lastLatch > 0.01);
+        if (q && (this.tagCd || 0) < this.t && (p.ctrl || q.ctrl)) {
+          this.tagCd = this.t + 8; p.tagT = q.tagT = 4; this.addScore(200);
+          this.message('TAG TEAM! Double trouble for 4 seconds.', 2, true); Audio2.play('uiok');
+          for (const r2 of [p, q]) { const e = r2.host; if (e) this.part('ring', e.x, e.y, 2, { s: 0, vz: 0, life: 0.7, size: 120, col: r2.colRGB }); }
+        }
+      }
+      return r;
+    },
+    tryLeap(p, z, s) { const r = o.tryLeap.call(this, p, z, s); if (p.ctrl) this.slow(0.45, 0.35); return r; },
+    hurtHuman(h, dmg, z) { if (z && z.host && z.host.tagT > 0) dmg *= 1.5; return o.hurtHuman.call(this, h, dmg, z); },
+    hurtZombie(z, dmg, src, quiet) { if (z.driving) dmg *= 0.35; return o.hurtZombie.call(this, z, dmg, src, quiet); },
+    humanFire(h, a, manual) { const r = o.humanFire.call(this, h, a, manual); if (r && h.rateMul) h.fireCd *= h.rateMul; return r; },
+    fireWeapon(e, w, a, side, manual) { if (this.blackT > 0 && side === 'h' && !manual && w.spread != null) w = Object.assign({}, w, { spread: w.spread * 2.2 + 0.05 }); return o.fireWeapon.call(this, e, w, a, side, manual); },
+    los(a, b, tw) {
+      if (a && b && a.kind === 'h' && b.kind === 'z') {
+        const d = Math.hypot(b.x - a.x, b.y - a.y);
+        if (this.cornSet && d > 90 && this.cornSet.has(this.map.i(Math.floor(b.x / TS), Math.floor(b.y / TS)))) return false;
+        if (this.blackT > 0 && d > 210) return false;
+      }
+      return o.los.call(this, a, b, tw);
+    },
+    breakBarricade(tx, ty) { const b = this.barAt(tx, ty), was = b && !b.broken; const r = o.breakBarricade.call(this, tx, ty); if (was && this.zHuman()) this.addScore(25); return r; },
+    killZombie(z, src, ej, ex) { if (!z.dead && this.o.mode === 'humans') this.score += 10; return o.killZombie.call(this, z, src, ej, ex); },
+    finishTurning(h) { const r = o.finishTurning.call(this, h); if (this.zHuman()) this.addScore(h.boss ? 500 : 100, h.x, h.y); return r; },
+    startTurning(h, z) {
+      const r = o.startTurning.call(this, h, z);
+      if (!this.attract && this.zHuman() && !this.bossPending && !this.finT && !this.hs.some(e => !e.dead && !e.turning)) {
+        this.finT = 2.6; this.finH = h; this.slow(2.6, 0.25); this.message('LAST ONE!', 2.4, true); this.say(pick(CUCKOO.finale), 4); this.shake = Math.max(this.shake, 6);
+      }
+      return r;
+    },
+    spawnBoss() { const r = o.spawnBoss.call(this); if (this.mods && this.mods.tough && this.bossRef) { this.bossRef.maxhp *= 1.3; this.bossRef.hp = this.bossRef.maxhp; } return r; },
+    bossPhase2(b) {
+      b.phase2 = true; this.message(`${b.name.toUpperCase()} IS ENRAGED!`, 2.8, true); if (!this.cuckooBusy()) this.say(pick(CUCKOO.phase2));
+      Audio2.play('smash', 0.8); this.shake = Math.max(this.shake, 6); this.part('ring', b.x, b.y, 2, { s: 0, vz: 0, life: 0.9, size: 240, col: '255,90,60' });
+      const line = { earl: 'Old Bessie\'s had her coffee!', reverend: 'Ring it again, Lord!', sheriff: 'I need backup! NOW!', chief: 'Fire wall! Nobody gets past the food court!' }[b.type];
+      if (line) this.addFloat(b.x, b.y - 66, line, '#ffb090', 3, 15);
+      if (b.type === 'earl') b.rateMul = 0.5;
+      if (b.type === 'reverend') b.bellT = 2;
+      if (b.type === 'sheriff') { b.shield = false; b.rateMul = 0.5; for (const s of [-1, 1]) { const d = new Human('cop', 'Backup Deputy', b.x + s * 46, b.y + 20, this); this.collide(d); this.hs.push(d); this.hTotal++; } }
+      if (b.type === 'chief') b.ringT = 2;
+    },
+    flameRing(b) {
+      Audio2.play('flame', 1.3); Audio2.play('flame', 1);
+      for (let k = 0; k < 26; k++) { const a = k / 26 * TAU, q = this.part('flame', b.x, b.y, 12, { s: 0, vz: rand(0, 20), life: rand(0.8, 1.1), size: rand(8, 13) }); q.vx = Math.cos(a) * 230; q.vy = Math.sin(a) * 230; q.dmgSide = 'h'; }
+      this.addFloat(b.x, b.y - 60, 'FIRE WALL!', '#ffb070', 1.2, 16);
+    },
+    tickUp(dt) {
+      if (this.state !== 'play') return;
+      for (const it of this.inter) if (it.cd > 0) it.cd -= dt;
+      if (this.tractor && this.tractor.cd > 0 && !this.tractor.driver) this.tractor.cd -= dt;
+      if (this.blackT > 0) { this.blackT -= dt; for (const l of this.map.lamps) l.off = Math.max(l.off, 0.5); for (const h of this.hs) h.lightOff = Math.max(h.lightOff || 0, 0.3); if (this.blackT <= 0) this.message('The lights are back on.', 1.8); }
+      if (this.map.fusebox && Math.random() < dt * 2.5) this.part('spark', this.map.fusebox.x, this.map.fusebox.y + 4, 32, { s: rand(20, 70), life: 0.3 });
+      if (this.pick) {
+        const P2 = this.pick, h = P2.p.host; P2.t -= dt; P2.tick -= dt;
+        if (!h || dist(h, P2.at) > 80) { this.pick = null; if (P2.p.ctrl) this.addFloat(P2.at.x, P2.at.y - 50, 'Lost the pin.', '#ddd', 1); }
+        else { if (P2.tick <= 0) { P2.tick = 0.35; Audio2.play('reload', 0.5); } if (P2.t <= 0) this.openCells(); }
+      }
+      const b = this.bossRef;
+      if (b && !b.dead && !b.turning) {
+        if (!b.phase2 && b.hp < b.maxhp * 0.5) this.bossPhase2(b);
+        if (b.phase2 && b.type === 'reverend' && b.bellT > 6) b.bellT = 6;
+        if (b.phase2 && b.type === 'chief') { b.ringT -= dt; if (b.ringT <= 0) { b.ringT = 7; this.flameRing(b); } }
+      }
+      if (this.storm && this.lightT > 9) this.lightT = rand(5, 9);
+      for (const c of this.cmdMarks) c.t -= dt; this.cmdMarks = this.cmdMarks.filter(c => c.t > 0);
+      if (this.guide) this.tickGuide(dt);
+    },
+    update(dt) {
+      if (this.slowT > 0) this.slowT -= dt;
+      if (this.finT > 0) this.finT -= dt;
+      const s = this.slowT > 0 ? this.slowS : 1, d2 = dt * s;
+      if (typeof UI !== 'undefined' && UI.game === this) Audio2.fall = clamp(1 - (this.hs.filter(h => !h.dead && !h.turning).length + (this.bossPending ? 1 : 0)) / Math.max(1, this.hTotal), 0, 1);
+      this.tickUp(d2);
+      return o.update.call(this, d2);
+    },
+    updateCamera(dt) {
+      o.updateCamera.call(this, dt);
+      if (this.finT > 0 && this.finH && this.state !== 'intro') { const k = Math.min(1, dt * 6), h = this.finH; this.cam.x = lerp(this.cam.x, h.x, k); this.cam.y = lerp(this.cam.y, h.y - 20, k); this.cam.z = lerp(this.cam.z, (this.finZ || (this.finZ = this.cam.z * 1.6)), k); }
+    },
+    checkEnd(dt) {
+      o.checkEnd.call(this, dt);
+      if (this.state === 'over' && !this.resDone) { this.resDone = true; try { this.finishResults(); } catch (e) { console.warn(e); } }
+    },
+    finishResults() {
+      const zSide = this.players.some(p => p.role === 'z' && p.ctrl), mode = this.o.mode, s = this.stats;
+      let html = '';
+      if (mode === 'humans') {
+        const surv = this.hs.filter(h => !h.dead && !h.turning).length; if (this.youWin) this.score += 1000 + surv * 250;
+        html = `<p class="score">SCORE ${this.score.toLocaleString()}</p>`;
+      } else if (zSide) {
+        if (this.youWin || (mode === 'versus' && this.over === 'z')) this.score += 1000 + Math.round((1 - this.dawnP) * 2000) + (s.deaths === 0 ? 500 : 0);
+        html = `<p class="score">SCORE ${this.score.toLocaleString()}</p>`;
+        if (mode !== 'versus' && !this.endlessLevel && !this.daily) {
+          const earned = this.youWin ? 1 + (this.dawnP < 2 / 3 ? 1 : 0) + (s.deaths === 0 ? 1 : 0) : 0, k = this.actIdx, before = starsTotal(), prev = Save.d.stars[k] || 0;
+          if (earned > prev) Save.d.stars[k] = earned; const after = starsTotal();
+          const star = n => `<span class="${n ? 'on' : ''}">&#9733;</span>`;
+          html += `<p class="stars">${star(earned >= 1)}${star(earned >= 2)}${star(earned >= 3)}</p><p class="hint">&#9733; Win the night &nbsp; &#9733; Before 3 AM &nbsp; &#9733; Without dying</p>`;
+          const un = [...START_TYPES.filter(t => t.need > before && t.need <= after).map(t => `${t.name} start`), ...SKINS.filter(t => t.need > before && t.need <= after).map(t => `${t.name} parasite`)];
+          if (un.length) html += `<p class="unlock">UNLOCKED: ${un.join(', ')}! Pick it in New Night.</p>`;
+        }
+      }
+      if (this.endlessLevel) { if (this.endlessLevel > (Save.d.endlessBest || 0)) { Save.d.endlessBest = this.endlessLevel; html += `<p class="unlock">New Endless best: Night ${this.endlessLevel}!</p>`; } }
+      if (this.daily) {
+        if (!Save.d.daily || Save.d.daily.key !== this.daily.key) Save.d.daily = { key: this.daily.key, best: 0 };
+        if (this.score > Save.d.daily.best) { Save.d.daily.best = this.score; html += `<p class="unlock">New best today!</p>`; }
+      }
+      Save.save(); this.resultHtml = html;
+    }
+  });
+}
+
+/* ---------- HUD ---------- */
+{
+  const PR = Renderer.prototype, oDS = PR.drawScreen, oDB = PR.drawBoss;
+  Object.assign(PR, {
+    pill(c, text, x, y, fs, col, bg, bd) {
+      c.font = `800 ${fs}px system-ui, sans-serif`; c.textAlign = 'center'; const w = c.measureText(text).width + fs * 1.4, h = fs * 1.8;
+      c.fillStyle = bg || 'rgba(10,8,18,0.8)'; this.rr(c, x - w / 2, y - h / 2, w, h, h / 2); c.fill(); if (bd) { c.strokeStyle = bd; c.lineWidth = 1.5; c.stroke(); }
+      c.fillStyle = col || '#fff'; c.fillText(text, x, y + fs * 0.36); return w;
+    },
+    drawBoss(c, W, H, compact) {
+      oDB.call(this, c, W, H, compact);
+      const b = this.g.bossRef; if (!b || b.dead || b.turning > 0 || !b.phase2) return;
+      const y = H - (IS_TOUCH ? 172 : 40); c.globalAlpha = 0.75 + Math.sin(this.g.t * 10) * 0.25; this.pill(c, 'ENRAGED', W / 2, y - 34, compact ? 10 : 12, '#ffd0c0', 'rgba(150,20,10,0.85)'); c.globalAlpha = 1;
+    },
+    drawScreen(c) {
+      oDS.call(this, c);
+      const g = this.g; if (g.attract || g.state === 'intro') return;
+      const dpr = this.dpr, W = this.cw / dpr, H = this.ch / dpr, compact = W < 640, t = g.t;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const sc = (x, y, h) => { const q = this.w2s(x, y, h); return [q[0] / dpr, q[1] / dpr]; };
+      let ty = compact ? 78 : 96;
+      if (g.score != null && (g.o.mode !== 'versus')) { c.font = `800 ${compact ? 11 : 13}px system-ui, sans-serif`; c.textAlign = 'center'; c.fillStyle = '#ffe08a'; c.fillText(`SCORE ${g.score.toLocaleString()}`, W / 2, ty - (compact ? 6 : 8)); ty += 10; }
+      if (g.blackT > 0) { this.pill(c, `LIGHTS OUT  ${Math.ceil(g.blackT)}`, W / 2, ty + 6, compact ? 11 : 13, '#ffe08a', 'rgba(20,16,6,0.85)', 'rgba(255,220,120,0.4)'); ty += compact ? 26 : 30; }
+      // command markers
+      for (const m of g.cmdMarks) { const [x, y] = sc(m.x, m.y, 30), a = clamp(m.t / 0.6, 0, 1); if (x < -40 || x > W + 40 || y < -40 || y > H + 40) continue; c.globalAlpha = a; c.strokeStyle = `rgba(${m.col},0.9)`; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, 14 + (2.2 - m.t) * 10, 0, TAU); c.stroke(); c.font = '800 11px system-ui, sans-serif'; c.textAlign = 'center'; c.fillStyle = `rgba(${m.col},1)`; c.fillText('HERE!', x, y - 22); c.globalAlpha = 1; }
+      if (g.state !== 'play') return;
+      const p = g.players[0], e = p && (p.host || p.wraith);
+      // guide panel and goal arrow
+      if (g.guide && !g.guide.done && p) {
+        const S = g.guideSteps(), s = S[g.guide.step];
+        if (s) {
+          const label = `GOAL ${g.guide.step + 1}/${S.length}: ${s.text}`; c.globalAlpha = 0.85 + Math.sin(t * 4) * 0.15;
+          const fs = compact ? 12 : 15; c.font = `800 ${fs}px system-ui, sans-serif`; const maxW = W - 30; let L = label; while (c.measureText(L).width > maxW - fs * 1.4 && L.length > 10) L = L.slice(0, -2);
+          this.pill(c, L === label ? label : L + '...', W / 2, ty + 10, fs, '#fff4c8', 'rgba(60,30,100,0.88)', 'rgba(200,160,255,0.6)'); c.globalAlpha = 1; ty += compact ? 30 : 36;
+          const goal = s.goal && s.goal(p);
+          if (goal && e) {
+            const gx = goal.cx != null ? goal.cx : goal.x, gy = goal.cy != null ? goal.cy : goal.y, [qx, qy] = sc(gx, gy, 30), on = qx > 20 && qx < W - 20 && qy > 60 && qy < H - 20;
+            if (on) { const bob = Math.sin(t * 6) * 6; c.fillStyle = '#ffe070'; c.strokeStyle = 'rgba(0,0,0,0.7)'; c.lineWidth = 3; c.beginPath(); c.moveTo(qx, qy - 26 + bob); c.lineTo(qx - 12, qy - 46 + bob); c.lineTo(qx + 12, qy - 46 + bob); c.closePath(); c.stroke(); c.fill(); }
+            else { const [hx, hy] = sc(e.x, e.y, 30), a = Math.atan2(qy - hy, qx - hx), rx = hx + Math.cos(a) * 70, ry = hy + Math.sin(a) * 70; c.save(); c.translate(rx, ry); c.rotate(a); c.fillStyle = '#ffe070'; c.strokeStyle = 'rgba(0,0,0,0.7)'; c.lineWidth = 3; c.beginPath(); c.moveTo(20, 0); c.lineTo(-8, -13); c.lineTo(-2, 0); c.lineTo(-8, 13); c.closePath(); c.stroke(); c.fill(); c.restore(); }
+          }
+        }
+      }
+      // interact prompts and driving
+      for (const pl of g.players) {
+        if (pl.ai || pl.role !== 'z' || !pl.host) continue; const z = pl.host;
+        if (pl.drive && g.tractor) { const [x, y] = sc(z.x, z.y, 80); this.pill(c, `TRACTOR  ${Math.max(0, Math.ceil(g.tractor.fuel))}s   ${BTN('y')}: hop off`, x, y - 10, compact ? 10 : 12, '#ffe0b0', 'rgba(90,20,10,0.85)'); continue; }
+        const it = g.nearInter(z); if (!it) continue;
+        const cd = it.cdv ? it.cdv() : it.cd || 0, [x, y] = sc(z.x, z.y, 80);
+        c.globalAlpha = 0.85 + Math.sin(t * 6) * 0.15; this.pill(c, cd > 0 ? `${it.label}: ready in ${Math.ceil(cd)}s` : `${BTN('y')}: ${it.label}`, x, y - 10, compact ? 11 : 13, cd > 0 ? '#ccc' : '#fff4c8', 'rgba(40,20,70,0.88)', 'rgba(200,160,255,0.6)'); c.globalAlpha = 1;
+      }
+      if (g.pick && g.pick.p.host) { const [x, y] = sc(g.pick.at.x, g.pick.at.y, 80); const f = 1 - g.pick.t / 1.5; c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(x - 40, y + 8, 80, 7); c.fillStyle = '#d8c8ff'; c.fillRect(x - 40, y + 8, 80 * f, 7); }
+      if (g.finT > 0) { c.fillStyle = `rgba(0,0,0,${0.35 * clamp(g.finT, 0, 1)})`; c.fillRect(0, 0, W, H * 0.09); c.fillRect(0, H * 0.91, W, H * 0.09); }
+    }
+  });
+}
+
+/* ---------- result screens: versus side swap and daily challenge ---------- */
+{
+  const oLO = UI.levelOver;
+  UI.levelOver = function (g) {
+    if (g !== this.game) return;
+    const r = this.run;
+    if (r.daily) {
+      this.paused = false; this.onBack = () => this.title();
+      const best = (Save.d.daily && Save.d.daily.best) || 0;
+      this.show('over', `<h2 class="${g.youWin ? 'win' : 'lose'}">Daily Challenge</h2><p class="hint">${g.youWin ? 'The house has fallen.' : 'Not today.'} Today's best: ${best.toLocaleString()}. A new night arrives at midnight.</p>${this.statsHtml(g)}`,
+        [{ label: 'Try Again', go: () => this.startNight() }, { label: 'Title', go: () => this.title() }]);
+      return;
+    }
+    if (g.o.mode === 'versus') {
+      this.paused = false; this.onBack = () => this.title();
+      const zWon = g.over === 'z', winner = zWon !== !!r.swap ? 1 : 2, turned = g.stats.turned;
+      const sub = zWon ? 'The parasite took the house.' : (g.sunrise ? 'The defenders saw the sunrise.' : 'The parasite is dead.');
+      if ((r.round || 1) === 1) {
+        r.v1 = { winner, turned };
+        this.show('over', `<h2 class="win">Round 1: Player ${winner}</h2><p class="hint">${sub} Now swap sides. Player ${r.swap ? 1 : 2} plays the parasite.</p>${this.statsHtml(g)}<p class="cuckoo">"Cuckoo! Switch seats. No peeking at each other's screens. Oh wait."</p>`,
+          [{ label: 'Round 2', go: () => { r.round = 2; r.swap = !r.swap; this.startNight(); } }, { label: 'Title', go: () => this.title() }]);
+        return;
+      }
+      const v1 = r.v1 || { winner, turned: 0 };
+      let champ, why;
+      if (v1.winner === winner) { champ = winner; why = `Player ${winner} won both rounds.`; }
+      else if (v1.turned !== turned) {
+        // the parasite in round 1 was player (swap at round 1 ? 2 : 1); compare humans each player turned as the parasite
+        const p1Turned = r.swap ? v1.turned : turned, p2Turned = r.swap ? turned : v1.turned;
+        champ = p1Turned > p2Turned ? 1 : 2; why = `One round each. Tiebreak on humans turned: ${p1Turned} to ${p2Turned}.`;
+      } else { champ = 0; why = 'One round each, and the same number turned. A true tie.'; }
+      this.show('over', `<h2 class="win">${champ ? `Player ${champ} Wins the Match` : 'Dead Even'}</h2><p class="hint">${why}</p>${this.statsHtml(g)}`,
+        [{ label: 'Rematch', go: () => { r.round = 1; r.swap = false; r.v1 = null; this.startNight(); } }, { label: 'Title', go: () => this.title() }]);
+      return;
+    }
+    return oLO.call(this, g);
+  };
+}
 
 </script>
 <script src="/recent.js" async></script>
