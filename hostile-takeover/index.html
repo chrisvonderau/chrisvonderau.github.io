@@ -9655,12 +9655,12 @@ if (typeof World3D !== 'undefined') {
   P.packCount = function () { let n = 0; for (const z of this.zs) if (!z.dead && !z.host) n++; return n; };
   const oSpawn = P.spawnZombie, oSPH = P.spawnPlayerHost, oPI = P.postInit;
   P.spawnZombie = function (type, sp) {
-    if (this.pdOn() && !this._pdAllow && this.packCount() >= this.packCap()) return null;
+    if (this.pdOn() && this._pdAllow !== true && this.packCount() >= this.packCap() + (this._pdAllow === 'init' ? 2 : 0)) return null;
     return oSpawn.call(this, type, sp);
   };
   P.spawnPlayerHost = function (p, first) { this._pdAllow = true; try { return oSPH.call(this, p, first); } finally { this._pdAllow = false; } };
   P.postInit = function (opt) {
-    this._pdAllow = true; let r; try { r = oPI && oPI.call(this, opt); } finally { this._pdAllow = false; }
+    this._pdAllow = 'init'; let r; try { r = oPI && oPI.call(this, opt); } finally { this._pdAllow = false; }
     if (this.pdOn() && this.tipQueue) this.tipQueue = this.tipQueue.map(t => /horde only goes wild/.test(t) ? `Your pack follows you. Press ${typeof BTN === 'function' ? BTN('c') : 'RB'} to send them at a window. They never move without you.` : t);
     if (this.pdOn() && this.tipQueue && !this.guide) this.tipQueue.push(`Tap ${typeof BTN === 'function' ? BTN('a') : 'A'} as your ring pulses for a PERFECT claw. Only your bite turns a survivor.`);
     return r;
