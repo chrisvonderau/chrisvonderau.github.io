@@ -7,6 +7,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#03040c">
+<meta property="og:title" content="CHROMAHIVE">
+<meta property="og:description" content="Retro arcade. Modern swarm. 20 stages, 4 worlds, 4 bosses.">
+<meta property="og:image" content="https://chrisvonderau.github.io/chromahive/cover.jpg">
+<meta property="og:url" content="https://chrisvonderau.github.io/chromahive/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://chrisvonderau.github.io/chromahive/cover.jpg">
 <title>CHROMAHIVE</title>
 <style>
 html,body{margin:0;padding:0;height:100%;background:#03040c;overflow:hidden;overscroll-behavior:none;
@@ -6486,8 +6492,8 @@ body:hover canvas#game{cursor:default}
   ];
   // skill tables, index G.skill 0 CADET / 1 PILOT / 2 ACE
   var SK = {
-    hp: [0.6, 1, 1.15], spd: [0.78, 1, 1.12], rate: [0.62, 1, 1.18], cap: [0.62, 1, 1.12],
-    tel: [1.4, 1, 0.85], gap: [1.35, 1, 0.9]
+    hp: [0.3, 1, 1.15], spd: [0.58, 1, 1.12], rate: [0.32, 1, 1.18], cap: [0.38, 1, 1.12],
+    tel: [1.8, 1, 0.85], gap: [1.6, 1, 0.9]
   };
   function setGeo(v) {
     if (v === 3) {
@@ -7628,6 +7634,7 @@ body:hover canvas#game{cursor:default}
   }
 
   function drawBar(ctx, G) {
+    if (G.state === 'photo') return; // photo mode: a clean shot
     var W = G.W || 600, bw = 320, bh = 10, bx = Math.round((W - bw) / 2), by = G.wide ? 60 : 84; // portrait: clear of the HI score
     var V = VDEF[S.variant];
     var fill = S.mode === 'enter' ? smooth(S.t / ENTER_T) : S.mode === 'dying' ? 0 : S.hp / S.hpMax;
@@ -10685,7 +10692,7 @@ body:hover canvas#game{cursor:default}
     G = g; init();
     W = g.W || 600; COLS[0] = W * 0.125; COLS[1] = W * 0.375; COLS[2] = W * 0.625; COLS[3] = W * 0.875;
     stageN = g.stage || 7;
-    kD = Math.min(1.7, 0.8 + 0.03 * stageN) * (W / 600) * (g.skill === 0 ? 0.7 : g.skill === 2 ? 1.12 : 1);
+    kD = Math.min(1.7, 0.8 + 0.03 * stageN) * (W / 600) * (g.skill === 0 ? 0.5 : g.skill === 2 ? 1.12 : 1);
     kS = Math.min(1.5, 0.88 + 0.018 * stageN);
     hpBonus = Math.floor(stageN / 10);
     for (var i = 0; i < POOL; i++) { rocks[i].on = false; free[i] = i; }
@@ -12634,14 +12641,14 @@ G.diff = function () {
   const lvl = (easy ? 1 + Math.floor((s - 1) * 0.5) : s + (sk === 2 ? 4 : 0)) + (G.loopBonus || 0);
   return {
     lvl,
-    bulletSpd: Math.min(easy ? 290 : 440, (easy ? 170 : 205) + 11 * lvl),
-    aimErr: Math.max(0.04, 0.22 - lvl * 0.009) + (easy ? 0.08 : 0),
-    fireMul: Math.min(2.6, 0.8 + lvl * 0.09) * (two ? 1.15 : 1) * (easy ? 0.6 : 1),
-    speedMul: Math.min(easy ? 1.3 : 1.75, (easy ? 0.85 : 0.92) + lvl * 0.04),
-    diveEvery: Math.max(easy ? 1.2 : 0.5, 2.7 - 0.13 * lvl) * (two ? 0.8 : 1) * (easy ? 1.25 : 1),
-    maxDivers: Math.min(easy ? 4 : 8, 1 + Math.floor(lvl / 2.2) + two),
-    shots: Math.min(easy ? 2 : 4, 1 + Math.floor(lvl / (easy ? 6 : 4))),
-    formFire: lvl >= 5 ? Math.min(easy ? 0.45 : 1.4, 0.18 * (lvl - 4)) * (easy ? 0.6 : 1) : 0,
+    bulletSpd: easy ? Math.min(215, 140 + 6 * lvl) : Math.min(440, 205 + 11 * lvl),
+    aimErr: Math.max(0.04, 0.22 - lvl * 0.009) + (easy ? 0.16 : 0),
+    fireMul: Math.min(2.6, 0.8 + lvl * 0.09) * (two ? 1.15 : 1) * (easy ? 0.38 : 1),
+    speedMul: Math.min(easy ? 1.12 : 1.75, (easy ? 0.78 : 0.92) + lvl * (easy ? 0.025 : 0.04)),
+    diveEvery: Math.max(easy ? 2.2 : 0.5, 2.7 - 0.13 * lvl) * (two ? 0.8 : 1) * (easy ? 1.6 : 1),
+    maxDivers: Math.min(easy ? 2 : 8, 1 + Math.floor(lvl / 2.2) + two),
+    shots: easy ? 1 : Math.min(4, 1 + Math.floor(lvl / 4)),
+    formFire: lvl >= 5 ? (easy ? Math.min(0.2, 0.06 * (lvl - 4)) : Math.min(1.4, 0.18 * (lvl - 4))) : 0,
   };
 };
 
@@ -12683,7 +12690,7 @@ const saveLoad = () => LS.set('chromahive.load', LOAD);
 let BANK = +LS.get('chromahive.bank', 0) || 0;
 const saveBank = () => LS.set('chromahive.bank', BANK);
 const loadoutOn = () => campaignMode() && !G.challengeRun;
-function startLives() { return G.skill === 0 ? 5 : 3; }
+function startLives() { return G.skill === 0 ? 7 : 3; }
 function applyLoadout(p, fresh) {
   if (p.ctrl !== 'human' || !loadoutOn()) return;
   if (fresh) { p.lives += LOAD.ships; p.bombs += LOAD.bombs; }
@@ -12781,7 +12788,7 @@ G.award = (p, pts, x, y) => {
 };
 function checkLife(p) {
   while (p.score >= p.nextLife) {
-    p.lives = Math.min(9, p.lives + 1); p.nextLife += G.skill === 0 ? 50000 : 80000;
+    p.lives = Math.min(9, p.lives + 1); p.nextLife += G.skill === 0 ? 30000 : 80000;
     sfx('extraLife'); FX.popup(p.x, p.y - 40, '1UP', colOf(p)); G.flash(0.15); say('extraLife', {});
   }
 }
@@ -13002,7 +13009,7 @@ function damageEnemy(e, dmg, p, viaBomb) {
   sfx(big ? 'explodeM' : 'explodeS', { pan: pan(e.x), vol: 0.7 });
   if (big) G.shake(0.25);
   if (e.type === 'carrier') G.dropPickup(e.x, e.y, pickPower(p));
-  else if (!e.parade && !viaBomb && rnd() < (G.skill === 0 ? 0.045 : 0.025)) G.dropPickup(e.x, e.y, pickPower(p));
+  else if (!e.parade && !viaBomb && rnd() < (G.skill === 0 ? 0.075 : 0.025)) G.dropPickup(e.x, e.y, pickPower(p));
   else if (!e.parade && G.kind !== 'asteroid' && rnd() < (big ? 0.4 : 0.07)) G.dropPickup(e.x, e.y, 'gem');
   if (e.type === 'splitter') { sfx('split', { pan: pan(e.x) }); for (const vx of [-110, 110]) { const k = newEnemy('mite', e.x, e.y); k.state = 'drop'; k.vx = vx; k.vy = 120; k.kid = true; } }
   ach('first');
@@ -13222,7 +13229,7 @@ function updatePlayer(p, dt, c) {
   if (!p.alive) {
     p.respawn -= dt;
     if (p.respawn <= 0 && !G.overT) {
-      p.alive = true; p.inv = 2.4; if (p.hull === 2) p.shield = true; p.x = clamp(W / 2 + (G.players.length > 1 ? (p.i ? 70 : -70) : 0), 30, W - 30); p.y = 735;
+      p.alive = true; p.inv = G.skill === 0 ? 3.6 : 2.4; if (p.hull === 2 || G.skill === 0) p.shield = true; p.x = clamp(W / 2 + (G.players.length > 1 ? (p.i ? 70 : -70) : 0), 30, W - 30); p.y = 735;
       if (G.kind === 'asteroid') p.twin = true;
       FX.ring(p.x, p.y, 60, hueOf(p));
     }
@@ -13349,13 +13356,13 @@ function collide() {
     for (const px of xs) {
       for (const b of G.eb) {
         if (b.dead) continue;
-        const rr = b.r + G.PR, dd = d2(b.x, b.y, px, p.y);
+        const rr = b.r + (G.skill === 0 ? 5 : G.PR), dd = d2(b.x, b.y, px, p.y);
         if (dd < rr * rr) { b.dead = true; G.hurtPlayer(p); }
         else if (!b.nm && dd < (rr + 15) * (rr + 15) && p.ctrl === 'human' && p.inv <= 0) { b.nm = true; if (!(G.nmCd > 0)) { G.nmCd = 2.5; say('nearMiss', {}); } }
       }
       for (const e of G.enemies) {
         if (e.dead || e.harmless) continue;
-        const rr = e.r * 0.8 + G.PR; if (d2(e.x, e.y, px, p.y) < rr * rr) { if (p.inv <= 0) { damageEnemy(e, 99, p); } G.hurtPlayer(p); }
+        const rr = e.r * (G.skill === 0 ? 0.65 : 0.8) + (G.skill === 0 ? 5 : G.PR); if (d2(e.x, e.y, px, p.y) < rr * rr) { if (p.inv <= 0) { damageEnemy(e, 99, p); } G.hurtPlayer(p); }
       }
       if (!p.alive) break;
     }
@@ -13507,7 +13514,7 @@ function toSkill(mode, opts) {
   const go = (sk, endless) => { LS.set('chromahive.skill', sk); say('skillPick', { skill: sk }); startGame(mode, Object.assign({}, G.skillOpts, { skill: sk, endless })); };
   const won = LS.get('chromahive.won', -1) >= 0;
   G.menu = { idx: clamp(LS.get('chromahive.skill', 1), 0, 2), items: [
-    { label: 'CADET', sub: 'EASY - SEE THE WHOLE GAME, UNLIMITED CONTINUES', act: () => go(0) },
+    { label: 'CADET', sub: 'EASY - 7 SHIPS, FREE SHIELDS, UNLIMITED CONTINUES', act: () => go(0) },
     { label: 'PILOT', sub: 'NORMAL - 3 CONTINUES', act: () => go(1) },
     { label: 'ACE', sub: 'HARD - MEANER HIVE, 1 CONTINUE', act: () => go(2) },
     { label: won ? 'ENDLESS' : 'ENDLESS  (LOCKED)', sub: won ? 'PILOT RULES, NO FINISH LINE' : 'BEAT THE CAMPAIGN ON ANY SKILL', act: () => { if (won) go(1, true); else sfx('deny'); } },
