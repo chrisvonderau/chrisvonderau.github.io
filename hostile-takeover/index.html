@@ -10303,6 +10303,198 @@ if (typeof UI !== 'undefined') {
   };
 }
 
+/* ===== polish7: button prompts, Easy safety net, stuck hints, turn combos, pizza guy ===== */
+{
+  const P = Game.prototype;
+  const helpMode = () => Save.d.btnHelp || 'auto'; // auto | always | off
+  const learn = k => ((Save.d.learn || {})[k] || 0);
+  const used = k => { Save.d.learn = Save.d.learn || {}; if ((Save.d.learn[k] || 0) < 12) { Save.d.learn[k] = (Save.d.learn[k] || 0) + 1; Save.save(); } };
+  const mine = (g, z) => z && z.host && z.host.ctrl && !z.host.ai;
+
+  // new lines for the bird
+  Object.assign(CUCKOO, {
+    stuckH: ['Cuckoo! The humans are over THERE. Follow my arrow, champ.', 'Cuckoo! Snacks this way. The arrow knows.', 'Cuckoo! I see a survivor. Big arrow. Can\'t miss it.'],
+    stuckB: ['Cuckoo! That window is begging for it. Follow my arrow.', 'Cuckoo! Boards are weak over there. Claw them, or send your pack.', 'Cuckoo! Window, arrow, claws. Simple as that.'],
+    saved: ['Cuckoo! Caught you. Easy mode has a safety net.', 'Cuckoo! Nearly a puddle. I gave you a nudge.'],
+    combo: ['Cuckoo! Two at once? Show-off.', 'Cuckoo! It\'s a party and everyone\'s invited.', 'Cuckoo! I\'m running out of clapping hands.'],
+    pizza: ['Cuckoo! Did somebody order a large pepperoni... to a siege?', 'Cuckoo! Pizza\'s here. Thirty minutes or he\'s yours.']
+  });
+  if (CUCKOO.idle) CUCKOO.idle.push('Cuckoo! I\'d help, but I\'m mostly spring and bad decisions.', 'Cuckoo! Fun fact: zombies can\'t tip. Sorry, pizza guy.', 'Cuckoo! Every hour I pop out. Every hour you look worse. Love that for you.');
+
+  /* ----- per-frame: prompts, safety net, stuck timer, combos, pizza ----- */
+  const oUpd = P.update;
+  P.update = function (dt) {
+    const play = this.state === 'play' && !this.attract;
+    if (play) {
+      // Easy safety net: leap for him a split second before the body drops
+      if (this.o.diff === 0) for (const p of this.players) {
+        const z = p.host; if (!z || !p.ctrl || p.ai || !(z.collapse > 0) || z.collapse > 0.22) continue;
+        const best = p.best || this.bestTarget(p, z, null); if (!best) continue;
+        p.best = best; this.tryLeap(p, z, null); this.addFloat(z.x, z.y - 60, 'SAVED YOU!', '#9ef0ff', 1.6, 16);
+        this.p7saved = (this.p7saved || 0) + 1; if (this.p7saved <= 2 && !this.cuckooBusy()) this.say(CUCKOO.saved[this.p7saved - 1], 4);
+      }
+    }
+    const out = oUpd.call(this, dt);
+    if (!play || this.state !== 'play') { this.p7prompts = null; return out; }
+    // button prompts
+    const mode = helpMode(), guideOn = this.guide && !this.guide.done, list = [];
+    for (const p of this.players) {
+      if (p.role !== 'z' || !p.ctrl || p.ai) continue;
+      const q = this.p7prompt(p); if (!q) continue;
+      if (!q.urgent && (mode === 'off' || guideOn || (mode === 'auto' && learn(q.k) >= 8))) continue;
+      list.push(Object.assign({ p }, q));
+    }
+    this.p7prompts = list;
+    // stuck hints
+    const me = this.players.find(p => p.role === 'z' && p.ctrl && !p.ai);
+    if (me && !this.humansPlayer && !guideOn) {
+      if (this.p7last == null) this.p7last = this.t;
+      const wait = this.o.diff === 0 ? 18 : 30;
+      if (this.t - this.p7last > wait && (me.host || me.wraith) && !this.cuckooBusy()) { this.p7last = this.t; this.p7hint(me); }
+    }
+    if (this.p7arrow) { this.p7arrow.t -= dt; const T = this.p7arrow.e; if (this.p7arrow.t <= 0 || (T && (T.dead || T.turning)) || (this.p7arrow.b && this.p7arrow.b.hp <= 0)) this.p7arrow = null; }
+    // pizza guy, once a night, a little before halfway
+    if (!this.p7pizza && !this.humansPlayer && this.o.mode !== 'versus' && !this.endlessLevel && !guideOn && this.dawnLen && this.t > this.dawnLen * 0.38) { this.p7pizza = true; this.p7spawnPizza(); }
+    return out;
+  };
+
+  P.p7prompt = function (p) {
+    if (p.wraith) return { k: 'x', text: 'Lock on to a body' };
+    const z = p.host; if (!z) return null;
+    const frac = z.hp / z.maxhp;
+    if ((z.collapse > 0 || frac < 0.3) && p.best) return { k: 'x', text: z.collapse > 0 ? 'LEAP NOW!' : 'Body failing: LEAP!', urgent: true };
+    let pin = null, near = null, nd = 95;
+    this.near(z.x, z.y, 120, o => { if (o.kind !== 'h' || o.dead || o.turning) return; const d = dist(o, z); if ((o.pinT > this.t || o.stun > 0.3) && d < 110) pin = o; if (d < nd) { nd = d; near = o; } });
+    if (pin) return { k: 'a', text: 'BITE them!', urgent: true };
+    if (near) return { k: 'a', text: 'Claw' };
+    let bar = null, bd = 70;
+    for (const [i, b] of this.map.bar) { if (b.hp <= 0) continue; const cx = (i % this.map.w + 0.5) * TS, cy = (((i / this.map.w) | 0) + 0.5) * TS, d = Math.hypot(cx - z.x, cy - z.y); if (d < bd) { bd = d; bar = b; } }
+    if (bar) return { k: 'a', text: 'Tear off the boards' };
+    const pack = this.pdOn && this.pdOn() && this.packCount ? this.packCount() : 0;
+    if (pack >= 2 && !((p.cmdCd || 0) > 0)) {
+      let tgt = false; for (const [i, b] of this.map.bar) { if (b.hp <= 0) continue; const cx = (i % this.map.w + 0.5) * TS, cy = (((i / this.map.w) | 0) + 0.5) * TS; if (Math.hypot(cx - z.x, cy - z.y) < 320) { tgt = true; break; } }
+      if (tgt || this.nearestHuman(z, 320)) return { k: 'c', text: 'Send your pack' };
+    }
+    if (!(z.powerCd > 0) && this.nearestHuman(z, 260)) return { k: 'b', text: z.type === 'fresh' && this.memLabel ? this.memLabel(z) : (ZT[z.type] && ZT[z.type].power) || 'Power' };
+    return null;
+  };
+
+  P.p7hint = function (p) {
+    const e = p.host || p.wraith; let tgt = null, bar = null;
+    if (this.breachShown) { let bd = 1e9; for (const h of this.hs) if (!h.dead && !h.turning) { const d = dist(h, e); if (d < bd) { bd = d; tgt = h; } } }
+    if (!tgt) { let bd = 1e9; for (const [i, b] of this.map.bar) { if (b.hp <= 0) continue; const cx = (i % this.map.w + 0.5) * TS, cy = (((i / this.map.w) | 0) + 0.5) * TS, d = Math.hypot(cx - e.x, cy - e.y) + b.hp * 0.5; if (d < bd) { bd = d; bar = b; tgt = { x: cx, y: cy }; } } }
+    if (!tgt) { let bd = 1e9; for (const h of this.hs) if (!h.dead && !h.turning) { const d = dist(h, e); if (d < bd) { bd = d; tgt = h; } } }
+    if (!tgt) return;
+    this.p7arrow = { e: tgt.kind === 'h' ? tgt : null, x: tgt.x, y: tgt.y, b: bar, t: 9 };
+    this.say(pick(tgt.kind === 'h' ? CUCKOO.stuckH : CUCKOO.stuckB), 5);
+  };
+
+  P.p7spawnPizza = function () {
+    if (typeof HT === 'undefined' || !HT.civilian || !this.map.spawns || !this.map.spawns.length) return;
+    const me = this.players.find(p => p.role === 'z' && p.ctrl && !p.ai), e = me && (me.host || me.wraith);
+    let sp = null, bd = -1; for (const s of this.map.spawns) { const d = e ? Math.hypot(s.x - e.x, s.y - e.y) : 0; if (!e || d > 350 && (bd < 0 || d < bd)) { bd = d; sp = s; } }
+    if (!sp) sp = pick(this.map.spawns);
+    const h = new Human('civilian', 'Pizza Guy', sp.x, sp.y, this);
+    h.pal = Object.assign({}, h.pal, { shirt: '#c8302a', pants: '#2a2a32', hair: '#2a1a10' }); h.planks = 0; h.pizza = true; h.maxhp = h.hp = h.maxhp * 0.6;
+    if (this.collide) this.collide(h); this.hs.push(h); if (this.hTotal) this.hTotal++;
+    this.message('PIZZA DELIVERY!', 2.6, true); this.addFloat(h.x, h.y - 60, 'Large pepperoni for... "Brains"?', '#ffd27a', 3, 14);
+    if (!this.cuckooBusy()) this.say(pick(CUCKOO.pizza), 5);
+    this.p7arrow = { e: h, x: h.x, y: h.y, t: 6 };
+  };
+
+  /* ----- progress, learning and combos ----- */
+  const oHH = P.hurtHuman;
+  P.hurtHuman = function (h, dmg, z) { if (mine(this, z)) this.p7last = this.t; return oHH.apply(this, arguments); };
+  const oHB = P.hitBarricade;
+  if (oHB) P.hitBarricade = function (z, tx, ty) { if (mine(this, z)) { this.p7last = this.t; } return oHB.apply(this, arguments); };
+  const oZA = P.zAttack;
+  P.zAttack = function (z, p) { const ready = !(z.atkCd > 0); const r = oZA.apply(this, arguments); if (p && p.ctrl && !p.ai && ready && !this.attract) used('a'); return r; };
+  const oTL = P.tryLeap;
+  P.tryLeap = function (p, z, s) { if (p && p.ctrl && !p.ai && s && !this.attract) used('x'); return oTL.apply(this, arguments); };
+  const oZP = P.zPower;
+  P.zPower = function (z, p) { const ready = !(z.powerCd > 0); const r = oZP.apply(this, arguments); if (p && p.ctrl && !p.ai && ready && !this.attract) used('b'); return r; };
+  const oHC = P.hordeCommand;
+  if (oHC) P.hordeCommand = function (p, z, s) { const r = oHC.apply(this, arguments); if (p && p.ctrl && !p.ai && r !== 0 && !this.attract) used('c'); return r; };
+
+  const oST = P.startTurning;
+  P.startTurning = function (h, z) {
+    const r = oST.apply(this, arguments);
+    if (mine(this, z) && !this.attract) {
+      this.p7last = this.t;
+      this.p7turns = (this.p7turns || []).filter(t => this.t - t < 6); this.p7turns.push(this.t);
+      const n = this.p7turns.length;
+      if (h.pizza) { this.addFloat(h.x, h.y - 70, 'EXTRA CHEESE!', '#ffd27a', 2, 18); if (this.addScore) this.addScore(300); }
+      if (n >= 2) {
+        const call = n === 2 ? 'DOUBLE TURN!' : n === 3 ? 'TRIPLE TURN!' : 'ZOMBIE PARTY!';
+        this.message(call, 2, true); if (this.addScore) this.addScore(250 * n, h.x, h.y);
+        if (this.slow) this.slow(0.6, 0.4); if (!this.cuckooBusy()) this.say(CUCKOO.combo[Math.min(2, n - 2)], 4);
+      }
+    }
+    return r;
+  };
+}
+
+/* ----- drawing: the prompt pills and the hint arrow ----- */
+{
+  const R = Renderer.prototype, oDS = R.drawScreen;
+  const COL = { a: '#4caf50', b: '#d9473f', x: '#3f86e0', y: '#e2bd2a', c: '#8a8f99' };
+  R.drawScreen = function (c) {
+    oDS.call(this, c);
+    const g = this.g; if (g.attract || g.state !== 'play' || UI.paused) return;
+    const dpr = this.dpr, W = this.cw / dpr, H = this.ch / dpr, compact = W < 640, t = g.t;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // hint arrow
+    const A = g.p7arrow;
+    if (A) {
+      const T = A.e || A, q = this.w2s(T.x, T.y, 30), sx = q[0] / dpr, sy = q[1] / dpr, bob = Math.sin(t * 6) * 6;
+      c.save(); c.globalAlpha = clamp(A.t, 0, 1) * 0.95; c.fillStyle = '#ffd34d'; c.strokeStyle = 'rgba(40,20,0,0.85)'; c.lineWidth = 2;
+      if (sx > 20 && sx < W - 20 && sy > 40 && sy < H - 20) {
+        c.translate(sx, sy - 46 + bob); c.beginPath(); c.moveTo(0, 18); c.lineTo(-13, 0); c.lineTo(-5, 0); c.lineTo(-5, -16); c.lineTo(5, -16); c.lineTo(5, 0); c.lineTo(13, 0); c.closePath(); c.fill(); c.stroke();
+      } else {
+        const cx = W / 2, cy = H / 2, a = Math.atan2(sy - cy, sx - cx), m = 34, ex = clamp(cx + Math.cos(a) * W, m, W - m), ey = clamp(cy + Math.sin(a) * H, m + 30, H - m - (IS_TOUCH ? 200 : 40));
+        c.translate(ex - Math.cos(a) * bob, ey - Math.sin(a) * bob); c.rotate(a); c.beginPath(); c.moveTo(22, 0); c.lineTo(-6, -15); c.lineTo(-1, 0); c.lineTo(-6, 15); c.closePath(); c.fill(); c.stroke();
+      }
+      c.restore();
+    }
+    // prompt pills
+    const L = g.p7prompts; if (!L || !L.length || g.msg && g.msg.big && !L.some(q => q.urgent)) return;
+    const fs = compact ? 13 : 16, rad = compact ? 12 : 15, padX = 12, gap = 14;
+    c.font = `800 ${fs}px system-ui, sans-serif`;
+    const items = L.map(q => { const lab = BTN(q.k), round = lab.length <= 2; c.font = `800 ${round && lab.length === 1 ? fs : fs - 3}px system-ui, sans-serif`; const gw = round ? rad * 2 : c.measureText(lab).width + 14; c.font = `800 ${fs}px system-ui, sans-serif`; return { q, lab, round, gw, w: padX * 2 + gw + 8 + c.measureText(q.text).width }; });
+    const tot = items.reduce((s, i) => s + i.w, 0) + gap * (items.length - 1);
+    let x = W / 2 - tot / 2; const h = rad * 2 + 10, y = H - (IS_TOUCH ? 240 : 22) - h;
+    for (const it of items) {
+      const q = it.q, pulse = q.urgent ? 0.5 + 0.5 * Math.sin(t * 9) : 0, col = q.p.colRGB ? `rgb(${q.p.colRGB})` : 'rgba(190,160,255,0.6)';
+      c.fillStyle = q.urgent ? `rgba(70,8,10,${0.82 + pulse * 0.1})` : 'rgba(12,10,18,0.74)'; this.rr(c, x, y, it.w, h, h / 2); c.fill();
+      c.lineWidth = q.urgent ? 2 + pulse * 1.5 : 1.5; c.strokeStyle = q.urgent ? `rgba(255,90,80,${0.6 + pulse * 0.4})` : (L.length > 1 ? col : 'rgba(190,160,255,0.45)'); c.stroke();
+      const gx = x + padX, gy = y + h / 2;
+      c.fillStyle = COL[q.k] || '#888';
+      if (it.round) { c.beginPath(); c.arc(gx + rad, gy, rad, 0, Math.PI * 2); c.fill(); } else { this.rr(c, gx, gy - rad, it.gw, rad * 2, 6); c.fill(); }
+      c.fillStyle = q.k === 'y' ? '#2a2200' : '#fff'; c.textAlign = 'center'; c.font = `900 ${it.round && it.lab.length === 1 ? fs : fs - 3}px system-ui, sans-serif`;
+      c.fillText(it.lab, gx + it.gw / 2, gy + fs * 0.36);
+      c.textAlign = 'left'; c.font = `800 ${fs}px system-ui, sans-serif`; c.fillStyle = q.urgent ? '#ffe2dc' : '#f2ecff';
+      c.fillText(q.text, gx + it.gw + 8, gy + fs * 0.36);
+      x += it.w + gap;
+    }
+  };
+}
+
+/* ----- settings: Button Help, Replay Tutorial ----- */
+if (typeof UI !== 'undefined') {
+  const oSet = UI.settings, oShow = UI.show;
+  UI.settings = function (from) { this._addHelp = true; try { return oSet.call(this, from); } finally { this._addHelp = false; } };
+  UI.show = function (screen, html, items, sel) {
+    if (this._addHelp && screen === 'settings' && items && !items.some(i => i.label === 'Button Help')) {
+      items = items.slice(); let at = items.findIndex(i => i.label === 'Brightness'); if (at < 0) at = 0;
+      const M = ['auto', 'always', 'off'], N = { auto: 'Auto', always: 'Always', off: 'Off' };
+      items.splice(at, 0,
+        { opt: 1, label: 'Button Help', val: () => N[Save.d.btnHelp || 'auto'], change: d => { const i = M.indexOf(Save.d.btnHelp || 'auto'); Save.d.btnHelp = M[(i + (d || 1) + 3) % 3]; Save.save(); }, hint: () => ({ auto: 'Shows which button to press right when you need it, then fades out once you know it.', always: 'Always shows which button to press.', off: 'No button prompts. Danger warnings still flash.' })[Save.d.btnHelp || 'auto'] },
+        { opt: 1, label: 'Replay Tutorial', val: () => Save.d.guideDone ? 'Ready' : 'On next night', change: () => { Save.d.guideDone = false; Save.d.learn = {}; Save.save(); }, hint: () => 'Press to replay the guided first night on House 1 and bring the button prompts back.' });
+    }
+    return oShow.call(this, screen, html, items, sel);
+  };
+}
+
 </script>
 <script>
 /* Vonderau Games: logs this game as recently played, for the "Jump back in" row on the home page. */
