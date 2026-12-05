@@ -10334,6 +10334,11 @@ if (typeof UI !== 'undefined') {
       if (!q.urgent && (mode === 'off' || guideOn || (mode === 'auto' && learn(q.k) >= 8))) continue;
       list.push(Object.assign({ p }, q));
     }
+    if (guideOn && mode !== 'off' && !list.some(q => q.urgent)) {
+      const G = [['m', 'Walk to the glowing window'], ['a', 'Claw the boards off'], ['c', 'Send your pack'], ['x', 'Leap into the ringed body'], ['a', 'Bite a human']][this.guide.step];
+      const me0 = this.players.find(p => p.role === 'z' && p.ctrl && !p.ai);
+      if (G && me0) list.push({ p: me0, k: G[0], text: G[1], guide: true });
+    }
     this.p7prompts = list;
     // stuck hints
     const me = this.players.find(p => p.role === 'z' && p.ctrl && !p.ai);
@@ -10427,7 +10432,8 @@ if (typeof UI !== 'undefined') {
 /* ----- drawing: the prompt pills and the hint arrow ----- */
 {
   const R = Renderer.prototype, oDS = R.drawScreen;
-  const COL = { a: '#4caf50', b: '#d9473f', x: '#3f86e0', y: '#e2bd2a', c: '#8a8f99' };
+  const COL = { a: '#4caf50', b: '#d9473f', x: '#3f86e0', y: '#e2bd2a', c: '#8a8f99', m: '#6a6f7a' };
+  const LAB = k => k === 'm' ? (Input.pads && Input.pads.length ? 'L' : IS_TOUCH ? 'STICK' : 'WASD') : BTN(k);
   R.drawScreen = function (c) {
     oDS.call(this, c);
     const g = this.g; if (g.attract || g.state !== 'play' || UI.paused) return;
@@ -10450,7 +10456,7 @@ if (typeof UI !== 'undefined') {
     const L = g.p7prompts; if (!L || !L.length || g.msg && g.msg.big && !L.some(q => q.urgent)) return;
     const fs = compact ? 13 : 16, rad = compact ? 12 : 15, padX = 12, gap = 14;
     c.font = `800 ${fs}px system-ui, sans-serif`;
-    const items = L.map(q => { const lab = BTN(q.k), round = lab.length <= 2; c.font = `800 ${round && lab.length === 1 ? fs : fs - 3}px system-ui, sans-serif`; const gw = round ? rad * 2 : c.measureText(lab).width + 14; c.font = `800 ${fs}px system-ui, sans-serif`; return { q, lab, round, gw, w: padX * 2 + gw + 8 + c.measureText(q.text).width }; });
+    const items = L.map(q => { const lab = LAB(q.k), round = lab.length <= 2; c.font = `800 ${round && lab.length === 1 ? fs : fs - 3}px system-ui, sans-serif`; const gw = round ? rad * 2 : c.measureText(lab).width + 14; c.font = `800 ${fs}px system-ui, sans-serif`; return { q, lab, round, gw, w: padX * 2 + gw + 8 + c.measureText(q.text).width }; });
     const tot = items.reduce((s, i) => s + i.w, 0) + gap * (items.length - 1);
     let x = W / 2 - tot / 2; const h = rad * 2 + 10, y = H - (IS_TOUCH ? 240 : 22) - h;
     for (const it of items) {
