@@ -68,6 +68,9 @@ table.stats td:last-child{text-align:right;font-weight:700}
 .stars span{color:rgba(255,255,255,.18)}
 .stars .on{color:#ffd23c;text-shadow:0 0 12px rgba(255,200,60,.7)}
 .unlock{text-align:center;font-weight:800;color:#c8f0a0;background:rgba(80,140,40,.18);border:1px solid rgba(160,230,110,.35);border-radius:10px;padding:6px 10px;margin:6px 0}
+#menu[data-s="help"] .items{position:sticky;bottom:-18px;padding-top:8px;background:linear-gradient(rgba(8,6,10,0),rgba(8,6,10,.97) 35%)}
+#menu[data-s="help"] .help{font-size:13px}
+@media (max-height:820px){#menu[data-s="help"] .help{font-size:12px;line-height:1.35}#menu[data-s="help"] .help td,#menu[data-s="help"] .help th{padding:3px 5px}}
 
 </style>
 </head>
@@ -5875,7 +5878,7 @@ class Renderer {
     // message
     if (g.msg) { const m = g.msg, a = clamp(m.t / 0.4, 0, 1) * clamp((m.max - m.t) / 0.15 + 0.3, 0, 1); c.globalAlpha = a; c.textAlign = 'center'; const fs = m.big ? (compact ? 22 : 34) : (compact ? 15 : 20); c.font = `800 ${fs}px Georgia, 'Times New Roman', serif`; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,0.85)'; const y = H * 0.3; c.strokeText(m.text, W / 2, y); c.fillStyle = m.big ? '#f2e3c8' : '#e8e0d0'; c.fillText(m.text, W / 2, y); c.globalAlpha = 1; }
     // tips
-    if (g.tipQueue.length && g.state === 'play') { const tip = g.tipQueue[0], a = clamp(g.tipT / 0.4, 0, 1) * clamp((6 - g.tipT) / 0.5, 0, 1); c.globalAlpha = a; c.font = `600 ${compact ? 12 : 15}px system-ui, sans-serif`; c.textAlign = 'center'; const lines = this.wrap(c, tip, Math.min(W - 40, 560)); const lh = compact ? 16 : 20, bh = lines.length * lh + 16, by = H - (IS_TOUCH ? 190 : 70) - bh; c.fillStyle = 'rgba(12,10,18,0.78)'; this.rr(c, W / 2 - Math.min(W - 30, 580) / 2, by, Math.min(W - 30, 580), bh, 10); c.fill(); c.strokeStyle = 'rgba(180,140,255,0.35)'; c.stroke(); c.fillStyle = '#efe6ff'; lines.forEach((l, i) => c.fillText(l, W / 2, by + 20 + i * lh)); c.globalAlpha = 1; }
+    if (g.tipQueue.length && g.state === 'play') { const tip = g.tipQueue[0], a = clamp(g.tipT / 0.4, 0, 1) * clamp((6 - g.tipT) / 0.5, 0, 1); c.globalAlpha = a; c.font = `600 ${compact ? 12 : 15}px system-ui, sans-serif`; c.textAlign = 'center'; const lines = this.wrap(c, tip, Math.min(W - 40, 560)); const lh = compact ? 16 : 20, bh = lines.length * lh + 16, by = H - (IS_TOUCH ? 250 : 70) - bh; c.fillStyle = 'rgba(12,10,18,0.78)'; this.rr(c, W / 2 - Math.min(W - 30, 580) / 2, by, Math.min(W - 30, 580), bh, 10); c.fill(); c.strokeStyle = 'rgba(180,140,255,0.35)'; c.stroke(); c.fillStyle = '#efe6ff'; lines.forEach((l, i) => c.fillText(l, W / 2, by + 20 + i * lh)); c.globalAlpha = 1; }
     if (g.state === 'over' && !(typeof UI !== 'undefined' && UI.screen)) { const a = clamp(g.overT / 1.2, 0, 1); c.fillStyle = `rgba(0,0,0,${a * 0.45})`; c.fillRect(0, 0, W, H); c.globalAlpha = a; c.textAlign = 'center'; c.font = `800 ${compact ? 28 : 52}px Georgia, serif`; c.lineWidth = 6; c.strokeStyle = '#000'; const txt = g.over === 'z' ? 'THE HOUSE HAS FALLEN' : g.sunrise ? 'DAWN BREAKS' : 'THE PARASITE IS DEAD'; c.strokeText(txt, W / 2, H * 0.45); c.fillStyle = g.over === 'z' ? '#d84a3a' : '#ffd28a'; c.fillText(txt, W / 2, H * 0.45); c.globalAlpha = 1; }
   }
   rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
@@ -9015,7 +9018,535 @@ for (const A of ACTS) {
   };
 }
 
+/* ===== Hostile Takeover: fix pass (Dec 5) =====
+   1 camera that never loses a player   2 an unmistakable possessed body   3 one banner at a time, clean pause
+   4 real fire, smoke, sparks and shake  5 Endless picks up at the mall    6 big-moment alerts
+   7 original characters: parasite-vein zombies, painted faces, a new signature parasite */
+
+/* ---------- 1. camera ---------- */
+{
+  const P = Game.prototype, oCam = P.updateCamera, oUpd = P.update;
+  P.camFrame = function (dt) {
+    const R = this.renderer, vw = R.cw / R.dpr, vh = R.ch / R.dpr, ZW = 1.24, ZH = 1.06;
+    const base = clamp(Math.sqrt(vw * vh / 120000), 1.3, 3.4) * 1.15;
+    const live = this.players.filter(p => !p.ai), src = live.length ? live : this.players, pts = [];
+    for (const p of src) {
+      const e = p.host || p.wraith || p.human;
+      if (e) { p.lastSeen = { x: e.x, y: e.y }; pts.push(e); }
+      else if (p.lastSeen && !(p.out && !(p.lives > 0))) pts.push(p.lastSeen);
+    }
+    if (!pts.length) pts.push({ x: this.W / 2, y: this.H / 2 });
+    let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+    for (const e of pts) { minx = Math.min(minx, e.x); maxx = Math.max(maxx, e.x); miny = Math.min(miny, e.y); maxy = Math.max(maxy, e.y); }
+    const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2 - 22;
+    let z = this.camZ ? base * this.camZ : base;
+    const need = Math.max((maxx - minx + 380) * ZW / vw, (maxy - miny + 360) * ZH / vh) * z; if (need > 1) z /= need;
+    const fitMap = Math.min(vw / ((this.W + 160) * ZW), vh / ((this.H + 160) * ZH));
+    z = Math.max(z, Math.min(base, fitMap));
+    this.camFit = z;
+    if (this.state === 'intro') {
+      const k = clamp(1 - this.introT / 3.2, 0, 1), e = k * k * (3 - 2 * k);
+      this.cam.x = cx; this.cam.y = cy + (1 - e) * 60; this.cam.z = lerp(Math.max(z * 0.5, fitMap), z, e);
+    } else {
+      const k = Math.min(1, dt * 4.5); this.cam.x = lerp(this.cam.x, cx, k); this.cam.y = lerp(this.cam.y, cy, k);
+      const zk = this.cam.z > z ? Math.min(1, dt * 5) : Math.min(1, dt * 2); this.cam.z = lerp(this.cam.z, z, zk);
+    }
+    // gentle edge clamp for one player; with two, framing both wins
+    if (pts.length === 1) {
+      const hw = vw / this.cam.z / 2 / ZW, hh = vh / this.cam.z / 2 / ZH, mx = Math.min(120, hw * 0.4), my = Math.min(170, hh * 0.5);
+      if (this.W > hw * 2) this.cam.x = clamp(this.cam.x, hw - mx, this.W - hw + mx); else this.cam.x = this.W / 2;
+      if (this.H > hh * 2) this.cam.y = clamp(this.cam.y, hh - 60 - my * 0.4, this.H - hh + my); else this.cam.y = this.H / 2;
+      const e = pts[0], m = 70; this.cam.x = clamp(this.cam.x, e.x - hw + m, e.x + hw - m); this.cam.y = clamp(this.cam.y, e.y - hh + m, e.y + hh - m);
+    }
+  };
+  P.updateCamera = function (dt) { if (this.finT > 0 && this.finH) return oCam.call(this, dt); this.camFrame(dt); };
+  // co-op leash: two parasites can't drift so far apart that the shared view shrinks to ants
+  P.update = function (dt) {
+    oUpd.call(this, dt);
+    if (this.state !== 'play' || this.attract) return;
+    const zs = this.players.filter(p => !p.ai && p.role === 'z').map(p => p.host || p.wraith).filter(Boolean);
+    if (zs.length === 2 && this.o.mode !== 'versus') {
+      const R = this.renderer, vw = R.cw / R.dpr, vh = R.ch / R.dpr, base = clamp(Math.sqrt(vw * vh / 120000), 1.3, 3.4) * 1.15, zl = base * 0.4;
+      const mx = vw / (zl * 1.24) - 400, my = vh / (zl * 1.06) - 380, [a, b] = zs;
+      for (const [k, lim] of [['x', mx], ['y', my]]) {
+        const d = b[k] - a[k]; if (Math.abs(d) <= lim) continue;
+        const ex = (Math.abs(d) - lim) / 2 * Math.sign(d); a[k] += ex; b[k] -= ex;
+        for (const e of zs) { if (e.vx != null) { const v = k === 'x' ? 'vx' : 'vy'; if (Math.sign(e[v]) === Math.sign(e === a ? -d : d)) e[v] *= 0.3; } if (e.kind === 'z' && this.collide) this.collide(e); }
+      }
+    }
+  };
+}
+
+/* ---------- 3. one banner at a time, stacked floats, big-moment alerts ---------- */
+{
+  const P = Game.prototype, oUpd = P.update, oSay = P.say, oPI = P.postInit, oTG = P.tickGuide, oB2 = P.bossPhase2;
+  const REWORD = { 'BREACH!': 'THE HOUSE IS BREACHED!' };
+  P.message = function (text, dur = 2.5, big) {
+    text = REWORD[text] || text; if (REWORD[text] === undefined && text === 'THE HOUSE IS BREACHED!') { big = true; dur = Math.max(dur, 2.2); }
+    const m = this.msg, Q = this.msgQ || (this.msgQ = []);
+    if (!m || m.t < 0.35) { this.msg = { text, t: dur, max: dur, big }; return; }
+    if (m.text === text) { m.t = Math.max(m.t, dur * 0.8); return; }
+    if (big && !m.big) { this.msg = { text, t: dur, max: dur, big }; return; }
+    if (Q.some(q => q.text === text)) return;
+    if (big) { Q.unshift({ text, dur, big }); Q.length = Math.min(Q.length, 2); }
+    else if (!Q.length) Q.push({ text, dur: Math.min(dur, 2), big });
+  };
+  P.addFloat = function (x, y, text, col = '#fff', dur = 2, size = 14) {
+    const F = this.floats; while (F.length > 9) F.shift();
+    for (let k = 0; k < 4; k++) { const hit = F.find(f => Math.abs(f.x - x) < 90 && Math.abs(f.y - y) < 20 && f.t > 0.3); if (!hit) break; y = hit.y - 22; }
+    F.push({ x, y, text, col, t: dur, max: dur, size });
+  };
+  P.say = function (text, dur) { this.sayAt = this.t; return oSay.call(this, text, dur); };
+  P.postInit = function (opt) {
+    oPI.call(this, opt);
+    this.h0 = this.hs.length; this.al = {};
+    if (this.guide && !this.guide.done) this.tipQueue = [];
+    if (this.endlessLevel) this.endlessMods();
+  };
+  // retire clock lines and tips that belong to a finished guide step
+  P.tickGuide = function (dt) {
+    const s0 = this.guide && this.guide.step; oTG.call(this, dt);
+    if (this.guide && this.guide.step !== s0) { if (this.cuckoo && this.cuckoo.t > 0.4) this.cuckoo.t = 0.4; this.tipQueue = this.tipQueue.filter(t => /^(TWIST|A fresh turn|DAILY|ENDLESS)/.test(t)); }
+  };
+  P.alert = function (key, text, line, opts = {}) {
+    if (this.al[key]) return; this.al[key] = 1;
+    this.message(text, opts.dur || 2.8, true);
+    if (line) { if (this.cuckoo) this.cuckoo.t = Math.min(this.cuckoo.t, 0.3); this.say(line, 4.5); }
+    Audio2.play(opts.snd || 'bell', 0.7); this.shake = Math.max(this.shake, opts.shake || 4);
+    for (const p of this.players) if (p.ctrl) p.ctrl.rumble(0.6, 0.5, 300);
+    if (opts.slow && this.slow) this.slow(0.6, 0.35);
+  };
+  const LINES = {
+    half: ['Cuckoo! Half the house has turned. The other half is pretending not to notice.', 'Halfway there! I would clap, but I am a clock.'],
+    three: ['Three left. They are holding hands. Well, two are. One is holding a shotgun.', 'Down to three. Someone just said "we should split up." Bless them.'],
+    one: ['ONE LEFT! This is the part where the music gets loud. Oh look, it did.', 'Last human standing. No pressure. Actually, lots of pressure.'],
+    dawn60: ['Sixty seconds to sunrise! I am contractually obligated to panic.', 'The sky is getting pink. That is bad. For you. Mostly you.'],
+    dawn15: ['FIFTEEN SECONDS! Bite something!', 'Dawn is RIGHT THERE. Move your feet!'],
+    hdawn60: ['Sixty seconds to sunrise! Hold on!', 'One more minute. Somebody make coffee.'],
+    hhalf: ['Half of you have turned. Do not look at Dave.', 'Halfway gone. Barricade harder.']
+  };
+  P.update = function (dt) {
+    oUpd.call(this, dt);
+    // banner queue
+    if ((!this.msg || this.msg.t <= 0) && this.msgQ && this.msgQ.length) { const n = this.msgQ.shift(); this.msg = { text: n.text, t: Math.max(1.4, n.dur * 0.85), max: Math.max(1.4, n.dur * 0.85), big: n.big }; }
+    if (this.state !== 'play' || this.attract || !this.al) return;
+    const hp = this.humansPlayer && this.o.mode === 'humans', alive = this.hs.filter(h => !h.dead && !h.turning).length, h0 = Math.max(this.h0 || 1, this.hTotal || 0);
+    const turned = this.stats.turned;
+    if (h0 >= 4 && turned >= Math.ceil(h0 / 2)) this.alert('half', hp ? 'HALF THE HOUSE HAS TURNED' : 'HALF THE HOUSE HAS TURNED!', pick(hp ? LINES.hhalf : LINES.half));
+    if (h0 > 4 && alive === 3 && !this.bossPending) this.alert('three', 'THREE LEFT STANDING', pick(LINES.three));
+    if (h0 > 2 && alive === 1 && !this.bossPending && !hp) this.alert('one', 'ONE LEFT! FINISH IT!', pick(LINES.one), { snd: 'smash', shake: 7, slow: true });
+    const left = (1 - (this.dawnP || 0)) * (this.dawnLen || 0);
+    if (this.dawnLen && left < 60 && left > 15) this.alert('dawn60', 'DAWN IN 60 SECONDS', pick(hp ? LINES.hdawn60 : LINES.dawn60), { snd: 'bell' });
+    if (this.dawnLen && left < 15 && left > 0 && !hp) this.alert('dawn15', 'DAWN IS COMING!', pick(LINES.dawn15), { snd: 'bell', shake: 6 });
+  };
+  P.bossPhase2 = function (b) {
+    oB2.call(this, b); this.flash = Math.max(this.flash, 0.3); this.shake = Math.max(this.shake, 10); if (this.slow) this.slow(0.7, 0.3);
+    for (const p of this.players) if (p.ctrl) p.ctrl.rumble(1, 0.8, 500);
+  };
+  // Endless: every night adds a twist from the remix pool
+  const POOL = ['bloodmoon', 'storm', 'fast', 'tough', 'bloat'];
+  P.endlessMods = function () {
+    const L = this.endlessLevel, n = Math.min(3, 1 + Math.floor((L - 1) / 2)), mods = [];
+    for (let k = 0; mods.length < n && k < 20; k++) { const m = POOL[(L * 7 + k * 3 + (L >> 1)) % POOL.length]; if (!mods.includes(m)) mods.push(m); }
+    this.mods = this.mods || {};
+    for (const k of mods) this.mods[k] = true;
+    if (this.mods.fast) { this.dawnLen *= 0.8; if (this.bossTime) this.bossTime *= 0.8; }
+    if (this.mods.tough) for (const h of this.hs) { h.maxhp *= 1.25; h.hp = h.maxhp; }
+    if (this.mods.bloat) this.act = Object.assign({}, this.act, { waves: Object.assign({}, this.act.waves, { bloater: (this.act.waves.bloater || 1) * 3 }) });
+    if (this.mods.storm) { this.storm = true; this.lightT = 6; }
+    if (this.mods.bloodmoon) this.bloodmoon = true;
+    this.tipQueue.unshift(`ENDLESS NIGHT ${L}: ` + mods.map(k => (typeof DAILY_MODS !== 'undefined' && DAILY_MODS[k]) || k).join('. ') + '.');
+  };
+}
+// Endless starts at the mall and keeps going from there
+if (typeof UI !== 'undefined') {
+  const oNR = UI.newRun, oShow = UI.show;
+  UI.newRun = function (endless) {
+    if (!endless) return oNR.call(this, endless);
+    const o = this.opts, m = MODES[o.mode].id;
+    this.run = { mode: m === 'friend' ? 'solo' : m, friend: m === 'friend', diff: o.diff, act: 3, muts: {}, endless: 1, start: o.start, skin: o.skin, round: 1, swap: false };
+    this.startNight();
+  };
+  UI.show = function (screen, html, items, sel) {
+    if (screen === 'over' && items) for (const it of items) if (it.label === 'Endless Night') { const go = it.go; it.go = () => { go(); }; it.sub = 'Picks up at the mall. Every night after gets a new twist.'; }
+    const r = oShow.call(this, screen, html, items, sel); if (this.menuEl) this.menuEl.dataset.s = screen || ''; return r;
+  };
+  const oNN = UI.nextNight;
+  UI.nextNight = function (fresh) { if (fresh && this.run && this.run.endless === 1) this.run.act = 3; return oNN.call(this, fresh); };
+}
+
+/* ---------- 2 + 3. renderer: player markers, off-screen arrows, clean pause ---------- */
+if (typeof Renderer !== 'undefined') {
+  const R = Renderer.prototype, oD3 = R.draw3d, oDS = R.drawScreen, oDP = R.drawParticles;
+  const pausedFor = g => typeof UI !== 'undefined' && UI.game === g && (UI.paused || (UI.screen && g.state !== 'over'));
+  R.draw3d = function () {
+    const g = this.g;
+    if (!pausedFor(g)) return oD3.call(this);
+    const keep = { floats: g.floats, cuckoo: g.cuckoo, msg: g.msg, tipQueue: g.tipQueue, guide: g.guide, cmdMarks: g.cmdMarks, pick: g.pick };
+    g.floats = []; g.cuckoo = null; g.msg = null; g.tipQueue = []; g.guide = null; g.cmdMarks = []; g.pick = null; this.hudOff = true;
+    try { oD3.call(this); } finally { Object.assign(g, keep); this.hudOff = false; }
+    const c = this.ctx; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = 'rgba(6,4,10,0.55)'; c.fillRect(0, 0, this.cw, this.ch);
+  };
+  R.drawParticles = function (c) {
+    const g = this.g; if (!(this.w3d && this.w3d.fxA)) return oDP.call(this, c);
+    const all = g.parts; g.parts = all.filter(p => !FX3_KINDS[p.kind]);
+    try { oDP.call(this, c); } finally { g.parts = all; }
+  };
+  R.drawScreen = function (c) {
+    oDS.call(this, c);
+    const g = this.g; if (g.attract || g.state !== 'play' || this.hudOff) return;
+    const dpr = this.dpr, W = this.cw / dpr, H = this.ch / dpr, t = g.t;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const human = g.players.filter(p => !p.ai), two = human.length > 1;
+    for (const p of g.players) {
+      if (p.ai && !(g.o.friend && p.role === 'z')) continue;
+      const e = p.host || p.wraith || p.human; if (!e) continue;
+      const q = this.w2s(e.x, e.y, e === p.wraith ? 40 : 58), x = q[0] / dpr, y = q[1] / dpr, col = p.colRGB || '200,160,255';
+      const label = p.ai ? 'AI' : two ? `P${g.players.indexOf(p) + 1}` : 'YOU', m = 26;
+      if (x > m && x < W - m && y > m + 40 && y < H - m) {
+        if (p.ai) continue;
+        const bob = Math.sin(t * 5) * 3;
+        c.globalAlpha = 0.95; c.fillStyle = `rgb(${col})`; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.lineWidth = 2.5;
+        c.beginPath(); c.moveTo(x, y + 2 + bob); c.lineTo(x - 9, y - 10 + bob); c.lineTo(x + 9, y - 10 + bob); c.closePath(); c.stroke(); c.fill();
+        c.font = '800 11px system-ui, sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeText(label, x, y - 15 + bob); c.fillText(label, x, y - 15 + bob); c.globalAlpha = 1;
+      } else {
+        const cx = W / 2, cy = H / 2, a = Math.atan2(y - cy, x - cx), ax = clamp(x, 34, W - 34), ay = clamp(y, 70, H - 34);
+        const pu = 0.8 + Math.sin(t * 8) * 0.2;
+        c.save(); c.translate(ax, ay); c.rotate(a); c.globalAlpha = pu; c.fillStyle = `rgb(${col})`; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(22, 0); c.lineTo(-10, -15); c.lineTo(-3, 0); c.lineTo(-10, 15); c.closePath(); c.stroke(); c.fill(); c.restore();
+        c.globalAlpha = 1; c.font = '800 11px system-ui, sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.fillStyle = '#fff';
+        const lx = ax - Math.cos(a) * 26, ly = ay - Math.sin(a) * 26 + 4; c.strokeText(label, lx, ly); c.fillText(label, lx, ly);
+      }
+    }
+  };
+}
+
+/* ---------- 4. real fire, smoke, sparks and embers (GPU particles) ---------- */
+const FX3_KINDS = { flame: 1, fire: 1, smoke: 1, spark: 1 };
+const FX3 = {
+  tex: {},
+  mk(kind) {
+    if (this.tex[kind]) return this.tex[kind];
+    const S = 64, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
+    if (kind === 'fire') {
+      const g = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.85)'); g.addColorStop(0.6, 'rgba(255,255,255,0.3)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(0, 0, S, S);
+      x.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 26; k++) { const a = Math.random() * 6.28, r = S * (0.18 + Math.random() * 0.3); x.fillStyle = `rgba(0,0,0,${0.12 + Math.random() * 0.2})`; x.beginPath(); x.arc(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r, 3 + Math.random() * 7, 0, 6.28); x.fill(); }
+    } else if (kind === 'smoke') {
+      for (let k = 0; k < 18; k++) { const a = Math.random() * 6.28, r = Math.random() * S * 0.2, px = S / 2 + Math.cos(a) * r, py = S / 2 + Math.sin(a) * r, rr = S * (0.16 + Math.random() * 0.18); const g = x.createRadialGradient(px, py, 0, px, py, rr); g.addColorStop(0, 'rgba(255,255,255,0.32)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, S, S); }
+    } else {
+      const g = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.15, 'rgba(255,255,255,0.9)'); g.addColorStop(0.4, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, S, S);
+    }
+    const t = new THREE.CanvasTexture(c); return (this.tex[kind] = t);
+  },
+  sys(scene, blending, tex, n) {
+    const geo = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), col = new Float32Array(n * 3), al = new Float32Array(n), sz = new Float32Array(n), ro = new Float32Array(n);
+    const at = (a, k) => { const b = new THREE.BufferAttribute(a, k); b.setUsage(THREE.DynamicDrawUsage); return b; };
+    geo.setAttribute('position', at(pos, 3)); geo.setAttribute('pcol', at(col, 3)); geo.setAttribute('alpha', at(al, 1)); geo.setAttribute('size', at(sz, 1)); geo.setAttribute('rot', at(ro, 1));
+    geo.setDrawRange(0, 0);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { map: { value: tex }, k: { value: 600 } },
+      vertexShader: 'attribute float alpha; attribute float size; attribute float rot; attribute vec3 pcol; varying vec3 vC; varying float vA; varying float vR; uniform float k; void main(){ vC=pcol; vA=alpha; vR=rot; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=min(size*k/-mv.z, 480.0); gl_Position=projectionMatrix*mv; }',
+      fragmentShader: 'uniform sampler2D map; varying vec3 vC; varying float vA; varying float vR; void main(){ vec2 p=gl_PointCoord-0.5; float c=cos(vR), s=sin(vR); p=vec2(c*p.x-s*p.y, s*p.x+c*p.y)+0.5; vec4 t=texture2D(map,p); float a=t.a*vA; if(a<0.004) discard; gl_FragColor=vec4(vC*t.rgb, a); }',
+      transparent: true, depthWrite: false, blending
+    });
+    const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = blending === THREE.AdditiveBlending ? 4 : 3; scene.add(pts);
+    return { geo, pos, col, al, sz, ro, n, mat, pts, i: 0 };
+  }
+};
+if (typeof World3D !== 'undefined') {
+  const P = World3D.prototype, oUF = P.updateFires, oUL = P.updateLights;
+  P.fxInit = function () {
+    if (this.fxA) return;
+    this.fxN = FX3.sys(this.scene, THREE.NormalBlending, FX3.mk('smoke'), 1100);
+    this.fxA = FX3.sys(this.scene, THREE.AdditiveBlending, FX3.mk('fire'), 2200);
+    this.fxS = FX3.sys(this.scene, THREE.AdditiveBlending, FX3.mk('spark'), 900);
+    this.fxL = []; this.fxLights = [];
+  };
+  // particle presets: life, size from/to, colours from/to (linear-ish), alpha, gravity, drag, system
+  const PRE = {
+    fire: { life: [0.45, 0.85], s: [9, 24], c0: [1, 0.82, 0.45], c1: [0.85, 0.18, 0.03], a: 0.9, g: 70, drag: 1.2, sys: 'A' },
+    core: { life: [0.35, 0.6], s: [30, 120], c0: [1, 0.95, 0.75], c1: [0.9, 0.2, 0.02], a: 1, g: 40, drag: 2.4, sys: 'A' },
+    spark: { life: [0.4, 1.1], s: [2.6, 1.4], c0: [1, 0.95, 0.65], c1: [1, 0.45, 0.1], a: 1, g: -520, drag: 0.6, sys: 'S', bounce: true },
+    ember: { life: [2, 4], s: [3.2, 1.6], c0: [1, 0.6, 0.2], c1: [0.9, 0.2, 0.05], a: 1, g: 26, drag: 0.8, sys: 'S', wob: true },
+    smoke: { life: [3, 6.5], s: [18, 95], c0: [0.13, 0.12, 0.12], c1: [0.32, 0.31, 0.3], a: 0.55, g: 14, drag: 1.1, sys: 'N', fadeIn: 0.12 },
+    soot: { life: [1.2, 2.2], s: [10, 40], c0: [0.08, 0.07, 0.07], c1: [0.2, 0.19, 0.18], a: 0.45, g: 30, drag: 1.4, sys: 'N', fadeIn: 0.1 },
+    slime: { life: [0.5, 1], s: [6, 18], c0: [0.75, 0.45, 1], c1: [0.3, 0.1, 0.5], a: 0.8, g: -200, drag: 0.8, sys: 'A' }
+  };
+  P.fx = function (kind, x, y, h, o = {}) {
+    if (!this.fxA) this.fxInit();
+    const pr = PRE[kind]; if (!pr || this.fxL.length > 2600) return;
+    const a = Math.random() * 6.28, s = o.s != null ? o.s : 30, up = o.vz != null ? o.vz : 30;
+    this.fxL.push({ k: kind, pr, x, y, h, vx: Math.cos(a) * s + (o.vx || 0), vy: Math.sin(a) * s + (o.vy || 0), vz: up, t: 0, life: o.life || rand(pr.life[0], pr.life[1]), sm: o.sm || 1, rot: Math.random() * 6.28, spin: rand(-1.5, 1.5), ph: Math.random() * 6.28 });
+  };
+  P.fxLight = function (x, y, i, r, dur) { if (!this.fxA) this.fxInit(); this.fxLights.push({ x, y, i, r, t: dur, max: dur }); };
+  P.fxBurst = function (x, y, scale = 1) {
+    for (let k = 0; k < 14 * scale; k++) this.fx('core', x + rand(-10, 10), y + rand(-10, 10), rand(6, 26), { s: rand(20, 140) * scale, vz: rand(20, 120), sm: scale });
+    for (let k = 0; k < 26 * scale; k++) this.fx('fire', x, y, rand(4, 20), { s: rand(60, 220) * scale, vz: rand(40, 200) });
+    for (let k = 0; k < 70 * scale; k++) this.fx('spark', x, y, rand(8, 22), { s: rand(160, 460) * scale, vz: rand(80, 360) });
+    for (let k = 0; k < 26 * scale; k++) this.fx('ember', x + rand(-30, 30), y + rand(-30, 30), rand(6, 30), { s: rand(10, 70), vz: rand(30, 90) });
+    for (let k = 0; k < 22 * scale; k++) this.fx('smoke', x + rand(-36, 36) * scale, y + rand(-36, 36) * scale, rand(10, 40), { s: rand(10, 60) * scale, vz: rand(10, 40), life: rand(4, 7.5) });
+    this.fxLight(x, y, 5.5, 110 * scale, 0.55);
+  };
+  P.fxUpdate = function (dt, t) {
+    if (!this.fxA) this.fxInit();
+    const g = this.g, L = this.fxL, R = g.renderer;
+    // emitters: burning ground, burning bodies, lit fuses
+    for (const f of g.fires) if (f.kind === 'fire') {
+      const k = clamp(f.t, 0, 1.5); if (Math.random() < dt * 16 * k) this.fx('fire', f.x + rand(-1, 1) * f.r * 0.5, f.y + rand(-1, 1) * f.r * 0.4, 4, { s: 8, vz: rand(30, 70) });
+      if (Math.random() < dt * 7 * k) this.fx('ember', f.x + rand(-1, 1) * f.r * 0.4, f.y + rand(-1, 1) * f.r * 0.3, 14, { s: 12, vz: rand(30, 70) });
+      if (Math.random() < dt * 4 * k) this.fx('smoke', f.x + rand(-1, 1) * f.r * 0.3, f.y + rand(-1, 1) * f.r * 0.3, 30, { s: 8, vz: rand(16, 34), life: rand(3, 5) });
+    }
+    for (const z of g.zs) {
+      if (z.dead) continue;
+      if ((z.burn || 0) > 0) { if (Math.random() < dt * 22) this.fx('fire', z.x + rand(-8, 8), z.y + rand(-6, 6), rand(8, 30), { s: 10, vz: rand(40, 80), vx: z.vx * 0.5, vy: z.vy * 0.5 }); if (Math.random() < dt * 5) this.fx('soot', z.x, z.y, 34, { s: 6, vz: 30 }); if (Math.random() < dt * 6) this.fx('ember', z.x, z.y, 26, { s: 20, vz: 50 }); }
+      if (z.fuse > 0 && Math.random() < dt * 40) this.fx('spark', z.x, z.y, 20, { s: rand(60, 160), vz: rand(60, 160) });
+    }
+    // simulate
+    for (let i = L.length - 1; i >= 0; i--) {
+      const p = L[i]; p.t += dt; if (p.t >= p.life) { L[i] = L[L.length - 1]; L.pop(); continue; }
+      const d = Math.exp(-p.pr.drag * dt); p.vx *= d; p.vy *= d; p.vz = p.vz * d + p.pr.g * dt;
+      if (p.pr.wob) { p.vx += Math.sin(t * 3 + p.ph) * 30 * dt; p.vy += Math.cos(t * 2.6 + p.ph) * 30 * dt; }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.h += p.vz * dt; p.rot += p.spin * dt;
+      if (p.h < 1) { if (p.pr.bounce && p.vz < -40) { p.h = 1; p.vz *= -0.35; p.vx *= 0.6; p.vy *= 0.6; } else p.h = 1; }
+    }
+    // write buffers
+    const sys = { A: this.fxA, N: this.fxN, S: this.fxS }; for (const k in sys) sys[k].i = 0;
+    const put = (S, x, h, y, r, gg, b, a, s, rot) => { if (S.i >= S.n) return; const i = S.i++; S.pos[i * 3] = x; S.pos[i * 3 + 1] = h; S.pos[i * 3 + 2] = y; S.col[i * 3] = r; S.col[i * 3 + 1] = gg; S.col[i * 3 + 2] = b; S.al[i] = a; S.sz[i] = s; S.ro[i] = rot; };
+    for (const p of L) {
+      const pr = p.pr, f = p.t / p.life, c0 = pr.c0, c1 = pr.c1, s = lerp(pr.s[0], pr.s[1], Math.sqrt(f)) * p.sm;
+      let a = pr.a * (1 - f) * (pr.fadeIn ? clamp(f / pr.fadeIn, 0, 1) : 1);
+      if (p.k === 'ember') a *= 0.6 + Math.sin(t * 20 + p.ph) * 0.4;
+      put(sys[pr.sys], p.x, p.h, p.y, lerp(c0[0], c1[0], f), lerp(c0[1], c1[1], f), lerp(c0[2], c1[2], f), a, s, p.rot);
+    }
+    // the game's own flame, fire, smoke and spark particles
+    for (const p of g.parts) {
+      if (!FX3_KINDS[p.kind]) continue; const f = p.t / p.life;
+      if (p.kind === 'smoke') put(this.fxN, p.x, p.z + 6, p.y, lerp(0.14, 0.3, f), lerp(0.13, 0.29, f), lerp(0.13, 0.28, f), 0.5 * (1 - f) * clamp(f / 0.1, 0, 1), 18 + f * 50, p.rot);
+      else if (p.kind === 'spark') put(this.fxS, p.x, p.z + 4, p.y, 1, lerp(0.9, 0.5, f), lerp(0.6, 0.15, f), 1 - f, 3, 0);
+      else { const sz = (p.size || 8) * (1.6 + f * 1.8); put(this.fxA, p.x, p.z + 6, p.y, 1, lerp(0.85, 0.22, f), lerp(0.45, 0.03, f), 0.95 * (1 - f), sz, p.rot); }
+    }
+    const kpx = this.kpx || 600;
+    for (const k in sys) { const S = sys[k], G = S.geo; G.setDrawRange(0, S.i); for (const n of ['position', 'pcol', 'alpha', 'size', 'rot']) G.attributes[n].needsUpdate = true; S.mat.uniforms.k.value = kpx; }
+    for (const l of this.fxLights) l.t -= dt; this.fxLights = this.fxLights.filter(l => l.t > 0);
+  };
+  P.updateFires = function (dt, t) { oUF.call(this, dt, t); try { this.fxUpdate(dt, t); } catch (err) { if (!this.fxErr) { this.fxErr = 1; console.warn('fx', err); } } };
+  // burst flashes borrow the fire light slots for a moment
+  P.updateLights = function (t) {
+    const g = this.g; if (!this.fxLights || !this.fxLights.length) return oUL.call(this, t);
+    const tmp = this.fxLights.map(l => ({ kind: 'fire', x: l.x, y: l.y, t: l.i * (l.t / l.max) / 3, r: l.r / 4.2, fx: 1 }));
+    g.fires.push(...tmp); try { oUL.call(this, t); } finally { g.fires = g.fires.filter(f => !f.fx); }
+  };
+}
+{
+  const P = Game.prototype, oEx = P.explode, oFW = P.fireWeapon;
+  P.explode = function (z) {
+    const w = this.renderer && this.renderer.w3d, big = z.type === 'bloater';
+    if (w && w.fxBurst) { w.fxBurst(z.x, z.y, big ? 1.25 : 0.8); }
+    for (let k = 0; k < 3; k++) this.part('ring', z.x, z.y, 2, { s: 0, vz: 0, life: 0.5 + k * 0.15, size: 200 + k * 70, col: '255,170,90' });
+    oEx.call(this, z);
+    this.shake = Math.max(this.shake, big ? 17 : 12);
+    if (this.slow && this.players.some(p => !p.ai && (p.host || p.wraith) && dist(p.host || p.wraith, z) < 420)) this.slow(0.22, 0.3);
+  };
+  P.fireWeapon = function (e, w, a, side) {
+    const r = oFW.apply(this, arguments);
+    if (w && w.flame) {
+      const W3 = this.renderer && this.renderer.w3d, mx = e.x + Math.cos(a) * 26, my = e.y + Math.sin(a) * 26;
+      if (W3 && W3.fx) {
+        for (let k = 0; k < 2; k++) { const aa = a + rand(-0.2, 0.2), s = rand(170, 260); W3.fx('fire', mx, my, 16, { s: 0, vx: Math.cos(aa) * s + (e.vx || 0), vy: Math.sin(aa) * s + (e.vy || 0), vz: rand(10, 40), life: rand(0.35, 0.6) }); }
+        if (Math.random() < 0.5) W3.fx('ember', mx + Math.cos(a) * 60, my + Math.sin(a) * 60, 16, { s: 40, vz: 40 });
+        if (Math.random() < 0.35) W3.fx('soot', mx + Math.cos(a) * 90, my + Math.sin(a) * 90, 24, { s: 20, vz: 30 });
+        if (Math.random() < 0.3) W3.fxLight(mx + Math.cos(a) * 40, my + Math.sin(a) * 40, 2.4, 70, 0.12);
+      }
+      const ctl = e.ctrl || (e.host && e.host.ctrl); if (ctl || (e.host && !e.host.ai)) this.shake = Math.max(this.shake, 2.4);
+    } else if (w && this.renderer && this.renderer.w3d && this.renderer.w3d.fx && Math.random() < 0.6) {
+      const W3 = this.renderer.w3d; for (let k = 0; k < 4; k++) W3.fx('spark', e.x + Math.cos(a) * 24, e.y + Math.sin(a) * 24, 20, { s: 0, vx: Math.cos(a + rand(-0.6, 0.6)) * rand(120, 260), vy: Math.sin(a + rand(-0.6, 0.6)) * rand(120, 260), vz: rand(20, 90), life: rand(0.12, 0.3) });
+    }
+    return r;
+  };
+}
+
+/* ---------- 7. original characters ---------- */
+// parasite-vein skin: every infected body carries the parasite's glowing violet veins
+const VEIN = {
+  hook(sh) {
+    const u = this.userData.vein; sh.uniforms.uVS = u.vs; sh.uniforms.uVP = u.vp; sh.uniforms.uVC = u.vc;
+    sh.vertexShader = 'uniform float uVS;\nvarying vec3 vOP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position * uVS;');
+    sh.fragmentShader = 'uniform float uVP;\nuniform vec3 uVC;\nvarying vec3 vOP;\n' +
+      'float vh3(vec3 p){ p=fract(p*0.3183099+0.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }\n' +
+      'float vn3(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f); return mix(mix(mix(vh3(i),vh3(i+vec3(1,0,0)),f.x),mix(vh3(i+vec3(0,1,0)),vh3(i+vec3(1,1,0)),f.x),f.y),mix(mix(vh3(i+vec3(0,0,1)),vh3(i+vec3(1,0,1)),f.x),mix(vh3(i+vec3(0,1,1)),vh3(i+vec3(1,1,1)),f.x),f.y),f.z); }\n' +
+      sh.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\n' +
+          'vec3 dc = diffuseColor.rgb; float lum = dot(dc, vec3(0.3,0.5,0.2));\n' +
+          'float skinM = step(dc.b * 1.04, dc.g) * step(dc.r * 0.86, dc.g) * smoothstep(0.02, 0.06, lum) * (1.0 - smoothstep(0.5, 0.62, lum));\n' +
+          'float vn = vn3(vOP) * 0.65 + vn3(vOP * 2.3) * 0.35;\n' +
+          'float vein = (1.0 - smoothstep(0.0, 0.045, abs(vn - 0.5))) * skinM;\n' +
+          'diffuseColor.rgb = mix(dc, dc * vec3(0.55, 0.32, 0.62), vein * 0.85);')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uVC * vein * uVP;');
+  }
+};
+// painted faces: survivors get real eyes, brows and mouths; zombies get sunken sockets and parasite-lit eyes
+const FACE = {
+  cache: {},
+  rnd(seed) { let s = Math.floor(seed * 100000) % 2147483647 || 7; return () => (s = s * 16807 % 2147483647) / 2147483647; },
+  tex(key, skin, z, seed, scared) {
+    const id = [key, skin, z ? 1 : 0, Math.floor(seed * 9) % 9, scared ? 1 : 0].join('|'); if (this.cache[id]) return this.cache[id];
+    const W = 256, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), r = this.rnd(seed + 0.37);
+    // soft skin patch covers the stock face
+    const gr = x.createRadialGradient(W / 2, H * 0.52, 10, W / 2, H * 0.52, W * 0.5); gr.addColorStop(0, skin); gr.addColorStop(0.72, skin); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = gr; x.save(); x.scale(1, 0.62); x.beginPath(); x.arc(W / 2, H * 0.52 / 0.62, W * 0.5, 0, 6.28); x.fill(); x.restore();
+    const ex = 46, ey = H * 0.44;
+    if (!z) {
+      const iris = ['#4a3020', '#2f5a8a', '#3d6b3a', '#6a4a20', '#2a2a2a'][Math.floor(r() * 5)], big = scared ? 1.25 : 1;
+      // brows
+      x.strokeStyle = 'rgba(40,26,18,0.9)'; x.lineWidth = 7; x.lineCap = 'round';
+      for (const s of [-1, 1]) { x.beginPath(); const by = ey - 26 - (scared ? 6 : 0); x.moveTo(W / 2 + s * (ex - 18), by + (scared ? -4 : 3)); x.quadraticCurveTo(W / 2 + s * ex, by - 6, W / 2 + s * (ex + 20), by + (scared ? 6 : 2)); x.stroke(); }
+      for (const s of [-1, 1]) {
+        const cx = W / 2 + s * ex; x.fillStyle = '#f4efe6'; x.beginPath(); x.ellipse(cx, ey, 17 * big, 12 * big, 0, 0, 6.28); x.fill();
+        x.fillStyle = iris; x.beginPath(); x.arc(cx + (scared ? s * -2 : 0), ey + 1, 9, 0, 6.28); x.fill();
+        x.fillStyle = '#0c0808'; x.beginPath(); x.arc(cx + (scared ? s * -2 : 0), ey + 1, scared ? 3 : 4.5, 0, 6.28); x.fill();
+        x.fillStyle = '#fff'; x.beginPath(); x.arc(cx + 3, ey - 3, 2.6, 0, 6.28); x.fill();
+        x.strokeStyle = 'rgba(30,20,16,0.85)'; x.lineWidth = 3; x.beginPath(); x.ellipse(cx, ey, 17 * big, 12 * big, 0, 3.4, 6.0); x.stroke();
+      }
+      // nose shadow and mouth
+      x.strokeStyle = 'rgba(80,40,30,0.35)'; x.lineWidth = 4; x.beginPath(); x.moveTo(W / 2 + 4, ey + 4); x.lineTo(W / 2 + 7, ey + 22); x.lineTo(W / 2 - 2, ey + 25); x.stroke();
+      if (scared) { x.fillStyle = '#3a1210'; x.beginPath(); x.ellipse(W / 2, ey + 46, 13, 10, 0, 0, 6.28); x.fill(); x.fillStyle = '#e8e0d8'; x.fillRect(W / 2 - 9, ey + 37, 18, 4); }
+      else { x.strokeStyle = '#5a2a22'; x.lineWidth = 5; x.beginPath(); x.moveTo(W / 2 - 16, ey + 46); x.quadraticCurveTo(W / 2, ey + 42 + r() * 6, W / 2 + 16, ey + 45); x.stroke(); }
+      const v = r();
+      if (v < 0.2) { x.strokeStyle = 'rgba(20,20,24,0.95)'; x.lineWidth = 4; for (const s of [-1, 1]) { x.beginPath(); x.arc(W / 2 + s * ex, ey, 21, 0, 6.28); x.stroke(); } x.beginPath(); x.moveTo(W / 2 - ex + 21, ey); x.lineTo(W / 2 + ex - 21, ey); x.stroke(); }
+      else if (v < 0.38) { x.fillStyle = 'rgba(150,80,50,0.45)'; for (let k = 0; k < 18; k++) { const s = r() < 0.5 ? -1 : 1; x.beginPath(); x.arc(W / 2 + s * (30 + r() * 40), ey + 14 + r() * 16, 2, 0, 6.28); x.fill(); } }
+      else if (v < 0.55) { x.fillStyle = 'rgba(40,30,24,0.35)'; for (let k = 0; k < 260; k++) { const a = r() * 3.14, rr = 40 + r() * 22; x.fillRect(W / 2 + Math.cos(a) * rr * 1.2 - 1, ey + 22 + Math.sin(a) * rr * 0.55, 2, 2); } }
+      else if (v < 0.66) { x.fillStyle = 'rgba(240,235,225,0.9)'; x.save(); x.translate(W / 2 + 60, ey + 18); x.rotate(-0.5); x.fillRect(-16, -5, 32, 10); x.fillStyle = 'rgba(160,40,40,0.5)'; x.fillRect(-4, -5, 8, 10); x.restore(); }
+    } else {
+      // sunken sockets, parasite-lit eyes, torn grin
+      for (const s of [-1, 1]) {
+        const cx = W / 2 + s * ex, sg = x.createRadialGradient(cx, ey, 2, cx, ey, 26); sg.addColorStop(0, 'rgba(10,4,12,0.95)'); sg.addColorStop(0.6, 'rgba(30,10,30,0.7)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+        x.fillStyle = sg; x.beginPath(); x.arc(cx, ey, 26, 0, 6.28); x.fill();
+        const eg = x.createRadialGradient(cx, ey, 0, cx, ey, 11); eg.addColorStop(0, '#fff6ff'); eg.addColorStop(0.35, '#d6a0ff'); eg.addColorStop(1, 'rgba(150,60,220,0)'); x.fillStyle = eg; x.beginPath(); x.arc(cx, ey, 11, 0, 6.28); x.fill();
+      }
+      x.strokeStyle = 'rgba(70,20,40,0.6)'; x.lineWidth = 3; for (let k = 0; k < 5; k++) { x.beginPath(); const sx = W / 2 + (r() - 0.5) * 140; x.moveTo(sx, ey - 30); x.quadraticCurveTo(sx + (r() - 0.5) * 30, ey, sx + (r() - 0.5) * 20, ey + 30); x.stroke(); }
+      x.fillStyle = '#1a0608'; x.beginPath(); x.moveTo(W / 2 - 30, ey + 40); x.quadraticCurveTo(W / 2, ey + 68, W / 2 + 32, ey + 38); x.quadraticCurveTo(W / 2, ey + 50, W / 2 - 30, ey + 40); x.fill();
+      x.fillStyle = '#cfc4a0'; for (let k = 0; k < 7; k++) { const tx = W / 2 - 22 + k * 7.4; x.beginPath(); x.moveTo(tx, ey + 42 + Math.abs(k - 3) * -0.8); x.lineTo(tx + 3.2, ey + 51); x.lineTo(tx + 6.4, ey + 42); x.fill(); }
+    }
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return (this.cache[id] = t);
+  },
+  glow(seed) {
+    if (this.glowT) return this.glowT; const W = 256, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    x.fillStyle = '#000'; x.fillRect(0, 0, W, H); for (const s of [-1, 1]) { const cx = W / 2 + s * 46, cy = H * 0.44, g = x.createRadialGradient(cx, cy, 0, cx, cy, 12); g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#b070ff'); g.addColorStop(1, '#000'); x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 12, 0, 6.28); x.fill(); }
+    return (this.glowT = new THREE.CanvasTexture(c));
+  }
+};
+// where each body's face sits on its head bone (figure units; tuned by eye)
+const FACE_FIT = { human_a: [0, 9.2, 0.6, 6.9, 7.6, 0.72], human_Lis: [0, 10.2, 0.4, 7.1, 8.2, 0.7], zombie_basic: [0, 8.6, 1.2, 7.0, 7.4, 0.7], zombie_arm: [0, 8.4, 0.8, 6.6, 7.2, 0.7], zombie_chubby: [0, 8.2, 1.0, 7.0, 7.2, 0.7] };
+if (typeof World3D !== 'undefined') {
+  const P = World3D.prototype, oMk = P.mkFigModel, oPose = P.poseFig, oUW = P.updateWraiths;
+  const hexOf = c => '#' + c.getHexString();
+  P.mkFigModel = function (o) {
+    const f = oMk.call(this, o);
+    try {
+      const pal = o.pal || {}, inf = !!f.z, key = f.mdl;
+      // veins on every infected body
+      if (inf) {
+        let geoH = 1; f.model3.traverse(m => { if (m.isSkinnedMesh && !geoH.done) { const b = new THREE.Box3().setFromBufferAttribute(m.geometry.attributes.position), d = new THREE.Vector3(); b.getSize(d); const A = m.geometry.attributes.position, den = A.normalized ? (A.array instanceof Int16Array ? 1 / 32767 : A.array instanceof Uint16Array ? 1 / 65535 : A.array instanceof Int8Array ? 1 / 127 : 1 / 255) : 1; geoH = Math.max(d.x, d.y, d.z) * den; geoH.done = 1; } });
+        const vs = (41 / Math.max(1e-6, geoH)) / 3.2, vp = { value: 0.9 }, vc = { value: new THREE.Color(0.55, 0.2, 1) };
+        for (const m of f.mm) { m.userData.vein = { vs: { value: vs }, vp, vc }; m.onBeforeCompile = VEIN.hook; m.customProgramCacheKey = () => 'vein'; m.needsUpdate = true; }
+        f.vein = vp;
+      }
+      // painted face
+      const fit = FACE_FIT[key];
+      if (fit && !(pal.boss) && o.pal) {
+        let skin = '#c8a07a';
+        if (!inf || pal.turned) { const s = (typeof pal.mdlv === 'string' ? pal.mdlv.split('|')[1] : null); if (s) skin = s; }
+        if (inf) skin = pal.turned ? '#8a9a70' : { zombie_basic: '#7d8a63', zombie_arm: '#848f6a', zombie_chubby: '#7b8466' }[key] || '#7d8a63';
+        if (inf && f.tint) { const c = new THREE.Color(skin); c.r *= f.tint[0]; c.g *= f.tint[1]; c.b *= f.tint[2]; skin = hexOf(c); }
+        const seed = o.seed || Math.random();
+        const mat = new THREE.MeshStandardMaterial({ map: FACE.tex(key, skin, inf, seed, false), transparent: true, roughness: 0.75, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
+        if (inf) { mat.emissive = new THREE.Color(0.7, 0.4, 1); mat.emissiveMap = FACE.glow(); mat.emissiveIntensity = 1.4; }
+        const [fx, fy, fz, r, h, th] = fit, geo = new THREE.CylinderGeometry(r, r * 0.94, h, 14, 1, true, -th, th * 2);
+        const face = new THREE.Mesh(geo, mat); face.position.set(fx, fy, fz); face.renderOrder = 1; face.userData.fig = true;
+        f.head.add(face); f.face3 = face; f.faceKey = { key, skin, inf, seed }; f.mm.push(mat);
+      }
+    } catch (err) { console.warn('char', err.message); }
+    return f;
+  };
+  P.poseFig = function (f, e, dt, t) {
+    oPose.call(this, f, e, dt, t);
+    if (!f.model) return;
+    // survivors' faces react
+    if (f.face3 && !f.faceKey.inf) { const sc = e.turning > 0 || (e.panic || 0) > 0 || (e.hurtT || 0) > 0; if (sc !== f.faceSc) { f.faceSc = sc; const k = f.faceKey; f.face3.material.map = FACE.tex(k.key, k.skin, false, k.seed, sc); f.face3.material.needsUpdate = true; } }
+    if (f.vein) f.vein.value = 0.7 + Math.sin(t * 2.4 + (e.x || 0) * 0.01) * 0.3;
+    // the possessed body: player-colour glow, outline and see-through-walls silhouette
+    const p = f.z ? e.host : null, mine = p && !(p.ai && !(this.g.o.friend));
+    if (mine) {
+      if (!f.outl || f.outl.col !== p.colRGB) this.mkOutline(f, p.colRGB);
+      f.outl.on(true); const pu = 0.5 + Math.sin(t * 5) * 0.5;
+      f.outl.mat.opacity = 0.75 + pu * 0.25; f.outl.xmat.opacity = 0.45 + pu * 0.2;
+      if (!f.mHurt) { const c = f.outl.c; for (const m of f.mm) if (m.emissive && !m.emissiveMap) m.emissive.setRGB(c.r * (0.1 + pu * 0.12), c.g * (0.1 + pu * 0.12), c.b * (0.1 + pu * 0.12)); f.mGlow = true; }
+      if (f.vein) f.vein.value = 1.6 + pu * 0.8;
+    } else {
+      if (f.outl) f.outl.on(false);
+      if (f.mGlow && !f.mHurt) { f.mGlow = false; for (const m of f.mm) if (m.emissive && !m.emissiveMap) m.emissive.setRGB(0, 0, 0); }
+    }
+    if (f.rider && f.rider.anim && f.rider.g.visible) f.rider.anim(t, false);
+  };
+  P.mkOutline = function (f, col) {
+    if (f.outl) { for (const o of f.outl.list) o.parent && o.parent.remove(o); f.outl.mat.dispose(); f.outl.xmat.dispose(); }
+    const c = new THREE.Color(`rgb(${col})`), list = [];
+    let geoH = 1; const skins = []; f.model3.traverse(m => { if (m.isSkinnedMesh) skins.push(m); });
+    if (skins[0]) { const A = skins[0].geometry.attributes.position, b = new THREE.Box3().setFromBufferAttribute(A), d = new THREE.Vector3(); b.getSize(d); const den = A.normalized ? (A.array instanceof Int16Array ? 1 / 32767 : A.array instanceof Uint16Array ? 1 / 65535 : A.array instanceof Int8Array ? 1 / 127 : 1 / 255) : 1; geoH = Math.max(d.x, d.y, d.z) * den; }
+    const th = 1.35 * geoH / 41;
+    const mat = new THREE.MeshBasicMaterial({ color: c, side: THREE.BackSide, skinning: true, fog: false, transparent: true, opacity: 0.9, depthWrite: false });
+    mat.onBeforeCompile = sh => { sh.uniforms.uOut = { value: th }; sh.vertexShader = 'uniform float uOut;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * uOut;'); };
+    mat.customProgramCacheKey = () => 'outl' + th.toFixed(5);
+    const xmat = new THREE.MeshBasicMaterial({ color: c, skinning: true, fog: false, transparent: true, opacity: 0.5, depthWrite: false, depthFunc: THREE.GreaterDepth });
+    for (const m of skins) {
+      for (const [mt, ro] of [[mat, 1], [xmat, 6]]) { const o = new THREE.SkinnedMesh(m.geometry, mt); o.bind(m.skeleton, m.bindMatrix); o.position.copy(m.position); o.quaternion.copy(m.quaternion); o.scale.copy(m.scale); o.frustumCulled = false; o.renderOrder = ro; o.userData.fig = true; m.parent.add(o); list.push(o); }
+    }
+    f.outl = { col, c, mat, xmat, list, vis: true, on(v) { if (v === this.vis) return; this.vis = v; for (const o of this.list) o.visible = v; } };
+  };
+  // the signature parasite: a glassy violet lurker with a slit-pupil eye and tendrils that grip the skull
+  const eyeTex = () => { if (FACE.eyeT) return FACE.eyeT; const S = 64, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'); const g = x.createRadialGradient(S / 2, S / 2, 2, S / 2, S / 2, S / 2); g.addColorStop(0, '#fffbe0'); g.addColorStop(0.35, '#d8ff70'); g.addColorStop(0.75, '#6a9a10'); g.addColorStop(1, '#1a2a04'); x.fillStyle = g; x.fillRect(0, 0, S, S); x.fillStyle = '#0a0408'; x.beginPath(); x.ellipse(S / 2, S / 2, 4.5, 20, 0, 0, 6.28); x.fill(); x.fillStyle = 'rgba(255,255,255,0.9)'; x.beginPath(); x.arc(S / 2 + 9, S / 2 - 10, 4, 0, 6.28); x.fill(); return (FACE.eyeT = new THREE.CanvasTexture(c)); };
+  P.mkRider = function (f, col) {
+    const g = new THREE.Group(); g.position.set(0, 10.4, -1.2);
+    const c = new THREE.Color(`rgb(${col})`);
+    const shellM = new THREE.MeshStandardMaterial({ color: c.clone().multiplyScalar(0.45), emissive: c, emissiveIntensity: 0.6, transparent: true, opacity: 0.78, roughness: 0.12, metalness: 0.15, side: THREE.DoubleSide, depthWrite: false });
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.64), shellM); shell.scale.set(4.3, 3.6, 4.8); g.add(shell);
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 6, 26), new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.6) })); rib.rotation.x = Math.PI / 2; rib.scale.set(4.2, 4.7, 4); rib.position.y = -0.2; g.add(rib);
+    for (let k = 0; k < 4; k++) { const r2 = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 5, 20, Math.PI), rib.material); r2.scale.set(4.2, 3.5, 4); r2.rotation.y = k * Math.PI / 4; g.add(r2); }
+    const core = new THREE.Mesh(W3G('sph'), new THREE.MeshBasicMaterial({ color: c.clone().lerp(new THREE.Color(1, 1, 1), 0.45) })); core.scale.set(1.7, 1.5, 1.9); core.position.y = 1.4; g.add(core);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ map: eyeTex() })); eye.scale.set(1.5, 1.5, 1.2); eye.position.set(0, 1.2, 4.1); eye.rotation.y = -Math.PI / 2; g.add(eye);
+    const lid = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), shellM); lid.scale.set(1.75, 1.2, 1.5); lid.position.set(0, 1.9, 4.0); lid.rotation.x = -0.4; g.add(lid);
+    // tendrils
+    const tm = new THREE.MeshStandardMaterial({ color: 0x2a1036, roughness: 0.35, emissive: c, emissiveIntensity: 0.35 });
+    const legs = [], chains = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.2, root = new THREE.Group(); root.position.set(Math.sin(a) * 3.6, -0.6, Math.cos(a) * 4); root.rotation.order = 'YXZ'; root.rotation.y = a; root.rotation.x = 0.6;
+      g.add(root); legs.push(root);
+      let par = root; const segs = []; const n = 6;
+      for (let k = 0; k < n; k++) { const L = 1.6 - k * 0.12, rr = 0.55 - k * 0.07; const sg = new THREE.Group(); sg.position.y = k ? -(1.6 - (k - 1) * 0.12) : 0; par.add(sg); const m = new THREE.Mesh(W3G('cyl'), tm); m.scale.set(rr, L, rr); m.position.y = -L / 2; sg.add(m); if (k === n - 1) { const tip = new THREE.Mesh(W3G('sph'), new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.5) })); tip.scale.setScalar(0.35); tip.position.y = -L; sg.add(tip); } segs.push(sg); par = sg; }
+      chains.push(segs);
+    }
+    const aura = sprite(c, 58, 0.55); aura.position.set(0, 2, 0); g.add(aura);
+    const spores = []; for (let k = 0; k < 5; k++) { const s = sprite(c.clone().lerp(new THREE.Color(1, 1, 1), 0.3), 5, 0.8); g.add(s); spores.push(s); }
+    f.head.add(g);
+    const anim = (t, free) => {
+      chains.forEach((segs, i) => segs.forEach((s, k) => { s.rotation.x = (free ? 0.12 : 0.34) + Math.sin(t * (free ? 7 : 3.2) + i * 0.9 + k * 0.8) * (free ? 0.4 : 0.16); s.rotation.z = Math.sin(t * 2.1 + i + k) * 0.08; }));
+      shell.scale.set(4.3 + Math.sin(t * 4) * 0.25, 3.6 - Math.sin(t * 4) * 0.2, 4.8 + Math.sin(t * 4) * 0.25);
+      const look = Math.sin(t * 0.9) * 0.6; eye.rotation.y = -Math.PI / 2 + look; core.material.color.setRGB(c.r * 0.6 + 0.4 + Math.sin(t * 6) * 0.1, c.g * 0.6 + 0.4, c.b * 0.6 + 0.4);
+      spores.forEach((s, k) => { const a = t * (1.2 + k * 0.2) + k * 1.3; s.position.set(Math.cos(a) * 6, 2.5 + Math.sin(t * 2 + k) * 1.5, Math.sin(a) * 6); });
+    };
+    return { g, legs, aura, col, bodyM: shellM, anim };
+  };
+  P.updateWraiths = function (dt, t) {
+    oUW.call(this, dt, t);
+    for (const [, m] of this.wraithMeshes) if (m.cr && m.cr.anim) m.cr.anim(t, true);
+  };
+}
+
 </script>
-<script src="/recent.js" async></script>
+<script>
+/* Vonderau Games: logs this game as recently played, for the "Jump back in" row on the home page. */
+(function(){try{var s=(location.pathname.split("/")[1]||"").toLowerCase();if(!s||/\.html?$/.test(s))return;s=decodeURIComponent(s);var K="vg-recent-v1",a=JSON.parse(localStorage.getItem(K)||"[]");if(!Array.isArray(a))a=[];a=a.filter(function(x){return x&&String(x.p||"").replace(/^\/+|\/.*$/g,"").toLowerCase()!==s});a.unshift({p:"/"+s+"/",t:Date.now()});localStorage.setItem(K,JSON.stringify(a.slice(0,30)))}catch(e){}})();
+</script>
 </body>
 </html>
