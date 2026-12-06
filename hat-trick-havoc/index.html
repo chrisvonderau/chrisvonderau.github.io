@@ -510,9 +510,17 @@ function mkSkater(side,team,r,id){
     box:0,onIce:true,human:-1,goals:0,ast:0,shots:0,hits:0,saves:0,ga:0,ix:0,iy:0,turbo:false,tb:1,
     ai:{dec:0,wt:0.5,one:0},stride:rnd(6),celebrate:0,freeze:0,oneT:0,fly:0,bite:0,biteT:0,react:0,hpx:0,lastHit:-9,hadPuck:-9,trip:0};
 }
+const VERSUS_KITS=[
+  {kit:'night',c1:'#171823',c2:'#780d36',c3:'#f4edf6',shell:'#22222d'},
+  {kit:'pink',c1:'#ff199c',c2:'#a4055e',c3:'#fff4fb',shell:'#f42192'}
+];
+function gameTeam(team,side,o){
+  if(o.versus!==true)return team;
+  return {...team,...VERSUS_KITS[side===(o.userSide||0)?0:1]};
+}
 function newGame(o){
   const quick=o.mode==='exh'&&!!o.quick;
-  G={mode:o.mode,quick,diff:o.diff??SET.diff,plen:quick?1.5:(o.plen??SET.plen),teams:[TEAMS[o.home],TEAMS[o.away]],home:o.home,away:o.away,
+  G={mode:o.mode,quick,diff:o.diff??SET.diff,plen:quick?1.5:(o.plen??SET.plen),teams:[gameTeam(TEAMS[o.home],0,o),gameTeam(TEAMS[o.away],1,o)],home:o.home,away:o.away,
      sk:[],score:[0,0],shots:[0,0],hits:[0,0],period:1,clock:0,state:'face',st:0,time:0,
      humans:o.humans||[],fight:null,pending:null,fx:{pops:[],parts:[],slams:[],hats:[],gear:[]},shake:0,heat:[0,0],fire:[0,0],slowT:0,ckLast:0,ck:null,goalLight:0,ot:false,po:!!o.playoff, 
      sgame:o.sgame||null,lastSay:0,colorT:20,chantT:12,dropT:9,ref:{x:RK.CX,y:RK.CY,vx:0,vy:0,show:1},
@@ -2502,9 +2510,17 @@ function jersey(t,sx,sy,hx,hy,tw,bw,u,view,num,big){
   cx.fillStyle=acc;cx.fillRect(sx-tw-2*u,sy+2.6*u,tw*2+4*u,1.1*u);
   cx.fillStyle=acc;cx.fillRect(hx-bw-3*u,hy-5.4*u,bw*2+6*u,1.6*u);
   cx.fillStyle=sec;cx.fillRect(hx-bw-3*u,hy-3.4*u,bw*2+6*u,2.4*u);
+  if(t.kit){cx.strokeStyle='rgba(255,255,255,.25)';cx.lineWidth=.45*u;cx.setLineDash([.65*u,.85*u]);cx.beginPath();cx.moveTo(sx-tw+1*u,sy+2*u);cx.lineTo(sx+tw-1*u,sy+2*u);cx.moveTo(hx-bw,hy-6.2*u);cx.lineTo(hx+bw,hy-6.2*u);cx.stroke();cx.setLineDash([]);}
   if(view===1){cx.fillStyle=sec;cx.beginPath();cx.moveTo(sx-3*u,sy-1*u);cx.lineTo(sx+3*u,sy-1*u);cx.lineTo(sx,sy+3.5*u);cx.closePath();cx.fill();
     const cy=(sy+hy)/2-0.5*u;cx.fillStyle='rgba(255,255,255,.92)';cx.beginPath();cx.arc(sx*0.5+hx*0.5,cy,(big?5.4:4.4)*u,0,7);cx.fill();
-    cx.font=`${(big?7:5.6)*u}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText(t.em,sx*0.5+hx*0.5,cy+0.4*u);}
+    cx.font=`${(big?7:5.6)*u}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;cx.textAlign='center';cx.textBaseline='middle';if(t.kit==='night'){
+      const x=(sx+hx)/2;cx.fillStyle='#45122b';cx.beginPath();
+      cx.moveTo(x-3.7*u,cy-1.55*u);cx.quadraticCurveTo(x-1.7*u,cy-1.55*u,x-.85*u,cy-.25*u);
+      cx.lineTo(x-.5*u,cy-1.5*u);cx.lineTo(x,cy-.65*u);cx.lineTo(x+.5*u,cy-1.5*u);cx.lineTo(x+.85*u,cy-.25*u);
+      cx.quadraticCurveTo(x+1.7*u,cy-1.55*u,x+3.7*u,cy-1.55*u);cx.quadraticCurveTo(x+2.1*u,cy+.4*u,x+1.7*u,cy+1.45*u);
+      cx.quadraticCurveTo(x+.7*u,cy+.7*u,x,cy+1.85*u);cx.quadraticCurveTo(x-.7*u,cy+.7*u,x-1.7*u,cy+1.45*u);
+      cx.quadraticCurveTo(x-2.1*u,cy+.4*u,x-3.7*u,cy-1.55*u);cx.closePath();cx.fill();
+    }else cx.fillText(t.em,sx*0.5+hx*0.5,cy+0.4*u);}
   else if(view===-1){const cy=(sy+hy)/2+0.5*u;cx.font=`900 ${(big?11:9.5)*u}px -apple-system,"Segoe UI",Arial Black,sans-serif`;cx.textAlign='center';cx.textBaseline='middle';
     cx.lineWidth=2*u;cx.strokeStyle=sec;cx.strokeText(num,sx*0.5+hx*0.5,cy);cx.fillStyle=acc===jer?'#fff':acc;cx.fillText(num,sx*0.5+hx*0.5,cy);}
   cx.restore();
@@ -2512,7 +2528,7 @@ function jersey(t,sx,sy,hx,hy,tw,bw,u,view,num,big){
 }
 function helmetHead(s,hX,hY,u,fx,fy,mood){
   const t=s.team,L=looks(s),hr=6.9*u,face=fy>-0.35,fo=fx*2.3*u,narrow=1-Math.abs(fx)*0.3;
-  const helm=t.c2===t.c1?shd(t.c1,-0.4):t.c2;
+  const helm=t.shell||(t.c2===t.c1?shd(t.c1,-0.4):t.c2);
   if(L.mullet){cx.fillStyle=L.hair;cx.strokeStyle=OLC;cx.lineWidth=0.9*u;cx.beginPath();cx.ellipse(hX-fx*3.2*u,hY+5.5*u,4.6*u,3*u,0,0,7);cx.fill();cx.stroke();}
   const g=cx.createRadialGradient(hX-2.4*u,hY-3*u,0.5*u,hX,hY,hr*1.15);g.addColorStop(0,shd(helm,0.55));g.addColorStop(0.45,helm);g.addColorStop(1,shd(helm,-0.4));
   cx.fillStyle=g;cx.beginPath();cx.arc(hX,hY,hr,0,7);cx.fill();cx.strokeStyle=OLC;cx.lineWidth=1.2*u;cx.stroke();
@@ -2545,7 +2561,7 @@ function helmetHead(s,hX,hY,u,fx,fy,mood){
 function drawDowned(s,x,y,u){
   const t=s.team,L=looks(s);const an=s._dan!==undefined?s._dan:(s._dan=(Math.atan2(s.vy,s.vx)||0));
   if(s.down<0.05)s._dan=undefined;
-  const helm=t.c2===t.c1?shd(t.c1,-0.4):t.c2;
+  const helm=t.shell||(t.c2===t.c1?shd(t.c1,-0.4):t.c2);
   const tb=s.tumble>0?clamp(1-s.tumble/0.55,0,1):1, hop=s.tumble>0?Math.sin(tb*Math.PI)*18*u:0; 
   cx.save();cx.translate(x,y-3*u-hop);if(s.tumble>0){cx.rotate((s.tumbleDir||1)*tb*Math.PI*2);cx.scale(1,1-0.25*Math.sin(tb*Math.PI));}cx.scale(1,TILT);cx.rotate(an);
   limb([-4*u,-3*u,-12*u,-6*u,-18*u,-4*u],4.2*u,shd(t.c1,-0.1),u);limb([-4*u,3*u,-12*u,5*u,-18*u,8*u],4.2*u,shd(t.c1,-0.1),u);
@@ -3071,7 +3087,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.1.2</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.1.3</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
@@ -3132,7 +3148,7 @@ function startMatch(m){
   PL[1].on=two; PL[1].kb=1; PL[1].side=m.pl==='coop'?PL[0].side:1-PL[0].side;
   if(two&&navigator.getGamepads)bindTwoPads(navigator.getGamepads());
   const prevTwo=SET.twoMode; if(two)SET.twoMode=m.pl;
-  newGame({mode:m.mode,home:m.home,away:m.away,humans:two?[0,1]:[0],diff:m.diff,plen:m.plen,playoff:!!m.playoff,sgame:m.sgame||null,shows:m.practice?0:SET.shows,quick:!!m.quick});
+  newGame({mode:m.mode,home:m.home,away:m.away,humans:two?[0,1]:[0],versus:m.pl==='vs',userSide:m.userSide,diff:m.diff,plen:m.plen,playoff:!!m.playoff,sgame:m.sgame||null,shows:m.practice?0:SET.shows,quick:!!m.quick});
   if(m.practice){G.practice={g:0,a:0,best:0,run:0};G.introBanner='PRACTICE RINK';startShootout();}
   SET.twoMode=prevTwo;
   G.introBanner=G.teams[1].abbr+' @ '+G.teams[0].abbr;
