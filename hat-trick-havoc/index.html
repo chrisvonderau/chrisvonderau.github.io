@@ -654,7 +654,7 @@ function aimFor(s,ix){
   let ax;
   const inset=s.human>=0?[12,10,8,7][G.diff]:7;
   if(Math.abs(ix)>0.25)ax=gx+clamp(ix,-1,1)*(RK.NHW-inset);
-  else{const g=goalie(1-s.side);const off=g?g.x-gx:0;ax=gx+(off>2?-1:off<-2?1:pick([-1,1]))*(RK.NHW-inset-2);}
+  else{const g=goalie(1-s.side);const off=g?g.x-gx:0;const corner=s.human>=0?(off>=0?-1:1):(off>2?-1:off<-2?1:pick([-1,1]));ax=gx+corner*(RK.NHW-inset-2);}
   return {x:ax,y:gy+d*8};
 }
 function shoot(s,type,charge=0,ix){
@@ -680,7 +680,8 @@ function shoot(s,type,charge=0,ix){
   const acc=hum?(G.diff===0?1.25:1.05):k.acc;
   const offK=1+(s.team.off-3)*0.03;
   if(type==='wrist'){spd=(720+80*clamp(charge/0.22,0,1))*offK;vz=rnd(110,190);spread=0.032;SFX.wrist();} // 3.0: wrister = quick, accurate, lifted
-  else if(type==='slap'){const c=clamp(charge/0.75,0,1);spd=(860+620*c)*offK;vz=rnd(8,80);spread=0.06+0.06*c; // 3.0: slapper = low, heavy, wilderSFX.slap(0.5+c*0.5);G.shake=Math.max(G.shake,3+c*4);
+  else if(type==='slap'){const c=clamp(charge/0.75,0,1);spd=(860+620*c)*offK;vz=rnd(8,80);spread=0.06+0.06*c; // Slapper: low, heavy, wilder
+    SFX.slap(0.5+c*0.5);G.shake=Math.max(G.shake,1.25+c*2.25);
     if(hum)rumbleP(s.human,0.5+c*0.5,0.4,140+c*120);}
   else if(type==='back'){spd=560*offK;const tt=Math.max(0.12,dist/spd);vz=clamp((rnd(10,24)+450*tt*tt)/tt,60,260);spread=0.06;SFX.backhand();}
   else {spd=1080*offK;vz=rnd(20,110);spread=0.06;SFX.slap(0.9);G.shake=Math.max(G.shake,5);if(hum)rumbleP(s.human,0.8,0.5,200);}
@@ -931,17 +932,11 @@ function drawCine(a,slow,label){ // 2.9: broadcast letterbox + camera label for 
 }
 function rpCycleAngle(){const p=G&&G.rp&&G.rp.playing;if(!p)return;p.auto=false;p.angle=((p.angle||0)+1)%3;p.speed=p.angle===1?0.5:1;rpSyncBar();}
 /* ---------- 3.0: aim preview, manual switch, line changes on the fly, practice ---------- */
-function aimPreview(s,ix){ // deterministic version of aimFor (no coin flip) for the on-screen reticle
-  const gx=RK.CX, gy=goalY(s.side), d=adir(s.side), inset=[12,10,8,7][G.diff];
-  let ax; if(Math.abs(ix)>0.25)ax=gx+clamp(ix,-1,1)*(RK.NHW-inset);
-  else{const g=goalie(1-s.side);const off=g?g.x-gx:0;ax=gx+(off>=0?-1:1)*(RK.NHW-inset-2);}
-  return {x:ax,y:gy+d*8};
-}
 function drawAim(){ // reticle on the goal mouth while a human has the puck in shooting range
   if(G.state!=='play'&&G.state!=='shoot')return; const P=G.puck, s=P.owner;
   if(!s||s.human<0||s.isG)return; const pl=PL[s.human];
   const gy=goalY(s.side); if(Math.abs(s.y-gy)>520&&s.windup<0)return;
-  const t=aimPreview(s,pl.mx), wind=s.windup>=0?s.windup:0, slap=wind>=0.22;
+  const t=aimFor(s,pl.mx), wind=s.windup>=0?s.windup:0, slap=wind>=0.22;
   const c=clamp(wind/0.75,0,1), auto=Math.abs(pl.mx)<=0.25;
   const r=(slap?7+10*c:5)*S*1.1, x=X(t.x), y=Y(t.y,slap?6:22);
   const a=s.windup>=0?0.95:0.45, col=slap?(c>=1?'#ff5a3d':'#ffb84d'):'#7ff0ff';
@@ -2884,7 +2879,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.0</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.0.1</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
