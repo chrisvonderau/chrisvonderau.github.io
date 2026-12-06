@@ -865,7 +865,7 @@ function resolveFight(f){
   const L=penLen();
   for(const s of G.sk)delete s.fo;
   toBox(f.a,L);toBox(f.b,L);
-  const d=zoneDot(f.lose.side,f.mx); faceoff(RK.CX+(f.mx<RK.CX?-160:160),RK.CY+(f.my<RK.CY?-130:130));
+  faceoff(RK.CX+(f.mx<RK.CX?-160:160),RK.CY+(f.my<RK.CY?-130:130));
 }
 
 /* ---------- FX ---------- */
@@ -2389,6 +2389,7 @@ function drawHUD(dt){
       cx.fillStyle='rgba(5,12,26,.8)';rrPath(cx,bx2-8,by2-12,bw2+16,30,8);cx.fill();
       cx.fillStyle='#9fc6ea';cx.font=`800 ${10*k}px sans-serif`;cx.textAlign='left';
       cx.fillText('L'+G.lines[side].cur+' · '+G.teams[side].abbr,bx2,by2-2);
+      if(G.lines[side].queued){const blink=0.6+0.4*Math.sin(G.time*8);cx.fillStyle=`rgba(255,214,90,${blink})`;cx.textAlign='right';cx.fillText('⇄ CHANGE QUEUED · next faceoff',bx2+bw2,by2-2);}
       line.forEach((s,i)=>{
         const x=bx2+i*(bw2/5),w=bw2/5-4;
         cx.fillStyle='rgba(255,255,255,.18)';cx.fillRect(x,by2+2,w,6);
@@ -2559,7 +2560,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v2.7</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v2.8</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
@@ -3009,6 +3010,7 @@ function seasonHub(){
     items.push({l:'🏒 Start a new season',cls:'primary',act:()=>{localStorage.removeItem(SSAVE);newSeasonSetup();}});
   }
   items.push({l:'📊 Standings'+(s.phase!=='reg'?' & bracket':''),act:()=>standingsScreen(s)});
+  items.push({l:'👥 Roster & lines',act:()=>rosterScreen(s)});
   if(s.phase!=='done')items.push({l:'Difficulty',v:()=>DIFFS[s.diff],adj:d=>{s.diff=(s.diff+d+4)%4;saveSeason(s);seasonHub();}});
   items.push({row:[{l:'🏠 Main menu',cls:'small',act:title},{l:'🗑 Abandon season',cls:'small',act:()=>confirmBox('Abandon this season? The standings will be gone for good.',()=>{localStorage.removeItem(SSAVE);title();},seasonHub)}]});
   screen({title:'Season',html:card+info+injuriesHtml(s)+leadersHtml(s)+lastLine(s),items,back:title});
@@ -3017,6 +3019,18 @@ function ordinal(n){return n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','
 function confirmBox(msg,yes,no){screen({title:'Are you sure?',html:`<div class="tag">${esc(msg)}</div>`,items:[{l:'Yes',act:yes},{l:'No, keep it',cls:'primary',act:no}],back:no,focus:1});}
 function playSeasonGame(s,today,coop){
   startMatch({mode:'season',home:today.h,away:today.a,pl:coop?'coop':'1',diff:s.diff,plen:s.plen,userSide:today.h===s.team?0:1,playoff:s.phase==='po'});
+}
+function rosterScreen(s){ // 2.8: read-only roster, lines, stats and streaks
+  ensureSeasonShape(s);
+  const T=TEAMS[s.team];
+  const rows=T.roster.map((r,ri)=>({r,ri,st:statEntry(s,statKey(s.team,ri)),out:s.inj[statKey(s.team,ri)]&&s.inj[statKey(s.team,ri)].left>0}));
+  const head=g=>g?`<tr><th>#</th><th>Goalie</th><th>GP</th><th>SV</th><th>GA</th><th></th></tr>`:`<tr><th>#</th><th>Skater</th><th>Pos</th><th>GP</th><th>G</th><th>A</th><th>PTS</th><th></th></tr>`;
+  const line=x=>`<tr class="${x.out?'cut':''}"><td>${x.r.num??''}</td><td>${esc(x.r.first+' '+x.r.last)}</td><td>${x.r.pos}</td><td>${x.st.gp}</td><td>${x.st.g}</td><td>${x.st.a}</td><td><b>${x.st.pts}</b></td><td>${streakMark(x.st,false)}${x.out?' 🚑':''}</td></tr>`;
+  const gl=x=>`<tr><td>${x.r.num??''}</td><td>${esc(x.r.first+' '+x.r.last)}</td><td>${x.st.gp}</td><td>${x.st.saves}</td><td>${x.st.ga}</td><td>${streakMark(x.st,true)}${x.out?' 🚑':''}</td></tr>`;
+  let h='';
+  for(const ln of [1,2]){const L=rows.filter(x=>x.r.pos!=='G'&&(x.r.line||1)===ln);if(!L.length)continue;h+=`<div class="tag"><b>Line ${ln}</b></div><table class="st">${head(false)}${L.map(line).join('')}</table>`;}
+  const Gs=rows.filter(x=>x.r.pos==='G');if(Gs.length)h+=`<div class="tag"><b>Goalies</b></div><table class="st">${head(true)}${Gs.map(gl).join('')}</table>`;
+  screen({title:T.em+' '+T.name+' Roster',wide:true,html:h+'<div class="hint">🔥 hot streak · ❄️ cold streak · 🚑 out next game</div>',items:[{l:'← Back',cls:'primary',act:seasonHub}],back:seasonHub});
 }
 function standingsScreen(s){
   const st=standings(s);
@@ -3273,6 +3287,7 @@ function frame(t){
   updatePadHints();
   // 2.2: replay — advance playback, then swap recorded state in for the render only
   let rp=G&&G.rp&&G.rp.playing;
+  if(rp){const fr=rp.marker.frames?rp.marker.frames[Math.round(rp.idx)-rp.start]:null;const lit=!!(fr&&fr.goalLight>1.2);if(lit&&!rp.lit&&!rp.paused){SFX.horn();cheer(1);}rp.lit=lit;} // 2.8: goal horn in replays
   if(rp&&!rp.paused){rp.idx+=dt*60*rp.speed;if(rp.idx>=rp.end){rp.idx=rp.end;if(rp.ret.kind==='goal'&&(rp.hold+=dt)>0.38)rpExit();else if(rp.ret.kind!=='goal')rp.paused=true;}}
   rp=G&&G.rp&&G.rp.playing;
   const rpSwap=rp?rpSwapIn():null;
