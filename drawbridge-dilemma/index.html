@@ -29,7 +29,25 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1424;color:#f4efe4;
 #btns{position:absolute;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;pointer-events:auto}
 .ib{width:48px;height:48px;border-radius:12px;font-size:21px;display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer;border:1px solid rgba(255,230,180,.22);background:rgba(14,22,38,.72)}
 #radar{position:absolute;left:max(12px,env(safe-area-inset-left));top:calc(max(10px,env(safe-area-inset-top)) + 118px);width:232px;padding:8px 10px}
-#radar h4{margin:0 0 4px;font-size:10px;letter-spacing:.2em;opacity:.75;font-weight:800}
+#radar h4{margin:0 0 4px;font-size:10px;letter-spacing:.2em;opacity:.85;font-weight:800}
+#radar{display:flex;flex-direction:column}
+#shipList{min-height:0;overflow:hidden}
+#liftWindows{display:grid;gap:4px;margin:0 0 7px;flex:none}
+.lift-cue{--light:#a8d4ee;position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:2px 6px;padding:6px 7px 8px 9px;border:1px solid color-mix(in srgb,var(--light) 42%,#13202d);border-left:3px solid var(--light);border-radius:7px;background:#0c1a29;line-height:1.1}
+.lift-cue[data-tone="soon"]{--light:#ffd178;background:#231e18}
+.lift-cue[data-tone="now"]{--light:#ffac9c;background:#2b181e}
+.lift-cue[data-tone="clear"]{--light:#a0e6bb;background:#132624}
+.lift-cue[data-tone="hold"]{--light:#a8d4ee}
+.lift-cue .cue-label{font-size:9px;color:var(--light);letter-spacing:.07em;text-transform:uppercase;font-weight:850}
+.lift-cue strong{font-size:13px;font-weight:900;color:#fff6e4;grid-column:1/-1}
+.lift-cue .cue-ship{grid-column:1/-1;font-size:10px;color:#e5ebef;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lift-cue .cue-time{grid-column:2;grid-row:1/3;font-size:21px;font-variant-numeric:tabular-nums;font-weight:900;color:var(--light);line-height:1;white-space:nowrap}
+.lift-cue[data-timed="true"] strong{grid-column:1}
+.lift-cue .cue-meter{display:none;position:absolute;height:2px;inset:auto 0 0;background:#162535}
+.lift-cue[data-timed="true"] .cue-meter{display:block}
+.lift-cue .cue-meter i{display:block;height:100%;background:var(--light);width:var(--lift-window,0%)}
+@media(max-height:520px){#liftWindows{gap:3px;margin-bottom:4px}.lift-cue{padding:4px 5px 6px 6px}.lift-cue .cue-time{font-size:19px}.lift-cue strong{font-size:11px}.lift-cue .cue-ship{font-size:9px}#shipList .ship:nth-child(n+4){display:none}}
+@media(max-height:360px){#shipList .ship:nth-child(n+3){display:none}}
 .ship{display:flex;align-items:center;gap:7px;padding:4px 4px;border-radius:8px;font-size:12px;line-height:1.2}
 .ship.tgt{background:rgba(255,205,110,.16);outline:1px solid rgba(255,205,110,.5)}
 .ship .ic{font-size:20px;width:24px;text-align:center}
@@ -87,7 +105,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1424;color:#f4efe4;
 .rank{font-size:26px;font-weight:900;color:#ffc46b;margin:6px 0}
 #rotate{position:fixed;left:50%;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 130px);transform:translateX(-50%);padding:8px 14px;font-size:13px;pointer-events:none}
 @media (max-height:520px){
- #radar{top:auto;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 96px);width:196px;padding:5px 8px}
+ #radar{bottom:auto;width:196px;padding:5px 8px}
  .ship{padding:2px 3px;font-size:11px}.ship .ic{font-size:16px}
  #scoreBox{padding:5px 10px;min-width:120px}#score{font-size:21px}
  #shiftBox{padding:4px 12px}#timer{font-size:18px}
@@ -106,7 +124,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1424;color:#f4efe4;
 <div id="hud" class="hidden">
  <div id="scoreBox" class="panel"><div class="lbl" id="p1lbl">Score</div><div id="score">0</div><div id="score2wrap" class="hidden"><div class="lbl">Player 2</div><div id="score2">0</div></div><div id="combo"></div><div id="strikes"></div></div>
  <div id="shiftBox" class="panel"><div id="shiftName">Morning Rush</div><div id="timer">1:30</div><div id="spanState">OPEN TO TRAFFIC</div></div>
- <div id="radar" class="panel"><h4>SHIP RADAR</h4><div id="shipList"></div></div>
+ <div id="radar" class="panel"><h4>SHIP RADAR</h4>
+  <div id="liftWindows" aria-label="Estimated bridge lift timing" aria-live="off">
+   <div class="lift-cue" id="liftCue0" data-tone="hold"><span class="cue-label" id="liftLabel0">Lift window</span><strong id="liftAction0">No close tall ships</strong><span class="cue-time" id="liftTime0"></span><span class="cue-ship" id="liftShip0"></span><span class="cue-meter" aria-hidden="true"><i></i></span></div>
+   <div class="lift-cue hidden" id="liftCue1" data-tone="hold"><span class="cue-label" id="liftLabel1">P2 · Lift window</span><strong id="liftAction1"></strong><span class="cue-time" id="liftTime1"></span><span class="cue-ship" id="liftShip1"></span><span class="cue-meter" aria-hidden="true"><i></i></span></div>
+  </div><div id="shipList"></div></div>
  <div id="banner"></div>
  <div id="sub" class="panel"></div>
  <div id="toast" class="panel"></div>
@@ -157,6 +179,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1424;color:#f4efe4;
   <p><b>LIFT</b> closes the gates, waits for the span to clear, then raises it while you hold. Let go to stop at any height. A sailboat needs 40%, a tug and barge 70%, cargo and cruise ships 100%. Small boats and kayaks slip under. <b>LOWER</b> brings it down and opens the gates.</p>
   <p><b>RADIO</b> tells the next ship to hold back (press again to wave it on). Hold one ship so the next catches up, then lift once for both. Captains lose patience too, and an angry one comes through anyway.</p>
   <p><b>WAVE</b> calms waiting drivers. <b>CLEAR</b> pulls cars aside so an ambulance can jump the line. Get it across in time.</p>
+  <p><b>LIFT WINDOW:</b> The ship radar estimates how long you can wait before you need to start lifting. A short window means act now; traffic, a jam, or a captain changing speed can change it. For two human spans, follow your own P1/P2 readout.</p>
   <h3>Controls</h3>
   <table>
    <tr><td></td><td><b>Keyboard</b></td><td><b>Xbox controller</b></td><td><b>Touch</b></td></tr>
@@ -808,15 +831,80 @@ function crashOut(s, sp, pi) {
   setTimeout(() => { Snd.trombone(); gameOver(); }, 2200);
 }
 
+/* ---------- shared lift timing ---------- */
+// The AI's existing budget: distance to lift, gate motion and a traffic buffer.
+// It is an estimate, so the radar rounds down rather than promising extra time.
+function liftLead(sp, required, margin = 0) {
+  const rate = 1 / liftTime();
+  return Math.max(0, required - sp.h) / rate + (1 - sp.gateA) / gateSpeed() + 2.2 + margin + (sp.h <= 0 ? (sp.waiting ? 3 : 4.5) : 0);
+}
+function liftApproachETA(ship, sp) {
+  // If the leader pulls away (or a captain is released), the boat can
+  // accelerate. Estimate that faster approach instead of promising the
+  // extra seconds implied by its current slow speed.
+  const dist = shipETA(ship, sp) * Math.max(ship.v, 0.25);
+  const v = Math.max(0, ship.v), max = Math.max(v, ship.vmax);
+  const accel = 0.7;
+  const runup = (max * max - v * v) / (2 * accel);
+  if (!dist) return 0;
+  if (dist <= runup) return 2 * dist / (Math.sqrt(v * v + 2 * accel * dist) + v);
+  return (max - v) / accel + (dist - runup) / max;
+}
+function liftWindow(sp, range) {
+  if (sp.stuck > 0) return { action: 'Tap lift to unjam', tone: 'now', detail: 'Lift motor jammed' };
+  let urgent = null, clear = null, held = null;
+  for (const ship of G.ships) {
+    if (ship.gone || ship.req <= 0 || ship.passed[sp.i]) continue;
+    const inside = ship.entered[sp.i] && !ship.passed[sp.i];
+    const stopped = ship.hold && !ship.defiant;
+    // For the nearer stopped boat, use its unimpeded approach to establish
+    // whether remaining patience matters; do not treat it as a live deadline.
+    if (stopped && !inside) {
+      if (liftApproachETA(ship, sp) <= range && (!held || ship.pat < held.pat)) held = ship;
+      continue;
+    }
+    // A boat backed off after touching this span needs clearance, not a time estimate.
+    const blockedHere = ship.blocked && (inside || ship.scrapedOn[sp.i]);
+    const required = ship.req - 0.004; // Same clearance tolerance as collision checks.
+    const eta = inside || blockedHere ? 0 : liftApproachETA(ship, sp);
+    if (eta > range && !inside && !blockedHere) continue;
+    if (sp.h >= required && !sp.lowering && sp.vel >= -0.01) {
+      if (!clear || eta < clear.eta || (inside && !clear.inside)) clear = { ship, eta, inside };
+      continue;
+    }
+    // Even before a lowering span drops below the required height, include
+    // the time needed to stop and reverse the motor. No physics are altered.
+    const reversing = sp.lowering || sp.vel < -0.02;
+    const start = reversing && eta > 4 ? { h: 0, gateA: 0, waiting: false } : sp;
+    const slack = eta - liftLead(start, ship.req, 0.35) - (reversing ? 0.45 : 0);
+    if (!urgent || slack < urgent.slack) urgent = { ship, slack, blockedHere, inside };
+  }
+  if (urgent) {
+    const { ship, slack, blockedHere, inside } = urgent;
+    const detail = ship.name + ' · needs ' + Math.round(ship.req * 100) + '%';
+    const canRadioHold = !inside && !blockedHere && !ship.defiant && radioTarget(sp.owner) === ship && canStop(ship);
+    if ((sp.lowering || sp.vel < -0.02) && slack < 2) return { action: 'Reverse · hold lift', tone: 'now', detail };
+    if (blockedHere || inside) return { action: 'Hold lift · ship at span', tone: 'now', detail };
+    if (sp.waiting) return { action: 'Keep holding lift', tone: slack <= 0 ? 'now' : 'soon', detail: sp.gateA < 0.98 ? 'Gates closing · ' + ship.name : 'Cars clearing · ' + ship.name };
+    if (slack < 1 && sp.vel <= 0.015) return { action: canRadioHold ? 'Lift now or radio to hold' : 'Hold lift now', tone: 'now', detail, label: slack < -1 ? 'Past estimated window' : 'Lift window closing' };
+    if (sp.vel > 0.015) return { action: 'Keep holding lift', tone: slack < 1 ? 'now' : 'soon', detail };
+    return { action: 'Last safe lift', tone: slack <= 4 ? 'soon' : 'hold', detail, seconds: Math.floor(slack), fraction: clamp(slack / 12, 0, 1) };
+  }
+  if (clear) return { action: clear.inside ? 'Passing · keep span up' : 'Clearance ready', tone: 'clear', detail: clear.ship.name + ' · needs ' + Math.round(clear.ship.req * 100) + '%' };
+  if (held) {
+    const impatient = held.pat <= 4 && held.v < held.vmax * 0.6;
+    return { action: impatient ? 'Ship about to leave hold' : 'Ship holding by radio', tone: impatient ? 'soon' : 'hold', detail: held.name };
+  }
+  return { action: 'No close tall ships', tone: 'hold', detail: '' };
+}
 /* ---------- AI ---------- */
 function aiSpanInput(sp, sk) {
   const out = { lift: 0, lowerPress: false, liftPress: false };
-  const rate = 1 / liftTime();
   let need = 0;
   for (const s of G.ships) {
     if (s.req <= 0 || s.passed[sp.i]) continue;
     const eta = (s.hold && !s.defiant && s.v < 0.2) ? Infinity : shipETA(s, sp);
-    const lead = Math.max(0, s.req - sp.h) / rate + (1 - sp.gateA) / gateSpeed() + 2.2 + sk.margin + (sp.h <= 0 ? (sp.waiting ? 3 : 4.5) : 0);
+    const lead = liftLead(sp, s.req, sk.margin);
     if (eta <= lead || (s.entered[sp.i] && !s.passed[sp.i])) need = Math.max(need, s.req);
   }
   if (sp.stuck > 0) { out.liftPress = Math.random() < 0.15; out.lift = 1; return out; }
@@ -1876,8 +1964,31 @@ function timers(dt) {
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 2.2);
 }
+function renderLiftWindows(range) {
+  const active = G.state === 'play' && !G.over && !G.demo;
+  show('liftWindows', active);
+  if (!active) { $('tLift').classList.remove('pulse'); return null; }
+  let primary = null;
+  for (let i = 0; i < 2; i++) {
+    const sp = G.spans[i], el = $('liftCue' + i), showCue = !!sp && !sp.ai;
+    show('liftCue' + i, showCue);
+    if (!showCue) continue;
+    const cue = liftWindow(sp, range);
+    if (i === 0) primary = cue;
+    el.dataset.tone = cue.tone;
+    el.dataset.timed = String(cue.seconds !== undefined);
+    const words = twoSpan() ? 'P' + (i + 1) + ' · ' : '';
+    $('liftLabel' + i).textContent = words + (cue.label || (cue.seconds === undefined ? 'Lift window' : 'Estimated window'));
+    $('liftAction' + i).textContent = cue.action;
+    $('liftTime' + i).textContent = cue.seconds === undefined ? '' : cue.seconds + 's';
+    $('liftShip' + i).textContent = cue.detail;
+    el.style.setProperty('--lift-window', (100 * (cue.fraction || 0)).toFixed(0) + '%');
+  }
+  return primary;
+}
 function hud(dt) {
-  if (G.state !== 'play') return;
+  if (G.state !== 'play') { renderLiftWindows(0); return; }
+  if (G.over) renderLiftWindows(0);
   const P = G.players;
   $('score').textContent = P[0].score.toLocaleString();
   if (twoSpan()) $('score2').textContent = P[1].score.toLocaleString();
@@ -1892,9 +2003,12 @@ function hud(dt) {
   if (twoSpan()) { const a = spanLabel(G.spans[0]), b = spanLabel(G.spans[1]); $('spanState').innerHTML = '<span style="color:' + a[1] + '">P1: ' + a[0] + '</span><br><span style="color:' + b[1] + '">' + (G.mode === 'vsai' ? 'AI' : 'P2') + ': ' + b[0] + '</span>'; }
   else { const a = spanLabel(G.spans[0]); $('spanState').textContent = a[0]; $('spanState').style.color = a[1]; }
   hudT -= dt; if (hudT > 0) return; hudT = 0.2;
-  const sb = $('scoreBox'); $('radar').style.top = innerHeight > 520 ? (sb.offsetTop + sb.offsetHeight + 10) + 'px' : '';
+  const sb = $('scoreBox'), radar = $('radar'), radarTop = sb.offsetTop + sb.offsetHeight + (innerHeight > 520 ? 10 : 6);
+  radar.style.top = radarTop + 'px';
+  radar.style.maxHeight = Math.max(90, innerHeight - radarTop - (isTouch ? 110 : 10)) + 'px';
   // radar
   const S = SH(), win = S.warn * 2.1 * (G.upg.radar ? 1.5 : 1) * (G.fog && !G.upg.radar ? 0.7 : 1);
+  const liftCue = renderLiftWindows(win);
   const tgt = radioTarget(twoSpan() ? 0 : undefined);
   const rows = G.ships.filter(s => s.req > 0 && !shipDone(s)).map(s => ({ s, eta: s.hold ? shipETAfree(s) : shipETA(s) })).filter(r => r.eta < win || r.s.hold).sort((a, b) => a.eta - b.eta).slice(0, 5);
   $('shipList').innerHTML = rows.length ? rows.map(({ s, eta }) => {
@@ -1907,8 +2021,7 @@ function hud(dt) {
     const amb = ambulanceWaiting(0); $('tClear').classList.toggle('dim', !amb); $('tClear').classList.toggle('pulse', !!amb);
     $('waveCd').style.setProperty('--p', Math.round(100 * G.waveCd[0] / (G.upg.mega ? 4 : 8)) + '%');
     $('tRadio').lastChild.textContent = tgt && tgt.hold ? 'GO AHEAD' : 'RADIO';
-    const sp = G.spans[0]; const need = rows.some(r => !r.s.hold && r.eta < 8 && sp.h < r.s.req - 0.02 && (r.s.dir > 0 || !twoSpan()));
-    $('tLift').classList.toggle('pulse', need);
+    $('tLift').classList.toggle('pulse', !!liftCue && (liftCue.tone === 'now' || (liftCue.seconds !== undefined && liftCue.seconds <= 3)));
   }
 }
 let lastT = performance.now();

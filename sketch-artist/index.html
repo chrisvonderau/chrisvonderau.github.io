@@ -133,6 +133,29 @@ h1,h2,h3{font-family:var(--hd);font-weight:400;letter-spacing:.04em;margin:0}
 .stars{font-size:clamp(34px,6vmin,58px);letter-spacing:6px;color:#666}.stars b{color:#ffcc00;-webkit-text-stroke:2px var(--ink);display:inline-block;animation:stamp .4s both}
 .checks{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}.checks span{font:800 12px var(--tx);padding:3px 8px;border-radius:12px;border:2px solid var(--ink)}
 .checks .y{background:#c9f2cf}.checks .n{background:#ffd0d3}
+/* Post-case debrief: read-only evidence, never in the live lineup. */
+.debrief{width:min(100%,760px);margin:4px 0;padding:10px 12px 11px;box-sizing:border-box;text-align:left;
+ border:3px solid var(--ink);border-radius:7px;box-shadow:4px 4px 0 var(--ink);background:#fff8e7;
+ background-image:repeating-linear-gradient(0deg,transparent 0 20px,rgba(93,101,116,.07) 20px 21px);color:var(--ink)}
+.debrief-top,.debrief-player{display:flex;align-items:baseline;justify-content:space-between;gap:5px 12px;flex-wrap:wrap}
+.debrief-top{margin-bottom:5px;border-bottom:2px solid var(--ink);padding-bottom:4px}
+.debrief-top h2{font:700 clamp(19px,2.7vmin,27px)/1 var(--tx);margin:0;text-transform:uppercase;letter-spacing:.07em}
+.debrief-top>span,.debrief-player>small{font:800 11px/1.2 var(--tx);text-transform:uppercase;letter-spacing:.05em;color:#4d4745}
+.debrief-player{margin:5px 0;color:#251e28;font-weight:800;font-size:13px}
+.debrief-group+.debrief-group{margin-top:7px;padding-top:4px;border-top:1px dashed #8a7464}
+.debrief-leads{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,208px),1fr));gap:7px}
+.debrief-lead{padding:6px 8px;border:1px solid #5c544f;border-left:4px solid #1f5b46;border-radius:4px;background:#fffef8;min-width:0;font-size:13px;line-height:1.25;overflow-wrap:anywhere}
+.debrief-lead[data-outcome=close]{border-left-color:#886109}
+.debrief-lead[data-outcome=fix]{border-left-color:#ad373d}
+.debrief-lead>div:first-child{display:flex;align-items:baseline;gap:4px 7px;flex-wrap:wrap}
+.debrief-badge{font:900 10px/1.1 var(--tx);letter-spacing:.05em;border-radius:3px;padding:2px 4px;background:#d6efda;color:#164636}
+[data-outcome=close] .debrief-badge{background:#fce6a5;color:#5d4306}
+[data-outcome=fix] .debrief-badge{background:#ffdad8;color:#72222a}
+.debrief-from,.debrief-tip{margin:3px 0 0;color:#312832}
+.debrief-quote{margin:4px 0 0;padding-left:7px;border-left:2px solid #b3a08f;color:#352d32}
+.debrief-quote small,.debrief-tip{display:block;font-size:12px;color:#4c3e43}
+.debrief-tip{margin-top:5px;font-weight:700}
+@media(max-width:460px){.debrief{padding:8px}.debrief-leads{grid-template-columns:1fr}.debrief-top>span{font-size:10px}}
 .score{font-family:var(--hd);font-size:clamp(24px,4vmin,40px)}
 .conf{max-width:640px}
 /* overlays */
@@ -1101,7 +1124,7 @@ function genCase(cd){
  if(cd.cham){c.wit.forEach((w,i)=>{const v=copy(f);v.hair=pick([1,2,3,4,5,6,7,8,9]);v.hairColor=ri(6);v.beard=pick([0,1,2,3,5,6]);v.marks=pick([0,1,2,3,5,6]);v.hat=rand()<.3?pick([1,2,3]):0;v.hatC='#3a3a3a';w.view=v});
   const a=c.wit[0].view,b=c.wit[1].view;if(a.hair===b.hair)b.hair=a.hair%9+1;if(a.beard===b.beard)b.beard=(a.beard+3)%7;if(b.hair===1)b.hairColor=a.hairColor}
  else c.wit.forEach(w=>w.view=f);
- c.mis={};c.corrected={};c.told={};c.asked={};
+ c.mis={};c.corrected={};c.told={};c.shownClues={};c.asked={};
  if(d>0){let n=0;const max=lv.id>=3?2:1;shuffle(c.distinct.slice()).forEach(id=>{const w=c.wit[0];const p=lv.mis*(1.7-w.rel)*(d===2?1.5:1.1);if(n<max&&rand()<p){const cat=CATS[CAT_IDX[id]];let m;do{m=ri(cat.opts.length)}while(m===f[id]);c.mis[id]=m;n++}})}
  const t=lv.time*(d===2?.85:1)+(mode==='coop'?30:0)+(mode==='vs'?20:0);c.time=d===0?Infinity:t;c.time0=c.time;if(NIGHT&&c.time!==Infinity){c.time=c.time0=Math.round(c.time*Math.max(.62,1-.035*Math.max(0,NIGHT.round-4)))}
  c.q=d===0?Infinity:(d===1?6:4)+(lv.id>=3?1:0)+(cd.cham?1:0);
@@ -1136,7 +1159,7 @@ function statement(w,id){
  const clear=rand()<pc;return{text:phrase(id,truth,clear),id,opt:truth,clear:clear||truth===cat.def}}
 function joinPre(p,t){return /[,:]$/.test(p)&&!/^I[ ']/.test(t)?p+' '+t.charAt(0).toLowerCase()+t.slice(1):p+' '+t}
 function sayW(w,st,pre){const text=pre?joinPre(pick(w.pre),st.text):st.text;
- C.mq.push({who:w.name,cls:w.vi?'w2':'',text,fid:st.id,wi:w.vi,voice:Object.assign({vi:w.vi},w.voice),onShow:()=>{if(st.opt!=null){C.told[st.id]=st;if(C.mode!=='coop'){renderNotes(0);if(C.mode==='vs')renderNotes(1)}if(C.sid)C.sid.heard.push({id:st.id,opt:st.opt,clear:st.clear,t:1.5+rand()*2.5})}}})}
+ C.mq.push({who:w.name,cls:w.vi?'w2':'',text,fid:st.id,wi:w.vi,voice:Object.assign({vi:w.vi},w.voice),onShow:()=>{if(st.opt!=null){C.told[st.id]=st;C.shownClues[st.id]={who:w.name,text,opt:st.opt,clear:st.clear};if(C.mode!=='coop'){renderNotes(0);if(C.mode==='vs')renderNotes(1)}if(C.sid)C.sid.heard.push({id:st.id,opt:st.opt,clear:st.clear,t:1.5+rand()*2.5})}}})}
 function sayLine(w,text){C.mq.push({who:w.name,cls:w.vi?'w2':'',text,wi:w.vi,voice:Object.assign({vi:w.vi},w.voice)})}
 function note(text,cls,who){C.mq.push({who:who||'',cls:cls||'note',text,wi:-1,silent:!who})}
 function pumpMQ(){if(C.speaking||!C.mq.length)return;const m=C.mq.shift();C.speaking=true;
@@ -1498,6 +1521,46 @@ function resolve(){if(!C||!C.sus||C.rev||C.resolved)return;C.resolved=true;const
  RES={pl,best,sid,galNew,streakUp,rankUp:rankOf(totalStars())!==rank0?rankOf(totalStars()):null};
  RES.inno=pick(INNO);C.rev={t:0,s:0,ok:best.ok,gag:RES.inno};$('#lbar').style.visibility='hidden';AUDIO.sfx('drum');INPUT.rumble(0,.3,.3,700);if(vs)INPUT.rumble(1,.3,.3,700);revBanner('...IS IT THEM?','bigmsg')}
 function countUp(el,n,ms){const t0=performance.now(),g=gen;const f=()=>{if(g!==gen||!el.isConnected)return;const k=Math.max(0,Math.min(1,(performance.now()-t0)/ms));el.textContent=Math.round(n*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)}
+// Use the same scored features and weighting as likeness; no game state or score changes.
+function debriefEvidence(kase, player){
+ const sk=kase.sk[player], real=kase.cul;
+ const evidence=kase.score.map(id=>{
+  const cat=CATS[CAT_IDX[id]], hit=match(id,sk[id],real[id]), wt=kase.distinct.includes(id)?3:1;
+  const shown=kase.mode!=='coop'&&kase.shownClues[id];
+  const clue=shown&&shown.text?{text:shown.text,who:shown.who,
+    status:shown.opt!==real[id]?'Mistaken testimony':shown.clear?'Witness said':'Tentative testimony'}:null;
+  return {id,feature:id==='hairColor'?'Hair color':cat.name,
+    yours:cat.opts[sk[id]].n,actual:cat.opts[real[id]].n,hit,wt,clue};
+ });
+ const clears=r=>r.clue&&r.clue.status==='Witness said'?2:r.clue&&r.clue.status==='Tentative testimony'?1:0;
+ const matches=evidence.filter(r=>r.hit===1).sort((a,b)=>b.wt-a.wt||clears(b)-clears(a));
+ const misses=evidence.filter(r=>r.hit<1).sort((a,b)=>b.wt*(1-b.hit)-a.wt*(1-a.hit)||clears(b)-clears(a));
+ // One thing to repeat and one to adjust; if either category is empty, use the top two of the other.
+ return {exact:matches.length,total:evidence.length,priority:misses[0]||null,
+   leads:matches.length&&misses.length?[matches[0],misses[0]]:[...matches,...misses].slice(0,2)};
+}
+function renderDebrief(kase, people){
+ if(!kase.score.length)return '';
+ const isVs=kase.mode==='vs';
+ const rows=people.map(r=>{
+  const d=debriefEvidence(kase,r.p);
+  const cue=d.priority?(d.priority.clue?.status==='Mistaken testimony'?
+    'If a description seems off, ask about the feature again before the lineup.':
+    kase.mode==='coop'?'Next time, ask your partner to describe '+d.priority.feature.toLowerCase()+' first.':
+    'Next time, double-check '+d.priority.feature.toLowerCase()+' before locking the sketch.'):
+    r.ok?'Every scored feature matched. Keep that attention to detail on the next case.':
+    'The sketch matched. Compare it with the whole lineup before making the arrest.';
+  const leads=d.leads.map(a=>{
+   const outcome=a.hit===1?'match':a.hit>0?'close':'fix';
+   const picked=a.hit===1?'Sketch and mugshot: <b>'+esc(a.actual)+'</b>':
+     'Sketch: <b>'+esc(a.yours)+'</b> &nbsp;→&nbsp; Mugshot: <b>'+esc(a.actual)+'</b>';
+   return `<article class="debrief-lead" data-outcome="${outcome}"><div><span class="debrief-badge">${outcome==='match'?'ON TARGET':outcome==='close'?'CLOSE':'RECHECK'}</span><b>${esc(a.feature)}</b></div>
+    <p class="debrief-from">${picked}</p>${a.clue?`<blockquote class="debrief-quote"><small>${esc(a.clue.status)} · ${esc(a.clue.who)}</small>“${esc(a.clue.text)}”</blockquote>`:''}</article>`;
+  }).join('');
+  return `<div class="debrief-group"><div class="debrief-player"><span>${isVs?'Player '+(r.p+1):kase.mode==='coop'?'Team sketch':'Your sketch'}</span><small>${d.exact}/${d.total} exact · ${r.ok?'Right suspect':'Wrong suspect'}</small></div><div class="debrief-leads">${leads}</div><p class="debrief-tip">${esc(cue)}</p></div>`;
+ }).join('');
+ return `<section class="debrief" aria-labelledby="debriefTitle"><header class="debrief-top"><h2 id="debriefTitle">Detective’s debrief</h2><span>Evidence desk · case review</span></header>${rows}</section>`;
+}
 function renderResult(){const {pl,best,sid}=RES,vs=C.mode==='vs';const cd=C.cd;gateAt=performance.now()+1400;
  const idx=CASES.indexOf(cd),next=CASES[idx+1];const canNext=!NIGHT&&!DAILY&&next&&unlocked(idx+1);
  let head=best.ok?`<div class="stamp ok">CASE CLOSED!</div>`:`<div class="stamp">WRONG SUSPECT!</div>`;
@@ -1520,7 +1583,7 @@ function renderResult(){const {pl,best,sid}=RES,vs=C.mode==='vs';const cd=C.cd;g
  const chief=best.ok?pick(best.st>=3?CHIEF.w3:best.st===2?CHIEF.w2:CHIEF.w1):pick(CHIEF.lose);
  $('#resWrap').innerHTML=`<div class="title-strip">${esc(cd.title)}</div><div class="row">${head}</div><div class="row"><div class="stars">${stars}</div></div>${paper}
  ${NIGHT?`<div class="row"><span class="rank">Night Shift \u00B7 cases ${NIGHT.round} \u00B7 score <b>${NIGHT.score.toLocaleString()}</b> \u00B7 strikes ${'\u2716'.repeat(NIGHT.strikes)}${'\u25CB'.repeat(Math.max(0,3-NIGHT.strikes))}${best.ok&&best.mult>1?` \u00B7 \u{1F525} streak bonus x${best.mult.toFixed(1)}`:''}</span></div>`:''}
- <div class="res">${cards}${wrongPick}</div><div class="checks">${checks}</div>
+ <div class="res">${cards}${wrongPick}</div>${renderDebrief(C,pl)}<div class="checks">${checks}</div>
  ${best.ok?`<div class="panel conf" style="padding:12px"><b>The crook confesses:</b> \u201C${esc(cd.conf)}\u201D<br><i>Chief: \u201C${esc(chief)}\u201D</i></div>`:`<div class="panel conf" style="padding:12px"><b>Chief:</b> \u201C${esc(chief)}\u201D</div>`}
  <div class="row">${btns}</div>`;
  $('#resWrap').scrollTop=0;later(()=>{pl.forEach(r=>drawSketch($('#rs'+r.p),C.sk[r.p]));if(sid)drawSketch($('#rsS'),C.sid.f);const cf=copy(C.cul);drawPoster($('#rsC'),{f:cf,alias:aliasOf(cd,cf),reward:rewardOf(cd),captured:best.ok,foot:best.ok?'':'LAST SEEN NEAR '+String(cd.place||'').toUpperCase().slice(0,22)});if(wrongPick)drawSketch($('#rsW'),C.sus[C.lock[0]].f);resetFocus();$('#resWrap').scrollTop=0},30);

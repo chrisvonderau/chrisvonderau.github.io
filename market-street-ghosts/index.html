@@ -12,6 +12,12 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#e8dcc4;f
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;transition:filter .18s}
 #gl.raised{filter:sepia(.55) contrast(1.18) brightness(1.08) saturate(.8)}
 .hide{display:none!important}
+#bRetryBoss{min-height:44px;border-color:#bf9053;background:linear-gradient(135deg,#452d19,#281a11);color:#ffe5b0}
+#bRetryBoss:hover,#bRetryBoss:focus-visible,#bRetryBoss.focus{background:linear-gradient(135deg,#66451f,#352314);outline:2px solid #e3af67;outline-offset:2px}
+#s-over #oText{font-size:clamp(14px,2.3vmin,18px)}
+#s-over .checkpoint-note{color:#e3c693;font:clamp(12px,2.2vmin,16px)/1.45 Georgia,serif;margin:.7vmin 0 2.2vmin}
+#s-over .menu{width:min(82vw,320px)}
+#s-over .btn{min-height:44px;font-size:clamp(13px,2.4vmin,18px)}
 #grain{position:fixed;inset:0;pointer-events:none;opacity:.07;background-size:256px 256px;mix-blend-mode:overlay;z-index:2}
 #vign{position:fixed;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(0,0,0,.65) 100%)}
 #warn{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .25s}
@@ -157,14 +163,14 @@ h2{font-weight:400;font-size:4.4vmin;letter-spacing:.2em;text-transform:uppercas
   <div><h3>iPad / Touch</h3>
    Left thumb: move stick<br>Drag right side: look<br><b>Camera</b> raises the viewfinder<br><b>Snap</b> takes the photo<br><b>Sense</b>, <b>Run</b>, <b>Turn</b>, <b>Light</b><br><b>II</b> pauses</div>
  </div>
- <div class="card" style="margin-top:3vmin;font-size:2vmin"><p>The dead show only through the viewfinder. Hold the camera up to focus: the ring fills and the shot gets stronger. The flash needs a moment to recharge, and plates are limited, so look for more. Find each night's relics to wake its boss. If a ghost reaches you, you lose a candle. Lose all three and the night starts over.</p></div>
+ <div class="card" style="margin-top:3vmin;font-size:2vmin"><p>The dead show only through the viewfinder. Hold the camera up to focus: the ring fills and the shot gets stronger. The flash needs a moment to recharge, and plates are limited, so look for more. Find each night's relics to wake its boss. If a ghost reaches you, you lose a candle. Lose your last candle and the night ends. On Easy, collect all six relics to unlock a boss retry for that night.</p></div>
  <div class="menu"><button class="btn" data-back>Back</button></div></div>
 <div id="s-pause" class="screen hide"><h2>Paused</h2><div class="menu">
  <button class="btn" id="bResume">Resume</button><button class="btn" id="bRestart">Restart Night</button>
  <button class="btn" id="bPSettings">Settings</button><button class="btn" id="bPControls">Controls</button><button class="btn" id="bQuit">Quit to Title</button></div></div>
 <div id="s-intro" class="screen solid hide"><div class="card"><div class="addr" id="iAddr"></div><h2 id="iName"></h2><p id="iText"></p><p id="iGoal" style="color:#f5d99a"></p></div><div class="menu"><button class="btn" id="bBegin">Begin the Night</button></div></div>
 <div id="s-complete" class="screen hide"><h2 id="cTitle">Night Complete</h2><div class="grade" id="cGrade">A</div><div class="stats" id="cStats"></div><div class="menu"><button class="btn" id="bNext">Next Night</button><button class="btn" id="bCTitle">Title Screen</button></div></div>
-<div id="s-over" class="screen hide"><h2 style="color:#d88">The Fog Takes You</h2><div class="card"><p id="oText">Your last candle gutters out.</p></div><div class="menu"><button class="btn" id="bRetry">Try the Night Again</button><button class="btn" id="bOTitle">Title Screen</button></div></div>
+<div id="s-over" class="screen hide"><h2 style="color:#d88">The Fog Takes You</h2><div class="card"><p id="oText">Your last candle gutters out.</p><p class="checkpoint-note hide" id="oCheckpoint">Easy checkpoint · 6/6 relics kept · Fresh candles and plates<br>Practice clears unlock the next night but don’t set a best grade.</p></div><div class="menu"><button class="btn hide" id="bRetryBoss" aria-describedby="oCheckpoint">Retry Boss</button><button class="btn" id="bRetry">Restart Night</button><button class="btn" id="bOTitle">Title Screen</button></div></div>
 <div id="s-ending" class="screen solid hide"><div class="card" id="eText"></div><div class="menu"><button class="btn" id="bETitle">Return to Title</button></div></div>
 <div id="pill" class="hide">Sound is off: click or tap once</div>
 <div id="padNote"></div>
@@ -932,7 +938,17 @@ const DF=()=>DIFF[SET.diff]||DIFF[1];
 function applyDiff(){const D=DF();renderer.toneMappingExposure=D.exp||1.25;hemi.intensity=1.1*(D.bright||1);moonL.intensity=.9*(D.bright||1);if(scene.fog&&typeof G!=='undefined'&&NIGHTS[G.night])scene.fog.density=NIGHTS[G.night].fog*(D.fog||1);}
 const P={pos:new THREE.Vector3(),yaw:0,pitch:0,stamina:1,lives:3,plates:14,charge:0,raised:false,flashCD:0,invuln:0,light:true,senseCD:0,senseT:0,bob:0,stepT:0,turn:0,shake:0,hurt:0,run:false};
 const G={ghosts:[],relics:[],crates:[],orbs:[],boss:null,night:0,found:0,phase:'explore',spawnT:8,time:0,caps:0,shots:0,hits:0,scareT:30,heartT:0,bellT:20,horn:25,msgT:0,subT:0};
-let state='loading';
+let state='loading',runEpoch=0;
+function afterRun(fn,ms){const epoch=runEpoch;return setTimeout(()=>{if(epoch===runEpoch)fn();},ms);}
+function resetRunEffects(){
+  setRaised(false);snap.pending=null;clearTimeout(doThumb.t);$('photo').classList.remove('show');
+  for(const id of ['scare','flash','hurt','warn','sense','msg','sub'])$(id).style.opacity=0;
+  $('scare').style.transform='scale(1)';flashL.intensity=0;G.msgT=G.subT=0;
+  mouseDX=mouseDY=0;Object.assign(TS,{stick:null,look:null,mx:0,my:0,ldx:0,ldy:0,run:false});
+  $('tknob').style.transform='';for(const k of ['left','top','bottom'])$('tstick').style[k]='';
+  $('tbCam').classList.remove('on');$('tbRun').classList.remove('on');
+}
+function newRun(){runEpoch++;G.bossCheckpoint=null;G.checkpointRun=false;G.bossDelay=0;G.finishDelay=0;resetRunEffects();$('bossBar').classList.add('hide');}
 // lights
 const hemi=new THREE.HemisphereLight(0x7080a8,0x2a2018,1.1);scene.add(hemi);
 const moonL=new THREE.DirectionalLight(0xa8bce0,.9);moonL.position.set(-50,80,-90);scene.add(moonL);
@@ -1022,16 +1038,16 @@ function losClear(x0,z0,x1,z1){for(const b of L.boxes){if(!b[4])continue;let t0=
     if(ok&&t0<=t1&&t1>0.02&&t0<0.98)return false;}return true;}
 function surfaceAt(x,z){for(const w of L.wood)if(x>w.x0&&x<w.x1&&z>w.z0&&z<w.z1)return 'wood';for(const g of L.grass)if(x>g.x0&&x<g.x1&&z>g.z0&&z<g.z1)return 'grass';return 'stone';}
 function playerHit(gh){if(state!=='play')return;P.lives--;P.invuln=DF().inv||2.6;P.hurt=1;P.shake=.6;SFX.scare();rumble(1,1,650);G.hitsTaken=(G.hitsTaken||0)+1;
-  const red=SET.flashfx==='reduced';const sc=$('scare');sc.style.transition='none';sc.style.opacity=red?.55:1;sc.style.transform='scale(1.15)';setTimeout(()=>{sc.style.transition='opacity .6s, transform .6s';sc.style.opacity=0;sc.style.transform='scale(1)';},red?160:380);
+  const red=SET.flashfx==='reduced';const sc=$('scare');sc.style.transition='none';sc.style.opacity=red?.55:1;sc.style.transform='scale(1.15)';afterRun(()=>{sc.style.transition='opacity .6s, transform .6s';sc.style.opacity=0;sc.style.transform='scale(1)';},red?160:380);
   if(gh){if(gh.boss){const a=Math.random()*TAU;gh.pos.x=P.pos.x+Math.cos(a)*15;gh.pos.z=P.pos.z+Math.sin(a)*15;gh.fade=0;gh.st='move';}else{gh.dead=true;}}
-  renderLives();if(P.lives<=0){state='dying';P.raised=false;setTimeout(()=>{gameOver();},1400);}else msg(['It found you.','Something cold passes through you.','Keep moving.'][P.lives%3]);}
+  renderLives();if(P.lives<=0){state='dying';setRaised(false);afterRun(()=>{if(state==='dying')gameOver();},1400);}else msg(['It found you.','Something cold passes through you.','Keep moving.'][P.lives%3]);}
 // ---------- camera / photo
 function fire(){if(state!=='play')return;if(!P.raised){setRaised(true);return;}
   if(P.flashCD>0){SFX.empty();return;}
   if(P.plates<=0){SFX.empty();msg('Out of plates. Look for a glowing box of plates.');emergencyCrate();return;}
-  P.plates--;G.shots++;const ch=P.charge;P.flashCD=1.0;P.charge=0;SFX.shutter(ch);setTimeout(()=>SFX.recharge(),120);
+  P.plates--;G.shots++;const ch=P.charge;P.flashCD=1.0;P.charge=0;SFX.shutter(ch);afterRun(()=>SFX.recharge(),120);
   const red=SET.flashfx==='reduced';const f=$('flash');f.style.transition='none';f.style.opacity=red?.25:(.55+ch*.35);requestAnimationFrame(()=>{f.style.transition='opacity .35s';f.style.opacity=0;});
-  flashL.intensity=2500*(1+ch);setTimeout(()=>flashL.intensity=0,120);
+  flashL.intensity=2500*(1+ch);afterRun(()=>flashL.intensity=0,120);
   rumble(.25+ch*.5,.6,90+ch*120);
   let hitAny=false,killed=null;
   for(const g of G.ghosts){if(g.capT>=0)continue;const ang=g.angle(),d=g.dist();
@@ -1044,8 +1060,8 @@ function fire(){if(state!=='play')return;if(!P.raised){setRaised(true);return;}
   if(hitAny)G.hits++;
   if(killed)snap.pending=killed.boss?killed.cfg.name:capName(killed);}
 function capName(g){return {wisp:'Wandering Wisp',shade:'Lunging Shade',watcher:'Watcher'}[g.kind]||'Spirit';}
-function captured(g){G.caps++;SAVE.captures++;SFX.capture(g.pos);rumble(.5,.8,350);
-  if(!g.boss){if(Math.random()<.45){P.plates+=2;setTimeout(()=>{SFX.plate();msg('+2 plates');},700);}}
+function captured(g){G.caps++;if(!G.checkpointRun)SAVE.captures++;SFX.capture(g.pos);rumble(.5,.8,350);
+  if(!g.boss){if(Math.random()<.45){P.plates+=2;afterRun(()=>{SFX.plate();if(state==='play')msg('+2 plates');},700);}}
   else{G.ghosts.forEach(o=>{if(o!==g&&o.capT<0){o.capT=0;}});G.orbs.forEach(o=>o.life=0);nightWon();}}
 function bossDamaged(g){const f=g.hp/g.maxhp;$('bossFill').style.width=Math.max(0,f*100)+'%';
   const ph=f<.34?3:f<.67?2:1;if(ph>g.phase){g.phase=ph;g.speed*=1.18;SFX.roar(g.pos,.9);rumble(.8,.4,700);msg(ph===2?g.cfg.name+' is enraged':'Final stand');bossMusic(true,1+ph*.4);
@@ -1057,7 +1073,7 @@ function doThumb(){const name=snap.pending;snap.pending=null;const c=$('photoC')
   $('photoCap').textContent='Captured: '+name;const p=$('photo');p.classList.add('show');clearTimeout(doThumb.t);doThumb.t=setTimeout(()=>p.classList.remove('show'),3200);}
 function setRaised(v){if(P.raised===v)return;P.raised=v;if(!v)P.charge=0;canvas.classList.toggle('raised',v);$('vf').classList.toggle('hide',!v);$('cross').classList.toggle('hide',v);if(v)SFX.ui();}
 // ---------- night flow
-function startNight(i){state='loading';$('loading').classList.remove('hide');setTimeout(()=>{buildNight(i,false);$('loading').classList.add('hide');showIntro(i);},30);}
+function startNight(i){state='loading';newRun();bossMusic(false);$('loading').classList.remove('hide');afterRun(()=>{buildNight(i,false);$('loading').classList.add('hide');showIntro(i);},30);}
 function buildNight(i,title){disposeLevel();G.ghosts.forEach(g=>{});G.ghosts=[];G.relics=[];G.crates=[];G.orbs=[];G.boss=null;G.night=i;
   L=newLevel();const n=NIGHTS[i];seed(1000+i*77);n.build();
   if(L.lampsExtra)addLights(L.lampsExtra.flat(),0xffd27a,.9);
@@ -1074,30 +1090,62 @@ function hudNight(){$('hudNight').textContent='Night '+(G.night+1)+' · '+NIGHTS
 function objective(){const n=NIGHTS[G.night];$('obj').textContent=G.phase==='explore'?'Find the '+n.relicName.toLowerCase()+' ('+G.found+'/6). Press LB / Q for Spirit Sense.':G.phase==='boss'?'Capture '+n.boss.name+'.':'';}
 function renderLives(){$('lives').innerHTML=Array.from({length:Math.max(3,P.maxLives||3)},(_,i)=>i).map(i=>'<div class="candle'+(i<P.lives?'':' out')+'"></div>').join('');}
 function collectRelic(r){r.got=true;L.group.remove(r.m);G.found++;SFX.pickup();rumble(.2,.4,200);sub(r.name+' · '+r.lore,6);objective();
-  if(G.found>=6)setTimeout(wakeBoss,2500);else if(G.found===3){msg('The spirits are getting restless');}}
-function wakeBoss(){if(G.phase!=='explore'||state==='dying')return;const n=NIGHTS[G.night];G.phase='boss';const a=L.arena;
+  if(G.found===6){
+    G.bossDelay=2.5;
+    if(SET.diff===0){G.bossCheckpoint={night:G.night,x:P.pos.x,z:P.pos.z,lamps:L.lamps.map(l=>l.base)};
+      msg('EASY CHECKPOINT · BOSS RETRY READY',3);}
+  }else if(G.found===3){msg('The spirits are getting restless');}}
+function canRetryBoss(){return state==='over'&&SET.diff===0&&G.found===6&&G.bossCheckpoint?.night===G.night;}
+function bossSpawnPoint(checkpoint){const a=L.arena;let best=null,dist=Infinity;
+  for(const r of [12,16,20])for(let i=0;i<24;i++){const t=i*TAU/24,x=a.x+Math.cos(t)*r,z=a.z+Math.sin(t)*r;
+    if(blocked(x,z,1)||!losClear(x,z,a.x,a.z))continue;
+    const d=Math.hypot(x-checkpoint.x,z-checkpoint.z)+(r-12)*2;if(d<dist){best={x,z};dist=d;}}
+  return best||checkpoint;}
+function retryBoss(){
+  if(!canRetryBoss())return;
+  const cp=G.bossCheckpoint,spawn=bossSpawnPoint(cp),a=L.arena;
+  runEpoch++;resetRunEffects();
+  for(const g of G.ghosts)g.remove();
+  for(const o of G.orbs){L.group.remove(o.s);o.s.material.dispose();}
+  L.lamps.forEach((l,i)=>{l.base=cp.lamps[i];l.flick=0;setLamp(i,l.base);});
+  Object.assign(G,{checkpointRun:true,ghosts:[],orbs:[],boss:null,phase:'explore',bossDelay:0,finishDelay:0,
+    time:0,caps:0,shots:0,hits:0,hitsTaken:0,spawnT:18,scareT:30,heartT:0,bellT:25,horn:25});
+  resetPlayer();P.pos.set(spawn.x,1.7,spawn.z);P.yaw=Math.atan2(spawn.x-a.x,spawn.z-a.z);
+  P.light=true;P.invuln=2.6;P.stepT=P.bob=0;torch.intensity=90;applyDiff();
+  camera.position.copy(P.pos);camera.rotation.set(0,P.yaw,0);camera.fov=72;camera.updateProjectionMatrix();
+  $('tbLight').classList.remove('on');$('hPlates').textContent=P.plates;$('hRelics').textContent='6/6';$('hCaps').textContent='0';
+  state='play';show(null);renderLives();hudNight();wakeBoss();msg('BOSS RETRY · PRACTICE CLEAR',3);
+  lockPointer();if(touchMode)$('touch').classList.remove('hide');
+}
+function wakeBoss(){if(state!=='play'||G.phase!=='explore'||G.found!==6)return;const n=NIGHTS[G.night];G.phase='boss';const a=L.arena;
   G.boss=spawnGhost(n.boss.kind,a.x,a.z,{boss:true,cfg:n.boss});G.boss.stT=3;
   if(n.boss.decoys)spawnDecoys(G.boss);SFX.roar(a,1);SFX.bell();rumble(.6,.6,900);bossMusic(true,1);
   msg(n.boss.name.toUpperCase()+' AWAKENS',4);sub(n.boss.line,7);$('bossBar').classList.remove('hide');$('bossName').textContent=n.boss.name;$('bossFill').style.width='100%';objective();}
-function nightWon(){G.phase='won';bossMusic(false);$('bossBar').classList.add('hide');msg('SPIRIT CAPTURED',3);P.invuln=99;
+function nightWon(){if(state!=='play'||G.phase!=='boss')return;G.phase='won';G.finishDelay=3.8;bossMusic(false);$('bossBar').classList.add('hide');msg('SPIRIT CAPTURED',3);P.invuln=99;
   const i=G.night;SAVE.unlocked=Math.max(SAVE.unlocked,Math.min(7,i+2));
   const acc=G.shots?G.hits/G.shots:0;const score=P.lives*22+acc*40+Math.min(20,G.caps*1.2)-Math.max(0,(G.time-1500)/60);const grade=score>=95?'S':score>=78?'A':score>=60?'B':score>=40?'C':'D';
-  const prev=SAVE.best[NIGHTS[i].key];const rank='DCBAS';if(!prev||rank.indexOf(grade)>rank.indexOf(prev.grade))SAVE.best[NIGHTS[i].key]={grade,time:Math.round(G.time)};
+  const prev=SAVE.best[NIGHTS[i].key];const rank='DCBAS';if(!G.checkpointRun&&(!prev||rank.indexOf(grade)>rank.indexOf(prev.grade)))SAVE.best[NIGHTS[i].key]={grade,time:Math.round(G.time)};
   saveJSON('gms_save',SAVE);
-  setTimeout(()=>{if(state!=='play')return;state='complete';unlockPointer();setRaised(false);
-    if(i===6){SAVE.ending=true;saveJSON('gms_save',SAVE);showEnding(grade);return;}
-    $('cTitle').textContent=NIGHTS[i].name+' · Night Complete';$('cGrade').textContent=grade;
-    $('cStats').innerHTML=`Time <b>${fmtTime(G.time)}</b> · Candles left <b>${P.lives}</b><br>Spirits captured <b>${G.caps}</b> · Photos <b>${G.shots}</b> · Accuracy <b>${Math.round(acc*100)}%</b>`;
-    $('bNext').textContent='Night '+(i+2)+': '+NIGHTS[i+1].name;show('s-complete');},3800);}
+  G.clear={i,acc,grade,practice:G.checkpointRun};}
+function finishNight(){
+  if(state!=='play'||G.phase!=='won')return;
+  const {i,acc,grade,practice}=G.clear;state='complete';unlockPointer();setRaised(false);
+  if(i===6){SAVE.ending=true;saveJSON('gms_save',SAVE);showEnding(grade,practice);return;}
+  $('cTitle').textContent=NIGHTS[i].name+(practice?' · Boss Cleared':' · Night Complete');$('cGrade').textContent=practice?'—':grade;
+  $('cStats').innerHTML=(practice?'Practice clear · No best grade recorded<br>':'')+`Time <b>${fmtTime(G.time)}</b> · Candles left <b>${P.lives}</b><br>Spirits captured <b>${G.caps}</b> · Photos <b>${G.shots}</b> · Accuracy <b>${Math.round(acc*100)}%</b>`;
+  $('bNext').textContent='Night '+(i+2)+': '+NIGHTS[i+1].name;show('s-complete');}
 function fmtTime(t){t=Math.round(t);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
-function gameOver(){state='over';unlockPointer();setRaised(false);bossMusic(false);$('oText').textContent='Your last candle gutters out at '+NIGHTS[G.night].name+'. '+(G.found<6?'You found '+G.found+' of 6 '+NIGHTS[G.night].relicName.toLowerCase()+'.':'The spirit was too strong this time.');show('s-over');}
-function showEnding(grade){$('eText').innerHTML=`<div class="addr">Dawn · The foot of Market Street</div><h2>The Lamps Go Quiet</h2>
+function gameOver(){state='over';unlockPointer();setRaised(false);bossMusic(false);$('oText').textContent='Your last candle gutters out at '+NIGHTS[G.night].name+'. '+(G.found<6?'You found '+G.found+' of 6 '+NIGHTS[G.night].relicName.toLowerCase()+'.':'The spirit was too strong this time.');
+  const retry=canRetryBoss();$('bRetryBoss').classList.toggle('hide',!retry);$('oCheckpoint').classList.toggle('hide',!retry);show('s-over');}
+function showEnding(grade,practice){$('eText').innerHTML=`<div class="addr">Dawn · The foot of Market Street</div><h2>The Lamps Go Quiet</h2>
  <p>Ezra Thorne's lantern goes out in the viewfinder, and for the first time in a long time the fog lifts off the Cape Fear. The lamps along Market Street settle into an ordinary glow. Down at the water, a tour guide is waiting with a clipboard. He doesn't remember last night. You do.</p>
- <p>You captured <b>${SAVE.captures}</b> spirits on your walk through historic downtown Wilmington. Final night grade: <b>${grade}</b>.</p>
+ <p>You captured <b>${SAVE.captures}</b> spirits on your walk through historic downtown Wilmington. ${practice?'Final spirit cleared in practice · no best grade recorded.':'Final night grade: <b>'+grade+'</b>.'}</p>
  <p style="color:#a99a7c;font-size:1.9vmin">Ghosts of Market Street · The legend of Ezra Thorne and the spirits in this story are fiction. The landmarks are real, so go see them in daylight.</p>`;show('s-ending');}
 // ---------- update loop
 let T=0;
 function update(dt){G.time+=dt;
+  if(G.finishDelay>0&&(G.finishDelay-=dt)<=0){finishNight();return;}
+  if(G.bossDelay>0&&(G.bossDelay-=dt)<=0)wakeBoss();
   const I=readInput(dt);
   // look
   P.yaw-=I.lx;P.pitch=clamp(P.pitch-I.ly,-1.35,1.35);
@@ -1131,6 +1179,7 @@ function update(dt){G.time+=dt;
   // glimpses
   if(!P.raised)for(const g of G.ghosts)if(g.dist()<7&&Math.random()<dt*.25)g.glimpse=.09;
   // relics/crates
+  if(state!=='play')return;
   for(const r of G.relics){if(r.got)continue;r.m.rotation.y+=dt*1.5;r.m.position.y=1+Math.sin(T*2+r.i)*.12;if(Math.hypot(r.x-P.pos.x,r.z-P.pos.z)<1.8)collectRelic(r);}
   for(let i=G.crates.length-1;i>=0;i--){const c=G.crates[i];if(Math.hypot(c.x-P.pos.x,c.z-P.pos.z)<1.6){const n=DF().crate;P.plates+=n;SFX.plate();msg('+'+n+' spirit plates');L.group.remove(c.m);G.crates.splice(i,1);}}
   if(P.plates===0&&G.phase!=='won')emergencyCrate();
@@ -1232,7 +1281,8 @@ function menuPad(dt){if(!screen||!pad)return;navT-=dt;const ay=dz(pad.axes[1]||0
   const up=pb(12)||ay<0,down=pb(13)||ay>0,left=pb(14)||ax<0,right=pb(15)||ax>0;
   if((up||down||left||right)){if(navT<=0){navT=navHeld?.18:.45;navHeld=true;if(up)menuMove(-1);else if(down)menuMove(1);else if(left)menuAdjust(-1);else menuAdjust(1);}}else{navT=0;navHeld=false;}
   if(pressed(0))menuActivate();else if(pressed(1))menuBack();else if(pressed(9)&&screen==='s-pause')resumeGame();}
-document.addEventListener('mouseover',e=>{const f=focusables();const i=f.indexOf(e.target.closest&&e.target.closest('.btn,.opt'));if(i>=0){focusIdx=i;}});
+// A stationary pointer can land on a new button as the defeat overlay appears.
+document.addEventListener('mouseover',e=>{if(screen==='s-over')return;const f=focusables();const i=f.indexOf(e.target.closest&&e.target.closest('.btn,.opt'));if(i>=0){focusIdx=i;}});
 function go(id){backStack.push(screen);show(id);}
 document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click',()=>{const prev=backStack.pop()||'s-title';show(prev);if(prev==='s-title')refreshTitle();}));
 // options
@@ -1268,10 +1318,11 @@ $('bQuit').onclick=()=>toTitle();
 $('bNext').onclick=()=>startNight(G.night+1);
 $('bCTitle').onclick=$('bOTitle').onclick=$('bETitle').onclick=()=>toTitle();
 $('bRetry').onclick=()=>startNight(G.night);
+$('bRetryBoss').onclick=retryBoss;
 function pauseGame(){if(state!=='play')return;state='pause';unlockPointer();setRaised(false);backStack=[];show('s-pause');$('hud').classList.remove('hide');}
 function resumeGame(){if(state!=='pause')return;backStack=[];show(null);state='play';lockPointer();if(touchMode)$('touch').classList.remove('hide');}
-function toTitle(){bossMusic(false);backStack=[];unlockPointer();$('hud').classList.add('hide');$('touch').classList.add('hide');$('bossBar').classList.add('hide');setRaised(false);
-  state='loading';$('loading').classList.remove('hide');setTimeout(()=>{buildNight(6,true);$('loading').classList.add('hide');state='title';show('s-title');refreshTitle();startAmbience({drone:41,wind:.08,water:1});titleMusic(true);},30);}
+function toTitle(){newRun();bossMusic(false);backStack=[];unlockPointer();$('hud').classList.add('hide');$('touch').classList.add('hide');$('bossBar').classList.add('hide');setRaised(false);
+  state='loading';$('loading').classList.remove('hide');afterRun(()=>{buildNight(6,true);$('loading').classList.add('hide');state='title';show('s-title');refreshTitle();startAmbience({drone:41,wind:.08,water:1});titleMusic(true);},30);}
 
 // ---------- boot
 function grainTex(){const c=mkCanvas(256,256),g=c.getContext('2d'),id=g.createImageData(256,256);for(let i=0;i<id.data.length;i+=4){const v=Math.random()*255;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=255;}g.putImageData(id,0,0);$('grain').style.backgroundImage='url('+c.toDataURL()+')';}
