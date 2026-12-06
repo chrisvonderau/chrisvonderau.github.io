@@ -113,6 +113,7 @@ table.st tr.cut td{border-top:2px dashed rgba(255,200,80,.5)}
 #skip{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:12;display:none}
 #skip.on{display:flex}
 @media (max-height:520px){.panel{padding:14px 16px;border-radius:16px}h1.logo{font-size:clamp(30px,8vh,54px)}.mi{min-height:40px;padding:8px 14px;font-size:16px}.mlist{gap:6px}.tag{margin-bottom:8px}}
+table.box{margin:8px auto 2px;border-collapse:collapse;font-size:13px;min-width:min(420px,92%)}table.box td{padding:2px 10px;text-align:center;font-weight:800}table.box th{padding:2px 6px;font-weight:600;opacity:.8;font-size:12px}table.box tr:nth-child(even){background:rgba(255,255,255,.06)}
 </style>
 </head>
 <body>
@@ -176,7 +177,7 @@ const DIFFNOTE=['Easy. Beat the whole season, no sweat.','A fair fight.','Sharp 
 
 /* ---------- settings & save ---------- */
 const SKEY='hth_settings_v1', SSAVE='hth_season_v1';
-const SET=Object.assign({diff:0,plen:5,fights:1,pens:1,voice:1,vol:8,rumble:1,shows:1,twoMode:'vs',quality:1,zoom:2},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
+const SET=Object.assign({autoSw:1,autoLines:1,diff:0,plen:5,fights:1,pens:1,voice:1,vol:8,rumble:1,shows:1,twoMode:'vs',quality:1,zoom:2},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
 function saveSet(){try{localStorage.setItem(SKEY,JSON.stringify(SET))}catch(e){}}
 
 /* ---------- audio ---------- */
@@ -316,15 +317,15 @@ function unlockSpeech(){if(!VOICE.ok||VOICE.unlocked)return;VOICE.unlocked=1;try
 
 /* ---------- input ---------- */
 const KB={};
-const BTN=['shoot','pass','deke','back','turbo','pause','goalie']; // 2.3: goalie toggle
+const BTN=['shoot','pass','deke','back','turbo','pause','goalie','line']; // 2.3: goalie toggle
 const SCH=[
- {u:['KeyW'],d:['KeyS'],l:['KeyA'],r:['KeyD'],shoot:['Space'],pass:['KeyE'],deke:['KeyQ'],back:['KeyR'],turbo:['ShiftLeft'],pause:['Escape','KeyP'],goalie:['KeyF']}, // 2.3: F = goalie
- {u:['ArrowUp'],d:['ArrowDown'],l:['ArrowLeft'],r:['ArrowRight'],shoot:['Enter','NumpadEnter','Slash'],pass:['Period'],deke:['Comma'],back:['Semicolon','KeyL'],turbo:['ShiftRight'],pause:['Backspace'],goalie:['KeyM']} // 2.3: M = goalie
+ {u:['KeyW'],d:['KeyS'],l:['KeyA'],r:['KeyD'],shoot:['Space'],pass:['KeyE'],deke:['KeyQ'],back:['KeyR'],turbo:['ShiftLeft'],pause:['Escape','KeyP'],goalie:['KeyF'],line:['KeyC']}, // 2.3: F = goalie
+ {u:['ArrowUp'],d:['ArrowDown'],l:['ArrowLeft'],r:['ArrowRight'],shoot:['Enter','NumpadEnter','Slash'],pass:['Period'],deke:['Comma'],back:['Semicolon','KeyL'],turbo:['ShiftRight'],pause:['Backspace'],goalie:['KeyM'],line:['KeyN']} // 2.3: M = goalie
 ];
 const mkBtns=()=>{const o={};BTN.forEach(b=>o[b]={d:0,p:0,r:0,t:0,rt:0});return o;};
 const PL=[{id:0,on:true,pad:null,kb:0,side:0,ctrl:null,mx:0,my:0,b:mkBtns(),turbo:1,lastKb:0,col:'#ffd23f'},
           {id:1,on:false,pad:null,kb:1,side:1,ctrl:null,mx:0,my:0,b:mkBtns(),turbo:1,lastKb:0,col:'#3fe0ff'}];
-const TOUCH={on:false,mx:0,my:0,b:{shoot:0,pass:0,deke:0,back:0,turbo:0,pause:0,goalie:0}}; // 2.3: goalie
+const TOUCH={on:false,mx:0,my:0,b:{shoot:0,pass:0,deke:0,back:0,turbo:0,pause:0,goalie:0,line:0}}; // 2.3: goalie
 let anyInputCb=null;
 addEventListener('keydown',e=>{
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Tab'].includes(e.code))e.preventDefault();
@@ -336,7 +337,7 @@ addEventListener('keyup',e=>{KB[e.code]=false;});
 addEventListener('blur',()=>{for(const k in KB)KB[k]=false;});
 const anyKey=a=>a.some(k=>KB[k]);
 function padState(i){const gps=navigator.getGamepads?navigator.getGamepads():[];return gps[i]||null;}
-const PADMAP={shoot:[2],pass:[0],deke:[1],back:[3],turbo:[4,5,7,6],pause:[9,8],goalie:[10]}; // 2.3: L3 = goalie
+const PADMAP={shoot:[2],pass:[0],deke:[1],back:[3],turbo:[5,7,6],pause:[9,8],goalie:[10],line:[4]}; // 3.0: LB = line change // 2.3: L3 = goalie
 function padRead(gp){
   let x=gp.axes[0]||0,y=gp.axes[1]||0; const m=Math.hypot(x,y);
   if(m<0.22){x=0;y=0;}else{const k=Math.min(1,(m-0.22)/0.7)/m;x*=k;y*=k;}
@@ -477,7 +478,7 @@ function newGame(o){
      sk:[],score:[0,0],shots:[0,0],hits:[0,0],period:1,clock:0,state:'face',st:0,time:0,
      humans:o.humans||[],fight:null,pending:null,fx:{pops:[],parts:[],slams:[],hats:[],gear:[]},shake:0,heat:[0,0],fire:[0,0],slowT:0,ckLast:0,ck:null,goalLight:0,ot:false,po:!!o.playoff, // 2.2: goalLight
      sgame:o.sgame||null,lastSay:0,colorT:20,chantT:12,dropT:9,ref:{x:RK.CX,y:RK.CY,vx:0,vy:0,show:1},
-     goals:[],evt:[],nextShow:o.shows||null,showsDone:0,goalieFreezeT:0,firstFace:true,lastShotT:-9,awayFans:0.15,lines:[{cur:1,t:STAM_SHIFT,queued:false},{cur:1,t:STAM_SHIFT,queued:false}]}; // 2.3: current line, shift clock, queued change
+     goals:[],evt:[],nextShow:o.shows||null,showsDone:0,goalieFreezeT:0,firstFace:true,lastShotT:-9,awayFans:0.15,lines:[{cur:1,t:STAM_SHIFT,queued:false},{cur:1,t:STAM_SHIFT,queued:false}],st3:{att:[0,0],fo:[0,0],fire:[0,0],chg:[0,0],big:[0,0]},foOpen:false,lcCD:[0,0]}; // 2.3: current line, shift clock, queued change
   G.clock=G.plen*60;
   // 2.4: arcade rules on Rookie and Quick Game: no stamina, no line changes, the computer always plays goalie
   G.arcade=o.mode!=='attract'&&(G.diff===0||!!o.quick);
@@ -678,8 +679,8 @@ function shoot(s,type,charge=0,ix){
   let spd,vz,spread;
   const acc=hum?(G.diff===0?1.25:1.05):k.acc;
   const offK=1+(s.team.off-3)*0.03;
-  if(type==='wrist'){spd=740*offK;vz=rnd(40,150);spread=0.05;SFX.wrist();}
-  else if(type==='slap'){const c=clamp(charge/0.75,0,1);spd=(820+560*c)*offK;vz=rnd(10,170);spread=0.07+0.04*c;SFX.slap(0.5+c*0.5);G.shake=Math.max(G.shake,3+c*4);
+  if(type==='wrist'){spd=(720+80*clamp(charge/0.22,0,1))*offK;vz=rnd(110,190);spread=0.032;SFX.wrist();} // 3.0: wrister = quick, accurate, lifted
+  else if(type==='slap'){const c=clamp(charge/0.75,0,1);spd=(860+620*c)*offK;vz=rnd(8,80);spread=0.06+0.06*c; // 3.0: slapper = low, heavy, wilderSFX.slap(0.5+c*0.5);G.shake=Math.max(G.shake,3+c*4);
     if(hum)rumbleP(s.human,0.5+c*0.5,0.4,140+c*120);}
   else if(type==='back'){spd=560*offK;const tt=Math.max(0.12,dist/spd);vz=clamp((rnd(10,24)+450*tt*tt)/tt,60,260);spread=0.06;SFX.backhand();}
   else {spd=1080*offK;vz=rnd(20,110);spread=0.06;SFX.slap(0.9);G.shake=Math.max(G.shake,5);if(hum)rumbleP(s.human,0.8,0.5,200);}
@@ -693,7 +694,8 @@ function shoot(s,type,charge=0,ix){
   P.shot=type; P.shotBy=s; P.shotT=0; P.beat=-1; P.passTo=null; P.last=s; P.reb=0;
   P.dekeBonus=s.dekeT>0||s.ai.dekedAt>G.time-0.9;
   s.pickCD=0.35; s.windup=-1; if(G.state!=='shoot')s.shots++; s.follow=s.followD=0.3; s.followK=type; // 2.1: shootout attempts aren't shots on goal
-  if(G.state!=='shoot'&&towardGoal(P,s.side)){G.shots[s.side]++;heat(s.side,type==='one'?0.08:0.05);} // 2.1: shootout attempts aren't shots on goal
+  if(G.state!=='shoot'&&G.st3)G.st3.att[s.side]++;
+  if(G.state!=='shoot'&&towardGoal(P,s.side)){G.shots[s.side]++;const slot=hyp(P.x-RK.CX,P.y-goalY(s.side))<330;heat(s.side,type==='one'?0.08:slot?0.05:0.012);} // 3.0: only real chances build heat // 2.1: shootout attempts aren't shots on goal
   G.lastShotT=G.time;
   if(hum)rumbleP(s.human,type==='wrist'?0.25:0.4,0.3,90);
   if(type==='one')pop(P.x,P.y,clean?'CROSS-CREASE ONE-TIMER!':'ONE-TIMER!','#ffd23f',1.1);
@@ -800,6 +802,7 @@ function sprawlTick(g,dt){
 function heat(side,a){
   if(!G||!G.heat||!G.K||G.mode==='attract'||G.state==='shoot'||G.fire[side]>0)return;
   if(G.diff===0){const me=G.K[side].human,op=G.K[1-side].human;if(me&&!op)a*=1.5;else if(!me&&op)a*=0.55;} // Rookie: your meter fills fast, the CPU's slowly
+  else if(!G.K[side].human&&G.K[1-side].human&&G.score[side]<G.score[1-side])a*=0.6; // 3.0: a trailing computer team has to earn it
   G.heat[side]=Math.min(1,G.heat[side]+a);
   if(G.heat[side]>=1)ignite(side);
 }
@@ -927,7 +930,63 @@ function drawCine(a,slow,label){ // 2.9: broadcast letterbox + camera label for 
   cx.restore();
 }
 function rpCycleAngle(){const p=G&&G.rp&&G.rp.playing;if(!p)return;p.auto=false;p.angle=((p.angle||0)+1)%3;p.speed=p.angle===1?0.5:1;rpSyncBar();}
+/* ---------- 3.0: aim preview, manual switch, line changes on the fly, practice ---------- */
+function aimPreview(s,ix){ // deterministic version of aimFor (no coin flip) for the on-screen reticle
+  const gx=RK.CX, gy=goalY(s.side), d=adir(s.side), inset=[12,10,8,7][G.diff];
+  let ax; if(Math.abs(ix)>0.25)ax=gx+clamp(ix,-1,1)*(RK.NHW-inset);
+  else{const g=goalie(1-s.side);const off=g?g.x-gx:0;ax=gx+(off>=0?-1:1)*(RK.NHW-inset-2);}
+  return {x:ax,y:gy+d*8};
+}
+function drawAim(){ // reticle on the goal mouth while a human has the puck in shooting range
+  if(G.state!=='play'&&G.state!=='shoot')return; const P=G.puck, s=P.owner;
+  if(!s||s.human<0||s.isG)return; const pl=PL[s.human];
+  const gy=goalY(s.side); if(Math.abs(s.y-gy)>520&&s.windup<0)return;
+  const t=aimPreview(s,pl.mx), wind=s.windup>=0?s.windup:0, slap=wind>=0.22;
+  const c=clamp(wind/0.75,0,1), auto=Math.abs(pl.mx)<=0.25;
+  const r=(slap?7+10*c:5)*S*1.1, x=X(t.x), y=Y(t.y,slap?6:22);
+  const a=s.windup>=0?0.95:0.45, col=slap?(c>=1?'#ff5a3d':'#ffb84d'):'#7ff0ff';
+  cx.save();cx.globalAlpha=a;cx.strokeStyle=col;cx.lineWidth=2.2;
+  cx.beginPath();cx.arc(x,y,r,0,7);cx.stroke();
+  cx.beginPath();cx.moveTo(x-r-4,y);cx.lineTo(x-r*0.4,y);cx.moveTo(x+r*0.4,y);cx.lineTo(x+r+4,y);cx.moveTo(x,y-r-4);cx.lineTo(x,y-r*0.4);cx.moveTo(x,y+r*0.4);cx.lineTo(x,y+r+4);cx.stroke();
+  if(s.windup>=0){cx.fillStyle=col;cx.font=`900 ${11*Math.max(0.8,S)}px sans-serif`;cx.textAlign='center';
+    cx.fillText(slap?(c>=1?'SLAPPER · MAX':'SLAPPER'):'WRISTER',x,y-r-8);}
+  else if(auto){cx.fillStyle=col;cx.font=`800 ${9*Math.max(0.8,S)}px sans-serif`;cx.textAlign='center';cx.fillText('AUTO AIM',x,y-r-6);}
+  cx.restore();
+}
+function switchDir(p){ // 3.0: manual switch toward the stick direction
+  const cur=p.ctrl; if(!cur)return null; let best=null,bv=-1e9;
+  const m=hyp(p.mx,p.my); if(m<0.35)return null; const ux=p.mx/m, uy=p.my/m;
+  for(const s of G.sk){if(s.side!==p.side||s.isG||!s.onIce||s===cur)continue;if(s.human>=0&&s.human!==p.id)continue;
+    const dx=s.x-cur.x, dy=(s.y-cur.y)*TILT, d=hyp(dx,dy)||1, dot=(dx*ux+dy*uy)/d;
+    if(dot<0.35)continue; const v=dot*2-d/500; if(v>bv){bv=v;best=s;}}
+  return best;
+}
+function lineChangeNow(side,manual){ // 3.0: change on the fly — fresh legs take over where the tired ones were
+  if(!G.lines||G.arcade)return false; const L=G.lines[side]; const next=L.cur===1?2:1;
+  if(!lineCanField(side,next)){if(manual)toast('Not enough healthy skaters for a change');return false;}
+  const old=G.sk.filter(x=>x.side===side&&!x.isG&&x.onIce), P=G.puck;
+  const snap=old.map(o=>({pos:o.pos,x:o.x,y:o.y,vx:o.vx,vy:o.vy,fx:o.fx,fy:o.fy,own:P.owner===o,hum:o.human}));
+  for(const o of old){if(o.human>=0){const pl=PL[o.human];if(pl&&pl.ctrl===o)pl.ctrl=null;o.human=-1;}o.windup=-1;}
+  setLine(side,next); L.t=STAM_SHIFT; L.queued=false;
+  for(const sn of snap){const n=G.sk.find(x=>x.side===side&&!x.isG&&x.onIce&&x.pos===sn.pos);if(!n)continue;
+    n.x=sn.x;n.y=sn.y;n.vx=sn.vx*0.6;n.vy=sn.vy*0.6;n.fx=sn.fx;n.fy=sn.fy;n.down=0;n.freeze=0;n.windup=-1;
+    if(sn.own){P.owner=n;P.last=n;}
+    if(sn.hum>=0)setCtrl(PL[sn.hum],n);}
+  for(const p of PL)if(p.on&&p.side===side&&G.humans.includes(p.id)&&(!p.ctrl||!p.ctrl.onIce)){const n=G.sk.find(x=>x.side===side&&!x.isG&&x.onIce&&x.human<0);if(n)setCtrl(p,n);}
+  G.st3.chg[side]++; G.lcCD[side]=2.5;
+  const fresh=G.sk.filter(x=>x.side===side&&!x.isG&&x.onIce);
+  for(const n of fresh)G.fx.parts.push({x:n.x,y:n.y,z:4,vx:rnd(-40,40),vy:rnd(-40,40),vz:rnd(60,140),t:0,life:0.6,c:'#9fe3ff',r:2.2});
+  pop(RK.CX,RK.CY-40,manual?'⇄ LINE CHANGE · FRESH LEGS!':'⇄ LINE CHANGE','#9fe3ff',1);
+  if(manual){SFX.pop();if(Math.random()<0.5)sayText(pick(['Fresh legs for '+G.teams[side].name+'! The old line heads for the oxygen tank.','Line change! Those boys were skating in wet cement.','New line out! The tired guys are going to go sit down and think about what they did.']),1);}
+  return true;
+}
+function lineTired(side){const l=G.sk.filter(x=>x.side===side&&!x.isG&&x.onIce);if(!l.length)return 1;return l.reduce((a,x)=>a+x.stam,0)/l.length;}
+function practiceSetup(){ // 3.0: practice rink — endless shootout attempts against a goalie
+  const e=UI.exh||defaultExh();
+  startMatch({mode:'exh',home:e.home,away:e.away,pl:'1',diff:SET.diff,plen:1,userSide:0,quick:true,practice:true});
+}
 function switchPlayer(p){
+  const dirPick=switchDir(p); if(dirPick){setCtrl(p,dirPick);return;}
   const P=G.puck; let best=null,bd=1e9;
   for(const s of G.sk){if(s.side!==p.side||s.isG||!s.onIce||s===p.ctrl)continue;if(s.human>=0&&s.human!==p.id)continue;
     const d=hyp(s.x-P.x,s.y-P.y);if(d<bd){bd=d;best=s;}}
@@ -1229,16 +1288,23 @@ function humanStep(p,dt){
   const s=p.ctrl; if(!s||!s.onIce)return;
   const b=p.b, P=G.puck;
   if(b.goalie.p&&G.state!=='shoot'&&!G.arcade){toggleGoalie(p);return;} // 2.3: take the goalie / hand him back
+  if(b.line.p&&G.state!=='shoot'){ // 3.0: change lines on the fly
+    if(G.arcade)toast('Line changes and fatigue start at Pro');
+    else if(G.lcCD[p.side]>0)toast('Line just changed');
+    else lineChangeNow(p.side,true);
+  }
   if(s.isG){humanGoalie(p,dt);return;} // 2.3: the goalie is driven by hand
   s.ix=p.mx; s.iy=p.my;
   if(s.down>0||s.freeze>0){s.ix=s.iy=0;}
   const wantT=b.turbo.d&&s.tb>0.04&&(p.mx||p.my);
   s.turbo=!!wantT;
   if(P.owner===s){
-    if(b.shoot.p&&s.windup<0){s.windup=0;SFX.windup();}
+    if(b.shoot.p&&s.windup<0){s.windup=0;}
     if(s.windup>0.1&&b.deke.p)fakeShot(s); // 2.9: hold X, tap B
-    else if(s.windup>=0){ if(b.shoot.d)s.windup=Math.min(s.windup+dt,1.2);
-      if(!b.shoot.d){shoot(s,s.windup<0.17?'wrist':'slap',s.windup);} }
+    else if(s.windup>=0){ const was=s.windup; if(b.shoot.d)s.windup=Math.min(s.windup+dt,1.2);
+      if(was<0.22&&s.windup>=0.22){SFX.windup();if(PL[s.human])rumbleP(s.human,0.15,0.3,80);} // 3.0: crossing into slapper territory
+      if(s.windup>=0.75&&was<0.75&&PL[s.human])rumbleP(s.human,0.35,0.5,120); // full power
+      if(!b.shoot.d){shoot(s,s.windup<0.22?'wrist':'slap',s.windup);} }
     else if(b.pass.p&&dropWanted(s,p))dropPass(s); // 2.9: stick back + A
     else if(b.pass.p)pass(s,p.mx,p.my);
     else if(b.deke.p)deke(s);
@@ -1257,11 +1323,11 @@ function humanStep(p,dt){
     }
     if(P.passTo===s&&!P.owner&&p.pad!=null&&b.shoot.p){s.oneT=0.22;P.oneBy=null;}
 
-    if(b.pass.p)switchPlayer(p);
+    if(b.pass.p){switchPlayer(p);p.manSw=G.time;}
     if(b.deke.p&&p.dekeFromPad)check(s);else if(b.deke.p||b.back.p)poke(s);
     // auto-switch on defense when far from the play
     const car=P.owner;
-    if(!s.isG&&(!car||car.side!==s.side)&&G.time-(p.swT||0)>1.2&&!(p.mx||p.my)){ // 2.3: never auto-switch away from a human goalie
+    if(SET.autoSw&&!s.isG&&(!car||car.side!==s.side)&&G.time-(p.swT||0)>(p.manSw&&G.time-p.manSw<6?6:1.2)&&!(p.mx||p.my)){ // 3.0: auto-switch can be turned off; a manual switch holds for 6 s // 2.3: never auto-switch away from a human goalie
       const dme=hyp(s.x-P.x,s.y-P.y);
       if(dme>260){let best=null,bd=dme-120;for(const t of G.sk){if(t.side!==s.side||t.isG||!t.onIce||t.human>=0)continue;const d=hyp(t.x-P.x,t.y-P.y);if(d<bd){bd=d;best=t;}}if(best)setCtrl(p,best);}
     }
@@ -1508,7 +1574,7 @@ function goalScored(side){
   if(G.mode!=='attract')G.slowT=G.quick?0.7:1.05; // 2.9: slow-mo goal cam
   if(!own)heat(side,0.35);
   if(G.fire&&G.fire[1-side]>0){G.fire[1-side]=0;G.heat[1-side]=0;pop(RK.CX,RK.CY+80,"FIRE'S OUT!",'#9fe3ff',1);setTimeout(()=>{if(G&&G.state!=='over')say('fireout',{t:G.teams[1-side].name},1,0.8);},2600);}
-  else if(G.heat)G.heat[1-side]*=0.5;
+  else if(G.heat)G.heat[1-side]=0; // 3.0: a goal against wipes the meter
   SFX.netTick(1);
   if(P.slotOne){cheer(0.95);pop(RK.CX,gl+adir(side)*-107,'SET UP. BURIED.','#8af8ff',1.6);}
   if(homeGoal){SFX.horn();setTimeout(()=>playRiff('goal',190),1700);cheer(1.2);setTimeout(()=>cheer(1),900);glassSlam({x:RK.CX-90,y:bp.y,nx:0,ny:bp.ny},'happy',3);glassSlam({x:RK.CX+90,y:bp.y,nx:0,ny:bp.ny},'happy',3);}
@@ -1572,7 +1638,7 @@ function startShootout(){
   setupSoAttempt();
 }
 function setupSoAttempt(){
-  const so=G.so; so.side=so.att%2===0?1:0; so.phase='intro'; so.t=0; so.shot=false; so.result=null;
+  const so=G.so; so.side=G.practice?PL[0].side:so.att%2===0?1:0; so.phase='intro'; so.t=0; so.shot=false; so.result=null;
   const list=G.sk.filter(s=>s.side===so.side&&!s.isG&&!s.injured); // 2.1: an injured skater can't shoot
   const sh=list[Math.floor(so.att/2)%list.length];
   so.shooter=sh;
@@ -1603,6 +1669,7 @@ function soGoal(P,px,py,side){
 function resolveSo(res){
   const so=G.so, sh=so.shooter, side=sh.side, P=G.puck;
   so.result=res; so.phase='between'; so.t=0;
+  if(G.practice){const pr=G.practice;pr.a++;if(res==='goal'){pr.g++;pr.run++;pr.best=Math.max(pr.best,pr.run);if(pr.run===5)setTimeout(()=>{if(G&&G.practice)cuckoo('Cuckoo! Five in a row! The goalie is asking for a transfer to the junior league.');},1500);}else pr.run=0;}
   if(res==='goal'){
     so.score[side]++;
     pop(RK.CX,goalY(side)+adir(side)*-60,'GOAL!','#ffd23f',2.2);
@@ -1624,6 +1691,7 @@ function resolveSo(res){
 }
 function advanceSo(){
   const so=G.so; so.att++;
+  if(G.practice){setupSoAttempt();return;} // 3.0: practice never ends
   if(so.att<6){setupSoAttempt();return;}
   if(so.att%2===0&&so.score[0]!==so.score[1]){endShootout(so.score[0]>so.score[1]?0:1);return;}
   setupSoAttempt();
@@ -1675,14 +1743,20 @@ function stepGame(dt){
   // runs in live play only. When it expires the change is queued for
   // the next faceoff (the timer is re-armed when it is queued).
   for(const s of G.sk)if(!s.onIce&&!s.isG&&!s.injured)stamAdd(s,STAM_BENCH_REGEN*dt);
-  if(G.state==='play'&&G.lines&&!G.arcade)for(let side=0;side<2;side++){const L=G.lines[side];if(L&&!L.queued){L.t-=dt;if(L.t<=0){L.queued=true;L.t=STAM_SHIFT;}}}
+  if(G.lcCD)for(let i=0;i<2;i++)G.lcCD[i]=Math.max(0,G.lcCD[i]-dt);
+  if(G.state==='play'&&!G.arcade)for(const s of G.sk)if(s.onIce&&!s.isG)stamAdd(s,-0.0075*dt*(0.4+0.6*clamp(hyp(s.vx,s.vy)/BASE_V,0,1.3))); // 3.0: every shift wears the legs down
+  if(G.state==='play'&&G.lines&&!G.arcade)for(let side=0;side<2;side++){const L=G.lines[side];const humanSide=PL.some(p=>p.on&&G.humans.includes(p.id)&&p.side===side);
+    if(humanSide&&!SET.autoLines)continue; // 3.0: you call the changes
+    if(!humanSide&&lineTired(side)<0.5&&G.lcCD[side]<=0&&G.puck.owner&&G.puck.owner.side===side&&Math.abs(G.puck.y-ownGoalY(side))>RK.L*0.5){lineChangeNow(side,false);continue;} // the computer changes on the fly when it has the puck out of its end
+    if(L&&!L.queued){L.t-=dt;if(L.t<=0){L.queued=true;L.t=STAM_SHIFT;}}}
+  if(G.foOpen&&G.puck.owner&&G.st3){G.st3.fo[G.puck.owner.side]++;G.foOpen=false;}
   // state machine
   if(G.state==='face'){
     G.st-=dt;
     for(const s of G.sk){if(!s.onIce||!s.fo)continue;s.x=lerp(s.x,s.fo.x,Math.min(1,dt*5));s.y=lerp(s.y,s.fo.y,Math.min(1,dt*5));s.vx=s.vy=0;s.fx=0;s.fy=adir(s.side);}
     G.ref.x=G.faceDot.x+30;G.ref.y=G.faceDot.y-8;
     if(G.st<=0){G.state='play';G.dropT=0;P.vx=rnd(-15,15);P.vy=rnd(-15,15);
-      G.faceCount=(G.faceCount||0)+1;G.faceGreen=0.2+0.6*(((G.faceCount*0.6180339887)%1));G.faceMeter=true; // 2.3: the draw meter is live for FACE_WINDOW
+      G.faceCount=(G.faceCount||0)+1;G.foOpen=true;G.faceGreen=0.2+0.6*(((G.faceCount*0.6180339887)%1));G.faceMeter=true; // 2.3: the draw meter is live for FACE_WINDOW
       for(const s of G.sk){delete s.fo;if(s.human<0&&!s.isG)s.freeze=s.pos==='C'?G.K[s.side].react*rnd(0.5,1.2):0.1;}
       if(G.firstFace){G.firstFace=false;}
       SFX.pickup();}
@@ -1721,7 +1795,8 @@ function stepGame(dt){
   goaliesStep(dt);
   collideSkaters();
   stepPuck(dt);
-  if(G.fire){for(let i=0;i<2;i++){if(G.fire[i]>0){G.fire[i]-=dt;G.heat[i]=Math.max(0,G.fire[i]/14);if(G.fire[i]<=0){G.fire[i]=0;G.heat[i]=0;}}else G.heat[i]=Math.max(0,G.heat[i]-dt*0.006);}
+  if(G.fire){for(let i=0;i<2;i++){if(G.fire[i]>0){G.fire[i]-=dt;G.heat[i]=Math.max(0,G.fire[i]/14);if(G.fire[i]<=0){G.fire[i]=0;G.heat[i]=0;}}else G.heat[i]=Math.max(0,G.heat[i]-dt*(G.diff===0&&G.K[i].human?0.006:0.012));}
+    for(let i=0;i<2;i++)if(G.fire[i]>0&&G.st3)G.st3.fire[i]+=dt;
     const o=P.owner||(P.shotT<0.6?P.shotBy:null);if(o&&G.fire[o.side]>0&&SET.quality!==0&&Math.random()<dt*40)G.fx.parts.push({x:P.x+rnd(-3,3),y:P.y+rnd(-3,3),z:(P.z||0)+3,vx:-P.vx*0.05+rnd(-20,20),vy:-P.vy*0.05+rnd(-20,20),vz:rnd(60,140),t:0,life:rnd(0.25,0.45),c:pick(['#ffd23f','#ff8a3d','#ff4d1a']),sz:1.6});}
   if(!G.ck&&G.mode!=='attract'&&G.ckLast!==undefined&&G.time>45&&G.time-G.ckLast>150&&Math.random()<dt*0.02)cuckooAuto();
   // color commentary & chants
@@ -2131,7 +2206,7 @@ function render(dt){
   for(const h of G.fx.hats)if(h.t>0)ents.push({y:h.y,f:()=>drawHat(h)});
   drawShadows();drawFightLitter();
   ents.sort((a,b)=>a.y-b.y); for(const e of ents)e.f();
-  drawGear(); // 2.9
+  drawGear(); drawAim(); // 2.9
   drawNet(false);
   drawParts(); drawSlams(); drawPops();
   cx.restore();
@@ -2587,7 +2662,13 @@ function drawHUD(dt){
     cx.save();cx.globalAlpha=0.10+0.10*fl;cx.strokeStyle='#ff2a2a';cx.lineWidth=6;cx.strokeRect(3,3,VW-6,VH-6);cx.restore();
   }
   // shootout panel (hidden during a replay — the bug shows the recorded score)
-  if(G.state==='shoot'&&G.so&&!(G.rp&&G.rp.playing)){
+  if(G.state==='shoot'&&G.so&&G.practice&&!(G.rp&&G.rp.playing)){ // 3.0: practice scoreboard
+    const pr=G.practice, pct=pr.a?Math.round(pr.g/pr.a*100):0;
+    cx.save();cx.fillStyle='rgba(5,12,26,.82)';const w=Math.min(360,VW-24),x0=VW/2-w/2,yy=y0+h+10;rrPath(cx,x0,yy,w,46,10);cx.fill();
+    cx.fillStyle='#ffd23f';cx.font=`900 ${15*k}px sans-serif`;cx.textAlign='center';cx.fillText(`🎯 PRACTICE · ${pr.g} of ${pr.a} · ${pct}%`,VW/2,yy+20);
+    cx.fillStyle='#cfe3f7';cx.font=`700 ${10.5*k}px sans-serif`;cx.fillText(`Streak ${pr.run} · Best ${pr.best} · Tap X for a wrister, hold for a slapper · Pause to quit`,VW/2,yy+37);cx.restore();
+  }
+  else if(G.state==='shoot'&&G.so&&!(G.rp&&G.rp.playing)){
     const so=G.so, sd=so.att>=6;
     const pw=300*k, ph=42*k, px0=VW/2-pw/2, py0=y0+h+24*k;
     cx.save();cx.globalAlpha=0.94;
@@ -2631,6 +2712,7 @@ function drawHUD(dt){
       cx.fillStyle='#9fc6ea';cx.font=`800 ${10*k}px sans-serif`;cx.textAlign='left';
       cx.fillText('L'+G.lines[side].cur+' · '+G.teams[side].abbr,bx2,by2-2);
       if(G.lines[side].queued){const blink=0.6+0.4*Math.sin(G.time*8);cx.fillStyle=`rgba(255,214,90,${blink})`;cx.textAlign='right';cx.fillText('⇄ CHANGE QUEUED · next faceoff',bx2+bw2,by2-2);}
+      else if(lineTired(side)<0.45){const blink=0.6+0.4*Math.sin(G.time*9);cx.fillStyle=`rgba(255,110,90,${blink})`;cx.textAlign='right';cx.fillText('TIRED · LB / C to change',bx2+bw2,by2-2);}
       line.forEach((s,i)=>{
         const x=bx2+i*(bw2/5),w=bw2/5-4;
         cx.fillStyle='rgba(255,255,255,.18)';cx.fillRect(x,by2+2,w,6);
@@ -2677,7 +2759,7 @@ function drawHUD(dt){
 
 /* ===== Hat Trick Havoc — menus, season, intermission shows, main loop ===== */
 // solo keyboard: either hand cluster works
-SCH.push({u:['KeyW','ArrowUp'],d:['KeyS','ArrowDown'],l:['KeyA','ArrowLeft'],r:['KeyD','ArrowRight'],shoot:['Space','Enter','NumpadEnter','Slash'],pass:['KeyE','Period'],deke:['KeyQ','Comma'],back:['KeyR','Semicolon','KeyL'],turbo:['ShiftLeft','ShiftRight'],pause:['Escape','KeyP'],goalie:['KeyF','KeyM']}); // 2.3: F/M = goalie
+SCH.push({u:['KeyW','ArrowUp'],d:['KeyS','ArrowDown'],l:['KeyA','ArrowLeft'],r:['KeyD','ArrowRight'],shoot:['Space','Enter','NumpadEnter','Slash'],pass:['KeyE','Period'],deke:['KeyQ','Comma'],back:['KeyR','Semicolon','KeyL'],turbo:['ShiftLeft','ShiftRight'],pause:['Escape','KeyP'],goalie:['KeyF','KeyM'],line:['KeyC','KeyN']}); // 2.3: F/M = goalie
 PL[0].kb=2;
 
 const UI={def:null,focus:0,inGame:false,paused:false,lastKbT:0,show:null,started:false,after:null,attractT:0,exh:null,showSeed:0};
@@ -2798,10 +2880,11 @@ function title(focus){
     {l:'⚡ Quick Game · 90 seconds',cls:'primary',act:()=>startExhibition(UI.exh||defaultExh(),true)},
     {l:S?(S.phase==='done'?'🏆 Season · see the results':'🏒 Continue Season · '+esc(TEAMS[S.team].name)):'🏒 New Season',act:()=>S?seasonHub():newSeasonSetup()},
     {l:'🎯 Exhibition',act:exhibitionSetup},
+    {l:'🥅 Practice Rink · shootout drills',act:practiceSetup},
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v2.9</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.0</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
@@ -2857,7 +2940,8 @@ function startMatch(m){
   PL[0].on=true; PL[0].side=m.userSide||0; PL[0].kb=two?0:2;
   PL[1].on=two; PL[1].kb=1; PL[1].side=m.pl==='coop'?PL[0].side:1-PL[0].side;
   const prevTwo=SET.twoMode; if(two)SET.twoMode=m.pl;
-  newGame({mode:m.mode,home:m.home,away:m.away,humans:two?[0,1]:[0],diff:m.diff,plen:m.plen,playoff:!!m.playoff,sgame:m.sgame||null,shows:SET.shows,quick:!!m.quick});
+  newGame({mode:m.mode,home:m.home,away:m.away,humans:two?[0,1]:[0],diff:m.diff,plen:m.plen,playoff:!!m.playoff,sgame:m.sgame||null,shows:m.practice?0:SET.shows,quick:!!m.quick});
+  if(m.practice){G.practice={g:0,a:0,best:0,run:0};G.introBanner='PRACTICE RINK';startShootout();}
   SET.twoMode=prevTwo;
   G.introBanner=G.teams[1].abbr+' @ '+G.teams[0].abbr;
   updateCamera(0,true); syncInput(); mixAttract(false);
@@ -2898,6 +2982,8 @@ function settings(back){
     {l:'Penalties',v:onoff('pens'),adj:tog('pens')},
     {l:'Intermission shows',v:onoff('shows'),adj:tog('shows')},
     {l:'Controller rumble',v:onoff('rumble'),adj:d=>{tog('rumble')();if(SET.rumble)rumbleAll(0.6,0.6,200);}},
+    {l:'Auto-switch on defense',v:onoff('autoSw'),adj:tog('autoSw')},
+    {l:'Automatic line changes',v:onoff('autoLines'),adj:tog('autoLines')},
     {l:'Drop-in Player 2',v:()=>SET.twoMode==='coop'?'Teammate':'Opponent',adj:()=>{SET.twoMode=SET.twoMode==='coop'?'vs':'coop';saveSet();}},
     {l:'Graphics',v:()=>SET.quality?'Sharp':'Battery saver',adj:()=>{SET.quality=SET.quality?0:1;saveSet();resize();}}
   ];
@@ -2908,9 +2994,9 @@ function settings(back){
   screen({title:'Settings',items,back,hint:fs?'Fights and penalties can be turned off for a calmer game.':'On iPhone and iPad, tap Share → Add to Home Screen to play full screen.'});
 }
 function howTo(back){
-  const pad=`<div class="ctrl"><b>Left stick</b><span>Skate and aim · hold a bumper or trigger for turbo</span><b>A</b><span>Pass with the puck · switch skaters without it · confirm in menus</span><b>X</b><span>Tap to shoot, hold then release for a slap shot · poke check without the puck</span><b>B</b><span>Deke with the puck · body check on defense · back in menus or skip a replay</span><b>Y</b><span>Backhand during play · instant replay after a goal</span><b>Menu</b><span>Pause</span><b>L3 (left stick click)</b><span>Take or release the goalie (advanced rules)</span></div>`;
-  const kb=`<div class="ctrl"><b>P1 keyboard</b><span>WASD skate · Space shoot (hold = slap) · E pass · Q deke · R backhand · Left Shift turbo · F goalie (Pro and up) · Esc pause</span><b>P2 keyboard</b><span>Arrows · Enter shoot · Period pass · Comma deke · Semicolon backhand · Right Shift turbo · M goalie</span><b>Touch</b><span>Drag on the left to skate. SHOOT (hold for a slap), PASS, DEKE, FLIP and TURBO on the right. GOALIE takes the net.</span></div>`;
-  const tips=`<div class="hint" style="text-align:left">⭐ <b>New in 2.9, skill moves:</b> hold X for a slap shot, then tap B to fake it and freeze the goalie. Pull the stick back toward your own end and press A for a drop pass. Playing goalie, press B to sprawl across the crease. Keyboard: hold Space and tap Q to fake.<br>🔥 <b>Hot streak:</b> shots, hits, pokes and saves fill the orange meter under your score. Fill it and your team is ON FIRE for 14 seconds: faster skating, harder shots. A goal against puts it out.<br>🎥 <b>Replays:</b> goal replays cut from the broadcast camera to a slow-mo net cam, then the sky cam. Press Y (or 🎥) to switch angles yourself.<br>⭐ <b>One-timer:</b> draw the goalie toward you, then pass across the crease. Press X just before the pass arrives. In co-op the receiving player shoots; with an AI teammate the passer can time the shot. Keyboard/touch: hold Shoot while receiving a pass.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: mash X or A (or tap SHOOT) faster than the other guy.<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press SHOOT while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle.</b> Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
+  const pad=`<div class="ctrl"><b>Left stick</b><span>Skate and aim · aim your shot · RB or a trigger for turbo</span><b>A</b><span>Pass with the puck · switch skaters without it · confirm in menus</span><b>X</b><span>Tap to shoot, hold then release for a slap shot · poke check without the puck</span><b>B</b><span>Deke with the puck · body check on defense · back in menus or skip a replay</span><b>Y</b><span>Backhand during play · instant replay after a goal</span><b>LB</b><span>Change lines on the fly (Pro and up)</span><b>RB / triggers</b><span>Turbo</span><b>Menu</b><span>Pause</span><b>L3 (left stick click)</b><span>Take or release the goalie (advanced rules)</span></div>`;
+  const kb=`<div class="ctrl"><b>P1 keyboard</b><span>WASD skate · Space shoot (hold = slap) · E pass · Q deke · R backhand · Left Shift turbo · F goalie and C line change (Pro and up) · Esc pause</span><b>P2 keyboard</b><span>Arrows · Enter shoot · Period pass · Comma deke · Semicolon backhand · Right Shift turbo · M goalie · N line change</span><b>Touch</b><span>Drag on the left to skate. SHOOT (hold for a slap), PASS, DEKE, FLIP and TURBO on the right. GOALIE takes the net.</span></div>`;
+  const tips=`<div class="hint" style="text-align:left">🆕 <b>New in 3.0, shot control:</b> point the stick where you want it. A reticle shows the spot on the net. Tap X for a <b>wrister</b>: quick, accurate and lifted toward the top corners. Hold X past the click for a <b>slapper</b>: low and much harder, but the circle grows, so it's less accurate.<br>🆕 <b>Manual switch:</b> on defense, push the stick toward a teammate and press A to take him. With the stick centered, A takes the skater nearest the puck. Turn auto-switch off in Settings if you want full control.<br>🆕 <b>Line changes:</b> on Pro and up, skaters tire just by skating. When the bars under the score turn red, press LB (or C) to send out fresh legs on the fly. You can turn automatic changes off in Settings and call every one yourself.<br>🆕 <b>Momentum:</b> the hot-streak meter only fills from real chances, hits, pokes and saves, cools off faster, and empties when you're scored on. A computer team that's behind has to earn its comeback.<br>🆕 <b>Practice Rink:</b> endless shootout drills from the main menu. Every game now ends with a box score and a coach's tip.<br>⭐ <b>New in 2.9, skill moves:</b> hold X for a slap shot, then tap B to fake it and freeze the goalie. Pull the stick back toward your own end and press A for a drop pass. Playing goalie, press B to sprawl across the crease. Keyboard: hold Space and tap Q to fake.<br>🔥 <b>Hot streak:</b> shots, hits, pokes and saves fill the orange meter under your score. Fill it and your team is ON FIRE for 14 seconds: faster skating, harder shots. A goal against puts it out.<br>🎥 <b>Replays:</b> goal replays cut from the broadcast camera to a slow-mo net cam, then the sky cam. Press Y (or 🎥) to switch angles yourself.<br>⭐ <b>One-timer:</b> draw the goalie toward you, then pass across the crease. Press X just before the pass arrives. In co-op the receiving player shoots; with an AI teammate the passer can time the shot. Keyboard/touch: hold Shoot while receiving a pass.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: mash X or A (or tap SHOOT) faster than the other guy.<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press SHOOT while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle</b> unless you change them first. Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
   screen({title:'How to Play',wide:true,html:`<h2 style="font-size:17px;margin:4px 0">🎮 Xbox controller</h2>${pad}<h2 style="font-size:17px;margin:4px 0">⌨️ Keyboard & touch</h2>${kb}${tips}`,items:[{l:'← Got it',cls:'primary',act:back}],back});
 }
 
@@ -2999,6 +3085,29 @@ function threeStars(g){
   const sc=g.sk.map(s=>({s,v:s.isG?s.saves*0.32-s.ga*0.6+(s.side===won?1.2:0):s.goals*3+s.ast*2+s.hits*0.35+s.shots*0.25+(s.side===won?0.3:0)+Math.random()*0.1}));
   return sc.sort((a,b)=>b.v-a.v).slice(0,3).map(o=>o.s);
 }
+function statsHtml(g){ // 3.0: the box score
+  const T=g.teams, st=g.st3||{att:[0,0],fo:[0,0],fire:[0,0],chg:[0,0]};
+  const gk=side=>g.sk.filter(s=>s.isG&&s.side===side).reduce((a,s)=>({sv:a.sv+s.saves,ga:a.ga+s.ga}),{sv:0,ga:0});
+  const gt=(side,t)=>g.goals.filter(x=>x.side===side&&!x.so&&x.type===t).length;
+  const row=(lab,a,b)=>`<tr><td>${a}</td><th>${lab}</th><td>${b}</td></tr>`;
+  const pct=(n,d)=>d?Math.round(n/d*100)+'%':'—';
+  const sv=[gk(0),gk(1)], fo=st.fo[0]+st.fo[1];
+  const reg=s=>g.goals.filter(x=>x.side===s&&!x.so).length;
+  let h=`<table class="box"><tr><td><b>${esc(T[0].abbr)}</b></td><th></th><td><b>${esc(T[1].abbr)}</b></td></tr>`;
+  h+=row('Shots on goal',g.shots[0],g.shots[1])+row('Shot attempts',st.att[0],st.att[1])+row('Shooting %',pct(reg(0),g.shots[0]),pct(reg(1),g.shots[1]));
+  h+=row('Save %',pct(sv[0].sv,sv[0].sv+sv[0].ga),pct(sv[1].sv,sv[1].sv+sv[1].ga))+row('Faceoffs won',fo?st.fo[0]+' ('+pct(st.fo[0],fo)+')':'—',fo?st.fo[1]+' ('+pct(st.fo[1],fo)+')':'—');
+  h+=row('Hits',g.hits[0],g.hits[1])+row('Wrister · slapper · one-timer goals',gt(0,'wrist')+' · '+gt(0,'slap')+' · '+gt(0,'one'),gt(1,'wrist')+' · '+gt(1,'slap')+' · '+gt(1,'one'));
+  h+=row('Time on fire',Math.round(st.fire[0])+'s',Math.round(st.fire[1])+'s');
+  if(!g.arcade)h+=row('Line changes on the fly',st.chg[0],st.chg[1]);
+  h+='</table>';
+  const us=PL[0].side, them=1-us; let tip;
+  if(st.att[us]>0&&g.shots[us]/st.att[us]<0.5)tip='Half your shots missed the net. Watch the reticle: a wrister goes where it points.';
+  else if(fo>4&&st.fo[us]/fo<0.4)tip='You lost most of the draws. Press X while the faceoff needle is in the green.';
+  else if(g.shots[us]>0&&reg(us)/g.shots[us]<0.08)tip='Lots of shots, few goals. Pass across the crease and one-time it.';
+  else if(!g.arcade&&st.chg[us]===0)tip='You never changed lines. Tired legs are slow legs: press LB (or C) when the bars turn red.';
+  else tip=pick(['The stat sheet says you did fine. The stat sheet is very generous.','Analytics department approves. They\'re mostly a guy with a calculator and a hot dog.','Coach says keep shooting. Coach also says that about his golf game.']);
+  return h+`<div class="hint">📋 ${esc(tip)}</div>`;
+}
 function endScreen(g,m){
   UI.paused=true; showTouch(false);
   const us=PL[0].side, won=g.score[us]>g.score[1-us];
@@ -3017,7 +3126,7 @@ function endScreen(g,m){
   if(rr)items.push({l:'📼 Replay: '+rr.label,act:()=>rpStart(rr,{kind:'end',g,m})});
   screen({title:vs?'Final':won?'🎉 You win!':'Final',html:`<div class="big">${g.teams[0].em} ${g.score[0]} – ${g.score[1]} ${g.teams[1].em}</div>
     <div class="tag">${esc(g.teams[0].abbr)} vs ${esc(g.teams[1].abbr)}${so?' · decided by shootout 🥅':g.ot?' · overtime':''} · Shots ${g.shots[0]}–${g.shots[1]} · Hits ${g.hits[0]}–${g.hits[1]}<br>${tag}</div>
-    ${pgLine}<div class="stars">${stars}</div>`,items,back:items[0].act});
+    ${pgLine}<div class="stars">${stars}</div>${statsHtml(g)}`,items,back:items[0].act});
   UI.inGame=false;
 }
 
