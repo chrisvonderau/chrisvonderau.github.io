@@ -1940,14 +1940,23 @@ let BG=null,BGK=0,FANS=[],SPR={},SPRK=0;
 const ADS=['VONDERAU LAW · DEBT RELIEF · FRESH START','POSSUM PETE’S CHILI','PORT CITY ICE-MACHINE RENTALS','JOE’S BAIT, TACKLE & SUSHI','GRANDMA’S ICE-COLD LEMONADE','CHAPTER 13? CALL CHRISTOPHER','DISCOUNT DENTURES · BITE BACK','NACHOS: NOW 40% MORE CHEESE'];
 const SIGNS=['MOM SAYS HI','REF NEEDS GLASSES','WILL WORK FOR NACHOS','HONK IF YOU’RE A GOALIE','I SKIPPED WORK FOR THIS','BIG BERTHA IS MY HERO','DEFENSE? NEVER HEARD OF IT','THIS SIGN IS NOT A PENALTY'];
 const isTouch=('ontouchstart' in window)||navigator.maxTouchPoints>0;
+function rinkPixelRatio(w,h,native,touch,sharp){
+  if(!sharp)return Math.min(native,1.25);
+  // A little supersampling at 1080p, but avoid giant buffers on 4K displays.
+  const target=touch?Math.min(native,2.25):Math.min(Math.max(native,1.25),2.5);
+  return Math.min(target,Math.sqrt(8.6e6/Math.max(1,w*h)));
+}
+function rinkCacheScale(scale,ratio,touch,sharp){
+  return clamp(scale*ratio*(sharp?1.12:1),.8,touch?(sharp?1.65:1.5):(sharp?2.65:2.1));
+}
 function resize(){
   VW=innerWidth;VH=innerHeight;
-  DPR=Math.min(window.devicePixelRatio||1,SET.quality?2:1.25);
+  DPR=rinkPixelRatio(VW,VH,window.devicePixelRatio||1,isTouch,SET.quality);
   cv.width=Math.round(VW*DPR);cv.height=Math.round(VH*DPR);
   let s=Math.min(VW/(RK.W+170),VH/(700*TILT));
   if(VH>VW)s=Math.max(s,VW/(RK.W*0.8));
   SBase=s*[1,1.16,1.34][SET.zoom==null?2:SET.zoom];S=SBase*CAM.zf; // 2.2: base zoom x dynamic factor
-  const k=clamp(S*DPR,0.8,isTouch?1.5:2.1);
+  const k=rinkCacheScale(S,DPR,isTouch,SET.quality);
   if(!BG||Math.abs(k-BGK)>0.15)buildBG(k);
   const sk=S*DPR; if(Math.abs(sk-SPRK)>0.1)buildSprites(sk);
 }
@@ -2185,6 +2194,18 @@ function isBreakaway(){ // 2.2: carrier deep in the zone, alone with the goalie
   for(const s of G.sk){if(s.side===1-side&&!s.isG&&s.onIce&&hyp(s.x-cx,s.y-cy)<170)return false;}
   return true;
 }
+function drawGoalReflection(){
+  if(!SET.quality||!(G.goalLight>0))return;
+  const x=X(RK.CX),y=Y(goalY(G.goalSide)),radius=Math.max(12,126*S);
+  if(y+radius<0||y-radius>VH)return;
+  const a=Math.min(1,G.goalLight/1.1);
+  cx.save();cx.translate(x,y);cx.scale(1,.56);
+  const g=cx.createRadialGradient(0,0,0,0,0,radius);
+  g.addColorStop(0,'rgba(255,57,65,'+(.34*a)+')');
+  g.addColorStop(.46,'rgba(235,49,79,'+(.19*a)+')');
+  g.addColorStop(1,'rgba(255,69,72,0)');
+  cx.fillStyle=g;cx.fillRect(-radius,-radius,radius*2,radius*2);cx.restore();
+}
 function render(dt){
   cx.setTransform(DPR,0,0,DPR,0,0);
   cx.fillStyle='#07111f';cx.fillRect(0,0,VW,VH);
@@ -2198,7 +2219,12 @@ function render(dt){
   let dx=0,dy=0,dw=VW,dh=VH;
   if(sx<0){dx=-sx/k*S;dw-=dx;sw+=sx;sx=0;} if(sy<0){dy=-sy/k*S;dh-=dy;sh+=sy;sy=0;}
   if(sx+sw>BG.width){const ov=sx+sw-BG.width;dw-=ov/k*S;sw-=ov;} if(sy+sh>BG.height){const ov=sy+sh-BG.height;dh-=ov/k*S;sh-=ov;}
-  if(sw>0&&sh>0)cx.drawImage(BG,sx,sy,sw,sh,dx,dy,dw,dh);
+  if(sw>0&&sh>0){
+    if(SET.quality)cx.imageSmoothingQuality='high';
+    cx.drawImage(BG,sx,sy,sw,sh,dx,dy,dw,dh);
+    if(SET.quality)cx.imageSmoothingQuality='low';
+  }
+  drawGoalReflection();
   drawFans();
   drawNet(true);
   // entities sorted by y
@@ -2889,7 +2915,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.0.3</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.0.4</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
