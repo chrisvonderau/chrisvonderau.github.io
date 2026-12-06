@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Formicarium • Backlit Tank — Through Clear Glass</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Formicarium • Backlit Tank — Through Clear Glass · Spotlight</title>
 <meta property="og:title" content="Formicarium: Backlit Tank">
 <meta property="og:description" content="Watch an ant colony dig and forage in a backlit glass farm.">
 <meta property="og:image" content="https://chrisvonderau.github.io/formicarium/showcase.webp">
@@ -20,8 +20,13 @@ html.theater,html.theater body{overflow:hidden;background:#0e100d}.theater main{
 @media(max-height:540px) and (orientation:landscape){.glass canvas{height:clamp(220px,72svh,430px)}.theater .glass canvas{height:100%}.theater .tools{margin:1px 0}.theater #finding,.theater #resinOffer{padding:4px 8px;font-size:.76rem}}
 /* Clear pane: reflections live at the edges, not across the wildlife. */
 .glass::after{background:none;box-shadow:inset 0 1px 0 #f5f4df8a,inset 1px 0 0 #ede9cc44,inset -1px 0 0 #c4d8d347,inset 0 -1px 0 #070a09a0}
-</style></head><body><main><div class="header"><div><div class="eyebrow">A living terrarium</div><h1>Formicarium</h1><p class="lead">Release the queen. Watch a tiny world take shape.</p></div><div class="viewTools"><button id="sound" type="button" aria-pressed="true">Sound on</button><button id="full" type="button" aria-pressed="false">⛶ Full screen</button></div></div>
-<div class="glass"><div id="focusDock" class="focusDock" aria-label="Full-screen controls"><button id="focusSound" type="button" aria-pressed="true">Sound on</button><button id="focusFit" type="button" aria-pressed="false">Whole tank</button><button id="focusPause" type="button" aria-pressed="false">Pause</button><button class="wkPrev" type="button" hidden>◀ Worker</button><button class="wkNext" type="button" hidden>Worker ▶</button><button id="focusExit" type="button">Exit full screen</button></div><canvas id="view" role="img" aria-label="Glass cutaway of an ant colony" tabindex="0"></canvas><button id="skipIntro" hidden>Skip close-up</button>
+/* A lamp switch, not another gameplay tool. */
+.lamp[aria-pressed=true],.theater .focusDock .lamp[aria-pressed=true]{background:#66532b;color:#fff5cd;border-color:#ffd98a}
+.lamp .led{display:inline-block;width:7px;height:7px;margin-right:5px;border:1px solid currentColor;border-radius:50%;opacity:.68;vertical-align:1px}
+.lamp[aria-pressed=true] .led{background:#ffedbd;color:#fff4dc;box-shadow:0 0 6px #ffd880;opacity:1}
+@media(max-width:620px){.viewTools{width:100%;flex-wrap:wrap}.header{flex-wrap:wrap}.viewTools button{min-height:44px}.theater .focusDock .lamp{min-height:44px}}
+</style></head><body><main><div class="header"><div><div class="eyebrow">A living terrarium</div><h1>Formicarium</h1><p class="lead">Release the queen. Watch a tiny world take shape.</p></div><div class="viewTools"><button id="spotlight" class="lamp" type="button" aria-pressed="false" title="Turn on a bright lamp behind the tank"><span class="led" aria-hidden="true"></span>Spotlight</button><button id="sound" type="button" aria-pressed="true">Sound on</button><button id="full" type="button" aria-pressed="false">⛶ Full screen</button></div></div>
+<div class="glass"><div id="focusDock" class="focusDock" aria-label="Full-screen controls"><button id="focusSpotlight" class="lamp" type="button" aria-pressed="false" title="Turn on a bright lamp behind the tank"><span class="led" aria-hidden="true"></span>Spotlight</button><button id="focusSound" type="button" aria-pressed="true">Sound on</button><button id="focusFit" type="button" aria-pressed="false">Whole tank</button><button id="focusPause" type="button" aria-pressed="false">Pause</button><button class="wkPrev" type="button" hidden>◀ Worker</button><button class="wkNext" type="button" hidden>Worker ▶</button><button id="focusExit" type="button">Exit full screen</button></div><canvas id="view" role="img" aria-label="Glass cutaway of an ant colony" tabindex="0"></canvas><button id="skipIntro" hidden>Skip close-up</button>
 <section id="end" class="end" hidden><strong>Observation complete</strong><p id="recap"></p><button id="remain" class="primary">Keep watching</button> <button id="export">Save blueprint</button> <button id="freshRun">Try a new colony</button></section></div>
 <section class="start" id="start"><div class="card"><div class="eyebrow">Observation tank 01</div><h2>From one queen.</h2><p>Workers dig, mark trails, and gather food. Just watch, or use your nudges (you earn more as it grows) to see how the colony responds. Each run sets three colony goals.</p><button id="quick" class="primary">Release Queen · 90-sec Quick Start</button>
 <details id="custom"><summary>Custom Experiment</summary><div class="configs"><label>Colony<select id="species"><option value="harvester">Red harvester</option><option value="leaf">Leafcutter</option><option value="carpenter">Carpenter</option><option value="weaver">Weaver-inspired</option></select></label><label>Soil<select id="soil"><option value="loam">Forest loam</option><option value="clay">Ochre clay</option><option value="ash">Volcanic ash</option></select></label><label>Growth bias<select id="bias"><option value="natural">Follow the ants</option><option value="deep">Dig deeper</option><option value="wide">Spread outward</option></select></label><label>Session<select id="length"><option value="90">90 seconds</option><option value="150">150 seconds</option><option value="240">240 seconds</option><option value="0">Open terrarium</option></select></label></div><label class="seedlabel">Replay code or numeric seed <input id="seed" maxlength="50" placeholder="Leave blank for a new colony" autocomplete="off" spellcheck="false" aria-describedby="seederror"></label><p id="seederror" class="help" role="status"></p><button id="launch">Release custom colony</button></details></div></section>
@@ -75,6 +80,36 @@ function bgLayer(){const type=S?.soil||"loam";if(!backdrop||type!==backdropSoil)
 }ctx.drawImage(backdrop,0,0);}
 
 const shelves=[89,150,218,292,365];
+let spotlightOn=false;
+function toggleSpotlight(){
+  spotlightOn=!spotlightOn;
+  for(const id of ["spotlight","focusSpotlight"]){
+    const button=$(id);
+    button.setAttribute("aria-pressed",String(spotlightOn));
+    button.title=spotlightOn?"Turn off the lamp behind the tank":"Turn on a bright lamp behind the tank";
+  }
+  draw();
+}
+$("spotlight").onclick=toggleSpotlight;
+$("focusSpotlight").onclick=toggleSpotlight;
+function lightThroughTank(stage){
+  if(!spotlightOn)return;
+  // Paint light on the habitat behind the animals, not as glare on the front pane.
+  ctx.save();ctx.globalCompositeOperation="screen";
+  if(stage===0){
+    ctx.translate(W*.49,122);ctx.scale(1,.70);
+    const spread=ctx.createRadialGradient(0,0,18,0,0,590);
+    spread.addColorStop(0,"#ffe3aa8f");spread.addColorStop(.27,"#ffcf8a74");
+    spread.addColorStop(.60,"#ffb96c45");spread.addColorStop(.91,"#ffc58315");
+    spread.addColorStop(1,"#ffc58300");ctx.fillStyle=spread;ctx.fillRect(-W,-H,W*2,H*3);
+  }else{
+    ctx.translate(W*.49,145);ctx.scale(1,1.04);
+    const bounce=ctx.createRadialGradient(0,-24,5,0,35,270);
+    bounce.addColorStop(0,"#ffdb941f");bounce.addColorStop(.46,"#ffe3b324");bounce.addColorStop(1,"#ffc37a00");
+    ctx.fillStyle=bounce;ctx.fillRect(-W,-H,W*2,H*2);
+  }
+  ctx.restore();
+}
 function limit(camera,x,y){return [clamp(x,0,W),clamp(y,0,H)];}
 function resize(){rect=c.getBoundingClientRect();dpr=Math.min(window.devicePixelRatio||1,2);c.width=Math.max(1,Math.round(rect.width*dpr));c.height=Math.max(1,Math.round(rect.height*dpr));size={w:c.width,h:c.height};}
 window.addEventListener("resize",resize);resize();
@@ -569,13 +604,13 @@ function draw(){
   const cam=camera(), scale=Math.min(size.w/cam.w,size.h/cam.h), sx=(size.w-cam.w*scale)*.5,sy=(size.h-cam.h*scale)*.5;
   ctx.setTransform(1,0,0,1,0,0);const frame=ctx.createLinearGradient(0,0,0,size.h);frame.addColorStop(0,"#18332f");frame.addColorStop(.42,"#211911");frame.addColorStop(1,"#0f120f");ctx.fillStyle=frame;ctx.fillRect(0,0,size.w,size.h);
   ctx.save();ctx.translate(sx,sy);ctx.scale(scale,scale);ctx.translate(-cam.x,-cam.y);ctx.beginPath();ctx.rect(cam.x,cam.y,cam.w,cam.h);ctx.clip();
-  bgLayer();
+  bgLayer();lightThroughTank(0);
   if(S){
     const color=species[S.spec].color;
     const open=[...S.nodes,...S.links].filter(accessible);ctx.lineCap="round";
     for(let layer=0;layer<3;layer++)for(const n of open)pipe(n,layer);
     for(const n of S.nodes.filter(valid)){if(n.width<12)continue;ctx.fillStyle="#2d211c";ctx.beginPath();ctx.ellipse(n.x,n.y,n.width*1.35,n.width*.8,.15,0,TAU);ctx.fill();const shade=ctx.createRadialGradient(n.x-2,n.y-3,2,n.x,n.y,n.width*1.25);shade.addColorStop(0,"#1f1713");shade.addColorStop(.7,"#17120f");shade.addColorStop(1,"#503222");ctx.fillStyle=shade;ctx.beginPath();ctx.ellipse(n.x,n.y+2,n.width*1.19,n.width*.63,.15,0,TAU);ctx.fill();}
-    drawSpoil();drawWorkingFaces();for(const n of open)pipe(n,3);
+    drawSpoil();drawWorkingFaces();lightThroughTank(1);for(const n of open)pipe(n,3);
     updateWalk();
     ant(S.root.x-7,S.root.y+1,2.62,S.t*7,1.63,true,color,false,null,true);
     for(let i=0;i<Math.min(10,2+S.food);i++){ctx.fillStyle="#f0d6a9";ctx.beginPath();ctx.ellipse(S.root.x+3+i%5*3,S.root.y+6+Math.floor(i/5)*3,1.7,.9,.4,0,TAU);ctx.fill();}
