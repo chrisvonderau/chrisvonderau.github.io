@@ -133,6 +133,9 @@ table.box{margin:8px auto 2px;border-collapse:collapse;font-size:13px;min-width:
 @keyframes iceBeam{0%,100%{opacity:0}17%,65%{opacity:.9}0%{transform:rotate(-34deg)}100%{transform:rotate(36deg)}}
 @keyframes iceReveal{from{opacity:0}to{opacity:1}}@keyframes iceEnter{from{opacity:0;transform:translateX(var(--start));filter:brightness(.13)}55%{opacity:.88;filter:brightness(.34)}to{opacity:1;transform:none;filter:brightness(1)}}
 @keyframes iceClock{to{transform:scaleX(0)}}@media(prefers-reduced-motion:reduce){.opener *,.opener:after{animation:none!important}.opener .mist,.opener .beam{display:none}}
+#goalBadge{display:none;position:fixed;z-index:10;top:max(64px,calc(env(safe-area-inset-top) + 54px));left:50%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:92vw;padding:7px 22px 10px;background:linear-gradient(100deg,#0b1934f7,#193865f5,#0b1934f7);color:#fff;text-align:center;border:1px solid #ffd36d;border-radius:13px;box-shadow:0 5px 20px #030914a0;pointer-events:none}
+#goalBadge.on{display:block}#goalBadge small{display:block;color:#ffde87;font:800 10px system-ui;letter-spacing:.19em}#goalBadge strong{display:block;font:italic 950 clamp(28px,5.8vw,59px)/1 system-ui;color:#ffde72;text-shadow:0 0 15px #f5b13f66}#goalBadge span{display:block;margin-top:4px;font:700 clamp(11px,2vw,15px) system-ui}
+@media(max-height:480px){#goalBadge{top:43px;padding:4px 13px}#goalBadge strong{font-size:28px}}
 </style>
 </head>
 <body>
@@ -151,7 +154,7 @@ table.box{margin:8px auto 2px;border-collapse:collapse;font-size:13px;min-width:
 </div>
 <button id="fsBtn" title="Full screen" aria-label="Full screen">⛶</button>
 <button class="mi small" id="skip">Skip show ▶</button>
-<div id="rpGoalActions"><button id="rpBtn" title="Watch the last goal">▶ Instant Replay</button><button id="rpNext" title="Skip to the next faceoff">Next Faceoff →</button></div>
+<div id="goalBadge" role="status" aria-atomic="true"></div><div id="rpGoalActions"><button id="rpBtn" title="Watch the last goal">▶ Instant Replay</button><button id="rpNext" title="Skip to the next faceoff">Next Faceoff →</button></div>
 <div id="rpControllerHint" aria-hidden="true"></div><div id="rpBar"><span id="rpLbl"></span><button id="rpRestart" title="Restart replay">⏮</button><button id="rpPlay" title="Play / pause">⏸</button><input id="rpScrub" type="range" min="0" max="100" value="0" step="1"><button id="rpAngle" title="Camera angle (Xbox Y)">📺</button><button id="rpSpeed" title="Playback speed">1×</button><button id="rpExit" title="Skip replay (Xbox B / Esc)">✕</button></div>
 <div id="rpWipe"><div class="band"></div><span>REPLAY</span></div>
 <div class="screen" id="scr"></div>
@@ -652,8 +655,9 @@ function soGoalieStep(dt){
 /* ---------- faceoffs ---------- */
 function scheduleSusanIce(first){
   G.susanIce=null;
-  if(G.mode!=='exh'||G.humans.length!==2||PL[0].side===PL[1].side||G.time<(G.nextSusanIce??0))return;
-  G.susanIce={start:G.time,duration:first?2.12:1.05};
+  if(G.mode==='attract'||(!first&&G.humans.length!==2)||G.time<(G.nextSusanIce??0))return;
+  G.susanIce={start:G.time,duration:first?3.05:1.05};
+  if(first)G.st=3.25;
   G.nextSusanIce=G.time+42;
 }
 function faceoff(dx,dy,first){
@@ -1600,6 +1604,11 @@ function netPuck(px,py){
 }
 
 /* ---------- goals & state ---------- */
+function goalBuzz(g){
+  const players=PL.filter(p=>p.on&&p.pad!=null&&g.humans.includes(p.id)).map(p=>({p,pad:p.pad}));
+  for(const {p} of players)rumbleP(p.id,.82,.92,142);
+  setTimeout(()=>{if(G===g&&g.state==='goal')for(const {p,pad} of players)if(p.pad===pad)rumbleP(p.id,.40,.66,118);},166);
+}
 function goalScored(side){
   if(G.state!=='play')return;
   const P=G.puck; G.score[side]++;
@@ -1610,8 +1619,9 @@ function goalScored(side){
   const g=goalie(1-side); if(g)g.ga++;
   const type=P.shot;
   G.goals.push({side,sc:sc?nm(sc):'?',scObj:sc,ast:ast?nm(ast):null,per:G.period,clock:G.clock,type,own});
-  G.state='goal'; G.st=G.quick?2.65:3.35; G.goalSide=side;
-  G.goalLight=1.6; 
+  G.state='goal'; G.st=3.1; G.goalSide=side;G.goalReplaySkipped=false;
+  G.goalCard={team:G.teams[side].name,by:sc&&!own?nm(sc):own?'Own goal':'',score:G.score.join(' – ')};
+  G.goalLight=2.1;
   if(sc)sc.celebrate=3.5;
   const gl=goalY(side); const bp={x:RK.CX,y:side===0?0:RK.L,nx:0,ny:side===0?-1:1};
   const homeGoal=side===0;
@@ -1624,10 +1634,11 @@ function goalScored(side){
   else if(G.heat)G.heat[1-side]=0; 
   SFX.netTick(1);
   if(P.slotOne){cheer(0.95);pop(RK.CX,gl+adir(side)*-107,'SET UP. BURIED.','#8af8ff',1.6);}
-  if(homeGoal){SFX.horn();setTimeout(()=>playRiff('goal',190),1700);cheer(1.2);setTimeout(()=>cheer(1),900);glassSlam({x:RK.CX-90,y:bp.y,nx:0,ny:bp.ny},'happy',3);glassSlam({x:RK.CX+90,y:bp.y,nx:0,ny:bp.ny},'happy',3);}
+  SFX.horn();
+  if(homeGoal){setTimeout(()=>playRiff('goal',190),1700);cheer(1.2);setTimeout(()=>cheer(1),900);glassSlam({x:RK.CX-90,y:bp.y,nx:0,ny:bp.ny},'happy',3);glassSlam({x:RK.CX+90,y:bp.y,nx:0,ny:bp.ny},'happy',3);}
   else{boo(0.8);setTimeout(()=>playRiff('sad',100),600);glassSlam({x:RK.CX,y:bp.y,nx:0,ny:bp.ny},'mad',3);}
   for(let i=0;i<40;i++)G.fx.parts.push({x:RK.CX+rnd(-30,30),y:gl+rnd(-10,10),z:rnd(5,20),vx:rnd(-220,220),vy:rnd(-220,220),vz:rnd(150,400),t:0,life:rnd(0.8,1.4),c:pick([G.teams[side].c1,G.teams[side].c3,'#ffd23f','#ffffff'])});
-  PL.forEach(p=>{if(!p.on||!G.humans.includes(p.id))return;if(p.side===side)rumbleP(p.id,P.slotOne?0.95:0.75,0.8,P.slotOne?240:180);else rumbleP(p.id,0.3,0.2,250);});
+  if(G.mode!=='attract')goalBuzz(G);
   
   const v={p:sc?nm(sc):'somebody',t:G.teams[side].name,g:nm(g)};
   if(own)say('own',v,3);
@@ -1828,7 +1839,7 @@ function stepGame(dt){
     fxStep(dt);return;
   }
   if(G.state==='goal'){G.st-=dt;for(const s of G.sk){if(s.onIce&&!s.isG){if(s.celebrate>0){s.celebrate-=dt;s.ix=Math.cos(G.time*2+s.id);s.iy=Math.sin(G.time*2+s.id)*0.6;}else{s.ix*=0.9;s.iy*=0.9;}moveSkater(s,dt);}}stepPuckLoose(dt);
-    if(G.st<=0)nextFaceoffAfterGoal(); fxStep(dt);return;}
+    if(G.st<=0){if(goalReplayAvailable()&&!G.goalReplaySkipped)watchGoal();else nextFaceoffAfterGoal();} fxStep(dt);return;}
   if(G.state==='pend'){G.st-=dt;for(const s of G.sk){if(s.onIce&&!s.isG){s.ix=s.iy=0;moveSkater(s,dt);}}stepPuckLoose(dt);if(G.st<=0)afterPeriod();fxStep(dt);return;}
   if(G.state==='over'||G.state==='inter'){G.st+=dt;for(const s of G.sk){if(s.onIce&&!s.isG){s.ix=s.iy=0;moveSkater(s,dt);}}fxStep(dt);return;}
   
@@ -1894,10 +1905,10 @@ function rpRecord(){
   const r=G.rp; r.step++;
   r.buf.push(rpSnap(G));
   if(r.pendingGoal){
-    const m=r.pendingGoal,frames=r.buf.slice(-Math.min(r.buf.length,241));
-    r.lastGoal={...m,start:r.step-frames.length+1,end:r.step,frames};
+    const m=r.pendingGoal,frames=r.buf.slice(-Math.min(r.buf.length,157));
+    r.lastGoal={...m,start:r.step-frames.length+1,end:r.step,goalFrame:r.step,frames};
     r.pendingGoal=null;
-  }else if(r.lastGoal&&r.step-r.lastGoal.end===1&&r.lastGoal.frames.length<278&&
+  }else if(r.lastGoal&&r.step-r.lastGoal.end===1&&r.step<=r.lastGoal.goalFrame+82&&
     ((G.state==='goal'&&G.st>0.1)||(G.state==='shoot'&&G.so?.phase==='between'))){
     r.lastGoal.frames.push(r.buf[r.buf.length-1]); r.lastGoal.end=r.step;
   }
@@ -1908,7 +1919,7 @@ function rpRecord(){
 function rpMark(label,goal=false){ 
   if(!G||!G.rp||G.mode==='attract')return;
   const r=G.rp;
-  if(goal){r.pendingGoal={label};return;}
+  if(goal){r.pendingGoal={label,card:G.state==='goal'?G.goalCard:null};return;}
   r.markers.push({label,start:r.step-RP_PRE,end:r.step+RP_POST});
   if(r.markers.length>4)r.markers.shift();
 }
@@ -1942,7 +1953,7 @@ function rpStart(marker,ret){
   const start=marker.frames?marker.start:Math.max(marker.start,oldest+1);
   const end=marker.frames?marker.end:Math.min(marker.end,r.step);
   if(end<start)return;
-  const fi=marker.frames?marker.frames.findIndex(f=>f.goalLight>1.2):-1; 
+  const fi=marker.frames?(marker.goalFrame!=null?marker.goalFrame-marker.start:marker.frames.findIndex(f=>f.goalLight>1.2)):-1;
   const replay=r.playing={marker,start,end,idx:start,speed:1,paused:false,hold:0,ret,angle:0,auto:fi>=0,gi:fi>=0?marker.start+fi:-1};
   $('rpGoalActions').classList.remove('on');
   UI.paused=true;hideScreen();showTouch(false);
@@ -1953,7 +1964,7 @@ function rpExit(){
   const r=G&&G.rp,p=r&&r.playing;if(!p)return;
   r.playing=null;rpShowBar(false);
   const ret=p.ret;
-  if(ret.kind==='goal'){UI.paused=false;syncInput();if(G.state==='goal')G.st=Math.min(G.st,0.12);showTouch(isTouch&&PL[0].pad==null);}
+  if(ret.kind==='goal'){UI.paused=false;syncInput();if(G.state==='goal'){G.goalReplaySkipped=true;G.st=0;}showTouch(isTouch&&PL[0].pad==null);}
   else if(ret.kind==='pause'){UI.paused=false;openPause();}
   else if(ret.kind==='end'){endScreen(ret.g,ret.m);}
   if(G&&G._endPending){const e=G._endPending;G._endPending=null;endScreen(e.g,e.m);} 
@@ -3027,7 +3038,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.0.9</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.1.0</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
@@ -3157,12 +3168,18 @@ function toggleFS(){const d=document,e=d.documentElement;
   else toast('iPhone: tap Share, then Add to Home Screen, for true full screen');}
 $('fsBtn').addEventListener('click',e=>{e.stopPropagation();toggleFS();$('fsBtn').blur();});
 /* 2.2: replay controls */
+function syncGoalBadge(rp){
+  const b=$('goalBadge'),card=rp?rp.marker.card:(UI.inGame&&!UI.paused&&!UI.show&&G?.state==='goal'?G.goalCard:null);
+  const scored=card&&(!rp||rp.idx>=rp.gi),key=card?(rp?'r':'g')+scored+card.team+card.score+card.by:'';
+  if(b._key===key)return;b._key=key;b.classList.toggle('on',!!card);
+  b.innerHTML=card?`<small>${rp?'INSTANT REPLAY':'SCORE UPDATE'}</small><strong>${scored?'GOAL!':'WATCH THE FINISH'}</strong><span>${scored?esc(card.team+(card.by?' · '+card.by:'')+' · '+card.score):esc(card.team)}</span>`:'';
+}
 function goalReplayAvailable(){
   return !!(UI.inGame&&G&&G.mode!=='attract'&&!UI.paused&&!UI.show&&G.rp?.lastGoal&&
     (G.state==='goal'||(G.state==='shoot'&&G.so?.phase==='between'&&G.so.result==='goal')));
 }
 function watchGoal(){if(goalReplayAvailable())rpStart(G.rp.lastGoal,{kind:'goal'});}
-function skipGoal(){if(goalReplayAvailable()&&G.state==='goal'){G.st=0;syncInput();}}
+function skipGoal(){if(goalReplayAvailable()&&G.state==='goal'){G.goalReplaySkipped=true;G.st=0;syncInput();}}
 $('rpBtn').addEventListener('click',e=>{e.stopPropagation();watchGoal();$('rpBtn').blur();});
 $('rpNext').addEventListener('click',e=>{e.stopPropagation();skipGoal();$('rpNext').blur();});
 function updatePadHints(){
@@ -3405,16 +3422,16 @@ function newSeasonSetup(){
   const card=()=>`<div class="teamcard"><div class="em">${T().em}</div><div><b>${esc(teamFull(T()))}</b><small>Offense ${'●'.repeat(T().off)}${'○'.repeat(5-T().off)} · Defense ${'●'.repeat(T().def)}${'○'.repeat(5-T().def)} · Goalie ${'●'.repeat(T().gk)}${'○'.repeat(5-T().gk)}</small></div></div>`;
   screen({title:'New Season',html:`<div id="tcard">${card()}</div>`,items:[
     {l:'Your team',v:()=>T().em+' '+esc(T().name),adj:d=>{o.team=(o.team+d+10)%10;}},
-    {l:'Season length',v:()=>o.len===9?'Short · 9 games':'Full · 18 games',adj:()=>{o.len=o.len===9?18:9;}},
+    {l:'Season length',v:()=>({3:'Sprint · 3 games + playoffs',9:'Short · 9 games',18:'Full · 18 games'})[o.len],adj:d=>{const a=[9,3,18];o.len=a[(a.indexOf(o.len)+(d<0?2:1))%3];}},
     {l:'Difficulty',v:()=>DIFFS[o.diff],adj:d=>{o.diff=(o.diff+d+4)%4;}},
     {l:'Period length',v:()=>o.plen+' min',adj:d=>{const i=PLEN.indexOf(o.plen);o.plen=PLEN[clamp((i<0?3:i)+d,0,PLEN.length-1)];}},
     {l:'🏒 Start the season',cls:'primary',act:()=>{
-      let R=rrRounds(); if(o.len===18)R=R.concat(R.map(g=>g.map(([h,a])=>[a,h])));
+      let R=rrRounds(); if(o.len===18)R=R.concat(R.map(g=>g.map(([h,a])=>[a,h])));else if(o.len===3)R=R.slice(0,3);
       const s={v:1,team:o.team,diff:o.diff,plen:o.plen,len:o.len,rounds:R,day:0,rec:{},phase:'reg',po:null,champ:null,last:[],coop:false};
       for(let i=0;i<10;i++)s.rec[i]={w:0,l:0,otl:0,gf:0,ga:0};
       saveSeason(s);SET.lastHome=o.team;saveSet();sayText('A brand new season for the '+T().name+'. Expectations are... present.',2);seasonHub();}},
     {l:'← Back',cls:'small',act:title}
-  ],back:title,focus:0,hint:'Top 4 make the playoffs. Win two best-of-3 series to lift The Frozen Gravy Boat. 🏆',onChange:()=>{const c=$('tcard');if(c)c.innerHTML=card();}});
+  ],back:title,focus:0,hint:'Sprint guarantees your team a playoff spot. Other seasons take the top 4. Win two best-of-3 series for the trophy.',onChange:()=>{const c=$('tcard');if(c)c.innerHTML=card();}});
 }
 function standings(s){
   return Object.keys(s.rec).map(i=>({i:+i,...s.rec[i],gp:s.rec[i].w+s.rec[i].l+s.rec[i].otl,pts:s.rec[i].w*2+s.rec[i].otl}))
@@ -3443,7 +3460,7 @@ function finishDay(s,userRes){
   if(s.phase==='reg'){
     for(const [h,a] of s.rounds[s.day]){let r;if(userRes&&h===userRes.h&&a===userRes.a)r=userRes;else{r=simScore(h,a);}applyResult(s,r);out.push(r);}
     s.day++; s.last=out;
-    if(s.day>=s.rounds.length){const st=standings(s);s.phase='po';s.seeds=st.slice(0,4).map(x=>x.i);
+    if(s.day>=s.rounds.length){const st=standings(s);s.phase='po';s.seeds=st.slice(0,4).map(x=>x.i);if(s.len===3&&!s.seeds.includes(s.team))s.seeds[3]=s.team;
       s.po={round:0,series:[mkSeries(s.seeds[0],s.seeds[3]),mkSeries(s.seeds[1],s.seeds[2])]};
       s.made=s.seeds.includes(s.team);}
   }else if(s.phase==='po'){
@@ -3828,8 +3845,8 @@ function frame(t){
   
   let rp=G&&G.rp&&G.rp.playing;
   if(rp){const fr=rp.marker.frames?rp.marker.frames[Math.round(rp.idx)-rp.start]:null;const lit=!!(fr&&fr.goalLight>1.2);if(lit&&!rp.lit&&!rp.paused){SFX.horn();cheer(1);}rp.lit=lit;} 
-  if(rp&&rp.auto&&rp.gi>=0){const na=rp.idx<rp.gi-60?0:rp.idx<rp.gi+15?1:2;if(na!==rp.angle){rp.angle=na;rp.speed=na===1?0.35:1;}} 
-  if(rp&&!rp.paused){rp.idx+=dt*60*rp.speed;if(rp.idx>=rp.end){rp.idx=rp.end;if(rp.ret.kind==='goal'&&(rp.hold+=dt)>0.38)rpExit();else if(rp.ret.kind!=='goal')rp.paused=true;}}
+  if(rp&&rp.auto&&rp.gi>=0){const na=rp.idx<rp.gi-58?0:rp.idx<rp.gi+50?1:0;if(na!==rp.angle){rp.angle=na;rp.speed=na===1?.46:1;}}
+  if(rp&&!rp.paused){rp.idx+=dt*60*rp.speed;if(rp.idx>=rp.end){rp.idx=rp.end;if(rp.ret.kind==='goal'&&(rp.hold+=dt)>1.1)rpExit();else if(rp.ret.kind!=='goal')rp.paused=true;}}
   rp=G&&G.rp&&G.rp.playing;
   const rpSwap=rp?rpSwapIn():null;
   try{
@@ -3839,6 +3856,7 @@ function frame(t){
   }finally{
     if(rpSwap)rpSwapOut(rpSwap);
   }
+  syncGoalBadge(rp);
   if(rp)rpSyncBar();
   if(UI.show)drawShowOverlay();
 }
