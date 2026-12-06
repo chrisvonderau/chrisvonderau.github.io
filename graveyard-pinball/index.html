@@ -64,7 +64,7 @@
 </div>
 <div class="side" id="sideR">
   <h3>The rules</h3>
-  <p>Spell <b>GOLD</b> on the drop targets to light the lock in the center scoop. Three locks start <b>multiball</b>; ramps and orbits score jackpots, the scoop scores the super jackpot.</p>
+  <p>Spell <b>GOLD</b> on the drop targets to light the lock in the center scoop. Three locks start <b>multiball</b>. Shoot the gold runways on ramps and orbits for jackpots; follow the orange runway into the center scoop for the super jackpot. A scored runway turns off until that shot relights.</p>
   <p>Spell <b>MAP</b> or make 4 ramps to light a <b>mission</b> at the scoop. Flip to choose. Finish all six to play <b>Graveyard of the Atlantic</b>.</p>
   <p>Shots in a row are <b>combos</b>. <b>SOS</b> lanes raise the bonus multiplier. Hit the top lanes on the plunge for a <b>skill shot</b>; the right ramp right off the plunge is a <b>super skill shot</b>.</p>
 </div>
@@ -3950,6 +3950,16 @@
         }
         return parts.length ? parts.join('  ') : null;
       }, null),
+      // Read-only visual query. Unlike a lamp flash or the physical ball count,
+      // the mask identifies which shots the rules will actually pay right now.
+      jackpotRunways: function () {
+        if (tilted()) return 0;
+        if (B.wiz) return 31;
+        if (!B.mb) return 0;
+        let mask = B.mb.superLit ? 16 : 0;
+        for (let i = 0; i < JP_SHOTS.length; i++) if (B.mb.lit[JP_SHOTS[i]]) mask |= 1 << i;
+        return mask;
+      },
       refreshLamps: guard(function () { refreshLamps(true); }),
       // read-only peek for the core/debug overlay and tests
       debug: function () { return { T: T, ball: B, player: R() }; }
@@ -4069,6 +4079,78 @@
       const tint = idx === 0 ? [150, 255, 225] : [255, 222, 160];
       return { def: rp, pts, len, iWire, tint };
     });
+    // Guide just the approach to each scoring entrance. Do not light the
+    // return wireforms: those aren't shots to aim for from the flippers.
+    const reducedRunwayMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+    const runwayByLamp = Object.create(null);
+    function runway(guide, arrow, bit, superShot) {
+      const lane = T.lamps[arrow];
+      if (!lane || guide.length < 2) return null;
+      // Clone guide endpoints: smooth() adds tangent and distance metadata.
+      const pts = smooth(guide.map(p => ({ x: p.x, y: p.y })), 4);
+      const path = new Path2D();
+      pts.forEach((p, i) => i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y));
+      const run = { pts, path, bit, len: pts[pts.length - 1].s, superShot };
+      runwayByLamp[arrow] = run;
+      return run;
+    }
+    const runways = [
+      ...ramps.map((r, i) => {
+        const left = r.def.id === 'rampL', arrow = left ? 'arrowRampL' : 'arrowRampR', a = T.lamps[arrow];
+        if (!a) return null;
+        const mouth = r.def.mouth, center = { x: (mouth.a.x + mouth.b.x) / 2, y: (mouth.a.y + mouth.b.y) / 2 };
+        return runway([{ x: a.x + (left ? 10 : -10), y: a.y + 70 }, a, center, ...r.def.path.slice(1, 3)], arrow, left ? 1 : 2, false);
+      }),
+      ...['L', 'R'].map((side, i) => {
+        const arrow = 'arrowOrbit' + side, a = T.lamps[arrow], sw = T.switches.find(s => s.id === 'orbit' + side);
+        if (!a || !sw) return null;
+        const d = i === 0 ? 1 : -1;
+        return runway([{ x: a.x + d * 25, y: a.y + 61 }, a,
+          { x: sw.x + d * 15, y: sw.y + 37 }, sw, { x: sw.x, y: sw.y - 37 }], arrow, 4 << i, false);
+      }),
+      T.scoop && T.lamps.arrowScoop ? runway([{ x: T.scoop.x, y: T.scoop.y + 174 }, T.lamps.arrowScoop,
+        { x: T.scoop.x, y: T.scoop.y + 12 }], 'arrowScoop', 16, true) : null
+    ].filter(Boolean);
+    function runwayPoint(run, s) {
+      const pts = run.pts;
+      let i = 0, j = pts.length - 1;
+      while (i + 1 < j) { const k = (i + j) >> 1; if (pts[k].s <= s) i = k; else j = k; }
+      const a = pts[i], b = pts[j], u = (s - a.s) / (b.s - a.s || 1);
+      return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, tx: a.tx + (b.tx - a.tx) * u, ty: a.ty + (b.ty - a.ty) * u };
+    }
+    function drawJackpotRunways(g, mask, time) {
+      if (!mask) return;
+      const still = reducedRunwayMotion && reducedRunwayMotion.matches;
+      g.save();
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      for (const run of runways) {
+        if (!(mask & run.bit)) continue;
+        const hot = run.superShot, color = hot ? '#ff9a39' : '#ffd35c', white = hot ? '#fff0c9' : '#fffbde';
+        // A dark keyline preserves contrast even over bright existing inserts.
+        g.globalAlpha = 0.65; g.strokeStyle = '#16121c'; g.lineWidth = hot ? 26 : 21; g.stroke(run.path);
+        g.globalAlpha = 0.23; g.strokeStyle = color; g.lineWidth = hot ? 21 : 17; g.stroke(run.path);
+        g.globalAlpha = 0.33; g.lineWidth = hot ? 13 : 10; g.stroke(run.path);
+        g.globalAlpha = 0.73; g.lineWidth = hot ? 4.3 : 3.2; g.stroke(run.path);
+        // The arrows never switch off. A traveling highlight moves up
+        // through the constant pattern, without a whole-lane strobe.
+        const spacing = hot ? 28 : 36;
+        for (let d = 10; d < run.len - 3; d += spacing) {
+          const p = runwayPoint(run, d), nx = -p.ty, ny = p.tx;
+          const phase = TAU * (d / 153 - time * 0.7);
+          const crest = still ? 0.66 : Math.pow(0.5 + 0.5 * Math.cos(phase), 3);
+          const size = hot ? 10 : 8;
+          g.beginPath();
+          g.moveTo(p.x - p.tx * 5 + nx * size, p.y - p.ty * 5 + ny * size);
+          g.lineTo(p.x + p.tx * 5, p.y + p.ty * 5);
+          g.lineTo(p.x - p.tx * 5 - nx * size, p.y - p.ty * 5 - ny * size);
+          g.strokeStyle = color; g.lineWidth = hot ? 6 : 5;
+          g.globalAlpha = 0.64 + 0.23 * crest; g.stroke();
+          g.strokeStyle = white; g.lineWidth = hot ? 2.9 : 2.5;
+          g.globalAlpha = 0.35 + 0.63 * crest; g.stroke();
+        }
+      }
+      g.restore();
+    }
     // Perimeter for the multiball edge sweep.
     const perim = [];
     (function () {
@@ -4833,6 +4915,10 @@
       g.drawImage(base, Math.round(sx * S), Math.round(sy * S));
       g.setTransform(S, 0, 0, S, OX + Math.round(sx * S), OY + Math.round(sy * S));
 
+      // Paint before the pinballs and ramp plastics so the guides look
+      // inset into the table and never wash out a ball in flight.
+      const runwayMask = !st.tilted ? st.jackpotRunways | 0 : 0;
+      drawJackpotRunways(g, runwayMask, time);
       // slings: rubber kick
       (T.slings || []).forEach((s, k) => {
         const age = now - ((W.slingT && W.slingT[k]) || -9);
@@ -4903,11 +4989,14 @@
       });
       // lamps
       for (let i = 0; i < lampList.length; i++) {
-        const L = lampList[i]; let v = lamps[L.id]; if (v === true) v = 1;
+        const L = lampList[i], run = runwayByLamp[L.id], activeRun = run && (runwayMask & run.bit);
+        let v = activeRun ? 0.8 : lamps[L.id]; if (v === true) v = 1;
         if (!(v > 0.01)) continue; v = Math.min(1, v);
-        g.globalAlpha = v; lampShape(g, L, 1); g.fillStyle = L.color || '#ffffff'; g.fill();
+        // The runway itself replaces the on/off blink for active shot arrows.
+        const color = activeRun ? (run.superShot ? '#ff9a39' : '#ffd35c') : (L.color || '#ffffff');
+        g.globalAlpha = v; lampShape(g, L, 1); g.fillStyle = color; g.fill();
         g.globalAlpha = v * 0.65; lampShape(g, L, 0.55); g.fillStyle = '#ffffff'; g.fill();
-        const spr = glow(L.color || '#ffffff');
+        const spr = glow(color);
         g.globalAlpha = v * 0.85;
         if (L.shape === 'rect') { const w = (L.w || 40) * 1.7, h = (L.h || 14) * 4; g.drawImage(spr, L.x - w / 2, L.y - h / 2, w, h); }
         else { const s2 = L._ext * 4.6; g.drawImage(spr, L.x - s2 / 2, L.y - s2 / 2, s2, s2); }
@@ -5383,7 +5472,7 @@
       // Table
       if (R) {
         try {
-          R.draw({ time: G.time, dt, lamps: lampLevels(), gi: G.tilted ? 0.25 : 1, tilted: G.tilted, multiball: W.balls.filter(b => b.state !== 'lane').length > 1 && G.state === 'play', mode: G.mode, attract: G.state === 'attract' });
+          R.draw({ time: G.time, dt, lamps: lampLevels(), gi: G.tilted ? 0.25 : 1, tilted: G.tilted, jackpotRunways: G.state === 'play' && !G.ballEnded ? rules.jackpotRunways() : 0, multiball: W.balls.filter(b => b.state !== 'lane').length > 1 && G.state === 'play', mode: G.mode, attract: G.state === 'attract' });
         } catch (e) { /* ignore */ }
       }
       if (opts.onFrame) { try { opts.onFrame(G, inp); } catch (e) { /* ignore */ } }
