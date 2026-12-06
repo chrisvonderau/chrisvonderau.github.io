@@ -132,7 +132,7 @@ table.st tr.cut td{border-top:2px dashed rgba(255,200,80,.5)}
 <button id="fsBtn" title="Full screen" aria-label="Full screen">⛶</button>
 <button class="mi small" id="skip">Skip show ▶</button>
 <div id="rpGoalActions"><button id="rpBtn" title="Watch the last goal">▶ Instant Replay</button><button id="rpNext" title="Skip to the next faceoff">Next Faceoff →</button></div>
-<div id="rpControllerHint" aria-hidden="true"></div><div id="rpBar"><span id="rpLbl"></span><button id="rpRestart" title="Restart replay">⏮</button><button id="rpPlay" title="Play / pause">⏸</button><input id="rpScrub" type="range" min="0" max="100" value="0" step="1"><button id="rpSpeed" title="Playback speed">1×</button><button id="rpExit" title="Skip replay (Xbox B / Esc)">✕</button></div>
+<div id="rpControllerHint" aria-hidden="true"></div><div id="rpBar"><span id="rpLbl"></span><button id="rpRestart" title="Restart replay">⏮</button><button id="rpPlay" title="Play / pause">⏸</button><input id="rpScrub" type="range" min="0" max="100" value="0" step="1"><button id="rpAngle" title="Camera angle (Xbox Y)">📺</button><button id="rpSpeed" title="Playback speed">1×</button><button id="rpExit" title="Skip replay (Xbox B / Esc)">✕</button></div>
 <div id="rpWipe"><div class="band"></div><span>REPLAY</span></div>
 <div class="screen" id="scr"></div>
 <script>
@@ -235,6 +235,7 @@ const SFX={
   pass(){nz({type:'highpass',f:2600,g:0.22,r:0.04});tn({f:420,f2:260,g:0.05,r:0.05});},
   wrist(){nz({type:'highpass',f:2200,g:0.34,r:0.06});tn({f:300,f2:150,g:0.12,r:0.07});},
   slap(p=1){nz({type:'highpass',f:1500,g:0.55*p+0.2,r:0.09});nz({type:'lowpass',f:500,g:0.4,r:0.12,brown:true});tn({f:110,f2:50,g:0.35,r:0.16});nz({t:now()+0.01,type:'bandpass',f:4200,q:3,g:0.12,r:0.05});},
+  cuckoo(){tn({f:784,type:'triangle',g:0.08,a:0.01,h:0.14,r:0.08});tn({f:622,type:'triangle',t:now()+0.24,g:0.08,a:0.01,h:0.2,r:0.1});}, // 2.9: soft two-note cuckoo (dog-safe)
   windup(){nz({type:'bandpass',f:900,f2:2400,q:2,g:0.06,a:0.15,r:0.1});},
   backhand(){nz({type:'bandpass',f:1600,q:1.5,g:0.25,r:0.07});tn({f:240,f2:160,g:0.08,r:0.06});},
   pickup(){nz({type:'bandpass',f:3000,q:4,g:0.06,r:0.03});},
@@ -417,8 +418,19 @@ const LINES={
  final:["That's the game! The {w} win it, {a} to {b}!","Final horn! The {w} take this one, {a} to {b}!"],
  freeze:["{g} covers it up. Whistle."],
  face:["Puck is dropped!"],
- onepop:["One-timer!"]
+ onepop:["One-timer!"],
+ fake:["{p} sells the shot, and {g} buys it! Full price, no returns!","Fake shot by {p}! {g} bit on that like a free sample at Costco!"],
+ drop:["Drop pass! {p} leaves it behind like leftovers in the office fridge!","{p} with the drop pass. Sneaky, sneaky!"],
+ sprawl:["{g} sprawls across the crease! Somebody get that man a yoga mat!","What a sprawling stop by {g}! He's lying down on the job, and it's working!"],
+ fire:["The {t} are ON FIRE! Somebody check the sprinkler system!","The {t} are heating up! That's not a hot streak, that's a heat advisory!"],
+ fireout:["And that puts out the {t} fire. Sorry, folks. Somebody had to."],
+ yard:["Yard sale! {v} just left his stick, his gloves and his dignity on the ice!","{v}'s equipment is now available at a deep discount!"]
 };
+LINES.goal.push("{p} scores! {g} would like to speak to the manager.","GOAL! {p}! That puck had a FastPass!");
+LINES.save.push("{g} with the save! He's been practicing with a pitching machine and a bad attitude.");
+LINES.hit.push("{v} just got checked into next Tuesday.");
+LINES.color.push("The Zamboni driver just asked me to dance. I said not during the game.","Attendance tonight: everybody's cousin.","Our cuckoo clock has been sitting in for the injured statistician. Results have been mixed.");
+LINES.period.push("End of the period. The cuckoo clock has some thoughts.");
 const PENS=['Roughing','Interference','Excessive Enthusiasm','Unnecessary Hugging','Aggravated Rudeness','Elbowing','Being Extremely Annoying'];
 function fill(s,v){return s.replace(/\{(\w+)\}/g,(m,k)=>v[k]!==undefined?v[k]:m);}
 let tickT=0;
@@ -446,6 +458,7 @@ function knobs(side){
   else if(mine)k={spd:[1.05,1.0,1.0,1.0][d],aggr:[0.8,1,1,1][d],acc:[1.2,1,1,1][d],gsave:[0.88,0.79,0.74,0.71][d],react:0.2};
   else k={spd:[0.84,0.95,1.02,1.07][d],aggr:[0.4,0.85,1.15,1.45][d],acc:[0.5,0.85,1.0,1.15][d],gsave:[0.42,0.6,0.7,0.79][d],react:[0.45,0.3,0.2,0.12][d]};
   k.spd*=1+(t.off+t.def-6)*0.008; k.gsave=clamp(k.gsave+(t.gk-3)*0.025,0.3,0.93);
+  k.read=G.mode==='attract'?0.7:mine&&theirs?0.75:mine?0.9:[0.25,0.55,0.8,1][d]; // 2.9: reading the play (Rookie CPU barely reads)
   k.human=mine; return k;
 }
 
@@ -462,7 +475,7 @@ function newGame(o){
   const quick=o.mode==='exh'&&!!o.quick;
   G={mode:o.mode,quick,diff:o.diff??SET.diff,plen:quick?1.5:(o.plen??SET.plen),teams:[TEAMS[o.home],TEAMS[o.away]],home:o.home,away:o.away,
      sk:[],score:[0,0],shots:[0,0],hits:[0,0],period:1,clock:0,state:'face',st:0,time:0,
-     humans:o.humans||[],fight:null,pending:null,fx:{pops:[],parts:[],slams:[],hats:[]},shake:0,goalLight:0,ot:false,po:!!o.playoff, // 2.2: goalLight
+     humans:o.humans||[],fight:null,pending:null,fx:{pops:[],parts:[],slams:[],hats:[],gear:[]},shake:0,heat:[0,0],fire:[0,0],slowT:0,ckLast:0,ck:null,goalLight:0,ot:false,po:!!o.playoff, // 2.2: goalLight
      sgame:o.sgame||null,lastSay:0,colorT:20,chantT:12,dropT:9,ref:{x:RK.CX,y:RK.CY,vx:0,vy:0,show:1},
      goals:[],evt:[],nextShow:o.shows||null,showsDone:0,goalieFreezeT:0,firstFace:true,lastShotT:-9,awayFans:0.15,lines:[{cur:1,t:STAM_SHIFT,queued:false},{cur:1,t:STAM_SHIFT,queued:false}]}; // 2.3: current line, shift clock, queued change
   G.clock=G.plen*60;
@@ -587,6 +600,8 @@ function toggleGoalie(p){ // take the goalie, or hand him back and return to a s
 }
 function humanGoalie(p,dt){ // drive the goalie by hand; same crease, same speed as the AI
   const g=p.ctrl; if(!g||!g.isG||!g.onIce)return;
+  if(sprawlTick(g,dt))return; // 2.9
+  if((p.b.deke.p||p.b.shoot.p)&&G.puck.owner!==g){sprawl(g,Math.abs(p.mx)>0.2?sgn(p.mx):(G.puck.x>=g.x?1:-1));return;}
   const spd=[170,210,250,290][G.K[g.side].human?1:G.diff]*(0.85+G.K[g.side].gsave*0.25);
   const m=hyp(p.mx,p.my);
   if(m>0.05){g.vx=p.mx/m*spd*Math.min(1,m);g.vy=p.my/m*spd*Math.min(1,m);}
@@ -670,6 +685,7 @@ function shoot(s,type,charge=0,ix){
   else {spd=1080*offK;vz=rnd(20,110);spread=0.06;SFX.slap(0.9);G.shake=Math.max(G.shake,5);if(hum)rumbleP(s.human,0.8,0.5,200);}
   if(clean){spd*=1.14;vz=24;spread*=0.14;SFX.netTick(0.40);}
   spd*=(s.formK||1); // 2.1: hot/cold streak nudge (shot power)
+  if(G.fire&&G.fire[s.side]>0)spd*=1.07; // 2.9: on fire
   spread*=(0.45+dist/650)/acc;
   let ang=Math.atan2(tg.y-P.y,tg.x-P.x)+(Math.random()+Math.random()+Math.random()-1.5)*spread*1.6;
   P.owner=null; P.vx=Math.cos(ang)*spd; P.vy=Math.sin(ang)*spd; P.vz=vz; P.z=type==='back'?2:0;
@@ -677,7 +693,7 @@ function shoot(s,type,charge=0,ix){
   P.shot=type; P.shotBy=s; P.shotT=0; P.beat=-1; P.passTo=null; P.last=s; P.reb=0;
   P.dekeBonus=s.dekeT>0||s.ai.dekedAt>G.time-0.9;
   s.pickCD=0.35; s.windup=-1; if(G.state!=='shoot')s.shots++; s.follow=s.followD=0.3; s.followK=type; // 2.1: shootout attempts aren't shots on goal
-  if(G.state!=='shoot'&&towardGoal(P,s.side))G.shots[s.side]++; // 2.1: shootout attempts aren't shots on goal
+  if(G.state!=='shoot'&&towardGoal(P,s.side)){G.shots[s.side]++;heat(s.side,type==='one'?0.08:0.05);} // 2.1: shootout attempts aren't shots on goal
   G.lastShotT=G.time;
   if(hum)rumbleP(s.human,type==='wrist'?0.25:0.4,0.3,90);
   if(type==='one')pop(P.x,P.y,clean?'CROSS-CREASE ONE-TIMER!':'ONE-TIMER!','#ffd23f',1.1);
@@ -725,9 +741,9 @@ function poke(s){
   const P=G.puck, c=P.owner; if(!c||c.side===s.side)return;
   const d=hyp(c.x-s.x,c.y-s.y); const dot=((c.x-s.x)*s.fx+(c.y-s.y)*s.fy)/(d||1);
   if(d<40&&dot>0.2){
-    const k=s.human>=0?0.62:0.45*G.K[s.side].aggr+0.1;
+    let k=s.human>=0?(G.diff===0?0.75:0.62):0.45*G.K[s.side].aggr+0.1; if(c.windup>=0)k+=0.15; // 2.9: easier on Rookie; a wound-up shooter is easy to strip
     if(c.dekeT>0&&Math.random()<0.6)return;
-    if(Math.random()<k){P.owner=null;const [nx,ny]=norm(P.x-s.x,P.y-s.y);P.vx=-nx*120+rnd(-80,80)+s.vx*0.3;P.vy=-ny*120+rnd(-80,80)+s.vy*0.3;c.pickCD=0.45;P.last=s;pop(P.x,P.y,'POKE!','#9fe3ff',0.7);SFX.pickup();
+    if(Math.random()<k){P.owner=null;const [nx,ny]=norm(P.x-s.x,P.y-s.y);P.vx=-nx*120+rnd(-80,80)+s.vx*0.3;P.vy=-ny*120+rnd(-80,80)+s.vy*0.3;c.pickCD=0.45;P.last=s;pop(P.x,P.y,pick(['POKE CHECK!','STRIPPED!','POKE!']),'#9fe3ff',0.8);SFX.pickup();c.windup=-1;heat(s.side,0.05);
       if(s.human>=0)rumbleP(s.human,0.15,0.3,60);}
     else if(Math.random()<0.1&&SET.pens){c.down=0.8;penaltyCall(s,'Tripping');}
   }
@@ -746,6 +762,171 @@ function deke(s){
   if(hum)rumbleP(s.human,0.1,0.35,90);
   const g=goalie(1-s.side); if(g&&hyp(g.x-s.x,g.y-s.y)<190){g.bite=-dir*22;g.biteT=0.55;}
 }
+/* ---------- 2.9: skill moves, hot streak, yard sales, open ice ---------- */
+function fakeShot(s){
+  if((s.fakeCD||0)>0)return;
+  s.fakeCD=1.2; s.windup=-1; s.ai.dekedAt=G.time; s.follow=s.followD=0.18; s.followK='pass';
+  const g=goalie(1-s.side);
+  if(g&&hyp(g.x-s.x,g.y-s.y)<380){g.fly=Math.max(g.fly,0.7);g.fakeT=0.6;g.bite=(s.x>g.x?1:-1)*18;g.biteT=0.5;}
+  pop(s.x,s.y-34,'FAKE SHOT!','#e19bff',0.9); SFX.windup();
+  if(s.human>=0)rumbleP(s.human,0.05,0.3,70);
+  say('fake',{p:nm(s),g:g?nm(g):'the goalie'},1,0.5);
+}
+function dropWanted(s,p){const m=hyp(p.mx,p.my);if(m<0.6)return false;const v=hyp(s.vx,s.vy);const dx=v>80?s.vx/v:s.fx,dy=v>80?s.vy/v:s.fy;return (p.mx*dx+p.my*dy)/m<-0.6;}
+function dropPass(s){
+  const P=G.puck; if(P.owner!==s)return;
+  const m=hyp(s.vx,s.vy); const dx=m>80?s.vx/m:s.fx, dy=m>80?s.vy/m:s.fy;
+  let best=null,bd=320;
+  for(const t of G.sk){if(t===s||t.side!==s.side||!t.onIce||t.isG||t.down>0)continue;
+    const vx=t.x-s.x,vy=t.y-s.y,d=hyp(vx,vy);if(d<20||(vx*dx+vy*dy)/d>-0.15)continue;if(d<bd){bd=d;best=t;}}
+  if(best)pass(s,0,0,best);
+  else{P.owner=null;P.vx=s.vx*0.15;P.vy=s.vy*0.15;P.vz=0;P.last=s;P.prev=s;P.passTo=null;P.shot=null;P.shotBy=null;P.beat=-1;s.windup=-1;SFX.pass();}
+  s.pickCD=0.6;
+  pop(s.x,s.y-34,'DROP PASS!','#9fe3ff',0.8); say('drop',{p:nm(s)},1,0.35);
+}
+function sprawl(g,dir){
+  if((g.sprawlCD||0)>0||g.down>0)return false;
+  g.sprawlT=0.6;g.sprawlCD=1.3;g.sprawlDir=dir||1;g.vx=(dir||1)*340;g.fly=Math.max(g.fly,0.6);SFX.pad();
+  if(g.human>=0)rumbleP(g.human,0.3,0.4,120);
+  return true;
+}
+function sprawlTick(g,dt){
+  g.sprawlCD=Math.max(0,(g.sprawlCD||0)-dt);
+  if(!(g.sprawlT>0))return false;
+  g.sprawlT-=dt; g.vx*=1-dt*3; g.vy=0; g.x+=g.vx*dt;
+  g.x=clamp(g.x,RK.CX-RK.NHW-14,RK.CX+RK.NHW+14); g.fly=Math.max(g.fly,0.1);
+  return g.sprawlT>0;
+}
+function heat(side,a){
+  if(!G||!G.heat||!G.K||G.mode==='attract'||G.state==='shoot'||G.fire[side]>0)return;
+  if(G.diff===0){const me=G.K[side].human,op=G.K[1-side].human;if(me&&!op)a*=1.5;else if(!me&&op)a*=0.55;} // Rookie: your meter fills fast, the CPU's slowly
+  G.heat[side]=Math.min(1,G.heat[side]+a);
+  if(G.heat[side]>=1)ignite(side);
+}
+function ignite(side){
+  G.fire[side]=14; G.heat[side]=1;
+  const t=G.teams[side];
+  pop(RK.CX,RK.CY,'🔥 '+t.abbr+' ON FIRE! 🔥','#ff8a3d',1.5);
+  say('fire',{t:t.name},2);
+  if(side===0)cheer(0.9);else boo(0.6);
+  rumbleSide(side,0.35,0.5,300); G.shake=Math.max(G.shake,4);
+}
+function yardSale(b,nx,ny,str){
+  const F=G.fx; if(!F.gear)F.gear=[];
+  const items=['stick','glove']; if(str>0.95)items.push('helm');
+  for(const k of items)F.gear.push({k,x:b.x,y:b.y,z:10,vx:nx*rnd(120,260)+rnd(-90,90),vy:ny*rnd(120,260)+rnd(-90,90),vz:rnd(120,260),r:rnd(0,6),vr:rnd(-12,12),t:0,life:6,c1:b.team.c1,c2:b.team.c2,c3:b.team.c3});
+  while(F.gear.length>14)F.gear.shift();
+}
+function slotThreat(side,car){ // the attacking side's most dangerous open man near the net
+  const gy=goalY(side); let best=null,bs=-1e9;
+  for(const t of G.sk){if(t.side!==side||t===car||!t.onIce||t.isG||t.down>0)continue;
+    const dg=hyp(t.x-RK.CX,t.y-gy); if(dg>280)continue;
+    let open=999; for(const o of G.sk){if(o.side===side||!o.onIce||o.isG)continue;open=Math.min(open,hyp(o.x-t.x,o.y-t.y));}
+    if(open<80)continue; const sc=open-dg*0.3; if(sc>bs){bs=sc;best=t;}}
+  return best;
+}
+const OPEN_OFF=[[0,0],[60,0],[-60,0],[0,60],[0,-60],[45,45],[-45,45],[45,-45],[-45,-45]];
+function openSpot(s,base,car){ // 2.9: teammates find open ice with a clear passing lane
+  const a=s.ai; if(a.os&&G.time-a.osT<0.35)return a.os;
+  let best=base,bs=-1e9;
+  for(const [ox,oy] of OPEN_OFF){const x=clamp(base.x+ox,40,RK.W-40),y=clamp(base.y+oy,50,RK.L-50);
+    let near=999,lane=999;for(const o of G.sk){if(o.side===s.side||!o.onIce)continue;near=Math.min(near,hyp(o.x-x,o.y-y));lane=Math.min(lane,segDist(o.x,o.y,car.x,car.y,x,y));}
+    const sc=Math.min(near,130)+0.8*Math.min(lane,90)-0.25*hyp(ox,oy);
+    if(sc>bs){bs=sc;best={x,y};}}
+  a.os=best;a.osT=G.time;
+  if(car.human>=0&&bs>165&&depthOf(s.side,best.y)>950&&G.time-(a.callT||-9)>6&&hyp(s.x-best.x,s.y-best.y)<70){a.callT=G.time;pop(s.x,s.y-38,pick(['OPEN!','HERE!','SLOT!']),'#7fe08a',0.7);}
+  return best;
+}
+function drawGear(){
+  const F=G.fx; if(!F.gear||!F.gear.length)return; const u=S*1.05;
+  for(const q of F.gear){const x=X(q.x),y=Y(q.y,q.z),a=clamp(q.life-q.t,0,1);
+    cx.save();cx.globalAlpha=a;
+    cx.fillStyle='rgba(0,0,0,.22)';cx.beginPath();cx.ellipse(x,Y(q.y),6*u,2.5*u,0,0,7);cx.fill();
+    cx.translate(x,y);cx.rotate(q.r);
+    if(q.k==='stick'){limb([-12*u,0,10*u,0],1.8*u,'#d39a5c',u);limb([10*u,0,15*u,2*u],2.6*u,'#1a1c21',u);}
+    else if(q.k==='glove')glove(0,0,2.8*u,shd(q.c2,-0.05),q.c3,u);
+    else{cx.fillStyle=q.c2===q.c1?shd(q.c1,-0.4):q.c2;cx.strokeStyle=OLC;cx.lineWidth=1*u;cx.beginPath();cx.arc(0,0,5.6*u,Math.PI,0);cx.lineTo(5.6*u,1.5*u);cx.lineTo(-5.6*u,1.5*u);cx.closePath();cx.fill();cx.stroke();}
+    cx.restore();}
+}
+/* 2.9: the arena cuckoo clock pops out with something to say */
+const CUCKOO_RANDOM=["Cuckoo! Reminder: the Zamboni is not a rideshare.","Cuckoo! Has anyone seen my other sock?","Cuckoo! The nachos have achieved sentience.","Cuckoo! I'm a clock. I still don't understand offside.","Cuckoo! Hydrate! Not with the ice, please.","Cuckoo! My lawyer says I can't comment on the officiating.","Cuckoo! It's hockey o'clock. It's always hockey o'clock."];
+function cuckoo(txt){if(!G||G.mode==='attract')return;G.ck={t:0,dur:Math.max(4.6,txt.length*0.065),txt};G.ckLast=G.time;SFX.cuckoo();sayText(txt,1);}
+function cuckooAuto(){
+  const t=G.teams,s0=G.score[0],s1=G.score[1],d=s0-s1,lead=d>0?0:1,trail=1-lead,ad=Math.abs(d),o=[];
+  if(G.clock<60&&G.clock>0&&!G.ot)o.push("Cuckoo! Under a minute left! Whatever you've been saving, now's the time to spend it.");
+  if(ad>=2)o.push(`Cuckoo! The ${t[trail].name} are down ${ad}. Even I can count that high, and I'm a bird.`,`Cuckoo! ${t[lead].name} by ${ad}. The ${t[trail].name} have asked me to stop announcing the score.`);
+  if(G.shots[0]===0||G.shots[1]===0){const z=G.shots[0]===0?0:1;o.push(`Cuckoo! The ${t[z].name} still have zero shots. Their opponents' goalie is reading a magazine.`);}
+  if(Math.abs(G.shots[0]-G.shots[1])>=6){const m=G.shots[0]>G.shots[1]?0:1;o.push(`Cuckoo! Shots ${G.shots[m]} to ${G.shots[1-m]}. The ${t[1-m].name} goalie has requested hazard pay.`);}
+  if(G.hits[0]+G.hits[1]>=5)o.push(`Cuckoo! ${G.hits[0]+G.hits[1]} big hits tonight. The boards have retained counsel.`);
+  for(let i=0;i<2;i++)if(G.fire[i]>0)o.push(`Cuckoo! The ${t[i].name} are on fire! Somebody call the fire marshal. Actually, don't. This is great.`);
+  if(d===0)o.push(`Cuckoo! Tied ${s0} to ${s1}. I've seen more separation in a bowl of oatmeal.`);
+  const pp=inBox(0)-inBox(1); if(pp!==0)o.push(`Cuckoo! The ${t[pp>0?0:1].name} are a man short. Like my last dinner party.`);
+  cuckoo(!o.length||Math.random()<0.22?pick(CUCKOO_RANDOM):pick(o));
+}
+function wrapLines(txt,maxW){const words=txt.split(' '),L=[];let ln='';for(const wd of words){const t=ln?ln+' '+wd:wd;if(cx.measureText(t).width>maxW&&ln){L.push(ln);ln=wd;}else ln=t;}if(ln)L.push(ln);return L;}
+function drawBubble(txt,ax,ay,side,fs,maxW){ // tip at (ax,ay); side -1: bubble to the left, 0: above
+  cx.save();cx.font=`800 ${fs}px -apple-system,"Segoe UI",sans-serif`;
+  const L=wrapLines(txt,maxW),lh=fs*1.25,bw=Math.max(...L.map(l=>cx.measureText(l).width))+22,bh=L.length*lh+14;
+  let bx=side<0?ax-16-bw:ax-bw/2, by=side<0?ay-bh/2:ay-16-bh;
+  bx=clamp(bx,6,Math.max(6,VW-bw-6));by=clamp(by,6,Math.max(6,VH-bh-6));
+  cx.fillStyle='rgba(255,252,240,.97)';cx.strokeStyle='#2a1608';cx.lineWidth=2;
+  cx.beginPath();if(side<0){const ty=clamp(ay,by+10,by+bh-10);cx.moveTo(bx+bw-2,ty-7);cx.lineTo(ax,ay);cx.lineTo(bx+bw-2,ty+7);}else{const tx=clamp(ax,bx+12,bx+bw-12);cx.moveTo(tx-8,by+bh-2);cx.lineTo(ax,ay);cx.lineTo(tx+8,by+bh-2);}cx.closePath();cx.fill();cx.stroke();
+  rrPath(cx,bx,by,bw,bh,12);cx.fill();cx.stroke();
+  cx.fillStyle='#2a1608';cx.textAlign='left';cx.textBaseline='top';L.forEach((l,i)=>cx.fillText(l,bx+11,by+8+i*lh));
+  cx.restore();
+}
+function drawBird(x,y,k,t){
+  cx.save();cx.translate(x,y);cx.lineWidth=1.2*k;cx.strokeStyle='#1d2c45';
+  cx.strokeStyle='#ffb020';cx.lineWidth=1.6*k;cx.beginPath();cx.moveTo(9*k,0);cx.lineTo(17*k,-4*k);cx.moveTo(9*k,2*k);cx.lineTo(17*k,4*k);cx.stroke();
+  cx.fillStyle='#5b8fd6';cx.strokeStyle='#1d2c45';cx.lineWidth=1.2*k;cx.beginPath();cx.ellipse(0,0,10*k,7*k,0,0,7);cx.fill();cx.stroke();
+  const fl=Math.sin(t*22)*0.6;cx.fillStyle='#3f6fb5';cx.beginPath();cx.ellipse(2*k,-2*k,6*k,3*k,-0.5+fl,0,7);cx.fill();
+  cx.fillStyle='#5b8fd6';cx.beginPath();cx.arc(-9*k,-6*k,6*k,0,7);cx.fill();cx.stroke();
+  cx.fillStyle='#fff';cx.beginPath();cx.arc(-11*k,-7.5*k,2.3*k,0,7);cx.fill();cx.fillStyle='#000';cx.beginPath();cx.arc(-11.7*k,-7.5*k,1.1*k,0,7);cx.fill();
+  const bk=Math.abs(Math.sin(t*9))*2*k;cx.fillStyle='#ffb020';cx.beginPath();cx.moveTo(-14*k,-6.5*k-bk*0.5);cx.lineTo(-21*k,-5*k);cx.lineTo(-14*k,-3.5*k+bk*0.5);cx.closePath();cx.fill();
+  cx.restore();
+}
+function drawClock(x,y,w,k,out,t,face){ // cuckoo clock house; x,y = top-left of the body
+  const h=w*1.3;
+  cx.save();cx.strokeStyle='#2a1608';cx.lineWidth=2*k;
+  cx.fillStyle='#4f2c14';cx.beginPath();cx.moveTo(x-w*0.1,y+w*0.05);cx.lineTo(x+w/2,y-w*0.42);cx.lineTo(x+w*1.1,y+w*0.05);cx.closePath();cx.fill();cx.stroke();
+  cx.fillStyle='#e8c547';cx.beginPath();cx.arc(x+w/2,y-w*0.42,w*0.05,0,7);cx.fill();
+  const g=cx.createLinearGradient(x,0,x+w,0);g.addColorStop(0,'#9a5e2f');g.addColorStop(1,'#6b3e1f');cx.fillStyle=g;rrPath(cx,x,y,w,h,w*0.06);cx.fill();cx.stroke();
+  const fcx=x+w/2,fcy=y+h*0.66,R=w*0.27;
+  cx.fillStyle='#f6ecd2';cx.beginPath();cx.arc(fcx,fcy,R,0,7);cx.fill();cx.stroke();
+  cx.fillStyle='#2a1608';for(let i=0;i<12;i++){const a=i/12*Math.PI*2;cx.fillRect(fcx+Math.cos(a)*R*0.82-1,fcy+Math.sin(a)*R*0.82-1,2,2);}
+  const ha=-Math.PI/2+face[0],ma=-Math.PI/2+face[1];
+  cx.lineWidth=2.4*k;cx.beginPath();cx.moveTo(fcx,fcy);cx.lineTo(fcx+Math.cos(ha)*R*0.5,fcy+Math.sin(ha)*R*0.5);cx.moveTo(fcx,fcy);cx.lineTo(fcx+Math.cos(ma)*R*0.8,fcy+Math.sin(ma)*R*0.8);cx.stroke();
+  const dx=fcx,dy=y+h*0.24,dw=w*0.32,dh=w*0.28;
+  cx.fillStyle='#1b0d04';rrPath(cx,dx-dw/2,dy-dh/2,dw,dh,dw*0.15);cx.fill();
+  if(out>0.02){cx.strokeStyle='#c9a227';cx.lineWidth=1.4*k;cx.beginPath();const n=6;for(let i=0;i<=n;i++){const px=dx-out*i/n,py=dy+(i%2?-3:3)*k;i?cx.lineTo(px,py):cx.moveTo(px,py);}cx.stroke();}
+  cx.fillStyle='#a4663a';cx.strokeStyle='#2a1608';cx.lineWidth=1.2*k;cx.save();cx.translate(dx+dw/2,dy-dh/2);cx.scale(1-clamp(out/(w*0.3),0,1)*0.8,1);cx.fillRect(-dw,0,dw,dh);cx.strokeRect(-dw,0,dw,dh);cx.restore();
+  const sw=Math.sin(t*4)*0.35,pl=w*0.45;cx.strokeStyle='#c9a227';cx.lineWidth=1.6*k;cx.beginPath();cx.moveTo(fcx,y+h);cx.lineTo(fcx+Math.sin(sw)*pl,y+h+Math.cos(sw)*pl);cx.stroke();
+  cx.fillStyle='#e8c547';cx.beginPath();cx.arc(fcx+Math.sin(sw)*pl,y+h+Math.cos(sw)*pl,w*0.08,0,7);cx.fill();
+  cx.restore();
+  return {dx,dy};
+}
+function drawCuckoo(){
+  const c=G.ck; if(!c)return;
+  const k=clamp(Math.min(VW,VH*1.4)/980,0.56,0.92)*1.15;
+  const e=c.t<0.45?c.t/0.45:c.t>c.dur-0.45?(c.dur-c.t)/0.45:1;
+  const w=64*k,x=VW-w-16*k+(1-clamp(c.t/0.3,0,1))*(w+30*k),y=Math.max(70,VH*0.16);
+  const ease=1-Math.pow(1-clamp(e,0,1),3),out=ease*w*0.55;
+  const d=drawClock(x,y,w,k,out,G.time,[(G.period/3)*Math.PI*2,(1-G.clock/(G.plen*60))*Math.PI*2]);
+  const bx=d.dx-out-6*k*ease,by=d.dy+Math.sin(c.t*18)*1.5*k;
+  if(ease>0.05)drawBird(bx,by,k*1.1,c.t);
+  if(e>0.6)drawBubble(c.txt,bx-20*k,by-6*k,-1,Math.max(11,13*k),Math.min(260*k,VW*0.46));
+}
+function drawCine(a,slow,label){ // 2.9: broadcast letterbox + camera label for replays and the goal cam
+  const lb=Math.round(clamp(VH*0.065,22,54));
+  cx.save();cx.setTransform(DPR,0,0,DPR,0,0);
+  cx.fillStyle='#000';cx.fillRect(0,0,VW,lb);cx.fillRect(0,VH-lb,VW,lb);
+  const lab=label||(a===1?'🎥 NET CAM':a===2?'🚁 SKY CAM':'📺 BROADCAST');
+  cx.font=`900 ${Math.max(11,lb*0.42)}px -apple-system,"Segoe UI",sans-serif`;cx.textBaseline='middle';cx.textAlign='left';
+  cx.fillStyle='#ffd23f';cx.fillText(lab+(slow?' · SLOW-MO':''),14,lb/2);
+  if(Math.floor(performance.now()/500)%2){cx.fillStyle='#ff3d3d';cx.beginPath();cx.arc(VW-20,lb/2,5,0,7);cx.fill();}
+  cx.restore();
+}
+function rpCycleAngle(){const p=G&&G.rp&&G.rp.playing;if(!p)return;p.auto=false;p.angle=((p.angle||0)+1)%3;p.speed=p.angle===1?0.5:1;rpSyncBar();}
 function switchPlayer(p){
   const P=G.puck; let best=null,bd=1e9;
   for(const s of G.sk){if(s.side!==p.side||s.isG||!s.onIce||s===p.ctrl)continue;if(s.human>=0&&s.human!==p.id)continue;
@@ -776,6 +957,8 @@ function hit(a,b,closing){
   if(b.windup>=0)b.windup=-1;
   const bd=boardDist(b.x,b.y);
   const near=bd<60;
+  heat(a.side,0.05+0.03*str); // 2.9
+  if(str>0.75||(near&&str>0.55)){b.tumble=0.55;b.tumbleDir=sgn(nx*0.7+ny*0.3)||1;yardSale(b,nx,ny,str);if(Math.random()<0.4)say('yard',{v:nm(b)},1,0.5);} // 2.9: tumble + yard sale
   if(near){SFX.crash(str);G.shake=Math.max(G.shake,7+str*7);const bp=boardPoint(b.x,b.y);glassSlam(bp,a.side===0?'happy':'mad',2+((str*2)|0));pop(b.x,b.y-36,pick(['CRUNCH!','KABLOOEY!','SMASH!','GLASS!']),'#ff5a5a',1.1);}
   if(near&&str>0.8)rpMark('BIG HIT — '+nm(a)+' levels '+nm(b)); // 2.2
   else{SFX.hit(str);G.shake=Math.max(G.shake,3+str*5);pop(b.x,b.y-34,pick(['BOOM!','WHAM!','OOF!','THUD!','BONK!']),'#ffd23f',0.8+str*0.3);}
@@ -918,7 +1101,7 @@ function aiStep(dt){
     if(car===s){carrierAI(s,dt,k);continue;}
     let tx,ty,urg=1;
     if(P.passTo===s&&!car){tx=P.x+P.vx*0.2;ty=P.y+P.vy*0.2;
-      if(s.ai.one===0){const dg=hyp(RK.CX-s.x,goalY(s.side)-s.y);s.ai.one=(dg<330&&Math.abs(s.x-RK.CX)<200&&Math.random()<0.32*k.acc)?1:-1;}
+      if(s.ai.one===0){const dg=hyp(RK.CX-s.x,goalY(s.side)-s.y);s.ai.one=(dg<330&&Math.abs(s.x-RK.CX)<200&&Math.random()<(P.slotPass?0.6:0.32)*k.acc)?1:-1;}
       if(s.ai.one===1)s.oneT=0.3;}
     else if(chaser[s.side]===s){
       if(car){tx=car.x+car.vx*0.3;ty=car.y+car.vy*0.3;const d=hyp(car.x-s.x,car.y-s.y);
@@ -953,7 +1136,9 @@ function formation(s,car,P){
     lat=m[0];dep=m[1]; if(!car){dep+=40;}
   }
   const w=fromDepth(side,lat+wob,dep);
-  return{x:clamp(w.x,40,RK.W-40),y:clamp(w.y,50,RK.L-50)};
+  const base={x:clamp(w.x,40,RK.W-40),y:clamp(w.y,50,RK.L-50)};
+  if(car&&car.side===side&&G.state==='play'&&(G.K[side].human||G.diff>0||G.mode==='attract'))return openSpot(s,base,car); // 2.9
+  return base;
 }
 function nearestOpp(s,ahead){let b=null,bd=1e9;for(const o of G.sk){if(o.side===s.side||!o.onIce||o.down>0)continue;const dx=o.x-s.x,dy=o.y-s.y;if(ahead&&dy*adir(s.side)<-20)continue;const d=hyp(dx,dy);if(d<bd){bd=d;b=o;}}return[b,bd];}
 function carrierAI(s,dt,k){
@@ -972,6 +1157,10 @@ function carrierAI(s,dt,k){
   const inFront=depthOf(s.side,s.y)<depthOf(s.side,gy)-25;
   const ang=Math.abs(s.x-gx)/Math.max(30,Math.abs(gy-s.y));
   const inWin=dist<440&&inFront&&ang<1.5;
+  if(!(G.diff===0&&!k.human)&&dist>150){const tm=slotThreat(s.side,s); // 2.9: find the open man before forcing a shot
+    if(tm){const d2=hyp(tm.x-s.x,tm.y-s.y);let lane=999;for(const o2 of G.sk){if(o2.side===s.side||!o2.onIce)continue;lane=Math.min(lane,segDist(o2.x,o2.y,s.x,s.y,tm.x,tm.y));}
+      const myShot=inWin&&dist<230&&od>90;
+      if(d2<320&&lane>=38&&!myShot&&Math.random()<0.42*k.acc+(tm.human>=0?0.25:0)){if(tm.human<0)tm.ai.one=0;pass(s,0,0,tm);return;}}}
   if(inWin){
     let p=(dist<230?0.5:0.2)*(0.6+0.4*k.acc);
     if(od<55)p+=0.15;
@@ -997,24 +1186,34 @@ function goalieAI(g,dt){
   const P=G.puck, k=G.K[g.side], out=adir(g.side), gl=ownGoalY(g.side);
   g.pickCD=Math.max(0,g.pickCD-dt);
   if(g.down>0){g.down-=dt;}
+  if(sprawlTick(g,dt))return; // 2.9
   let dx=P.x-RK.CX, dy=(P.y-gl)*out;
   let ang=Math.atan2(dx,Math.max(dy,8)); ang=clamp(ang,-1.2,1.2);
   const far=hyp(dx,dy)>260; const dep=far?24:15;
   let tx=RK.CX+Math.sin(ang)*dep*1.5, ty=gl+out*(Math.cos(ang)*dep+6);
+  const rd=k.read||0.5, car=P.owner; // 2.9: the goalie reads the play
+  if(car&&car.side!==g.side){
+    const th=slotThreat(car.side,car); if(th)tx=lerp(tx,RK.CX+clamp(th.x-RK.CX,-RK.NHW,RK.NHW)*0.6,0.22*rd);
+    const dc=hyp(car.x-g.x,car.y-g.y);
+    if(car.windup>=0)ty+=out*9*rd; else if(dc<140)ty=lerp(ty,gl+out*11,0.5*rd);
+    if(depthOf(car.side,car.y)>depthOf(car.side,goalY(car.side))+5){tx=RK.CX+(car.x>=RK.CX?1:-1)*(RK.NHW-4);ty=gl+out*4;} // hug the post
+  }else if(!car&&P.passTo&&P.passTo.side!==g.side&&rd>0.3)tx=lerp(tx,RK.CX+clamp(P.passTo.x-RK.CX,-RK.NHW,RK.NHW)*0.7,0.4*rd);
   const incoming=!P.owner&&P.shotT<1.2&&P.shotBy&&P.shotBy.side!==g.side&&(P.vy*out<-150);
   if(incoming){
     g.react-=dt;
     if(g.react<=0){const t=(gl-P.y)/(P.vy||-1e-6);if(t>0){g.hpx=clamp(P.x+P.vx*t,RK.CX-RK.NHW+5,RK.CX+RK.NHW-5);}g.react=0.05;}
     tx=lerp(tx,g.hpx||tx,0.85);
+    if(g.hpx&&Math.abs(g.hpx-g.x)>17&&hyp(P.x-g.x,P.y-g.y)<240&&Math.random()<rd*0.12){sprawl(g,g.hpx>g.x?1:-1);return;} // 2.9: sprawl across
     if(hyp(P.x-g.x,P.y-g.y)<170)g.fly=Math.max(g.fly,0.5);
   }else g.react=k.react*0.6+0.05;
   if(g.biteT>0){g.biteT-=dt;tx+=g.bite;}
+  if(g.fakeT>0)g.fakeT-=dt;
   g.fly=Math.max(0,g.fly-dt); g.saveT=Math.max(0,(g.saveT||0)-dt);
   const spd=[170,210,250,290][G.K[g.side].human?1:G.diff]*(0.85+k.gsave*0.25);
   const ddx=tx-g.x,ddy=ty-g.y,d=hyp(ddx,ddy);
   // Make post-to-post recovery physical rather than snapping to the new angle.
   const cross=(!P.owner&&P.passTo&&P.slotPass&&P.passTo.side!==g.side)||(incoming&&P.slotOne);
-  const v=Math.min(d*9,spd*(g.fly>0?0.75:1)*(cross?0.77:1));
+  const v=Math.min(d*9,spd*(g.fly>0?0.75:1)*(cross?0.77:1)*(g.fakeT>0?0.3:1)); // 2.9: a goalie who bit on a fake is slow to recover
   if(cross){g.vx=lerp(g.vx,d>0.5?ddx/d*v:0,Math.min(1,dt*7));g.vy=lerp(g.vy,d>0.5?ddy/d*v:0,Math.min(1,dt*7));}
   else if(d>0.5){g.vx=ddx/d*v;g.vy=ddy/d*v;}else{g.vx=g.vy=0;}
   g.x+=g.vx*dt; g.y+=g.vy*dt;
@@ -1037,8 +1236,10 @@ function humanStep(p,dt){
   s.turbo=!!wantT;
   if(P.owner===s){
     if(b.shoot.p&&s.windup<0){s.windup=0;SFX.windup();}
-    if(s.windup>=0){ if(b.shoot.d)s.windup=Math.min(s.windup+dt,1.2);
+    if(s.windup>0.1&&b.deke.p)fakeShot(s); // 2.9: hold X, tap B
+    else if(s.windup>=0){ if(b.shoot.d)s.windup=Math.min(s.windup+dt,1.2);
       if(!b.shoot.d){shoot(s,s.windup<0.17?'wrist':'slap',s.windup);} }
+    else if(b.pass.p&&dropWanted(s,p))dropPass(s); // 2.9: stick back + A
     else if(b.pass.p)pass(s,p.mx,p.my);
     else if(b.deke.p)deke(s);
     else if(b.back.p)shoot(s,'back');
@@ -1085,12 +1286,13 @@ function moveSkater(s,dt){
   if(s.freeze>0)s.freeze-=dt;
   s.checkT=Math.max(0,s.checkT-dt);s.checkCD=Math.max(0,s.checkCD-dt);s.pokeT=Math.max(0,s.pokeT-dt);s.follow=Math.max(0,(s.follow||0)-dt);s.pokeCD=Math.max(0,s.pokeCD-dt);
   s.dekeT=Math.max(0,s.dekeT-dt);s.dekeCD=Math.max(0,s.dekeCD-dt);s.pickCD=Math.max(0,s.pickCD-dt);s.spin=Math.max(0,s.spin-dt);s.oneT=Math.max(0,s.oneT-dt);
+  s.tumble=Math.max(0,(s.tumble||0)-dt);s.fakeCD=Math.max(0,(s.fakeCD||0)-dt); // 2.9
   if(s.oneT<=0&&G.puck.passTo!==s)s.ai.one=0;
   const k=G.K[s.side];
   const has=G.puck.owner===s;
   if(s.turbo&&(s.ix||s.iy)){s.tb=Math.max(0,s.tb-dt*0.42);if(G.state==='play')stamAdd(s,-STAM_TURBO_DRAIN*dt);}else s.tb=Math.min(1,s.tb+dt*0.2); // 2.3: sprinting costs stamina
   if(s.tb<=0.01)s.turbo=false;
-  let maxV=BASE_V*k.spd*(s.formK||1)*(s.stamK||1)*(s.turbo?TURBO_K:1)*(has?0.93:1)*(s.windup>=0?0.5:1); // 2.1: hot/cold streak nudge; 2.3: stamina (its own multiplier, speed only)
+  let maxV=BASE_V*k.spd*(s.formK||1)*(s.stamK||1)*(s.turbo?TURBO_K:1)*(has?0.93:1)*(s.windup>=0?0.5:1)*(G.fire&&G.fire[s.side]>0?1.06:1); // 2.1: hot/cold streak nudge; 2.3: stamina (its own multiplier, speed only)
   if(s.down>0){s.down-=dt;s.vx*=1-dt*2.2;s.vy*=1-dt*2.2;}
   else{
     const m=hyp(s.ix,s.iy);
@@ -1109,6 +1311,8 @@ function moveSkater(s,dt){
   const v=hyp(s.vx,s.vy); if(v>maxV&&s.checkT<=0){const nv=lerp(v,maxV,Math.min(1,dt*5));s.vx*=nv/v;s.vy*=nv/v;}
   s.x+=s.vx*dt; s.y+=s.vy*dt;
   s.stride+=dt*(2+v/30);
+  {const h=Math.atan2(s.vy,s.vx);let da=0;if(v>90&&s._hd!==undefined){da=h-s._hd;if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;}s._hd=h; // 2.9: lean into turns
+   const tl=clamp(da/Math.max(dt,1e-3)*0.32,-1,1)*clamp(v/220,0,1);s.lean=lerp(s.lean||0,tl,Math.min(1,dt*8));}
   const vn=boardCollide(s,s.r,0.25);
   if(vn>260&&s.down<=0){SFX.board(Math.min(1,vn/500));}
   netCollide(s,s.r);
@@ -1221,7 +1425,7 @@ function freezePuck(g){
 function goalieSaves(){
   const P=G.puck; if(P.owner)return false;
   for(const g of G.sk){if(!g.isG||!g.onIce||g.id===P.beat)continue;
-    const gr=g.fly>0?21:17, gh=g.fly>0?14:30;
+    const spr=g.sprawlT>0?12*((G.K[g.side]&&G.K[g.side].read)||0.5)+6:0, gr=(g.fly>0?21:17)+spr, gh=g.sprawlT>0?16:(g.fly>0?14:30); // 2.9: a sprawl covers more ice, low
     const d=hyp(P.x-g.x,P.y-g.y); if(d>gr+5||P.z>gh)continue;
     const sp=hyp(P.vx,P.vy);
     if(sp<260||(P.last&&P.last.side===g.side)){ // easy one
@@ -1231,6 +1435,7 @@ function goalieSaves(){
     if(P.shot==='back'&&g.fly>0&&P.z>6)p-=0.15;
     if(P.shot==='slap'&&hyp(P.x-RK.CX,P.y-ownGoalY(g.side))>300)p+=0.08;
     if(P.shot===null)p+=0.1;
+    if(P.shotBy&&G.fire&&G.fire[P.shotBy.side]>0)p-=0.05; // 2.9: on fire
     p=clamp(p,0.12,0.96);
     if(Math.random()<p){
       if(G.state!=='shoot')g.saves++; const gl=ownGoalY(g.side),out=adir(g.side); g.saveT=0.4; g.saveSide=Math.sign(P.x-g.x)||1; // 2.1: shootout stops aren't saves
@@ -1239,11 +1444,13 @@ function goalieSaves(){
       if(catchIt){P.vx=P.vy=0;P.vz=0;P.z=0;P.x=g.x;P.y=g.y;SFX.glove();pop(g.x,g.y-40,pick(['GLOVE SAVE!','SNAGGED!','ROBBED!']),'#7fe08a',1);
         G.pending={kind:'freeze',g,t:1.1};G.state='whistle';G.st=1.1;setTimeout(()=>SFX.whistle(),120);}
       else{const a=rnd(-1.1,1.1);P.vx=Math.sin(a)*sp*0.38;P.vy=out*Math.cos(a)*sp*0.38;P.vz=rnd(0,60);P.reb=0.9;P.shot=null;P.beat=-1;P.x=g.x+Math.sin(a)*(gr+7);P.y=g.y+out*(gr+7)*Math.cos(a);
-        SFX.pad();g.fly=Math.max(g.fly,0.45);pop(g.x,g.y-40,pick(['SAVE!','STOPPED!','NOPE!','PAD SAVE!']),'#7fe08a',0.9);P.passTo=null;P.last=g;}
+        SFX.pad();g.fly=Math.max(g.fly,0.45);pop(g.x,g.y-40,g.sprawlT>0?'SPRAWLING SAVE!':pick(['SAVE!','STOPPED!','NOPE!','PAD SAVE!']),'#7fe08a',g.sprawlT>0?1.1:0.9);P.passTo=null;P.last=g;}
       if(g.side===0)cheer(0.55);else groan();
       if(shooterHum>=0)rumbleP(shooterHum,0.15,0.2,80);
       PL.forEach(p=>{if(p.on&&G.humans.includes(p.id)&&p.side===g.side)rumbleP(p.id,0.25,0.35,90);});
       if(sp>850||catchIt)say('save',{g:nm(g)},1,0.45);
+      if(g.sprawlT>0){say('sprawl',{g:nm(g)},2,0.7);rpMark('SPRAWLING SAVE — '+nm(g));}
+      heat(g.side,0.06); // 2.9
       return catchIt;
     }else{P.beat=g.id;g.fly=Math.max(g.fly,0.4);}
   }
@@ -1298,6 +1505,10 @@ function goalScored(side){
   pop(RK.CX,gl+adir(side)*-60,'GOAL!','#ffd23f',2.2);
   rpMark(sc&&sc.goals===3?('HAT TRICK — '+nm(sc)):('GOAL — '+(sc?nm(sc):'?')+' · '+G.teams[side].abbr),true); // regulation goal
   G.shake=12;
+  if(G.mode!=='attract')G.slowT=G.quick?0.7:1.05; // 2.9: slow-mo goal cam
+  if(!own)heat(side,0.35);
+  if(G.fire&&G.fire[1-side]>0){G.fire[1-side]=0;G.heat[1-side]=0;pop(RK.CX,RK.CY+80,"FIRE'S OUT!",'#9fe3ff',1);setTimeout(()=>{if(G&&G.state!=='over')say('fireout',{t:G.teams[1-side].name},1,0.8);},2600);}
+  else if(G.heat)G.heat[1-side]*=0.5;
   SFX.netTick(1);
   if(P.slotOne){cheer(0.95);pop(RK.CX,gl+adir(side)*-107,'SET UP. BURIED.','#8af8ff',1.6);}
   if(homeGoal){SFX.horn();setTimeout(()=>playRiff('goal',190),1700);cheer(1.2);setTimeout(()=>cheer(1),900);glassSlam({x:RK.CX-90,y:bp.y,nx:0,ny:bp.ny},'happy',3);glassSlam({x:RK.CX+90,y:bp.y,nx:0,ny:bp.ny},'happy',3);}
@@ -1458,6 +1669,8 @@ function shootStep(dt){
 function stepGame(dt){
   G.time+=dt; G.dropT+=dt;
   const P=G.puck;
+  if(G.ck){G.ck.t+=dt;if(G.ck.t>=G.ck.dur)G.ck=null;} // 2.9: cuckoo clock
+  if(G.mode!=='attract'&&G.ckLast!==undefined&&!G.ck&&!UI.show&&G.time>45&&G.time-G.ckLast>70&&(G.state==='whistle'||(G.state==='goal'&&G.st<1.6)))cuckooAuto();
   // 2.3: stamina — the bench recovers in every state; the shift clock
   // runs in live play only. When it expires the change is queued for
   // the next faceoff (the timer is re-armed when it is queued).
@@ -1508,6 +1721,9 @@ function stepGame(dt){
   goaliesStep(dt);
   collideSkaters();
   stepPuck(dt);
+  if(G.fire){for(let i=0;i<2;i++){if(G.fire[i]>0){G.fire[i]-=dt;G.heat[i]=Math.max(0,G.fire[i]/14);if(G.fire[i]<=0){G.fire[i]=0;G.heat[i]=0;}}else G.heat[i]=Math.max(0,G.heat[i]-dt*0.006);}
+    const o=P.owner||(P.shotT<0.6?P.shotBy:null);if(o&&G.fire[o.side]>0&&SET.quality!==0&&Math.random()<dt*40)G.fx.parts.push({x:P.x+rnd(-3,3),y:P.y+rnd(-3,3),z:(P.z||0)+3,vx:-P.vx*0.05+rnd(-20,20),vy:-P.vy*0.05+rnd(-20,20),vz:rnd(60,140),t:0,life:rnd(0.25,0.45),c:pick(['#ffd23f','#ff8a3d','#ff4d1a']),sz:1.6});}
+  if(!G.ck&&G.mode!=='attract'&&G.ckLast!==undefined&&G.time>45&&G.time-G.ckLast>150&&Math.random()<dt*0.02)cuckooAuto();
   // color commentary & chants
   G.colorT-=dt; if(G.colorT<=0){G.colorT=rnd(22,38);const s=pick(G.sk.filter(s=>!s.isG));say('color',{p:nm(s)},0.5);}
   G.chantT-=dt; if(G.chantT<=0){G.chantT=rnd(14,24);
@@ -1527,6 +1743,7 @@ function fxStep(dt){
   F.parts=F.parts.filter(p=>{p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vz-=500*dt;if(p.z<0){p.z=0;p.vz=0;p.vx*=0.8;p.vy*=0.8;}return p.t<p.life;});
   F.slams=F.slams.filter(s=>(s.t+=dt)<s.life);
   F.hats=F.hats.filter(h=>(h.t+=dt)<h.life);
+  if(F.gear)F.gear=F.gear.filter(q=>{q.t+=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;q.vz-=600*dt;q.r+=q.vr*dt;if(q.z<0){q.z=0;q.vz=-q.vz*0.3;q.vx*=0.7;q.vy*=0.7;q.vr*=0.6;}q.vx*=1-dt*0.8;q.vy*=1-dt*0.8;q.x=clamp(q.x,8,RK.W-8);q.y=clamp(q.y,8,RK.L-8);return q.t<q.life;});
   if(G.chantShow>0)G.chantShow-=dt;
   // ref skates off after drop
   if(G.state!=='face'){const r=G.ref;const tx=RK.W-24,ty=G.faceDot?G.faceDot.y:RK.CY;r.x=lerp(r.x,tx,Math.min(1,dt*1.5));r.y=lerp(r.y,ty,Math.min(1,dt*1.5));}
@@ -1588,7 +1805,7 @@ function rpSwapIn(){ // swap recorded state in for one render call; returns live
   if(!fr)return null;
   const live={sk:G.sk,puck:G.puck,clock:G.clock,score:G.score,period:G.period,state:G.state,ref:G.ref,fx:G.fx,shake:G.shake,goalLight:G.goalLight,goalSide:G.goalSide};
   G.sk=fr.sk;G.puck=fr.puck;G.clock=fr.clock;G.score=fr.score;G.period=fr.period;G.state=fr.state;G.ref=fr.ref;
-  G.fx={pops:[],parts:[],slams:[],hats:[]}; // particles do not replay
+  G.fx={pops:[],parts:[],slams:[],hats:[],gear:[]}; // particles do not replay
   G.shake=0;G.goalLight=fr.goalLight;G.goalSide=fr.goalSide;
   return live;
 }
@@ -1602,7 +1819,8 @@ function rpStart(marker,ret){ // ret: {kind:'goal'} | {kind:'pause'} | {kind:'en
   const start=marker.frames?marker.start:Math.max(marker.start,oldest+1);
   const end=marker.frames?marker.end:Math.min(marker.end,r.step);
   if(end<start)return;
-  const replay=r.playing={marker,start,end,idx:start,speed:1,paused:false,hold:0,ret};
+  const fi=marker.frames?marker.frames.findIndex(f=>f.goalLight>1.2):-1; // 2.9: frame where the puck went in
+  const replay=r.playing={marker,start,end,idx:start,speed:1,paused:false,hold:0,ret,angle:0,auto:fi>=0,gi:fi>=0?marker.start+fi:-1};
   $('rpGoalActions').classList.remove('on');
   UI.paused=true;hideScreen();showTouch(false);
   rpShowBar(true);
@@ -1632,6 +1850,7 @@ function rpSyncBar(){
   const lb=$('rpLbl');if(lb)lb.textContent=p.marker.label;
   const pl=$('rpPlay');if(pl)pl.textContent=p.paused?'▶':'⏸';
   const sp=$('rpSpeed');if(sp)sp.textContent=p.speed+'×';
+  const an=$('rpAngle');if(an)an.textContent=['📺','🎥','🚁'][p.angle||0];
 }
 
 /* ===== Hat Trick Havoc — rendering ===== */
@@ -1851,14 +2070,17 @@ function buildSprites(k){
 function updateCamera(dt,instant){
   if(!G)return;
   const P=G.puck;
+  const rpOn=!!(G.rp&&G.rp.playing), ra=rpOn?(G.rp.playing.angle||0):0, gcam=G.state==='goal'&&G.slowT>0&&!rpOn; // 2.9
   let tx=P.x+P.vx*0.12, ty=P.y+P.vy*0.22;
   const hs=G.sk.filter(s=>s.human>=0&&s.onIce);
   if(hs.length===1&&G.state==='play'){tx=lerp(tx,hs[0].x,0.25);ty=lerp(ty,hs[0].y,0.2);}
   if(G.state==='fight'&&G.fight){tx=G.fight.mx;ty=G.fight.my;}
+  if(gcam){tx=lerp(tx,RK.CX,0.5);ty=lerp(ty,goalY(G.goalSide),0.6);}
+  if(ra===2){tx=lerp(tx,RK.CX,0.6);ty=lerp(ty,RK.CY,0.35);}
   const hw=VW/(2*S), hh=VH/(2*S*TILT);
   const mgX=G.mode==='attract'?RK.M:95, minX=-mgX+hw, maxX=RK.W+mgX-hw; tx=minX>maxX?RK.CX:clamp(tx,minX,maxX);
   const mgY=G.mode==='attract'?RK.M*0.6:RK.M*0.42, minY=-mgY+hh, maxY=RK.L+mgY-hh; ty=minY>maxY?RK.CY:clamp(ty,minY,maxY);
-  const k=instant?1:Math.min(1,dt*4.2);
+  const k=instant?1:Math.min(1,dt*(ra||gcam?8:4.2));
   CAM.x=lerp(CAM.x,tx,k);CAM.y=lerp(CAM.y,ty,k);
   // 2.2: dynamic zoom — the camera breathes. The factor multiplies the
   // user's base zoom (Wide/Medium/Close-up), never replaces it.
@@ -1869,8 +2091,9 @@ function updateCamera(dt,instant){
     else if(G.state==='goal')zt=1.08; // goal: a small push-in on the celebration
     else if(G.state==='play'&&isBreakaway())zt=1.18; // breakaway: push in
   }
+  if(gcam)zt=1.6; if(ra===1)zt=1.8; else if(ra===2)zt=0.74; // 2.9: goal cam, net cam, sky cam
   CAM.zfT=zt;
-  CAM.zf=lerp(CAM.zf,zt,instant?1:Math.min(1,dt*2.4));
+  CAM.zf=lerp(CAM.zf,zt,instant?1:Math.min(1,dt*(ra||gcam?6:2.4)));
   S=SBase*CAM.zf;
 }
 function isBreakaway(){ // 2.2: carrier deep in the zone, alone with the goalie
@@ -1908,6 +2131,7 @@ function render(dt){
   for(const h of G.fx.hats)if(h.t>0)ents.push({y:h.y,f:()=>drawHat(h)});
   drawShadows();drawFightLitter();
   ents.sort((a,b)=>a.y-b.y); for(const e of ents)e.f();
+  drawGear(); // 2.9
   drawNet(false);
   drawParts(); drawSlams(); drawPops();
   cx.restore();
@@ -2061,7 +2285,8 @@ function drawDowned(s,x,y,u){
   const t=s.team,L=looks(s);const an=s._dan!==undefined?s._dan:(s._dan=(Math.atan2(s.vy,s.vx)||0));
   if(s.down<0.05)s._dan=undefined;
   const helm=t.c2===t.c1?shd(t.c1,-0.4):t.c2;
-  cx.save();cx.translate(x,y-3*u);cx.scale(1,TILT);cx.rotate(an);
+  const tb=s.tumble>0?clamp(1-s.tumble/0.55,0,1):1, hop=s.tumble>0?Math.sin(tb*Math.PI)*18*u:0; // 2.9: tumble
+  cx.save();cx.translate(x,y-3*u-hop);if(s.tumble>0){cx.rotate((s.tumbleDir||1)*tb*Math.PI*2);cx.scale(1,1-0.25*Math.sin(tb*Math.PI));}cx.scale(1,TILT);cx.rotate(an);
   limb([-4*u,-3*u,-12*u,-6*u,-18*u,-4*u],4.2*u,shd(t.c1,-0.1),u);limb([-4*u,3*u,-12*u,5*u,-18*u,8*u],4.2*u,shd(t.c1,-0.1),u);
   cx.fillStyle='#1d2027';cx.beginPath();cx.ellipse(-20*u,-4*u,2.2*u,3.6*u,0,0,7);cx.ellipse(-20*u,8*u,2.2*u,3.6*u,0,0,7);cx.fill();
   cx.fillStyle=t.c2;cx.strokeStyle=OLC;cx.lineWidth=1*u;cx.beginPath();cx.ellipse(-4*u,0,5.4*u,7*u,0,0,7);cx.fill();cx.stroke();
@@ -2086,8 +2311,10 @@ function drawSkater(s){
   cx.save();cx.lineCap='round';cx.lineJoin='round';
   if(s.down>0&&!s.isG){drawDowned(s,x,y,u);cx.restore();return;}
   if(s.turbo&&spd>200||s.checkT>0){cx.strokeStyle='rgba(255,255,255,.55)';cx.lineWidth=1.5*u;for(let i=-1;i<=1;i++){cx.beginPath();cx.moveTo(x-s.vx*0.06*u+i*6*u,y-14*u+i*5*u);cx.lineTo(x-s.vx*0.14*u+i*6*u,y-14*u+i*5*u-s.vy*0.06*u*TILT);cx.stroke();}}
-  if(s.isG){drawGoalie(s,x,y,u);cx.restore();return;}
+  if(s.isG){if(s.sprawlT>0){const e=Math.sin(clamp(s.sprawlT/0.6,0,1)*Math.PI);cx.translate(x,y);cx.rotate((s.sprawlDir||1)*1.2*e);cx.translate(-x,-y);}drawGoalie(s,x,y,u);cx.restore();return;} // 2.9: sprawl
   const L=looks(s),jer=t.c1,acc=t.c3,gl=shd(t.c2,-0.05),sock=shd(jer,-0.12);
+  if(G.fire&&G.fire[s.side]>0){const fl=0.55+0.25*Math.sin(G.time*14+s.id);const rg=cx.createRadialGradient(x,y-14*u,2*u,x,y-14*u,24*u);rg.addColorStop(0,`rgba(255,180,60,${fl*0.55})`);rg.addColorStop(1,'rgba(255,60,0,0)');cx.fillStyle=rg;cx.beginPath();cx.ellipse(x,y-14*u,22*u,26*u,0,0,7);cx.fill();} // 2.9: on fire
+  if(P.passTo===s&&!P.owner&&P.last&&P.last.side===s.side&&(P.last.human>=0||s.human>=0)){const r=(10+Math.sin(G.time*12)*2)*u;cx.strokeStyle='rgba(255,210,63,.85)';cx.lineWidth=2*u;cx.beginPath();cx.ellipse(x,y,r*1.6,r*1.6*TILT,0,0,7);cx.stroke();} // 2.9: one-timer target
   let mx=s.vx,my=s.vy*TILT;{const m=hyp(mx,my);if(m>20){mx/=m;my/=m;}else{mx=fx;my=fy*TILT;const q=hyp(mx,my)||1;mx/=q;my/=q;}}
   const run=clamp(spd/220,0,1),ph=s.stride;
   const fighting=G.fight&&(G.fight.a===s||G.fight.b===s);
@@ -2095,15 +2322,15 @@ function drawSkater(s){
   const hop=cel&&ck===0?Math.abs(Math.sin(s.celebrate*7))*5*u:0, kneel=cel&&ck===2;
   const bob=-Math.abs(Math.sin(ph))*1.4*u*run-hop+(kneel?6.5*u:0);
   const chk=s.checkT>0?1:0, wind=s.windup>=0?clamp(s.windup/0.75,0,1):0;
-  const leanX=fx*(run*2.6+chk*5.5)*u-(wind*fx*3*u), leanY=fy*TILT*(run*1.4+chk*3)*u;
-  const hx0=x+leanX*0.35,hy0=y-13*u+bob, sx0=x+leanX,sy0=y-27*u+bob+Math.max(0,leanY)*0.5;
+  const leanX=fx*(run*2.6+chk*5.5)*u-(wind*fx*5*u), leanY=fy*TILT*(run*1.4+chk*3)*u, ln=s.lean||0; // 2.9: deeper slap coil, lean into turns
+  const hx0=x+leanX*0.35+px*ln*2.6*u,hy0=y-13*u+bob, sx0=x+leanX+px*ln*8*u,sy0=y-27*u+bob+Math.max(0,leanY)*0.5;
   const spin=s.spin>0?(0.5-s.spin)/0.5*Math.PI*2:0, wm=spin?Math.max(0.3,Math.abs(Math.cos(spin))):1;
   let view=fy>0.3?1:fy<-0.3?-1:0; if(spin&&Math.cos(spin)<0)view=-view;
   const back=view===-1;
   // ---- stick target (world) ----
   let blade={x:s.x+fx*15+px*9,y:s.y+fy*15+py*9,z:0},bd={dx:fx*0.4+px*0.9,dy:fy*0.4+py*0.9};
   if(has||s.dekeT>0){let lat=s.dekeT>0?Math.sin((0.5-s.dekeT)/0.5*Math.PI)*16*s.dekeDir:0;const w=lat+Math.sin(G.time*9+s.id)*3+0.5;blade={x:s.x+fx*16+px*w,y:s.y+fy*16+py*w,z:0};}
-  if(s.windup>=0)blade={x:s.x-fx*8+px*11,y:s.y-fy*8+py*11,z:10+wind*30};
+  if(s.windup>=0)blade={x:s.x-fx*(8+wind*8)+px*(11+wind*3),y:s.y-fy*(8+wind*8)+py*(11+wind*3),z:10+wind*46}; // 2.9: bigger wind-up
   if(s.follow>0){const D=s.followD||0.3,k=clamp(1-s.follow/D,0,1),K=s.followK;
     if(K==='slap'||K==='one')blade={x:s.x+fx*(12+k*10)+px*6,y:s.y+fy*(12+k*10)+py*6,z:k*44};
     else if(K==='back'){blade={x:s.x+fx*(8+k*12)-px*(9-k*3),y:s.y+fy*(8+k*12)-py*(9-k*3),z:k*28};bd={dx:-bd.dx,dy:-bd.dy};}
@@ -2138,6 +2365,7 @@ function drawSkater(s){
   for(let i=0;i<2;i++){const sd=i?1:-1;let kick=Math.max(0,Math.sin(ph+i*Math.PI))*6.5*u*run,lift=Math.max(0,-Math.sin(ph+i*Math.PI))*1.6*u*run;
     let fxp=x+sd*4.4*u-mx*kick+(-my)*sd*kick*0.55,fyp=y-lift-my*kick*0.5+mx*sd*kick*0.25*TILT;
     if(chk){fxp+=sd*1.5*u;}
+    fxp-=px*ln*3*u;
     if(kneel&&i===0){fxp=x-fx*7*u-3*u;fyp=y-1*u;}
     const hpx=hx0+sd*3.8*u,hpy=hy0+2.5*u;let kx=(hpx+fxp)/2+fx*2.2*u,ky=(hpy+fyp)/2;
     if(kneel&&i===0){kx=x+sd*2*u;ky=y-0.5*u;}
@@ -2156,6 +2384,8 @@ function drawSkater(s){
   helmetHead(s,hX,hY,u,spin?fx*Math.cos(spin):fx,spin?fy*Math.cos(spin):fy,mood);
   if(cel&&ck===0)armsStick();
   if(fighting&&!s._dropT)s._dropT=G.time; if(!fighting)s._dropT=0;
+  if(wind>=0.98){cx.fillStyle=`rgba(255,255,255,${0.55+0.45*Math.sin(G.time*30)})`;cx.font=`${13*u}px sans-serif`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText('✦',B.x,B.y);} // 2.9: full-power glint
+  if(s.follow>0&&(s.followK==='slap'||s.followK==='one')){const k2=clamp(1-s.follow/(s.followD||0.3),0,1),a0=Math.atan2(fy*TILT,fx);cx.strokeStyle=`rgba(255,255,255,${0.7*(1-k2)})`;cx.lineWidth=3*u;cx.beginPath();cx.arc(x,y-8*u,24*u,a0-2.4*ssx,a0-2.4*ssx+(2.4*k2+0.3)*ssx,ssx<0);cx.stroke();} // 2.9: slap swoosh
   // human tag
   if(s.human>=0){const p=PL[s.human];cx.fillStyle=p.col;cx.strokeStyle='rgba(0,0,0,.5)';cx.lineWidth=1;cx.beginPath();cx.moveTo(hX,hY-10*u);cx.lineTo(hX-5.5*u,hY-17.5*u);cx.lineTo(hX+5.5*u,hY-17.5*u);cx.closePath();cx.fill();cx.stroke();
     cx.font=`900 ${Math.max(9,9*u)}px sans-serif`;cx.textAlign='center';cx.textBaseline='alphabetic';cx.fillStyle='#000';cx.fillText(s.human+1,hX,hY-11.8*u);}
@@ -2319,6 +2549,7 @@ function drawPops(){
 function fmtClock(t){t=Math.max(0,Math.ceil(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
 function drawHUD(dt){
   if(G.mode==='attract')return;
+  drawCuckoo(); // 2.9
   drawPuckArrow(); // 2.4
   const k=clamp(Math.min(VW,VH*1.4)/980,0.56,0.92);
   const w=360*k,h=46*k,x0=VW/2-w/2,y0=6;
@@ -2334,6 +2565,9 @@ function drawHUD(dt){
     cx.font=`${19*k}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;cx.textBaseline='middle';cx.textAlign='left';cx.fillText(t.em,sx+8*k,y0+h/2+1);
     cx.font=`800 ${15*k}px -apple-system,"Segoe UI",sans-serif`;cx.fillStyle='#fff';cx.fillText(t.abbr,sx+34*k,y0+h/2);
     cx.font=`900 ${26*k}px -apple-system,"Segoe UI",sans-serif`;cx.textAlign='right';cx.fillText(G.score[side],sx+bw2-8*k,y0+h/2+1);
+    if(G.heat){const hv=G.heat[side],fire=G.fire[side]>0,hb=sx+8*k,hw=bw2-16*k,hy=y0+h-10*k; // 2.9: heat meter
+      cx.fillStyle='rgba(0,0,0,.45)';cx.fillRect(hb,hy,hw,3*k);cx.fillStyle=fire?`hsl(${25+20*Math.sin(G.time*12)},100%,55%)`:'#ff8a3d';cx.fillRect(hb,hy,hw*hv,3*k);
+      if(fire){cx.font=`${13*k}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;cx.textAlign='center';cx.fillText('🔥',sx+bw2-40*k,y0+h/2);}}
     const pp=inBox(1-side)-inBox(side);
     if(pp>0&&G.state!=='over'){const bt=Math.max(...G.sk.filter(s=>s.side!==side&&s.box>0).map(s=>s.box));cx.fillStyle='#ffd23f';cx.font=`800 ${11*k}px sans-serif`;cx.textAlign='center';cx.fillText('POWER PLAY '+fmtClock(bt),sx+bw2/2,y0+h+10*k);}
   }
@@ -2446,7 +2680,7 @@ function drawHUD(dt){
 SCH.push({u:['KeyW','ArrowUp'],d:['KeyS','ArrowDown'],l:['KeyA','ArrowLeft'],r:['KeyD','ArrowRight'],shoot:['Space','Enter','NumpadEnter','Slash'],pass:['KeyE','Period'],deke:['KeyQ','Comma'],back:['KeyR','Semicolon','KeyL'],turbo:['ShiftLeft','ShiftRight'],pause:['Escape','KeyP'],goalie:['KeyF','KeyM']}); // 2.3: F/M = goalie
 PL[0].kb=2;
 
-const UI={def:null,focus:0,inGame:false,paused:false,lastKbT:0,show:null,started:false,after:null,attractT:0,exh:null,showSeed:(Math.random()*4)|0};
+const UI={def:null,focus:0,inGame:false,paused:false,lastKbT:0,show:null,started:false,after:null,attractT:0,exh:null,showSeed:0};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const tChip=t=>`<span class="chip" style="background:${t.c1};border-color:${t.c3}"></span>`;
 const PLEN=[2,3,4,5,6,8,10,15,20];
@@ -2533,7 +2767,7 @@ function menuPadTick(dt){
 function padCmd(k){
   if(!UI.started){startFromSplash();return;}
   if(UI.show){if(k==='ok'||k==='start'||k==='back')skipShow();return;}
-  if(G?.rp?.playing){if(k==='back'||k==='ok')rpExit();return;}
+  if(G?.rp?.playing){if(k==='back'||k==='ok')rpExit();else if(k==='replay')rpCycleAngle();return;}
   if(k==='replay'&&goalReplayAvailable()){watchGoal();return;}
   if(k==='ok'&&goalReplayAvailable()&&G.state==='goal'){skipGoal();return;}
   if(!UI.def)return;
@@ -2567,7 +2801,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v2.8</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v2.9</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
@@ -2676,7 +2910,7 @@ function settings(back){
 function howTo(back){
   const pad=`<div class="ctrl"><b>Left stick</b><span>Skate and aim · hold a bumper or trigger for turbo</span><b>A</b><span>Pass with the puck · switch skaters without it · confirm in menus</span><b>X</b><span>Tap to shoot, hold then release for a slap shot · poke check without the puck</span><b>B</b><span>Deke with the puck · body check on defense · back in menus or skip a replay</span><b>Y</b><span>Backhand during play · instant replay after a goal</span><b>Menu</b><span>Pause</span><b>L3 (left stick click)</b><span>Take or release the goalie (advanced rules)</span></div>`;
   const kb=`<div class="ctrl"><b>P1 keyboard</b><span>WASD skate · Space shoot (hold = slap) · E pass · Q deke · R backhand · Left Shift turbo · F goalie (Pro and up) · Esc pause</span><b>P2 keyboard</b><span>Arrows · Enter shoot · Period pass · Comma deke · Semicolon backhand · Right Shift turbo · M goalie</span><b>Touch</b><span>Drag on the left to skate. SHOOT (hold for a slap), PASS, DEKE, FLIP and TURBO on the right. GOALIE takes the net.</span></div>`;
-  const tips=`<div class="hint" style="text-align:left">⭐ <b>One-timer:</b> draw the goalie toward you, then pass across the crease. Press X just before the pass arrives. In co-op the receiving player shoots; with an AI teammate the passer can time the shot. Keyboard/touch: hold Shoot while receiving a pass.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: mash X or A (or tap SHOOT) faster than the other guy.<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press SHOOT while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle.</b> Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
+  const tips=`<div class="hint" style="text-align:left">⭐ <b>New in 2.9, skill moves:</b> hold X for a slap shot, then tap B to fake it and freeze the goalie. Pull the stick back toward your own end and press A for a drop pass. Playing goalie, press B to sprawl across the crease. Keyboard: hold Space and tap Q to fake.<br>🔥 <b>Hot streak:</b> shots, hits, pokes and saves fill the orange meter under your score. Fill it and your team is ON FIRE for 14 seconds: faster skating, harder shots. A goal against puts it out.<br>🎥 <b>Replays:</b> goal replays cut from the broadcast camera to a slow-mo net cam, then the sky cam. Press Y (or 🎥) to switch angles yourself.<br>⭐ <b>One-timer:</b> draw the goalie toward you, then pass across the crease. Press X just before the pass arrives. In co-op the receiving player shoots; with an AI teammate the passer can time the shot. Keyboard/touch: hold Shoot while receiving a pass.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: mash X or A (or tap SHOOT) faster than the other guy.<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press SHOOT while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle.</b> Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
   screen({title:'How to Play',wide:true,html:`<h2 style="font-size:17px;margin:4px 0">🎮 Xbox controller</h2>${pad}<h2 style="font-size:17px;margin:4px 0">⌨️ Keyboard & touch</h2>${kb}${tips}`,items:[{l:'← Got it',cls:'primary',act:back}],back});
 }
 
@@ -2705,8 +2939,8 @@ function updatePadHints(){
     const P=G.puck;
     content=PL.filter(p=>p.on&&p.pad!=null&&p.ctrl&&G.humans.includes(p.id)).map(p=>{
       const sk=p.ctrl;
-      let label=P.owner===sk?'A Pass · X Shoot':'A Switch · X Poke';
-      if(sk.isG)label=P.owner===sk?'A Clear puck':'Left stick · Guard net';
+      let label=P.owner===sk?(sk.windup>=0?'Release X Shoot · B Fake':'A Pass · X Shoot · B Deke'):'A Switch · X Poke';
+      if(sk.isG)label=P.owner===sk?'A Clear puck':'Left stick · Guard net · B Sprawl';
       else if(G.faceMeter&&!P.owner&&G.dropT<FACE_WINDOW&&sk.pos==='C')label='X Time the draw';
       else if(!P.owner&&P.passTo&&(P.passTo===sk||(P.passTo.human<0&&P.last===sk))){
         const target=P.passTo, eta=hyp(P.x-target.x,P.y-target.y)/Math.max(1,hyp(P.vx,P.vy));
@@ -2720,7 +2954,8 @@ function updatePadHints(){
 }
 $('rpRestart').addEventListener('click',()=>{const p=G&&G.rp&&G.rp.playing;if(p){p.idx=p.start;p.hold=0;p.paused=false;rpSyncBar();}});
 $('rpPlay').addEventListener('click',()=>{const p=G&&G.rp&&G.rp.playing;if(p){p.paused=!p.paused;rpSyncBar();}});
-$('rpSpeed').addEventListener('click',()=>{const p=G&&G.rp&&G.rp.playing;if(p){p.speed=p.speed===1?2:p.speed===2?0.5:1;rpSyncBar();}});
+$('rpSpeed').addEventListener('click',()=>{const p=G&&G.rp&&G.rp.playing;if(p){p.auto=false;p.speed=p.speed===1?2:p.speed===2?0.5:1;rpSyncBar();}});
+$('rpAngle').addEventListener('click',e=>{e.stopPropagation();rpCycleAngle();$('rpAngle').blur();});
 $('rpExit').addEventListener('click',()=>rpExit());
 $('rpScrub').addEventListener('input',e=>{const p=G&&G.rp&&G.rp.playing;if(p){p.idx=p.start+ +e.target.value;p.hold=0;p.paused=true;rpSyncBar();}});
 ['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,()=>setTimeout(resize,80)));
@@ -3050,11 +3285,11 @@ function standingsScreen(s){
 }
 
 /* ---------- intermission shows ---------- */
-const SHOWS=['bertha','race','kiss','cannon'];
+const SHOWS=['cuckoo','bertha','race','kiss','cannon']; // 2.9: the Cuckoo Clock Report
 function startIntermission(per){
   G.state='inter'; G.st=0;
   const kind=SHOWS[(UI.showSeed++)%SHOWS.length]; G.showsDone++;
-  UI.show={kind,t:0,per,dur:{bertha:19,race:18,kiss:19,cannon:18}[kind],beats:{},parts:[],cam:{x:RK.CX,y:RK.CY}};
+  UI.show={kind,t:0,per,dur:{bertha:19,race:18,kiss:19,cannon:18,cuckoo:17}[kind],beats:{},parts:[],cam:{x:RK.CX,y:RK.CY}};
   for(const s of G.sk)if(s.onIce){s.onIce=false;s._hid=1;}
   G.puck.x=-9999;G.puck.owner=null;G.puck.trail=[]; G.ref.show=0;
   $('skip').classList.add('on'); showTouch(false);
@@ -3065,7 +3300,7 @@ function endIntermission(){
   if(!UI.show)return; UI.show=null; $('skip').classList.remove('on');
   try{speechSynthesis.cancel();}catch(e){}
   if(!G)return;
-  if(UI.showtest&&UI.showtest<4){UI.showtest++;G.state='pend';startIntermission(1);return;}
+  if(UI.showtest&&UI.showtest<5){UI.showtest++;G.state='pend';startIntermission(1);return;}
   for(const s of G.sk)if(s._hid){s.onIce=true;delete s._hid;}
   G.ref.show=1; beginNextPeriod(); syncInput(); showTouch(isTouch&&PL[0].pad==null&&UI.inGame);
 }
@@ -3083,7 +3318,7 @@ function drawShowOverlay(){
   cx.save(); SHOWFN[sh.kind].draw(sh); cx.restore();
   // title card
   const k=clamp(VW/760,0.62,1.15);
-  const title={bertha:'BIG BERTHA’S BIG NIGHT',race:'THE GREAT MASCOT DASH',kiss:'KISS CAM',cannon:'T-SHIRT CANNON'}[sh.kind];
+  const title={bertha:'BIG BERTHA’S BIG NIGHT',race:'THE GREAT MASCOT DASH',kiss:'KISS CAM',cannon:'T-SHIRT CANNON',cuckoo:'THE CUCKOO CLOCK REPORT'}[sh.kind];
   const ord=['1st','2nd','3rd'][sh.per-1]||'';
   cx.save();const w=Math.min(VW-20,420*k),h=58*k,x=VW/2-w/2,y=10;
   cx.fillStyle='rgba(5,12,26,.88)';rrPath(cx,x,y,w,h,12*k);cx.fill();cx.strokeStyle='rgba(255,210,80,.5)';cx.lineWidth=1.5;cx.stroke();
@@ -3112,6 +3347,38 @@ function person(x,y,sc,shirt,skin,hair,opt={}){ // little cartoon person in scre
 }
 
 const SHOWFN={
+/* --- 0. 2.9: the Cuckoo Clock Report --- */
+cuckoo:{
+  step(sh,dt){
+    sh.cam={x:RK.CX,y:RK.CY};
+    const t=G.teams,s0=G.score[0],s1=G.score[1],ld=s0>s1?0:1;
+    beat(sh,'a',0.3,()=>{sayText("And now, the Cuckoo Clock Report! Brought to you by Late Fee Fieldhouse. Nobody knows why.",3);claps(4);});
+    beat(sh,'b',3.2,()=>{SFX.cuckoo();sh.out=sh.t;sh.say=s0===s1?`Cuckoo! Tied ${s0} to ${s1}. Both teams are reorganizing their debts. Chapter 13, baby!`:`Cuckoo! The ${t[ld].name} lead ${Math.max(s0,s1)} to ${Math.min(s0,s1)}. The ${t[1-ld].name} are reorganizing their debts. Chapter 13, baby!`;sayText(sh.say,3);cheer(0.4);});
+    beat(sh,'b2',6.6,()=>{sh.out=-1;});
+    beat(sh,'c',7.4,()=>{SFX.cuckoo();sh.out=sh.t;const g1=goalie(1),g0=goalie(0),busy=G.shots[0]>=G.shots[1]?g1:g0;sh.say=`Cuckoo! Shots ${G.shots[0]} to ${G.shots[1]}. ${busy?nm(busy):'One goalie'} has asked for a bigger net. Wait, no. A smaller one.`;sayText(sh.say,3);claps(3);});
+    beat(sh,'c2',10.6,()=>{sh.out=-1;});
+    beat(sh,'d',11.2,()=>{SFX.cuckoo();sh.out=sh.t;const h=G.hits[0]+G.hits[1];sh.say=h?`Cuckoo! ${h} big hits so far. The boards have filed a formal complaint.`:"Cuckoo! Zero big hits. Everyone is being very polite. It's unsettling.";sayText(sh.say,3);});
+    beat(sh,'e',14.0,()=>{SFX.honk();sh.fly=sh.t;sh.say='BOING!';cheer(0.9);rumbleAll(0.3,0.4,200);sayText('Oh no. The spring broke. We lost the bird again. Third time this season!',3);});
+  },
+  draw(sh){
+    const k=clamp(Math.min(VW,VH)/560,0.55,1.4), w=170*k, e=1-Math.pow(1-clamp(sh.t/2.6,0,1),3);
+    const x=VW/2-w/2+(1-e)*(VW*0.75), y=VH*0.42-w*0.55;
+    cx.fillStyle='rgba(5,12,26,.35)';cx.fillRect(0,0,VW,VH);
+    // the cart it rolls in on
+    cx.fillStyle='#3b3f4a';rrPath(cx,x-14*k,y+w*1.3+w*0.5,w+28*k,12*k,5*k);cx.fill();
+    for(const wx of [x,x+w]){const ry=y+w*1.3+w*0.5+16*k;cx.save();cx.translate(wx,ry);cx.rotate(-(1-e)*VW*0.75/(10*k));cx.fillStyle='#16181d';cx.beginPath();cx.arc(0,0,10*k,0,7);cx.fill();cx.strokeStyle='#9aa3b2';cx.lineWidth=2*k;cx.beginPath();cx.moveTo(-8*k,0);cx.lineTo(8*k,0);cx.moveTo(0,-8*k);cx.lineTo(0,8*k);cx.stroke();cx.restore();}
+    let out=0;
+    if(sh.out>0){out=clamp((sh.t-sh.out)/0.3,0,1);}
+    out=1-Math.pow(1-out,3);
+    const spin=sh.t*0.6;
+    const d=drawClock(x,y,w,k*1.8,sh.fly?w*0.15:out*w*0.6,sh.t,[spin*0.2,spin*2.4]);
+    const by=d.dy+Math.sin(sh.t*18)*2*k;
+    if(sh.fly){const ft=sh.t-sh.fly;const bx=d.dx-w*0.15-ft*380*k,byy=by-ft*230*k+ft*ft*40*k;drawBird(bx,byy,k*2.6,sh.t*3);
+      if(ft<1.2)drawBubble('BOING!',bx-10*k,byy-14*k,0,Math.max(13,18*k),200*k);}
+    else if(out>0.05){const bx=d.dx-out*w*0.6-8*k;drawBird(bx,by,k*2.6,sh.t);
+      if(out>0.8&&sh.say)drawBubble(sh.say,bx-48*k,by-10*k,-1,Math.max(12,15*k),Math.min(300*k,Math.max(160,x-30*k)));}
+  }
+},
 /* --- 1. Big Bertha the ice machine --- */
 bertha:{
   pos(sh){const t=sh.t;
@@ -3280,7 +3547,8 @@ function frame(t){
   if(touchShown&&PL[0].pad!=null)showTouch(false);
   if(G){
     const live=G.mode==='attract'||(UI.inGame&&!UI.paused);
-    if(live){accT+=dt;let n=0;while(accT>=STEP&&n<5){stepOnce(STEP);accT-=STEP;n++;if(!G||UI.paused)break;}if(n>=5)accT=0;}else accT=0;
+    if(live){if(G.slowT>0){G.slowT-=dt;accT+=dt*0.3;}else accT+=dt; // 2.9: slow-mo goal cam
+      let n=0;while(accT>=STEP&&n<5){stepOnce(STEP);accT-=STEP;n++;if(!G||UI.paused)break;}if(n>=5)accT=0;}else accT=0;
     if(UI.show&&live&&G)stepShow(dt);
     if(!live)fxStep(dt); // 2.2: particles keep falling behind pause/end screens (trophy confetti)
   }
@@ -3295,12 +3563,14 @@ function frame(t){
   // 2.2: replay — advance playback, then swap recorded state in for the render only
   let rp=G&&G.rp&&G.rp.playing;
   if(rp){const fr=rp.marker.frames?rp.marker.frames[Math.round(rp.idx)-rp.start]:null;const lit=!!(fr&&fr.goalLight>1.2);if(lit&&!rp.lit&&!rp.paused){SFX.horn();cheer(1);}rp.lit=lit;} // 2.8: goal horn in replays
+  if(rp&&rp.auto&&rp.gi>=0){const na=rp.idx<rp.gi-60?0:rp.idx<rp.gi+15?1:2;if(na!==rp.angle){rp.angle=na;rp.speed=na===1?0.35:1;}} // 2.9: broadcast, then slow-mo net cam, then sky cam
   if(rp&&!rp.paused){rp.idx+=dt*60*rp.speed;if(rp.idx>=rp.end){rp.idx=rp.end;if(rp.ret.kind==='goal'&&(rp.hold+=dt)>0.38)rpExit();else if(rp.ret.kind!=='goal')rp.paused=true;}}
   rp=G&&G.rp&&G.rp.playing;
   const rpSwap=rp?rpSwapIn():null;
   try{
     if(G&&!UI.show)updateCamera(dt);
     render(dt);
+    if(rp)drawCine(rp.angle||0,rp.speed<1);else if(G&&G.slowT>0&&!UI.show&&G.mode!=='attract')drawCine(1,true,'🎥 GOAL CAM');
   }finally{
     if(rpSwap)rpSwapOut(rpSwap);
   }
