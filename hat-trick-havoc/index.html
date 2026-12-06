@@ -340,7 +340,8 @@ function padState(i){const gps=navigator.getGamepads?navigator.getGamepads():[];
 const PADMAP={shoot:[2],pass:[0],deke:[1],back:[3],turbo:[5,7,6],pause:[9,8],goalie:[10],line:[4]}; // 3.0: LB = line change // 2.3: L3 = goalie
 function padRead(gp){
   let x=gp.axes[0]||0,y=gp.axes[1]||0; const m=Math.hypot(x,y);
-  if(m<0.22){x=0;y=0;}else{const k=Math.min(1,(m-0.22)/0.7)/m;x*=k;y*=k;}
+  // Radial dead zone keeps slight drift out without swallowing gentle steering.
+  if(m<=.17){x=0;y=0;}else{const t=Math.min(1,(m-.17)/.76),k=t*(.84+.16*t)/m;x*=k;y*=k;}
   const bt=i=>{const b=gp.buttons[i];return b&&(b.pressed||b.value>0.4);};
   if(bt(12))y=-1; if(bt(13))y=1; if(bt(14))x=-1; if(bt(15))x=1;
   const o={x,y};for(const k in PADMAP)o[k]=PADMAP[k].some(bt);return o;
@@ -371,6 +372,7 @@ function pollPlayer(p,dt){
   if(p.pad!=null){const gp=padState(p.pad);if(gp){const r=pad=padRead(gp);if(r.x||r.y){x=r.x;y=r.y;}BTN.forEach(b=>{if(r[b])raw[b]=true;});}}
   if(p.id===0&&TOUCH.on){if(TOUCH.mx||TOUCH.my){x=TOUCH.mx;y=TOUCH.my;}BTN.forEach(b=>{if(TOUCH.b[b])raw[b]=true;});}
   const m=Math.hypot(x,y); if(m>1){x/=m;y/=m;}
+  p.skateStick=!!pad&&(!!(pad.x||pad.y)||!(x||y));
   p.mx=x;p.my=y; p.shotFromPad=!!pad?.shoot; p.dekeFromPad=!!pad?.deke;
   BTN.forEach(b=>{const st=p.b[b];const d=raw[b];st.p=d&&!st.d;st.r=!d&&st.d;if(st.r)st.rt=st.t;st.t=d?st.t+dt:0;st.d=d;});
 }
@@ -1350,6 +1352,7 @@ function moveSkater(s,dt){
   s.tumble=Math.max(0,(s.tumble||0)-dt);s.fakeCD=Math.max(0,(s.fakeCD||0)-dt); // 2.9
   if(s.oneT<=0&&G.puck.passTo!==s)s.ai.one=0;
   const k=G.K[s.side];
+  const stick=s.human>=0&&PL[s.human]?.skateStick;
   const has=G.puck.owner===s;
   if(s.turbo&&(s.ix||s.iy)){s.tb=Math.max(0,s.tb-dt*0.42);if(G.state==='play')stamAdd(s,-STAM_TURBO_DRAIN*dt);}else s.tb=Math.min(1,s.tb+dt*0.2); // 2.3: sprinting costs stamina
   if(s.tb<=0.01)s.turbo=false;
@@ -1360,13 +1363,19 @@ function moveSkater(s,dt){
     if(m>0.05){
       const nx=s.ix/m,ny=s.iy/m;
       const along=s.vx*nx+s.vy*ny; const px=s.vx-along*nx,py=s.vy-along*ny; const perp=hyp(px,py);
-      const grip=Math.min(1,dt*(s.turbo?2.6:3.4));
+      const grip=Math.min(1,dt*(stick?(s.turbo?4.0:5.7):(s.turbo?2.6:3.4)));
       s.vx-=px*grip; s.vy-=py*grip;
-      s.vx+=nx*ACC*m*dt*(along<0?1.5:1); s.vy+=ny*ACC*m*dt*(along<0?1.5:1);
-      const turn=Math.min(1,dt*(has?9:12)); s.fx=lerp(s.fx,nx,turn);s.fy=lerp(s.fy,ny,turn);const fl=hyp(s.fx,s.fy)||1;s.fx/=fl;s.fy/=fl;
+      const accel=ACC*m*dt*(stick?(along<0?1.85:1.12):(along<0?1.5:1));
+      s.vx+=nx*accel; s.vy+=ny*accel;
+      if(stick){
+        // Rotate along the shortest arc; a straight reversal can't stick facing the old way.
+        const a=Math.atan2(s.fy,s.fx),delta=Math.atan2(s.fx*ny-s.fy*nx,s.fx*nx+s.fy*ny);
+        const turn=a+delta*Math.min(1,dt*(has?12:15));
+        s.fx=Math.cos(turn);s.fy=Math.sin(turn);
+      }else{const turn=Math.min(1,dt*(has?9:12));s.fx=lerp(s.fx,nx,turn);s.fy=lerp(s.fy,ny,turn);const fl=hyp(s.fx,s.fy)||1;s.fx/=fl;s.fy/=fl;}
       if(perp>150&&hyp(s.vx,s.vy)>140){s.sprayT=(s.sprayT||0)-dt;if(s.sprayT<=0){s.sprayT=0.12;spray(s.x,s.y,4,-px/perp,-py/perp,perp>280?2.2:1) /* 2.2: hard stops kick up bigger spray */;if(s.human>=0||Math.random()<0.3)SFX.skate(Math.min(1,perp/400));}}
       maxV*=Math.max(0.35,m);
-    }else{s.vx*=1-dt*1.3;s.vy*=1-dt*1.3;
+    }else{const coast=1-dt*(stick?5.4:1.3);s.vx*=coast;s.vy*=coast;
       if(hyp(s.vx,s.vy)>160&&s.human>=0){s.sprayT=(s.sprayT||0)-dt;if(s.sprayT<=0){s.sprayT=0.2;spray(s.x,s.y,5,s.vx/200,s.vy/200);}}}
   }
   const v=hyp(s.vx,s.vy); if(v>maxV&&s.checkT<=0){const nv=lerp(v,maxV,Math.min(1,dt*5));s.vx*=nv/v;s.vy*=nv/v;}
@@ -2880,7 +2889,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.0.2</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.0.3</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
