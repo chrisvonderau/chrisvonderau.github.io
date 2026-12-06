@@ -372,9 +372,21 @@ function padRead(gp){
 }
 function padAnyPressed(gp){return gp.buttons.some((b,i)=>i!==16&&b&&b.pressed);}
 let padPrevAny={};
-function scanPads(onJoin,preferP2){
+function bindTwoPads(gps){
+  for(const p of PL){
+    if(p.pad!=null&&(!gps[p.pad]||gps[p.pad].connected===false))p.pad=null;
+  }
+  const free=Array.from(gps).map((gp,i)=>gp&&gp.connected!==false&&!PL.some(p=>p.pad===i)?i:-1).filter(i=>i>=0);
+  for(const p of PL){
+    if(p.pad!=null||!free.length)continue;
+    p.pad=free.shift();
+    toast('🎮 Controller ready: Player '+(p.id+1));
+  }
+}
+function scanPads(onJoin,preferP2,explicitTwo=false){
   const gps=navigator.getGamepads?navigator.getGamepads():[];
-  for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp)continue;
+  if(explicitTwo)bindTwoPads(gps);
+  for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp||gp.connected===false)continue;
     const any=padAnyPressed(gp); const was=padPrevAny[i]; padPrevAny[i]=any;
     if(PL[0].pad===i||PL[1].pad===i)continue;
     if(any&&!was){
@@ -3038,7 +3050,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.1.0</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.1.1</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
@@ -3083,7 +3095,7 @@ function twoHint(pl){
   const pads=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean).length:0;
   const who=pl==='vs'?'Player 1 vs. Player 2: one team each.':'Co-op: both play on the same team against the computer.';
   if(pads>=2)return who+' Two controllers found. 🎮🎮';
-  if(pads===1)return who+' Player 2 can use the keyboard: arrows to skate, Enter shoot, period pass, comma deke, Right Shift turbo.';
+  if(pads===1)return who+' Only one controller is visible. Press a button on the second controller to wake it. Keyboard also works: arrows to skate, Enter to shoot.';
   return who+' Sharing a keyboard: P1 uses WASD + Space, P2 uses arrows + Enter.';
 }
 function startExhibition(o,quick){ 
@@ -3097,6 +3109,7 @@ function startMatch(m){
   const two=m.pl==='vs'||m.pl==='coop';
   PL[0].on=true; PL[0].side=m.userSide||0; PL[0].kb=two?0:2;
   PL[1].on=two; PL[1].kb=1; PL[1].side=m.pl==='coop'?PL[0].side:1-PL[0].side;
+  if(two&&navigator.getGamepads)bindTwoPads(navigator.getGamepads());
   const prevTwo=SET.twoMode; if(two)SET.twoMode=m.pl;
   newGame({mode:m.mode,home:m.home,away:m.away,humans:two?[0,1]:[0],diff:m.diff,plen:m.plen,playoff:!!m.playoff,sgame:m.sgame||null,shows:m.practice?0:SET.shows,quick:!!m.quick});
   if(m.practice){G.practice={g:0,a:0,best:0,run:0};G.introBanner='PRACTICE RINK';startShootout();}
@@ -3825,7 +3838,7 @@ function frame(t){
   let dt=(t-lastT)/1000; lastT=t; if(!(dt>0))dt=0; dt=Math.min(dt,0.1);
   menuPadTick(dt);
   const kbP1=UI.inGame&&G&&G.mode!=='attract'&&PL[0].pad==null&&(performance.now()-UI.lastKbT<30000||TOUCH.on);
-  scanPads(pi=>{if(UI.inGame&&G&&G.mode!=='attract'&&!UI.paused&&!G.humans.includes(1)){if(humanJoin(1)){PL[0].kb=0;PL[1].kb=1;}}},kbP1);
+  scanPads(pi=>{if(UI.inGame&&G&&G.mode!=='attract'&&!UI.paused&&!G.humans.includes(1)){if(humanJoin(1)){PL[0].kb=0;PL[1].kb=1;}}},kbP1,UI.inGame&&G?.mode!=='attract'&&(UI.match?.pl==='vs'||UI.match?.pl==='coop'));
   if(touchShown&&PL[0].pad!=null)showTouch(false);
   if(G){
     const live=G.mode==='attract'||(UI.inGame&&!UI.paused);
