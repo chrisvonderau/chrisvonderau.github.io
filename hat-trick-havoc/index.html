@@ -629,9 +629,16 @@ function soGoalieStep(dt){ // 2.3: the defending human's goalie in the shootout
 }
 
 /* ---------- faceoffs ---------- */
+function scheduleSusanIce(first){
+  G.susanIce=null;
+  if(G.mode!=='exh'||G.humans.length!==2||PL[0].side===PL[1].side||G.time<(G.nextSusanIce??0))return;
+  G.susanIce={start:G.time,duration:first?1.94:1.02};
+  G.nextSusanIce=G.time+42;
+}
 function faceoff(dx,dy,first){
   maybeLineChange(); // 2.3: queued line changes take effect at the whistle
   G.state='face'; G.st=first?2.2:1.1; G.faceDot={x:dx,y:dy};
+  scheduleSusanIce(first);
   const P=G.puck; Object.assign(P,{x:dx,y:dy,z:0,vx:0,vy:0,vz:0,owner:null,passTo:null,shot:null,shotBy:null,beat:-1,trail:[],reb:0,slotPass:false,slotOne:false,oneBy:null,prev:null});
   G.ref.x=dx+40; G.ref.y=dy; G.ref.show=1;
   for(const s of G.sk){
@@ -2206,6 +2213,21 @@ function drawGoalReflection(){
   g.addColorStop(1,'rgba(255,69,72,0)');
   cx.fillStyle=g;cx.fillRect(-radius,-radius,radius*2,radius*2);cx.restore();
 }
+function drawSusanIce(){
+  const t=G.susanIce;
+  if(!t||G.state!=='face'||G.rp?.playing||UI.paused||UI.show)return;
+  const phase=(G.time-t.start)/t.duration;
+  if(phase<=0||phase>=1)return;
+  const x=X(RK.CX),y=Y(clamp(G.faceDot.y+108,130,RK.L-110));
+  const fade=Math.min(phase*5,(1-phase)*1.7,1);
+  const font=clamp(42*S,23,68),maxWidth=Math.min(VW-24,390*S);
+  cx.save();cx.translate(x,y);cx.scale(1,.78);cx.globalAlpha=fade;
+  cx.font='900 italic '+font+'px system-ui,sans-serif';cx.textAlign='center';cx.textBaseline='middle';
+  cx.lineJoin='round';cx.lineWidth=clamp(font*.08,2,5);cx.strokeStyle='#684813';
+  cx.strokeText('SUSAN STINKS',0,0,maxWidth);
+  cx.shadowColor='#ffe044';cx.shadowBlur=font*.35;cx.fillStyle='#fff176';
+  cx.fillText('SUSAN STINKS',0,0,maxWidth);cx.restore();
+}
 function render(dt){
   cx.setTransform(DPR,0,0,DPR,0,0);
   cx.fillStyle='#07111f';cx.fillRect(0,0,VW,VH);
@@ -2225,6 +2247,7 @@ function render(dt){
     if(SET.quality)cx.imageSmoothingQuality='low';
   }
   drawGoalReflection();
+  drawSusanIce();
   drawFans();
   drawNet(true);
   // entities sorted by y
@@ -2915,7 +2938,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.0.4</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.0.5</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
