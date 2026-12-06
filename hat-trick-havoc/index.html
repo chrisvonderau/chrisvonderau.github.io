@@ -703,12 +703,30 @@ function aimFor(s,ix){
   else{const g=goalie(1-s.side);const off=g?g.x-gx:0;const corner=s.human>=0?(off>=0?-1:1):(off>2?-1:off<-2?1:pick([-1,1]));ax=gx+corner*(RK.NHW-inset-2);}
   return {x:ax,y:gy+d*8};
 }
+function versusAim(p){
+  if(UI.match?.pl!=='vs'||!p||hyp(p.mx,p.my)<0.52)return null;
+  return {x:p.mx,y:p.my};
+}
+function shotTarget(s,P,ix,allowManual=true){
+  const pad=s.human>=0?PL[s.human]:null;
+  const dir=allowManual&&(versusAim(pad)||(s.windup>=0&&UI.match?.pl==='vs'&&s.windAim));
+  if(!dir)return aimFor(s,ix);
+  const [dx,dy]=norm(dir.x,dir.y/TILT);
+  const gy=goalY(s.side)+adir(s.side)*8;
+  const t=Math.abs(dy)>0.01?(gy-P.y)/dy:-1;
+  const hitX=P.x+dx*t, inset=[12,10,8,7][G.diff];
+  const netX=clamp(hitX,RK.CX-RK.NHW+inset,RK.CX+RK.NHW-inset);
+  if(dy*adir(s.side)>0&&t>0&&Math.abs(hitX-RK.CX)<RK.NHW+26&&((netX-P.x)*dx>=0||Math.abs(dx)<0.06)){
+    return {x:netX,y:gy,manual:true,net:true};
+  }
+  return {x:P.x+dx*115,y:P.y+dy*115,manual:true,net:false};
+}
 function shoot(s,type,charge=0,ix){
   const P=G.puck; if(P.owner!==s&&type!=='one')return;
   const k=G.K[s.side]; const hum=s.human>=0;
   if(ix===undefined)ix=hum?PL[s.human].mx:(Math.random()<0.5?0:rnd(-1,1));
   const clean=type==='one'&&!!P.slotPass;
-  const tg=aimFor(s,ix);
+  const tg=shotTarget(s,P,ix,type!=='one');
   if(clean){
     
     
@@ -981,12 +999,14 @@ function rpCycleAngle(){const p=G&&G.rp&&G.rp.playing;if(!p)return;p.auto=false;
 function drawAim(){ 
   if(G.state!=='play'&&G.state!=='shoot')return; const P=G.puck, s=P.owner;
   if(!s||s.human<0||s.isG)return; const pl=PL[s.human];
-  const gy=goalY(s.side); if(Math.abs(s.y-gy)>520&&s.windup<0)return;
-  const t=aimFor(s,pl.mx), wind=s.windup>=0?s.windup:0, slap=wind>=0.22;
-  const c=clamp(wind/0.75,0,1), auto=Math.abs(pl.mx)<=0.25;
-  const r=(slap?7+10*c:5)*S*1.1, x=X(t.x), y=Y(t.y,slap?6:22);
+  const t=shotTarget(s,P,pl.mx), gy=goalY(s.side);
+  if(!t.manual&&Math.abs(s.y-gy)>520&&s.windup<0)return;
+  const wind=s.windup>=0?s.windup:0, slap=wind>=0.22;
+  const c=clamp(wind/0.75,0,1), auto=!t.manual&&Math.abs(pl.mx)<=0.25;
+  const r=(slap?7+10*c:5)*S*1.1, x=X(t.x), y=Y(t.y,t.manual&&!t.net?2:slap?6:22);
   const a=s.windup>=0?0.95:0.45, col=slap?(c>=1?'#ff5a3d':'#ffb84d'):'#7ff0ff';
   cx.save();cx.globalAlpha=a;cx.strokeStyle=col;cx.lineWidth=2.2;
+  if(t.manual&&!t.net){cx.globalAlpha=a*.55;cx.setLineDash([5,6]);cx.beginPath();cx.moveTo(X(P.x),Y(P.y,2));cx.lineTo(x,y);cx.stroke();cx.setLineDash([]);cx.globalAlpha=a;}
   cx.beginPath();cx.arc(x,y,r,0,7);cx.stroke();
   cx.beginPath();cx.moveTo(x-r-4,y);cx.lineTo(x-r*0.4,y);cx.moveTo(x+r*0.4,y);cx.lineTo(x+r+4,y);cx.moveTo(x,y-r-4);cx.lineTo(x,y-r*0.4);cx.moveTo(x,y+r*0.4);cx.lineTo(x,y+r+4);cx.stroke();
   if(s.windup>=0){cx.fillStyle=col;cx.font=`900 ${11*Math.max(0.8,S)}px sans-serif`;cx.textAlign='center';
@@ -1340,7 +1360,8 @@ function humanStep(p,dt){
   const wantT=b.turbo.d&&s.tb>0.04&&(p.mx||p.my);
   s.turbo=!!wantT;
   if(P.owner===s){
-    if(b.shoot.p&&s.windup<0){s.windup=0;}
+    if(b.shoot.p&&s.windup<0){s.windup=0;s.windAim=null;}
+    if(s.windup>=0){const dir=versusAim(p);if(dir)s.windAim=dir;}
     if(s.windup>0.1&&b.deke.p)fakeShot(s); 
     else if(s.windup>=0){ const was=s.windup; if(b.shoot.d)s.windup=Math.min(s.windup+dt,1.2);
       if(was<0.22&&s.windup>=0.22){SFX.windup();if(PL[s.human])rumbleP(s.human,0.15,0.3,80);} 
@@ -3050,7 +3071,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.1.1</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.1.2</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
@@ -3093,7 +3114,7 @@ function exhibitionSetup(headToHead=false){
 function twoHint(pl){
   if(pl==='1')return 'A friend can join mid-game by pressing A on a second controller.';
   const pads=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean).length:0;
-  const who=pl==='vs'?'Player 1 vs. Player 2: one team each.':'Co-op: both play on the same team against the computer.';
+  const who=pl==='vs'?'P1 attacks ↑ · P2 attacks ↓. Aim with the left stick; center it to aim at the opposing net.':'Co-op: both play on the same team against the computer.';
   if(pads>=2)return who+' Two controllers found. 🎮🎮';
   if(pads===1)return who+' Only one controller is visible. Press a button on the second controller to wake it. Keyboard also works: arrows to skate, Enter to shoot.';
   return who+' Sharing a keyboard: P1 uses WASD + Space, P2 uses arrows + Enter.';
