@@ -251,6 +251,8 @@ const SFX={
   glove(){nz({type:'lowpass',f:900,g:0.35,r:0.08});tn({f:180,f2:90,g:0.15,r:0.08});},
   pad(){nz({type:'lowpass',f:600,g:0.35,r:0.12,brown:true});tn({f:120,f2:70,g:0.2,r:0.1});},
   skate(p=0.5){nz({type:'bandpass',f:4200,f2:2600,q:1.4,g:0.07*p+0.02,a:0.01,r:0.18});},
+  iceCut(p){nz({type:'bandpass',f:5100,f2:2350,q:1.1,g:.095+.105*p,a:.008,r:.13+.05*p});
+    nz({type:'bandpass',f:950,f2:480,q:1.35,brown:true,g:.045+.055*p,a:.009,r:.105});},
   whistle(){if(!AU.ctx)return;const t=now();[2050,2120].forEach(f=>tn({t,f,g:0.06,a:0.02,h:0.38,r:0.08,vib:28,vibd:70}));tn({t:t+0.5,f:2050,g:0.05,a:0.01,h:0.12,r:0.06,vib:28,vibd:70});},
   horn(){if(!AU.ctx)return;const t=now();[98,123.5,146.8,196].forEach((f,i)=>{tn({t,f,type:'sawtooth',g:0.12,a:0.06,h:2.4,r:0.6,lp:1200,det:i*4});});},
   buzzer(){tn({f:180,type:'square',g:0.12,a:0.01,h:1.1,r:0.1,lp:1400});},
@@ -1351,6 +1353,20 @@ function humanStep(p,dt){
 }
 
 /* ---------- physics ---------- */
+function carveIce(s,nx,ny,along,px,py,perp,pressure){
+  if(G.state!=='play'||s.human<0||pressure<.30||G.time<(s.nextIceCut||0))return;
+  const bite=Math.max(perp,-along*.82);
+  if(bite<105)return;
+  const power=clamp((bite-90)/220,.12,1);
+  s.nextIceCut=G.time+.29;
+  const dx=perp>64?-px/perp:nx,dy=perp>64?-py/perp:ny;
+  spray(s.x,s.y,8+Math.round(power*11),dx,dy,.85+power*.65);
+  const marks=G.fx.cuts??(G.fx.cuts=[]);
+  marks.push({x:s.x,y:s.y,nx,ny,dx,dy,power,until:G.time+.86});
+  if(marks.length>24)marks.shift();
+  SFX.iceCut(power);
+  if(PL[s.human]?.pad!=null)rumbleP(s.human,.11+.19*power,.20+.28*power,56+Math.round(41*power));
+}
 function moveSkater(s,dt){
   if(s.isG)return;
   if(s.freeze>0)s.freeze-=dt;
@@ -1370,6 +1386,7 @@ function moveSkater(s,dt){
     if(m>0.05){
       const nx=s.ix/m,ny=s.iy/m;
       const along=s.vx*nx+s.vy*ny; const px=s.vx-along*nx,py=s.vy-along*ny; const perp=hyp(px,py);
+      carveIce(s,nx,ny,along,px,py,perp,m);
       const grip=Math.min(1,dt*(stick?(s.turbo?4.0:5.7):(s.turbo?2.6:3.4)));
       s.vx-=px*grip; s.vy-=py*grip;
       const accel=ACC*m*dt*(stick?(along<0?1.85:1.12):(along<0?1.5:1));
@@ -1380,7 +1397,7 @@ function moveSkater(s,dt){
         const turn=a+delta*Math.min(1,dt*(has?12:15));
         s.fx=Math.cos(turn);s.fy=Math.sin(turn);
       }else{const turn=Math.min(1,dt*(has?9:12));s.fx=lerp(s.fx,nx,turn);s.fy=lerp(s.fy,ny,turn);const fl=hyp(s.fx,s.fy)||1;s.fx/=fl;s.fy/=fl;}
-      if(perp>150&&hyp(s.vx,s.vy)>140){s.sprayT=(s.sprayT||0)-dt;if(s.sprayT<=0){s.sprayT=0.12;spray(s.x,s.y,4,-px/perp,-py/perp,perp>280?2.2:1) /* 2.2: hard stops kick up bigger spray */;if(s.human>=0||Math.random()<0.3)SFX.skate(Math.min(1,perp/400));}}
+      if(perp>150&&hyp(s.vx,s.vy)>140){s.sprayT=(s.sprayT||0)-dt;if(s.sprayT<=0){s.sprayT=0.12;spray(s.x,s.y,4,-px/perp,-py/perp,perp>280?2.2:1) /* 2.2: hard stops kick up bigger spray */;if(s.human<0?Math.random()<0.3:G.time>=(s.nextIceCut||0))SFX.skate(Math.min(1,perp/400));}}
       maxV*=Math.max(0.35,m);
     }else{const coast=1-dt*(stick?5.4:1.3);s.vx*=coast;s.vy*=coast;
       if(hyp(s.vx,s.vy)>160&&s.human>=0){s.sprayT=(s.sprayT||0)-dt;if(s.sprayT<=0){s.sprayT=0.2;spray(s.x,s.y,5,s.vx/200,s.vy/200);}}}
@@ -1829,6 +1846,7 @@ function fxStep(dt){
   F.parts=F.parts.filter(p=>{p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vz-=500*dt;if(p.z<0){p.z=0;p.vz=0;p.vx*=0.8;p.vy*=0.8;}return p.t<p.life;});
   F.slams=F.slams.filter(s=>(s.t+=dt)<s.life);
   F.hats=F.hats.filter(h=>(h.t+=dt)<h.life);
+  if(F.cuts?.length)F.cuts=F.cuts.filter(m=>m.until>G.time);
   if(F.gear)F.gear=F.gear.filter(q=>{q.t+=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;q.vz-=600*dt;q.r+=q.vr*dt;if(q.z<0){q.z=0;q.vz=-q.vz*0.3;q.vx*=0.7;q.vy*=0.7;q.vr*=0.6;}q.vx*=1-dt*0.8;q.vy*=1-dt*0.8;q.x=clamp(q.x,8,RK.W-8);q.y=clamp(q.y,8,RK.L-8);return q.t<q.life;});
   if(G.chantShow>0)G.chantShow-=dt;
   // ref skates off after drop
@@ -2034,7 +2052,10 @@ function buildBG(k){
     for(const x0 of [W*.19,W*.78]){
       g.save();g.translate(x0,y0);g.rotate(-.20);
       const strip=g.createLinearGradient(-25,0,25,0);strip.addColorStop(0,'rgba(255,255,255,0)');strip.addColorStop(.5,'rgba(255,255,255,.27)');strip.addColorStop(1,'rgba(255,255,255,0)');
-      g.fillStyle=strip;rrPath(g,-25,-104,50,208,15);g.fill();g.restore();
+      g.fillStyle=strip;rrPath(g,-25,-104,50,208,15);g.fill();
+      const glint=g.createLinearGradient(0,-84,0,84);
+      glint.addColorStop(0,'#f0faff00');glint.addColorStop(.5,'#ffffff65');glint.addColorStop(1,'#f0faff00');
+      g.fillStyle=glint;rrPath(g,-4,-84,8,168,4);g.fill();g.restore();
     }
   }
   // scratches
@@ -2271,7 +2292,7 @@ function render(dt){
   ents.push({y:G.puck.y+1,f:drawPuck});
   if(G.ref.show)ents.push({y:G.ref.y,f:drawRef});
   for(const h of G.fx.hats)if(h.t>0)ents.push({y:h.y,f:()=>drawHat(h)});
-  drawShadows();drawFightLitter();
+  drawIcePolish();drawShadows();drawFightLitter();
   ents.sort((a,b)=>a.y-b.y); for(const e of ents)e.f();
   drawGear(); drawAim(); // 2.9
   drawNet(false);
@@ -2326,6 +2347,41 @@ function drawNet(back){
       cx.restore();
     }
   }
+}
+function drawIcePolish(){
+  if(SET.quality){
+    cx.save();
+    for(const s of G.sk){
+      if(!s.onIce||s.down>0)continue;
+      const x=X(s.x),y=Y(s.y)+3*S,u=S*(s.isG?1.17:1);
+      if(x<-40*u||x>VW+40*u||y<-46*u||y>VH)continue;
+      // A soft, inverted wash of jersey color is anchored to the blades.
+      cx.save();cx.translate(x,y);cx.scale(u,u);
+      const body=cx.createRadialGradient(0,9,0,0,13,21);
+      body.addColorStop(0,s.team.c1);body.addColorStop(.54,s.team.c1);body.addColorStop(1,'rgba(231,248,255,0)');
+      cx.globalAlpha=.23;cx.fillStyle=body;cx.beginPath();
+      cx.moveTo(-6,0);cx.quadraticCurveTo(-15,12,-12,21);cx.quadraticCurveTo(0,31,12,21);
+      cx.quadraticCurveTo(15,12,6,0);cx.closePath();cx.fill();
+      const lamp=cx.createLinearGradient(0,0,0,25);
+      lamp.addColorStop(0,'rgba(255,255,255,.38)');lamp.addColorStop(1,'rgba(255,255,255,0)');
+      cx.globalAlpha=.42;cx.fillStyle=lamp;cx.beginPath();cx.ellipse(-5,10,2.2,10,-.19,0,7);cx.fill();
+      cx.restore();
+    }
+    cx.restore();
+  }
+  if(!G.fx.cuts?.length)return;
+  cx.save();cx.lineCap='round';
+  for(const m of G.fx.cuts){
+    const a=clamp((m.until-G.time)/.86,0,1),len=18+20*m.power;
+    for(const side of [-1,1]){
+      const wx=m.x+side*(-m.ny)*4,wy=m.y+side*m.nx*4;
+      cx.beginPath();cx.moveTo(X(wx-m.nx*len),Y(wy-m.ny*len));
+      cx.quadraticCurveTo(X(wx-m.nx*len*.35+m.dx*7),Y(wy-m.ny*len*.35+m.dy*7),X(wx),Y(wy));
+      cx.strokeStyle='rgba(73,117,150,'+(.34*a)+')';cx.lineWidth=Math.max(.7,1.45*S);cx.stroke();
+      cx.strokeStyle='rgba(255,255,255,'+(.74*a)+')';cx.lineWidth=Math.max(.55,.68*S);cx.stroke();
+    }
+  }
+  cx.restore();
 }
 function drawShadows(){
   cx.fillStyle='rgba(20,40,70,.22)';
@@ -2952,7 +3008,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.0.6</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v3.0.7</div>`,items,focus,
     hint:padHint()});
 }
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
