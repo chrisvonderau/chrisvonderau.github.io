@@ -1211,10 +1211,10 @@ function summon(kind,level,quiet){
   if(kind==="army"){f.raiders=[];f.stolen=0;f.killed=0;f.total=F.army;
     for(var i=0;i<F.army;i++){var x=(left?-24:W+24)-(left?1:-1)*i*8;f.raiders.push({x:x,y:surfY(x)-2,dir:left?0:Math.PI,st:"march",node:null,next:null,path:[],p:0,ph:Math.random()*6,carry:0,fight:null,wait:0,qh:Math.random()<(level==="fierce"?.85:level==="normal"?.45:0)});}
     note("army");sfx("march");msg("A column of army ants is marching across the surface toward the entrance. They're not here for the scenery.");}
-  else if(kind==="lizard"){f.x=left?-50:W+50;f.face=left?1:-1;f.tx=S.mouth.x-f.face*26;f.eaten=0;f.cd=1;f.tongue=0;f.ph=0;
+  else if(kind==="lizard"){f.x=left?-90:W+90;f.face=left?1:-1;f.tx=S.mouth.x-f.face*58;f.eaten=0;f.cd=1;f.tongue=0;f.ph=0;
     note("lizard");msg("A horned lizard is waddling over. It has the entrance on its menu, and the menu is ants.");}
   else{var best=null,bv=1e9;S.nodes.forEach(function(n){if(!valid(n)||n===S.mouth||n===S.shaft)return;var d=n.y-sky;if(d<18||d>150)return;var v=d-(n===S.root?45:0)+Math.random()*30;if(v<bv){bv=v;best=n;}});
-    if(!best)best=S.root;f.node=best;f.x=best.x;f.face=Math.random()<.5?1:-1;f.fy=-60;f.k=0;f.caught=0;f.annoy=0;f.cd=1;f.tongue=0;f.ph=0;
+    if(!best)best=S.root;f.node=best;f.x=best.x;f.face=Math.random()<.5?1:-1;f.fy=-110;f.k=0;f.caught=0;f.annoy=0;f.cd=1;f.tongue=0;f.ph=0;
     note("flicker");sfx("peck");msg("A northern flicker just landed right above one of the chambers. That's a woodpecker that eats ants for a living.");}
   buzz(200,.5);return true;
 }
@@ -1269,9 +1269,9 @@ function armyDone(f){
 }
 function updLizard(f,dt){
   var F=f.F;f.t+=dt;f.tongue=Math.max(0,f.tongue-dt*4);
-  if(f.state==="approach"||f.state==="leave"){var tx=f.state==="approach"?f.tx:(f.side<0?-60:W+60),dx=Math.sign(tx-f.x)||1;f.face=dx;f.x+=dx*34*dt;f.ph+=dt*9;
+  if(f.state==="approach"||f.state==="leave"){var tx=f.state==="approach"?f.tx:(f.side<0?-100:W+100),dx=Math.sign(tx-f.x)||1;f.face=dx;f.x+=dx*40*dt;f.ph+=dt*9;
     if(f.state==="approach"&&Math.abs(f.x-tx)<2){f.x=tx;f.face=S.mouth.x>f.x?1:-1;f.state="sit";f.t=0;msg("It's parked beside the entrance. Anything that comes out is a snack.");}
-    if(f.state==="leave"&&(f.x<-55||f.x>W+55))f.state="gone";return;}
+    if(f.state==="leave"&&(f.x<-90||f.x>W+90))f.state="gone";return;}
   if(f.state!=="sit")return;
   f.cd-=dt;
   if(f.cd<=0&&!P.plug){var tgt=null,bd=17;S.ants.forEach(function(a){if(a.mode==="plug"||a.mode==="latch")return;var d=Math.hypot(a.x-S.mouth.x,a.y-S.mouth.y);if(d<bd){bd=d;tgt=a;}});
@@ -1302,7 +1302,7 @@ function updFlicker(f,dt){
     if(f.annoy>F.flAnnoy){f.state="leave";f.t=0;P.outcome="driven";defended();P.log.push("flicker driven off");msg("Enough acid on the tongue. The flicker gives up and flies off.");}
     else if(f.caught>=F.flCap||f.t>45){f.state="leave";f.t=0;P.log.push("flicker took "+f.caught);msg("The flicker flies off with "+f.caught+" snacks. The hole stays as a reminder.");}
     return;}
-  if(f.state==="leave"){f.fy-=dt*70;f.x+=f.face*dt*30;if(f.fy<-80){f.state="gone";P.holes.push({x:f.node.x,y:f.node.y,life:30});}}
+  if(f.state==="leave"){f.fy-=dt*70;f.x+=f.face*dt*30;if(f.fy<-120){f.state="gone";P.holes.push({x:f.node.x,y:f.node.y,life:30});}}
 }
 function updFoe(dt){var f=P.f;if(!f||f.state==="gone")return;if(f.kind==="army")updArmy(f,dt);else if(f.kind==="lizard")updLizard(f,dt);else updFlicker(f,dt);}
 function nearestRaider(x,y){var f=P.f,b=null,m=1e9;if(!f||!f.raiders)return null;f.raiders.forEach(function(r){if(r.st!=="in")return;var d=Math.hypot(r.x-x,r.y-y);if(d<m){m=d;b=r;}});return b;}
@@ -1345,7 +1345,7 @@ function drawRaider(x,y,dir,ph,dead,carry){
 }
 function drawLizard(f){
   var g=ctx,x=f.x,y=surfY(f.x)-.5,s=f.face||1,walk=f.state==="approach"||f.state==="leave",w=walk?Math.sin(f.ph):0;
-  g.save();g.translate(x,y);g.scale(s,1);
+  g.save();g.translate(x,y);g.scale(s*2,2);
   g.fillStyle="rgba(8,5,3,.35)";g.beginPath();g.ellipse(0,1.2,27,2.4,0,0,6.283);g.fill();
   g.strokeStyle="#6e5236";g.lineWidth=2.1;g.lineCap="round";
   [[-9,1],[-7,-1],[9,1],[11,-1]].forEach(function(l,i){var k=(i%2?-1:1)*w*2.2;g.beginPath();g.moveTo(l[0],-3.5);g.lineTo(l[0]+2+k,-.5);g.lineTo(l[0]+4+k,0);g.stroke();});
@@ -1362,17 +1362,17 @@ function drawLizard(f){
   g.fillStyle="#1a100a";g.beginPath();g.arc(hx+2.6,-7.4,1.1,0,6.283);g.fill();g.fillStyle="#f5e8c8";g.beginPath();g.arc(hx+2.9,-7.7,.35,0,6.283);g.fill();
   g.strokeStyle="#4e3420";g.lineWidth=.6;g.beginPath();g.moveTo(hx+1,-3.4);g.lineTo(hx+7.6,-4.6);g.stroke();
   g.restore();
-  if(f.tongue>0&&f.tgt){var mx=x+s*(18+7.6),my=y-4.6,k=Math.sin(f.tongue*Math.PI);g.save();g.strokeStyle="#d9707a";g.lineWidth=1.4;g.lineCap="round";g.beginPath();g.moveTo(mx,my);g.lineTo(mx+(f.tgt.x-mx)*k,my+(f.tgt.y-my)*k);g.stroke();g.fillStyle="#e88a92";g.beginPath();g.arc(mx+(f.tgt.x-mx)*k,my+(f.tgt.y-my)*k,1.5,0,6.283);g.fill();g.restore();}
+  if(f.tongue>0&&f.tgt){var mx=x+s*2*(18+7.6),my=y-9.2,k=Math.sin(f.tongue*Math.PI);g.save();g.strokeStyle="#d9707a";g.lineWidth=1.4;g.lineCap="round";g.beginPath();g.moveTo(mx,my);g.lineTo(mx+(f.tgt.x-mx)*k,my+(f.tgt.y-my)*k);g.stroke();g.fillStyle="#e88a92";g.beginPath();g.arc(mx+(f.tgt.x-mx)*k,my+(f.tgt.y-my)*k,1.5,0,6.283);g.fill();g.restore();}
 }
 function drawHole(x,y,k,a){var g=ctx,gy=surfY(x),ey=gy+(y-gy)*k;g.save();g.globalAlpha=a;g.lineCap="round";g.strokeStyle="#6b4a33";g.lineWidth=8.5;g.beginPath();g.moveTo(x,gy);g.lineTo(x,ey);g.stroke();g.strokeStyle="#120b07";g.lineWidth=6;g.beginPath();g.moveTo(x,gy);g.lineTo(x,ey);g.stroke();g.restore();}
 function drawFlicker(f){
   var g=ctx,n=f.node,s=f.face||1,gy=f.fy,feeding=f.state==="dig"||f.state==="feed",fly=f.state==="approach"||f.state==="leave";
   var bob=f.state==="dig"?Math.abs(Math.sin(f.ph*16))*3.5:f.state==="feed"?Math.sin(f.ph*5)*1.2:0;
-  var bx=f.x-s*16,by=gy;
+  var bx=f.x-s*29,by=gy;
   if(f.state==="dig"||f.state==="feed")drawHole(f.x,n.y,f.k,1);
   if(f.state==="dig")for(var i=0;i<4;i++){var t=(f.ph*3+i*.27)%1;g.fillStyle="rgba(120,84,55,"+(1-t)+")";g.beginPath();g.arc(f.x+(i-1.5)*5*t,gy-t*10+t*t*12,1,0,6.283);g.fill();}
   if(f.state==="feed"&&f.k>=1){var tip=f.tongue>0&&f.tgt?f.tgt:{x:n.x+Math.sin(f.ph*4)*7,y:n.y+Math.cos(f.ph*3)*3};g.save();g.strokeStyle="#e5a2a6";g.lineWidth=1.1;g.lineCap="round";g.beginPath();g.moveTo(f.x,gy+1);g.quadraticCurveTo(f.x+Math.sin(f.ph*6)*3,(gy+tip.y)/2,tip.x,tip.y);g.stroke();g.fillStyle="#f0b8bb";g.beginPath();g.arc(tip.x,tip.y,1.3,0,6.283);g.fill();if(f.tongue>0&&f.tgt&&f.tgt.pupa){g.fillStyle="#f2e5c6";g.beginPath();g.ellipse(tip.x,tip.y+1,2.4,1.4,0,0,6.283);g.fill();}g.restore();}
-  g.save();g.translate(bx,by);g.scale(s,1);
+  g.save();g.translate(bx,by);g.scale(s*1.8,1.8);
   if(fly){var fl=Math.sin(f.t*30);g.fillStyle="#8d6a4a";g.beginPath();g.moveTo(-4,-16);g.quadraticCurveTo(-14,-30-fl*10,-24,-22-fl*8);g.quadraticCurveTo(-12,-18,-4,-12);g.fill();g.fillStyle="#e7a43a";g.beginPath();g.moveTo(-6,-15);g.lineTo(-20,-22-fl*8);g.lineTo(-18,-20-fl*8);g.lineTo(-6,-13);g.fill();}
   g.strokeStyle="#7b6a5e";g.lineWidth=1.2;if(!fly){g.beginPath();g.moveTo(-1,-5);g.lineTo(-2,0);g.moveTo(3,-5);g.lineTo(3.5,0);g.stroke();}
   g.fillStyle="#1f1712";g.beginPath();g.moveTo(-10,-13);g.lineTo(-27,-3);g.lineTo(-24,-1);g.lineTo(-8,-9);g.fill();
