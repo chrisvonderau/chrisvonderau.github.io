@@ -486,97 +486,104 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
   }
 
   // ---------- layer renderers (each returns {c: canvas, rad: radius in star radii}) ----------
+  // Every layer is rendered at (or very near) the device pixels it will cover on screen, so the limb, the
+  // granulation, the prominence strands and the lens-ghost edges stay sharp at 1x .. 4x. Only the smooth
+  // glows (halo, rays) are allowed to be upscaled, because a smooth gradient has no detail to lose.
   function rHalo(P) {
-    var S = 256,
+    var S = 512,
       c = mkCanvas(S, S),
       g = c.getContext("2d"),
       h = S / 2,
       gr = g.createRadialGradient(h, h, 0, h, h, h);
-    // radius 4.2 R: stop 0.238 = star limb
+    // radius 4.2 R: stop 0.238 = star limb. Tight, controlled falloff: most of the light sits within 1.6 R.
     gr.addColorStop(0, rgba(P.core, 1));
-    gr.addColorStop(0.16, rgba(P.inner, 0.85));
-    gr.addColorStop(0.26, rgba(P.inner, 0.5));
-    gr.addColorStop(0.4, rgba(P.outer, 0.2));
-    gr.addColorStop(0.62, rgba(P.outer, 0.07));
-    gr.addColorStop(0.82, rgba(P.outer, 0.02));
+    gr.addColorStop(0.16, rgba(P.inner, 0.8));
+    gr.addColorStop(0.24, rgba(P.inner, 0.42));
+    gr.addColorStop(0.3, rgba(P.outer, 0.17));
+    gr.addColorStop(0.42, rgba(P.outer, 0.065));
+    gr.addColorStop(0.62, rgba(P.outer, 0.022));
+    gr.addColorStop(0.84, rgba(P.outer, 0.006));
     gr.addColorStop(1, rgba(P.outer, 0));
     g.fillStyle = gr;
     g.fillRect(0, 0, S, S);
     // a cool outer rim that grows as the star destabilises
     g.globalCompositeOperation = "lighter";
-    var gr2 = g.createRadialGradient(h, h, h * 0.24, h, h, h * 0.7);
+    var gr2 = g.createRadialGradient(h, h, h * 0.24, h, h, h * 0.6);
     gr2.addColorStop(0, rgba(P.cool, 0));
-    gr2.addColorStop(0.45, rgba(P.cool, 0.1));
+    gr2.addColorStop(0.35, rgba(P.cool, 0.075));
     gr2.addColorStop(1, rgba(P.cool, 0));
     g.fillStyle = gr2;
     g.fillRect(0, 0, S, S);
     return { c: c, rad: 4.2 };
   }
 
+  // god-rays: thin tapered needles (not fat wedges) so they read as light, not smear
   function rRays(P, seed, S) {
-    S = S || 512;
-    var
-      c = mkCanvas(S, S),
+    S = clamp(Math.round(S || 512), 256, 1536);
+    var c = mkCanvas(S, S),
       g = c.getContext("2d"),
       h = S / 2,
       R = rng(seed),
-      n = 46;
+      n = 44;
     g.globalCompositeOperation = "lighter";
     for (var i = 0; i < n; i++) {
       var a = R() * TAU,
-        w = 0.01 + R() * R() * 0.07,
-        len = h * (0.35 + R() * 0.65),
+        w = 0.006 + R() * R() * 0.04,
+        len = h * (0.3 + R() * 0.7),
         al = 0.25 + R() * 0.75,
         col = R() < 0.25 ? P.cool : R() < 0.5 ? P.inner : P.ray,
         gr = g.createRadialGradient(h, h, 0, h, h, len);
       gr.addColorStop(0, rgba(col, 0));
-      gr.addColorStop(0.1, rgba(col, 0.85 * al));
-      gr.addColorStop(0.28, rgba(col, 0.32 * al));
-      gr.addColorStop(0.62, rgba(col, 0.08 * al));
+      gr.addColorStop(0.14, rgba(col, 0.8 * al));
+      gr.addColorStop(0.3, rgba(col, 0.26 * al));
+      gr.addColorStop(0.6, rgba(col, 0.06 * al));
       gr.addColorStop(1, rgba(col, 0));
       g.fillStyle = gr;
       g.beginPath();
-      g.moveTo(h, h);
-      g.lineTo(h + Math.cos(a - w) * len, h + Math.sin(a - w) * len);
-      g.lineTo(h + Math.cos(a + w) * len, h + Math.sin(a + w) * len);
+      var bw = len * w; // a needle: widest at the star, tapering to a point
+      g.moveTo(h + Math.cos(a + 1.5708) * bw, h + Math.sin(a + 1.5708) * bw);
+      g.lineTo(h + Math.cos(a) * len, h + Math.sin(a) * len);
+      g.lineTo(h - Math.cos(a + 1.5708) * bw, h - Math.sin(a + 1.5708) * bw);
       g.closePath();
       g.fill();
     }
-    return { c: c, rad: 10 };
+    return { c: c, rad: 7 };
   }
 
   function rFil(P, seed, px) {
-    var S = clamp(Math.round(px), 128, 1024),
+    var S = clamp(Math.round(px), 128, 1792),
       c = mkCanvas(S, S),
       g = c.getContext("2d"),
       h = S / 2,
       u = h / 2.6,
       R = rng(seed),
-      i;
+      i,
+      hair = Math.max(0.8, S / 1400); // ~1 device px
     g.globalCompositeOperation = "lighter";
-    // mottled corona base: soft plasma clouds hugging the limb
-    for (i = 0; i < 90; i++) {
+    // mottled corona base: soft plasma clouds hugging the limb (kept low so the limb stays crisp)
+    for (i = 0; i < 70; i++) {
       var a0 = R() * TAU,
-        rr = u * (0.95 + R() * R() * 0.9),
+        rr = u * (0.98 + R() * R() * 0.8),
         bx = h + Math.cos(a0) * rr,
         by = h + Math.sin(a0) * rr,
-        br = u * (0.12 + R() * 0.3),
+        br = u * (0.1 + R() * 0.24),
         col = R() < 0.3 ? P.accent : P.inner,
         gb = g.createRadialGradient(bx, by, 0, bx, by, br);
-      gb.addColorStop(0, rgba(col, 0.09 + R() * 0.08));
+      gb.addColorStop(0, rgba(col, 0.06 + R() * 0.06));
       gb.addColorStop(1, rgba(col, 0));
       g.fillStyle = gb;
       g.fillRect(bx - br, by - br, br * 2, br * 2);
     }
-    // plasma filaments streaming out of the limb, curling with the star's spin
+    // plasma filaments streaming out of the limb, curling with the star's spin: a faint sheath and a crisp core
     g.lineCap = "round";
-    for (i = 0; i < 74; i++) {
+    g.lineJoin = "round";
+    for (i = 0; i < 64; i++) {
       var a = R() * TAU,
-        r0 = u * (0.92 + R() * 0.12),
-        len = u * (0.2 + R() * R() * 1.45),
+        r0 = u * (0.96 + R() * 0.08),
+        len = u * (0.15 + R() * R() * 1.1),
         curl = (R() - 0.5) * 0.9,
         wig = (R() - 0.5) * 0.08,
-        lw = u * (0.01 + R() * 0.028),
+        lw = u * (0.005 + R() * 0.016),
         c1 = R() < 0.35 ? P.accent : P.inner,
         c2 = R() < 0.5 ? P.core : P.ray,
         sx = h + Math.cos(a) * r0,
@@ -586,132 +593,267 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         ey = h + Math.sin(ea) * (r0 + len);
       g.beginPath();
       g.moveTo(sx, sy);
-      for (var k = 1; k <= 10; k++) {
-        var f = k / 10,
+      for (var k = 1; k <= 14; k++) {
+        var f = k / 14,
           ang = a + curl * Math.pow(f, 1.5) + Math.sin(f * 9 + i) * wig,
           rad = r0 + len * f;
         g.lineTo(h + Math.cos(ang) * rad, h + Math.sin(ang) * rad);
       }
       var gw = g.createLinearGradient(sx, sy, ex, ey);
-      gw.addColorStop(0, rgba(c1, 0.16));
+      gw.addColorStop(0, rgba(c1, 0.14));
       gw.addColorStop(1, rgba(c1, 0));
       g.strokeStyle = gw;
-      g.lineWidth = lw * 4;
+      g.lineWidth = lw * 2.6;
       g.stroke();
       var gt = g.createLinearGradient(sx, sy, ex, ey);
-      gt.addColorStop(0, rgba(c2, 0.55));
-      gt.addColorStop(0.5, rgba(c1, 0.22));
+      gt.addColorStop(0, rgba(c2, 0.42));
+      gt.addColorStop(0.35, rgba(c1, 0.14));
       gt.addColorStop(1, rgba(c1, 0));
       g.strokeStyle = gt;
-      g.lineWidth = lw;
+      g.lineWidth = Math.max(hair, lw * 0.55);
       g.stroke();
     }
     return { c: c, rad: 2.6 };
   }
 
   function rCore(P, px, stage) {
-    var S = clamp(Math.round(px), 64, 768),
+    var S = clamp(Math.round(px), 64, 2048),
       c = mkCanvas(S, S),
       g = c.getContext("2d"),
       h = S / 2,
       Rr = h / 1.15,
       R = rng(9173),
-      i;
-    // chromosphere glow just outside the limb
-    var go = g.createRadialGradient(h, h, Rr * 0.96, h, h, h);
-    go.addColorStop(0, rgba(P.inner, 0.75));
-    go.addColorStop(0.35, rgba(P.limb, 0.35));
+      dp = Math.max(1, Rr / 300), // one "device pixel" at this cache size (~1 when rendered 1:1)
+      i,
+      x,
+      y,
+      e,
+      a;
+    var dark = [Math.round(P.limb[0] * 0.5), Math.round(P.limb[1] * 0.38), Math.round(P.limb[2] * 0.42)],
+      lane = mix3(P.photo, P.limb, 0.42),
+      cell = mix3(P.core, P.photo, 0.6),
+      hot = mix3(P.core, P.photo, 0.15);
+    // tight chromosphere glow just outside the limb (gone by 1.12 R so the edge reads sharp)
+    var go = g.createRadialGradient(h, h, Rr * 0.985, h, h, Rr * 1.13);
+    go.addColorStop(0, rgba(P.inner, 0.85));
+    go.addColorStop(0.1, rgba(P.limb, 0.42));
+    go.addColorStop(0.35, rgba(P.limb, 0.12));
     go.addColorStop(1, rgba(P.limb, 0));
     g.fillStyle = go;
     g.fillRect(0, 0, S, S);
-    // limb-darkened photosphere
-    var gd = g.createRadialGradient(h - Rr * 0.08, h - Rr * 0.06, 0, h, h, Rr);
-    gd.addColorStop(0, rgba(P.core, 1));
-    gd.addColorStop(0.45, rgba(mix3(P.core, P.photo, 0.5), 1));
-    gd.addColorStop(0.78, rgba(P.photo, 1));
-    gd.addColorStop(0.94, rgba(mix3(P.photo, P.limb, 0.6), 1));
-    gd.addColorStop(1, rgba(P.limb, 1));
-    g.fillStyle = gd;
+    // photosphere base = the dark intergranular lanes
+    g.fillStyle = rgba(lane, 1);
     g.beginPath();
     g.arc(h, h, Rr, 0, TAU);
     g.fill();
-    // granulation (boiling convection cells), clipped to the disk
     g.save();
     g.beginPath();
     g.arc(h, h, Rr, 0, TAU);
     g.clip();
-    var dark = [Math.round(P.limb[0] * 0.55), Math.round(P.limb[1] * 0.45), Math.round(P.limb[2] * 0.5)];
-    for (i = 0; i < 420; i++) {
-      var rr = Math.sqrt(R()) * Rr,
-        a = R() * TAU,
-        edge = rr / Rr,
-        sz = Rr * (0.025 + R() * 0.05) * (1 - edge * 0.55),
-        x = h + Math.cos(a) * rr,
-        y = h + Math.sin(a) * rr;
-      g.fillStyle = R() < 0.55 ? rgba(P.core, 0.1 + R() * 0.08) : rgba(dark, 0.08 + R() * 0.08);
+    // granulation: a jittered hex lattice of convection cells, foreshortened towards the limb
+    var cs = Math.max(4 * dp, Rr * 0.04),
+      rowH = cs * 0.87,
+      nRow = Math.ceil((2 * (Rr + cs)) / rowH),
+      nCol = Math.ceil((2 * (Rr + cs)) / cs);
+    for (var row = 0; row < nRow; row++) {
+      y = h - Rr - cs + row * rowH;
+      for (var col = 0; col < nCol; col++) {
+        x = h - Rr - cs + (row & 1 ? cs * 0.5 : 0) + col * cs;
+        var jx = x + (R() - 0.5) * cs * 0.7,
+          jy = y + (R() - 0.5) * cs * 0.7,
+          dx = jx - h,
+          dy = jy - h,
+          rr = Math.sqrt(dx * dx + dy * dy);
+        if (rr > Rr * 1.01) {
+          R();
+          R();
+          continue;
+        }
+        e = Math.min(0.999, rr / Rr);
+        var mu = Math.max(0.18, Math.sqrt(1 - e * e)),
+          ux = rr > 0 ? dx / rr : 1,
+          uy = rr > 0 ? dy / rr : 0,
+          nx = dx / Rr,
+          ny = dy / Rr,
+          // mesogranulation: large slow brightness swells so the surface boils at two scales
+          meso = 0.5 + 0.22 * Math.sin(nx * 7.1 + 1.3) * Math.sin(ny * 6.3 + 0.4) + 0.18 * Math.sin((nx * 0.8 + ny) * 4.3 + 2.1) + 0.08 * Math.sin(nx * 13 + ny * 11),
+          lum = clamp(0.55 * R() + 0.6 * meso - 0.1, 0, 1),
+          sz = cs * (0.46 + R() * 0.2);
+        // an irregular 7-sided convection cell, squashed radially near the limb
+        g.beginPath();
+        for (var v = 0; v < 7; v++) {
+          var va = (v / 7) * TAU + (R() - 0.5) * 0.6,
+            vr = sz * (0.74 + R() * 0.3),
+            pu = Math.cos(va) * vr * mu,
+            pv = Math.sin(va) * vr;
+          g[v ? "lineTo" : "moveTo"](jx + ux * pu - uy * pv, jy + uy * pu + ux * pv);
+        }
+        g.closePath();
+        g.fillStyle = rgba(cell, 0.3 + lum * 0.55);
+        g.fill();
+        if (lum > 0.55) {
+          g.fillStyle = rgba(hot, (lum - 0.55) * 0.8);
+          g.beginPath();
+          g.ellipse(jx, jy, sz * 0.4 * mu + dp * 0.3, sz * 0.4, Math.atan2(dy, dx), 0, TAU);
+          g.fill();
+        }
+      }
+    }
+    // turbulence: faint swirling plasma currents over the cells
+    R = rng(4421);
+    g.globalCompositeOperation = "lighter";
+    g.lineCap = "round";
+    for (i = 0; i < 46; i++) {
+      var sr = Math.sqrt(R()) * Rr * 0.9,
+        sa = R() * TAU,
+        sx = h + Math.cos(sa) * sr,
+        sy = h + Math.sin(sa) * sr,
+        dir = R() * TAU,
+        bend = (R() - 0.5) * 0.9,
+        step = Rr * (0.025 + R() * 0.03);
       g.beginPath();
-      g.ellipse(x, y, sz, sz * (1 - edge * 0.5), a, 0, TAU);
+      g.moveTo(sx, sy);
+      for (var s = 0; s < 9; s++) {
+        dir += bend * 0.35;
+        sx += Math.cos(dir) * step;
+        sy += Math.sin(dir) * step;
+        g.lineTo(sx, sy);
+      }
+      g.strokeStyle = rgba(P.core, 0.05 + R() * 0.05);
+      g.lineWidth = Math.max(dp, Rr * (0.006 + R() * 0.01));
+      g.stroke();
+    }
+    // faculae: crisp bright flecks clustered near the limb
+    R = rng(6007);
+    for (i = 0; i < 160; i++) {
+      e = 0.72 + R() * 0.26;
+      a = R() * TAU;
+      var fs = cs * (0.25 + R() * 0.35);
+      x = h + Math.cos(a) * e * Rr;
+      y = h + Math.sin(a) * e * Rr;
+      g.fillStyle = rgba(P.core, 0.12 + R() * 0.18);
+      g.beginPath();
+      g.ellipse(x, y, fs * Math.sqrt(1 - e * e) + dp * 0.5, fs, a, 0, TAU);
       g.fill();
     }
-    // hot faculae / swirling bright patches
-    g.globalCompositeOperation = "lighter";
-    for (i = 0; i < 9; i++) {
-      var fr = Math.sqrt(R()) * Rr * 0.85,
-        fa = R() * TAU,
-        fx = h + Math.cos(fa) * fr,
-        fy = h + Math.sin(fa) * fr,
-        fs = Rr * (0.12 + R() * 0.2),
-        gf = g.createRadialGradient(fx, fy, 0, fx, fy, fs);
-      gf.addColorStop(0, rgba(P.core, 0.22));
-      gf.addColorStop(1, rgba(P.core, 0));
-      g.fillStyle = gf;
-      g.fillRect(fx - fs, fy - fs, fs * 2, fs * 2);
+    g.globalCompositeOperation = "source-over";
+    // two sunspots (umbra + filamented penumbra), foreshortened
+    for (i = 0; i < 2; i++) {
+      e = 0.25 + R() * 0.45;
+      a = R() * TAU;
+      x = h + Math.cos(a) * e * Rr;
+      y = h + Math.sin(a) * e * Rr;
+      var ps = Rr * (0.05 + R() * 0.04),
+        sq = Math.sqrt(1 - e * e);
+      g.save();
+      g.translate(x, y);
+      g.rotate(a);
+      g.scale(sq, 1);
+      g.fillStyle = rgba(dark, 0.5);
+      g.beginPath();
+      g.arc(0, 0, ps, 0, TAU);
+      g.fill();
+      g.strokeStyle = rgba(lane, 0.55);
+      g.lineWidth = Math.max(dp, ps * 0.06);
+      g.beginPath();
+      for (var q = 0; q < 34; q++) {
+        var qa = (q / 34) * TAU + R() * 0.1;
+        g.moveTo(Math.cos(qa) * ps * 0.48, Math.sin(qa) * ps * 0.48);
+        g.lineTo(Math.cos(qa) * ps * (0.88 + R() * 0.1), Math.sin(qa) * ps * (0.88 + R() * 0.1));
+      }
+      g.stroke();
+      g.fillStyle = rgba(dark, 0.92);
+      g.beginPath();
+      g.arc(0, 0, ps * 0.45, 0, TAU);
+      g.fill();
+      g.restore();
     }
+    // limb darkening over the texture + a hot centre
+    var gd = g.createRadialGradient(h, h, 0, h, h, Rr);
+    gd.addColorStop(0, rgba(P.limb, 0));
+    gd.addColorStop(0.5, rgba(P.limb, 0.04));
+    gd.addColorStop(0.8, rgba(P.limb, 0.24));
+    gd.addColorStop(0.95, rgba(mix3(P.limb, dark, 0.3), 0.5));
+    gd.addColorStop(1, rgba(mix3(P.limb, dark, 0.45), 0.66));
+    g.fillStyle = gd;
+    g.fillRect(h - Rr, h - Rr, Rr * 2, Rr * 2);
+    g.globalCompositeOperation = "lighter";
+    var gc = g.createRadialGradient(h - Rr * 0.08, h - Rr * 0.06, 0, h, h, Rr * 0.75);
+    gc.addColorStop(0, rgba(P.core, 0.34));
+    gc.addColorStop(0.6, rgba(P.core, 0.08));
+    gc.addColorStop(1, rgba(P.core, 0));
+    g.fillStyle = gc;
+    g.fillRect(h - Rr, h - Rr, Rr * 2, Rr * 2);
     // on the brink: blue-white fractures glowing through the surface
     var crack = clamp((stage - 0.45) / 0.55, 0, 1);
+    R = rng(1931);
     if (crack > 0) {
       g.lineCap = "round";
+      g.lineJoin = "round";
       for (i = 0; i < 7; i++) {
         var ca = R() * TAU,
           cr = R() * Rr * 0.4,
           px0 = h + Math.cos(ca) * cr,
           py0 = h + Math.sin(ca) * cr,
-          dir = R() * TAU,
+          cdir = R() * TAU,
           segs = 5 + ((R() * 4) | 0);
         g.beginPath();
         g.moveTo(px0, py0);
-        for (var s = 0; s < segs; s++) {
-          dir += (R() - 0.5) * 1.1;
-          px0 += Math.cos(dir) * Rr * 0.12;
-          py0 += Math.sin(dir) * Rr * 0.12;
+        for (var t = 0; t < segs; t++) {
+          cdir += (R() - 0.5) * 1.1;
+          px0 += Math.cos(cdir) * Rr * 0.12;
+          py0 += Math.sin(cdir) * Rr * 0.12;
           g.lineTo(px0, py0);
         }
-        g.strokeStyle = rgba(P.cool, 0.22 * crack);
-        g.lineWidth = Rr * 0.05;
+        g.strokeStyle = rgba(P.cool, 0.2 * crack);
+        g.lineWidth = Rr * 0.04;
         g.stroke();
-        g.strokeStyle = rgba([240, 248, 255], 0.55 * crack);
-        g.lineWidth = Rr * 0.014;
+        g.strokeStyle = rgba([240, 248, 255], 0.7 * crack);
+        g.lineWidth = Math.max(dp, Rr * 0.008);
         g.stroke();
       }
     }
     g.restore();
-    // crisp chromosphere rim
+    // crisp limb: a hair-thin white-hot rim, then the red chromosphere band and its spicule fringe
     g.globalCompositeOperation = "lighter";
-    g.strokeStyle = rgba(P.inner, 0.55);
-    g.lineWidth = Rr * 0.025;
+    var lw = Math.max(1.2 * dp, Rr * 0.005);
+    g.strokeStyle = rgba(mix3(P.core, P.inner, 0.35), 0.75);
+    g.lineWidth = lw;
     g.beginPath();
-    g.arc(h, h, Rr * 0.995, 0, TAU);
+    g.arc(h, h, Rr - lw * 0.5, 0, TAU);
+    g.stroke();
+    g.strokeStyle = rgba(mix3(P.limb, P.accent, 0.5), 0.5);
+    g.lineWidth = Math.max(1.5 * dp, Rr * 0.012);
+    g.beginPath();
+    g.arc(h, h, Rr + Rr * 0.006, 0, TAU);
+    g.stroke();
+    g.strokeStyle = rgba(P.accent, 0.42);
+    g.lineWidth = Math.max(dp, Rr * 0.003);
+    g.lineCap = "round";
+    R = rng(7741);
+    g.beginPath();
+    for (i = 0; i < 520; i++) {
+      a = R() * TAU;
+      var l0 = Rr * 1.004,
+        l1 = Rr * (1.012 + R() * R() * 0.045),
+        tw = (R() - 0.5) * 0.012;
+      g.moveTo(h + Math.cos(a) * l0, h + Math.sin(a) * l0);
+      g.lineTo(h + Math.cos(a + tw) * l1, h + Math.sin(a + tw) * l1);
+    }
     g.stroke();
     return { c: c, rad: 1.15 };
   }
 
+  // prominences: twisted multi-strand plasma arcs with bright footpoints, rendered 1:1 so every strand is sharp
   function rProm(P, px) {
-    var S = clamp(Math.round(px), 96, 768),
+    var S = clamp(Math.round(px), 96, 2048),
       c = mkCanvas(S, S),
       g = c.getContext("2d"),
       h = S / 2,
       u = h / 1.8,
       R = rng(5521),
+      hair = Math.max(1, u / 300),
+      hotc = mix3(P.core, P.inner, 0.3),
       i;
     g.globalCompositeOperation = "lighter";
     g.lineCap = "round";
@@ -720,36 +862,59 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
     }
     for (i = 0; i < 10; i++) {
       var a = R() * TAU,
-        span = 0.08 + R() * 0.2,
-        hgt = u * (0.12 + R() * 0.5),
-        loops = 2 + ((R() * 2) | 0),
+        span = 0.1 + R() * 0.22,
+        hgt = u * (0.07 + R() * R() * 0.34),
+        loops = 1 + ((R() * 2) | 0),
         tilt = (R() - 0.5) * 0.25;
       for (var l = 0; l < loops; l++) {
-        var f = 1 - l * 0.28,
+        var f = 1 - l * 0.3,
           sp = span * (1 - l * 0.18),
           hh = hgt * f,
-          p1 = pt(u * 0.99, a - sp / 2),
-          p2 = pt(u * 0.99, a + sp / 2),
+          p1 = pt(u * 0.995, a - sp / 2),
+          p2 = pt(u * 0.995, a + sp / 2),
           c1 = pt(u + hh * 1.7, a - sp * 0.75 + tilt),
           c2 = pt(u + hh * 1.7, a + sp * 0.75 + tilt);
+        // soft plasma body (narrow, low)
         g.beginPath();
         g.moveTo(p1[0], p1[1]);
         g.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], p2[0], p2[1]);
-        g.strokeStyle = rgba(P.accent, 0.07);
-        g.lineWidth = u * 0.08 * f;
+        g.strokeStyle = rgba(P.accent, 0.08);
+        g.lineWidth = u * 0.055 * f;
         g.stroke();
-        g.strokeStyle = rgba(P.inner, 0.2);
-        g.lineWidth = u * 0.035 * f;
+        g.strokeStyle = rgba(P.inner, 0.16);
+        g.lineWidth = u * 0.026 * f;
         g.stroke();
-        g.strokeStyle = rgba(mix3(P.core, P.inner, 0.3), 0.55);
-        g.lineWidth = Math.max(1, u * 0.011 * f);
+        g.strokeStyle = rgba(P.inner, 0.14);
+        g.lineWidth = u * 0.012 * f;
         g.stroke();
+        // braided strands: each its own thin, slightly displaced arc
+        var ns = 4 + ((R() * 3) | 0);
+        for (var sI = 0; sI < ns; sI++) {
+          var o1 = (R() - 0.5) * u * 0.012 * f,
+            o2 = (R() - 0.5) * u * 0.012 * f,
+            q1 = pt(u + hh * (1.66 + (R() - 0.5) * 0.08), a - sp * 0.75 + tilt + o1 / u),
+            q2 = pt(u + hh * (1.66 + (R() - 0.5) * 0.08), a + sp * 0.75 + tilt + o2 / u),
+            e1 = pt(u * 0.995, a - sp / 2 + (R() - 0.5) * sp * 0.08),
+            e2 = pt(u * 0.995, a + sp / 2 + (R() - 0.5) * sp * 0.08);
+          g.beginPath();
+          g.moveTo(e1[0], e1[1]);
+          g.bezierCurveTo(q1[0], q1[1], q2[0], q2[1], e2[0], e2[1]);
+          g.strokeStyle = rgba(sI ? mix3(P.inner, P.accent, R() * 0.5) : hotc, sI ? 0.14 + R() * 0.14 : 0.32);
+          g.lineWidth = Math.max(hair, u * (0.003 + R() * 0.004) * f);
+          g.stroke();
+        }
+        // bright footpoints
+        g.fillStyle = rgba(P.core, 0.55);
+        g.beginPath();
+        g.arc(p1[0], p1[1], Math.max(hair, u * 0.008), 0, TAU);
+        g.arc(p2[0], p2[1], Math.max(hair, u * 0.008), 0, TAU);
+        g.fill();
       }
       // a few ejected plasma droplets above the tallest loop
-      for (var d = 0; d < 3; d++) {
+      for (var d = 0; d < 4; d++) {
         var q = pt(u + hgt * (1.5 + R() * 0.9), a + (R() - 0.5) * span),
-          qs = u * (0.012 + R() * 0.02);
-        g.fillStyle = rgba(P.inner, 0.45);
+          qs = Math.max(hair * 0.8, u * (0.005 + R() * 0.009));
+        g.fillStyle = rgba(hotc, 0.6);
         g.beginPath();
         g.arc(q[0], q[1], qs, 0, TAU);
         g.fill();
@@ -758,39 +923,44 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
     return { c: c, rad: 1.8 };
   }
 
-  function rStreak(P) {
+  // anamorphic streak: smooth along its length, with a hair-thin hot core line across the middle
+  function rStreak(P, H) {
+    H = clamp(Math.round((H || 48) / 8) * 8, 48, 256);
     var Wd = 512,
-      H = 48,
       c = mkCanvas(Wd, H),
       g = c.getContext("2d"),
       gh = g.createLinearGradient(0, 0, Wd, 0);
     gh.addColorStop(0, rgba(P.cool, 0));
-    gh.addColorStop(0.3, rgba(P.cool, 0.18));
-    gh.addColorStop(0.45, rgba(P.inner, 0.55));
+    gh.addColorStop(0.3, rgba(P.cool, 0.16));
+    gh.addColorStop(0.45, rgba(P.inner, 0.5));
     gh.addColorStop(0.5, "rgba(255,255,255,1)");
-    gh.addColorStop(0.55, rgba(P.inner, 0.55));
-    gh.addColorStop(0.7, rgba(P.cool, 0.18));
+    gh.addColorStop(0.55, rgba(P.inner, 0.5));
+    gh.addColorStop(0.7, rgba(P.cool, 0.16));
     gh.addColorStop(1, rgba(P.cool, 0));
     g.fillStyle = gh;
     g.fillRect(0, 0, Wd, H);
     g.globalCompositeOperation = "destination-in";
     var gv = g.createLinearGradient(0, 0, 0, H);
     gv.addColorStop(0, "rgba(0,0,0,0)");
-    gv.addColorStop(0.42, "rgba(0,0,0,0.6)");
+    gv.addColorStop(0.3, "rgba(0,0,0,0.08)");
+    gv.addColorStop(0.45, "rgba(0,0,0,0.42)");
     gv.addColorStop(0.5, "rgba(0,0,0,1)");
-    gv.addColorStop(0.58, "rgba(0,0,0,0.6)");
+    gv.addColorStop(0.55, "rgba(0,0,0,0.42)");
+    gv.addColorStop(0.7, "rgba(0,0,0,0.08)");
     gv.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = gv;
     g.fillRect(0, 0, Wd, H);
     return { c: c };
   }
 
-  function rGhost(P, hex) {
-    var S = 128,
+  // lens ghosts: crisp aperture edge (hex or disc), faint interior, rendered at the size they are shown
+  function rGhost(P, hex, px) {
+    var S = clamp(Math.round((px || 128) / 16) * 16, 96, 640),
       c = mkCanvas(S, S),
       g = c.getContext("2d"),
       h = S / 2,
-      r = h * 0.94,
+      lw = Math.max(1.2, S / 220),
+      r = h - lw * 2,
       col = hex ? P.cool : P.inner;
     g.beginPath();
     if (hex) {
@@ -801,30 +971,15 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       g.closePath();
     } else g.arc(h, h, r, 0, TAU);
     var gr = g.createRadialGradient(h, h, 0, h, h, r);
-    gr.addColorStop(0, rgba(col, hex ? 0.05 : 0.22));
-    gr.addColorStop(0.75, rgba(col, hex ? 0.22 : 0.12));
-    gr.addColorStop(1, rgba(col, 0.04));
+    gr.addColorStop(0, rgba(col, hex ? 0.04 : 0.2));
+    gr.addColorStop(0.7, rgba(col, hex ? 0.18 : 0.1));
+    gr.addColorStop(0.97, rgba(col, hex ? 0.3 : 0.16));
+    gr.addColorStop(1, rgba(col, 0.05));
     g.fillStyle = gr;
     g.fill();
-    g.strokeStyle = rgba(col, 0.35);
-    g.lineWidth = 2;
+    g.strokeStyle = rgba(col, 0.5);
+    g.lineWidth = lw;
     g.stroke();
-    return { c: c };
-  }
-
-  function rRing(P) {
-    var S = 256,
-      c = mkCanvas(S, S),
-      g = c.getContext("2d"),
-      h = S / 2,
-      gr = g.createRadialGradient(h, h, 0, h, h, h);
-    gr.addColorStop(0, rgba(P.outer, 0));
-    gr.addColorStop(0.8, rgba(P.outer, 0));
-    gr.addColorStop(0.92, rgba(P.cool, 0.35));
-    gr.addColorStop(0.975, rgba(P.core, 0.9));
-    gr.addColorStop(1, rgba(P.core, 0));
-    g.fillStyle = gr;
-    g.fillRect(0, 0, S, S);
     return { c: c };
   }
 
@@ -839,8 +994,25 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       prevFlare = 0,
       anchor = { x: 0, y: 0, r: 0 },
       lastCost = 0,
-      broken = 0;
+      broken = 0,
+      devS = 1; // device pixels per CSS px of the ctx we draw into
     var ORDER = ["halo", "core", "fil0", "streak", "prom", "rays0", "fil1", "rays1", "ghostH", "ghostD", "ring"];
+
+    // the real device scale of the target: read from the ctx transform (the game sets it to its backing-store
+    // scale), so caches match whatever resolution the canvas actually renders at, 1x .. 4x
+    function devScale(ctx, hint) {
+      var d = num(hint, 0);
+      if (!(d > 0.5)) {
+        try {
+          var m = ctx.getTransform && ctx.getTransform();
+          d = m ? num(Math.sqrt(m.a * m.a + m.b * m.b), 0) : 0;
+        } catch (e) {
+          d = 0;
+        }
+      }
+      if (!(d > 0.5)) d = num(W.devicePixelRatio, 1);
+      return clamp(d, 1, 4);
+    }
 
     function geo(vw, vh, stage) {
       var R0 = clamp(Math.min(0.072 * (vw + vh), 0.21 * Math.min(vw, vh)), 30, 180);
@@ -851,52 +1023,53 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         y: vh * 0.045,
       };
     }
-    function pxPerR(R0) {
-      var d = clamp(num(W.devicePixelRatio, 1), 1, 2);
+    function pxPerR(R0, d) {
       return Math.round((R0 * d) / 16) * 16;
     }
-    function newJob(stage, ppr) {
+    function newJob(stage, key) {
       var P = palAt(stage);
-      return { stage: stage, key: ppr, P: P, L: {}, todo: ORDER.slice() };
+      // layers are sized for the swollen radius at this stage, so the limb is never upscaled
+      return { stage: stage, key: key, ppr: Math.round(key * (1 + 0.16 * stage)), P: P, L: {}, todo: ORDER.slice() };
     }
     function runJob(j, n) {
       while (n-- > 0 && j.todo.length) {
         var nm = j.todo.shift(),
           P = j.P,
-          ppr = j.key;
+          ppr = j.ppr;
         switch (nm) {
           case "halo":
             j.L.halo = rHalo(P);
             break;
           case "rays0":
-            j.L.rays0 = rRays(P, 1201, ppr > 200 ? 640 : 448);
+            j.L.rays0 = rRays(P, 1201, 7 * ppr);
             break;
           case "rays1":
-            j.L.rays1 = rRays(P, 7717, ppr > 200 ? 640 : 448);
+            j.L.rays1 = rRays(P, 7717, 7 * ppr);
             break;
           case "fil0":
-            j.L.fil0 = rFil(P, 311, 5.2 * ppr * 0.55);
+            j.L.fil0 = rFil(P, 311, 5.2 * ppr);
             break;
           case "fil1":
-            j.L.fil1 = rFil(P, 4049, 5.2 * ppr * 0.5);
+            j.L.fil1 = rFil(P, 4049, 5.2 * ppr * 0.9);
             break;
           case "core":
             j.L.core = rCore(P, 2.3 * ppr, j.stage);
             break;
           case "prom":
-            j.L.prom = rProm(P, 3.6 * ppr * 0.6);
+            j.L.prom = rProm(P, 3.6 * ppr);
             break;
           case "streak":
-            j.L.streak = rStreak(P);
+            j.L.streak = rStreak(P, ppr * 0.9);
             break;
           case "ghostH":
-            j.L.ghostH = rGhost(P, true);
+            j.L.ghostH = rGhost(P, true, ppr * 0.9);
             break;
           case "ghostD":
-            j.L.ghostD = rGhost(P, false);
+            j.L.ghostD = rGhost(P, false, ppr * 1.8);
             break;
           case "ring":
-            j.L.ring = rRing(P);
+            // shock rings are drawn as vector arcs each frame (razor edge at any size): just the colours here
+            j.L.ring = { soft: rgba(P.cool, 0.32), mid: rgba(P.inner, 0.5), edge: rgba(P.core, 0.95) };
             break;
         }
       }
@@ -941,15 +1114,32 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       blit(ctx, L.core, x, y, R, tm * 0.016, k * 0.95);
       ctx.globalCompositeOperation = "lighter";
       if (st.flare > 0.01) blit(ctx, L.halo, x, y, R * 0.45, 0, k * st.flare * 0.8);
-      // shock rings
+      // shock rings: a soft trailing band and a crisp one-device-pixel leading edge
+      var hair = 1.1 / devS;
       for (var i = 0; i < rings.length; i++) {
         var rg = rings[i],
           p = rg.age / rg.life,
           rr = R * (1.15 + rg.age * (1.5 + 1.3 * rg.str)),
           al = Math.pow(1 - p, 1.6) * 0.28 * rg.str * k;
         if (L.ring && al > 0.003) {
+          var bw = rr * 0.07;
           ctx.globalAlpha = Math.min(1, al);
-          ctx.drawImage(L.ring.c, x - rr, y - rr, rr * 2, rr * 2);
+          ctx.strokeStyle = L.ring.soft;
+          ctx.lineWidth = bw;
+          ctx.beginPath();
+          ctx.arc(x, y, rr - bw * 0.6, 0, TAU);
+          ctx.stroke();
+          ctx.strokeStyle = L.ring.mid;
+          ctx.lineWidth = Math.max(hair, rr * 0.012);
+          ctx.beginPath();
+          ctx.arc(x, y, rr - rr * 0.008, 0, TAU);
+          ctx.stroke();
+          ctx.globalAlpha = Math.min(1, al * 1.4);
+          ctx.strokeStyle = L.ring.edge;
+          ctx.lineWidth = hair;
+          ctx.beginPath();
+          ctx.arc(x, y, rr, 0, TAU);
+          ctx.stroke();
         }
       }
       // anamorphic streak
@@ -1002,8 +1192,9 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         vh = num(vh, 0);
         t = num(t, 0);
         if (vw < 2 || vh < 2) return;
+        devS = devScale(ctx, o.dpr);
         var G = geo(vw, vh, stage),
-          key = pxPerR(G.R0);
+          key = pxPerR(G.R0, devS);
         // (re)build caches: first set synchronously, later sets one layer per frame, then cross-fade
         if (!cur) {
           var j0 = newJob(stage, key);
@@ -1175,6 +1366,7 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         "uniform float uGlow;",
         "uniform vec4 uFlash;",
         "uniform vec3 uStar;",
+        "uniform float uSharp;",
         "vec2 fl(vec2 uv){return vec2(uv.x,1.0-uv.y);}",
         "float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}",
         "void main(){",
@@ -1207,6 +1399,9 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         "  vec3 base=texture2D(uSrc,fl(uv)).rgb;",
         "  vec3 bloom=texture2D(uB1,uv).rgb*1.25;",
         "#endif",
+        "  vec2 tx=1.0/uRes;",
+        "  vec3 nb=texture2D(uSrc,fl(uv+vec2(tx.x,0.0))).rgb+texture2D(uSrc,fl(uv-vec2(tx.x,0.0))).rgb+texture2D(uSrc,fl(uv+vec2(0.0,tx.y))).rgb+texture2D(uSrc,fl(uv-vec2(0.0,tx.y))).rgb;",
+        "  base=clamp(base+(base-nb*0.25)*uSharp,0.0,1.0);",
         "  bloom=mix(bloom,bloom*vec3(1.15,0.92,0.72),uGlow*0.6);",
         "  vec3 b=bloom*uBloom;",
         "  vec3 col=1.0-(1.0-base)*(1.0-clamp(b,0.0,1.0));",
@@ -1381,7 +1576,7 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       P.bright = program(FS_BRIGHT, ["uSrc", "uTexel", "uTh", "uKnee"]);
       P.down = program(FS_DOWN, ["uTex", "uTexel"]);
       P.blur = program(FS_BLUR, ["uTex", "uDir"]);
-      var cu = ["uSrc", "uB1", "uB2", "uB3", "uRes", "uShock[0]", "uShockW[0]", "uBloom", "uHit", "uVig", "uGlow", "uFlash", "uStar"];
+      var cu = ["uSrc", "uB1", "uB2", "uB3", "uRes", "uShock[0]", "uShockW[0]", "uBloom", "uHit", "uVig", "uGlow", "uFlash", "uStar", "uSharp"];
       P.compHi = program(fsComposite(true), cu);
       P.compLo = program(fsComposite(false), cu);
       srcTex = mkTex(0, 0);
@@ -1406,14 +1601,18 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       try {
         var r = src.getBoundingClientRect(),
           dpr = num(W.devicePixelRatio, 1),
-          cap = isPhone() ? 1.5 : 2,
+          cap = isPhone() ? 1.5 : 4,
           k = Math.min(dpr, cap);
         cssW = Math.max(1, r.width || src.clientWidth || W.innerWidth || 1);
         cssH = Math.max(1, r.height || src.clientHeight || W.innerHeight || 1);
         var bw = Math.max(1, Math.round(cssW * k)),
           bh = Math.max(1, Math.round(cssH * k));
         // no point exceeding the source canvas resolution
-        if (src.width > 0 && bw > src.width) {
+        // desktop/tablet: post buffer = source canvas exactly (1:1 texels, no resample blur)
+        if (!isPhone() && src.width > 0 && src.height > 0) {
+          bw = src.width;
+          bh = src.height;
+        } else if (src.width > 0 && bw > src.width) {
           bh = Math.max(1, Math.round((bh * src.width) / bw));
           bw = src.width;
         }
@@ -1615,7 +1814,7 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       dt = clamp(num(dt, 0.016), 0, 0.1);
       try {
         if (!src.width || !src.height) return;
-        if (W.innerWidth !== lastInnerW || W.innerHeight !== lastInnerH || num(W.devicePixelRatio, 1) !== lastDpr) resize();
+        if (W.innerWidth !== lastInnerW || W.innerHeight !== lastInnerH || num(W.devicePixelRatio, 1) !== lastDpr || (!isPhone() && (src.width !== bufW || src.height !== bufH))) resize();
         if (builtTier !== tier) buildTargets();
         if (!T.a1) return;
         // decay transient state
@@ -1664,7 +1863,7 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         pass(P.bright, T.a1);
         bindTex(0, srcTex, bp.uSrc);
         gl.uniform2f(bp.uTexel, blk / srcW, blk / srcH);
-        gl.uniform1f(bp.uTh, high ? 0.6 : 0.64);
+        gl.uniform1f(bp.uTh, high ? 0.72 : 0.75);
         gl.uniform1f(bp.uKnee, 0.18);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         // 3) blur chain (mip-like)
@@ -1688,9 +1887,10 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         gl.uniform2f(u.uRes, bufW, bufH);
         gl.uniform4fv(u["uShock[0]"], shockArr);
         gl.uniform1fv(u["uShockW[0]"], shockWArr);
-        gl.uniform1f(u.uBloom, high ? 0.95 : 0.85);
+        gl.uniform1f(u.uBloom, high ? 0.72 : 0.66);
+        gl.uniform1f(u.uSharp, bufW === srcW && bufH === srcH ? (high ? 0.32 : 0.24) : 0.12);
         gl.uniform1f(u.uHit, high && !reduced ? Math.min(1.6, hitV) : 0);
-        gl.uniform1f(u.uVig, high ? 0.3 : 0.22);
+        gl.uniform1f(u.uVig, high ? 0.24 : 0.18);
         gl.uniform1f(u.uGlow, glow);
         gl.uniform4f(u.uFlash, flashC[0], flashC[1], flashC[2], Math.min(0.6, flashA));
         var a = W.SNSky && SNSky.anchor ? SNSky.anchor() : null;
@@ -13074,6 +13274,25 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
   function We(e, o, s = 1) {
     ((e.lineWidth = s), (e.strokeStyle = o), e.stroke());
   }
+  // [art] crisp sprite helpers. A tight two-step rim glow replaces the old wide shadowBlur halos (they read as
+  // blur on big monitors); a clipped offset stroke gives a hard bevel lit from the top-left.
+  function Ax_glow(e, o, s, r = 1) {
+    (e.save(), o(e), (e.strokeStyle = s), (e.globalAlpha = 0.14), (e.lineWidth = 5 * r), e.stroke());
+    ((e.globalAlpha = 0.32), (e.lineWidth = 2.6 * r), e.stroke(), e.restore());
+  }
+  function Ax_bevel(e, o, s, r, f = 0.8, i = f) {
+    (e.save(), o(e), e.clip(), (e.lineWidth = f * 2));
+    (e.save(), e.translate(i, f), o(e), (e.strokeStyle = s), e.stroke(), e.restore());
+    (e.save(), e.translate(-i, -f), o(e), (e.strokeStyle = r), e.stroke(), e.restore(), e.restore());
+  }
+  function Ax_spec(e, o, s, r, f, i = 0, h = 0.9) {
+    (e.save(), (e.globalAlpha = h), (e.fillStyle = "#ffffff"), e.beginPath(), e.ellipse(o, s, r, f, i, 0, V), e.fill(), e.restore());
+  }
+  function Ax_light(e, o, s, r, f, i = "#ffffff") {
+    // small emissive light: a hard-edged halo disc and a bright core (no blur)
+    (e.beginPath(), e.arc(o, s, r * 2.2, 0, V), (e.fillStyle = K(e, o, s, r * 0.6, r * 2.2, [[0, f], [1, "rgba(0,0,0,0)"]])), e.fill());
+    (e.beginPath(), e.arc(o, s, r, 0, V), (e.fillStyle = i), e.fill());
+  }
   function Qn(e, o) {
     let s = rt([
         [0, -13],
@@ -13088,149 +13307,342 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         [4, -15],
         [6, 2],
         [4, 19],
-      ]);
-    (e.save(),
-      (e.shadowColor = O.player),
-      (e.shadowBlur = 9 * o),
-      z(e, s),
-      (e.fillStyle = O.playerDeep),
-      e.fill(),
-      e.restore(),
-      z(e, s),
-      (e.fillStyle = ue(e, 0, -12, 0, 19, [
-        [0, "#d8f7ff"],
-        [0.55, "#7fd3ec"],
-        [1, "#2a7fa3"],
+      ]),
+      f = (h) => z(h, s),
+      i = (h) => z(h, r);
+    (Ax_glow(e, f, O.player), Ax_glow(e, i, O.player, 0.8));
+    // wings: polished alloy lit from the top-left, lower facet in shade
+    (f(e),
+      (e.fillStyle = ue(e, -21, -13, 21, 20, [
+        [0, "#f2feff"],
+        [0.35, "#b4eefc"],
+        [0.7, "#6cc8e6"],
+        [1, "#3487ab"],
       ])),
       e.fill(),
-      We(e, "#06202c", 1.2),
-      (e.strokeStyle = O.player),
-      (e.lineWidth = 1.6));
-    for (let f of [1, -1]) (e.beginPath(), e.moveTo(f * 7, 4), e.lineTo(f * 19, 13.5), e.stroke());
-    (z(e, r),
+      e.save(),
+      f(e),
+      e.clip());
+    for (let h of [1, -1])
+      (z(e, [
+        [h * 6, 4.5],
+        [h * 23, 13.6],
+        [h * 23, 22],
+        [h * 3, 23],
+      ]),
+        (e.fillStyle = h > 0 ? "rgba(3,40,64,0.34)" : "rgba(3,40,64,0.2)"),
+        e.fill());
+    (e.lineWidth = 0.6);
+    for (let h of [1, -1])
+      for (let [n, y, p, w] of [
+        [11.5, 4.8, 11, 15.6],
+        [16.5, 9, 16.5, 17.6],
+      ])
+        ((e.strokeStyle = "rgba(4,26,40,0.6)"),
+          e.beginPath(),
+          e.moveTo(h * n, y),
+          e.lineTo(h * p, w),
+          e.stroke(),
+          (e.strokeStyle = "rgba(225,250,255,0.35)"),
+          e.beginPath(),
+          e.moveTo(h * n + 0.6, y + 0.3),
+          e.lineTo(h * p + 0.6, w),
+          e.stroke());
+    (e.restore(), Ax_bevel(e, f, "rgba(255,255,255,0.55)", "rgba(2,22,34,0.45)", 0.6), f(e), We(e, "#03141e", 1.1));
+    // leading-edge emissive strips
+    for (let h of [1, -1])
+      ((e.strokeStyle = O.player),
+        (e.lineWidth = 1.5),
+        e.beginPath(),
+        e.moveTo(h * 7, 4),
+        e.lineTo(h * 19, 13.5),
+        e.stroke(),
+        (e.strokeStyle = "#f2feff"),
+        (e.lineWidth = 0.5),
+        e.beginPath(),
+        e.moveTo(h * 8, 4.8),
+        e.lineTo(h * 18, 12.8),
+        e.stroke());
+    // root intakes
+    for (let h of [1, -1])
+      (z(e, [
+        [h * 5.6, 5],
+        [h * 9, 7.6],
+        [h * 8.6, 10.6],
+        [h * 5.4, 9.4],
+      ]),
+        (e.fillStyle = "#082230"),
+        e.fill(),
+        (e.strokeStyle = "rgba(190,240,255,0.5)"),
+        (e.lineWidth = 0.4),
+        e.stroke());
+    // wingtip pods + nav lights
+    for (let h of [1, -1])
+      (e.beginPath(),
+        e.roundRect ? e.roundRect(h * 20.5 - 1.6, 9.5, 3.2, 9.5, 1.4) : e.rect(h * 20.5 - 1.6, 9.5, 3.2, 9.5),
+        (e.fillStyle = ue(e, h * 20.5 - 1.6, 0, h * 20.5 + 1.6, 0, [
+          [0, "#dff7ff"],
+          [1, "#3d7f9c"],
+        ])),
+        e.fill(),
+        We(e, "#03141e", 0.8),
+        Ax_light(e, h * 20.5, 16, 1.4, "rgba(150,250,255,0.75)"));
+    // fuselage
+    (i(e),
       (e.fillStyle = ue(e, -6, 0, 6, 0, [
-        [0, "#bfe6f3"],
-        [0.45, "#ffffff"],
-        [1, "#a9d6e8"],
+        [0, "#ffffff"],
+        [0.32, "#e9f8fd"],
+        [0.68, "#a3d3e6"],
+        [1, "#4a86a2"],
       ])),
       e.fill(),
-      We(e, "#06202c", 1.1),
+      e.save(),
+      i(e),
+      e.clip(),
+      (e.fillStyle = ue(e, 0, -25, 0, 19, [
+        [0, "rgba(10,40,60,0)"],
+        [0.55, "rgba(10,40,60,0.06)"],
+        [1, "rgba(10,40,60,0.38)"],
+      ])),
+      e.fillRect(-7, -26, 14, 46),
+      (e.strokeStyle = "rgba(8,36,52,0.55)"),
+      (e.lineWidth = 0.55),
       e.beginPath(),
-      e.ellipse(0, -8, 2.6, 6.5, 0, 0, V),
-      (e.fillStyle = ue(e, 0, -14, 0, -2, [
-        [0, "#e6ffff"],
-        [0.4, O.player],
-        [1, "#0a3d5c"],
+      e.moveTo(-3.6, -16.5),
+      e.quadraticCurveTo(0, -15.2, 3.6, -16.5),
+      e.moveTo(-5.4, 3.5),
+      e.quadraticCurveTo(0, 5, 5.4, 3.5),
+      e.moveTo(-4.6, 12),
+      e.lineTo(4.6, 12),
+      e.stroke(),
+      (e.strokeStyle = "rgba(255,255,255,0.85)"),
+      (e.lineWidth = 0.7),
+      e.beginPath(),
+      e.moveTo(-1.4, -21),
+      e.lineTo(-2.6, 11),
+      e.stroke(),
+      e.restore(),
+      i(e),
+      We(e, "#03141e", 1.1));
+    // canopy: dark glass, cyan reflection, hard glints
+    (e.beginPath(),
+      e.ellipse(0, -8, 2.8, 6.6, 0, 0, V),
+      (e.fillStyle = ue(e, 0, -14.6, 0, -1.4, [
+        [0, "#c8f8ff"],
+        [0.22, "#3cc4ec"],
+        [0.62, "#0b3d5c"],
+        [1, "#04182a"],
       ])),
       e.fill(),
-      (e.fillStyle = "#ffffff"));
-    for (let f of [1, -1]) (e.beginPath(), e.arc(f * 20.5, 16, 1.6, 0, V), e.fill());
-    ((e.fillStyle = "#0b3346"), e.fillRect(-3.5, 17, 7, 3));
+      We(e, "#03141e", 0.9),
+      Ax_spec(e, -1, -10.6, 0.75, 2.3, 0.08, 0.95),
+      Ax_spec(e, 0.9, -4.2, 0.45, 0.9, 0, 0.55));
+    // engine nozzle with a hot inner ring
+    (z(e, [
+      [-4.2, 16.4],
+      [4.2, 16.4],
+      [3.3, 21],
+      [-3.3, 21],
+    ]),
+      (e.fillStyle = ue(e, -4.2, 0, 4.2, 0, [
+        [0, "#56636f"],
+        [0.38, "#c3ced8"],
+        [1, "#252d36"],
+      ])),
+      e.fill(),
+      We(e, "#03141e", 0.8),
+      e.beginPath(),
+      e.ellipse(0, 20.5, 2.7, 0.95, 0, 0, V),
+      (e.fillStyle = "#d8fdff"),
+      e.fill());
   }
   function Jn(e, o) {
-    (e.save(), (e.shadowColor = O.drone), (e.shadowBlur = 6 * o));
-    for (let s of [1, -1])
-      (z(e, [
-        [s * 8, -7],
-        [s * 16, -3],
-        [s * 15, 6],
-        [s * 8, 4],
-      ]),
-        (e.fillStyle = "#18a983"),
-        e.fill());
-    e.restore();
-    for (let s of [1, -1])
-      (z(e, [
-        [s * 8, -7],
-        [s * 16, -3],
-        [s * 15, 6],
-        [s * 8, 4],
-      ]),
-        We(e, "#03231c", 1),
-        z(e, [
-          [s * 3, 7],
-          [s * 6.5, 14],
-          [s * 7.5, 6],
-        ]),
-        (e.fillStyle = "#8affd9"),
+    let s = (n) => [
+        [n * 8, -7],
+        [n * 16, -3],
+        [n * 15, 6],
+        [n * 8, 4],
+      ],
+      r = (n) => [
+        [n * 3, 7],
+        [n * 6.5, 14],
+        [n * 7.5, 6],
+      ],
+      f = (n) => (n.beginPath(), n.arc(0, -1, 10.5, 0, V));
+    for (let n of [1, -1]) (Ax_glow(e, (y) => z(y, s(n)), O.drone, 0.8), Ax_glow(e, (y) => z(y, r(n)), O.drone, 0.6));
+    Ax_glow(e, f, O.drone, 0.8);
+    for (let n of [1, -1]) {
+      let [y, p, w] = n < 0 ? ["#9affdf", "#22bf91", "#0b5a46"] : ["#5ee6bb", "#16a07b", "#073f31"];
+      (z(e, s(n)),
+        (e.fillStyle = ue(e, n * 8, -7, n * 16, 6, [
+          [0, y],
+          [0.5, p],
+          [1, w],
+        ])),
         e.fill(),
-        We(e, "#03231c", 0.8));
-    (e.beginPath(),
-      e.arc(0, -1, 10.5, 0, V),
-      (e.fillStyle = K(e, -3, -5, 1, 12, [
-        [0, "#9fffe0"],
-        [0.45, O.drone],
-        [1, O.droneDark],
-      ])),
+        Ax_bevel(e, (h) => z(h, s(n)), "rgba(230,255,245,0.5)", "rgba(0,30,22,0.45)", 0.5),
+        z(e, s(n)),
+        We(e, "#02201a", 1),
+        (e.strokeStyle = "rgba(2,40,30,0.7)"),
+        (e.lineWidth = 0.6),
+        e.beginPath(),
+        e.moveTo(n * 11.5, -5.3),
+        e.lineTo(n * 11.2, 4.9),
+        e.stroke(),
+        Ax_light(e, n * 14.6, 1.4, 0.8, "rgba(184,255,106,0.6)", "#f0ffd8"),
+        z(e, r(n)),
+        (e.fillStyle = ue(e, 0, 6, 0, 14, [
+          [0, "#c4ffe9"],
+          [1, "#2fbf95"],
+        ])),
+        e.fill(),
+        We(e, "#02201a", 0.8));
+    }
+    // hull sphere, lit from the top-left
+    (f(e),
+      (e.fillStyle = K(
+        e,
+        -4.2,
+        -6.2,
+        0.6,
+        12,
+        [
+          [0, "#effff8"],
+          [0.16, "#a6ffe3"],
+          [0.5, O.drone],
+          [0.82, O.droneDark],
+          [1, "#05322a"],
+        ],
+        0,
+        -1,
+      )),
       e.fill(),
-      We(e, "#03231c", 1.2),
-      e.beginPath(),
-      e.arc(0, -1, 7, Math.PI * 1.1, Math.PI * 1.9),
-      (e.strokeStyle = "rgba(220,255,240,0.7)"),
-      (e.lineWidth = 1.4),
-      e.stroke(),
       e.save(),
-      (e.shadowColor = O.droneEye),
-      (e.shadowBlur = 6 * o),
+      f(e),
+      e.clip(),
+      (e.fillStyle = "rgba(2,44,34,0.55)"),
+      e.fillRect(-12, 1.2, 24, 2.6),
+      (e.strokeStyle = "rgba(210,255,240,0.4)"),
+      (e.lineWidth = 0.5),
       e.beginPath(),
-      e.arc(0, 3, 4, 0, V),
-      (e.fillStyle = K(e, 0, 3, 0, 4, [
+      e.moveTo(-12, 1.2),
+      e.lineTo(12, 1.2),
+      e.stroke(),
+      (e.fillStyle = "rgba(220,255,240,0.8)"));
+    for (let n = -8; n <= 8; n += 4) (e.beginPath(), e.arc(n, 2.5, 0.5, 0, V), e.fill());
+    (e.restore(),
+      Ax_bevel(e, f, "rgba(225,255,245,0.55)", "rgba(0,30,24,0.5)", 0.7),
+      f(e),
+      We(e, "#02201a", 1.2),
+      Ax_spec(e, -4.2, -6.4, 3, 1.4, -0.62, 0.92),
+      Ax_spec(e, -0.6, -8.9, 0.8, 0.6, 0, 0.7));
+    // eye: dark socket, emissive iris with a crisp rim, hard glint
+    (e.beginPath(),
+      e.arc(0, 3, 5.3, 0, V),
+      (e.fillStyle = "#032119"),
+      e.fill(),
+      e.beginPath(),
+      e.arc(0, 3, 4.2, 0, V),
+      (e.fillStyle = K(e, 0, 3, 0, 4.2, [
         [0, "#ffffff"],
-        [0.35, O.droneEye],
+        [0.3, "#f2ffcf"],
+        [0.62, O.droneEye],
         [1, "#119955"],
       ])),
       e.fill(),
-      e.restore());
+      (e.strokeStyle = "rgba(214,255,150,0.9)"),
+      (e.lineWidth = 0.6),
+      e.stroke(),
+      Ax_spec(e, -1.4, 1.6, 0.95, 0.8, 0, 0.95));
   }
   function ea(e, o) {
     let s = rt([
-      [0, 19],
-      [6, 5],
-      [18, -11],
-      [17, -16],
-      [6, -9],
-      [0, -14],
-    ]);
-    (e.save(),
-      (e.shadowColor = O.diver),
-      (e.shadowBlur = 7 * o),
-      z(e, s),
-      (e.fillStyle = O.diver),
-      e.fill(),
-      e.restore(),
-      z(e, s),
+        [0, 19],
+        [6, 5],
+        [18, -11],
+        [17, -16],
+        [6, -9],
+        [0, -14],
+      ]),
+      r = (f) => z(f, s);
+    (Ax_glow(e, r, O.diver, 0.9),
+      r(e),
       (e.fillStyle = ue(e, 0, -16, 0, 19, [
-        [0, "#b85a00"],
-        [0.45, O.diver],
-        [1, "#ffe3a3"],
+        [0, "#c65c00"],
+        [0.42, O.diver],
+        [1, "#ffe6ad"],
       ])),
       e.fill(),
-      We(e, "#2e1300", 1.2),
-      (e.strokeStyle = "#ffe9b8"),
-      (e.lineWidth = 1.2));
-    for (let r of [1, -1]) (e.beginPath(), e.moveTo(r * 4, 4), e.lineTo(r * 16, -12), e.stroke());
+      e.save(),
+      r(e),
+      e.clip(),
+      (e.fillStyle = "rgba(90,30,0,0.2)"),
+      e.fillRect(0, -20, 20, 42));
+    // back facets (behind the wing ridges) sit in shade
+    for (let f of [1, -1])
+      (z(e, [
+        [f * 4, 4],
+        [f * 16, -12],
+        [f * 18, -18],
+        [0, -18],
+      ]),
+        (e.fillStyle = "rgba(80,26,0,0.15)"),
+        e.fill());
+    (e.restore(), Ax_bevel(e, r, "rgba(255,244,214,0.6)", "rgba(46,19,0,0.5)", 0.6), r(e), We(e, "#2a1100", 1.2));
+    // embossed wing ridges
+    for (let f of [1, -1])
+      ((e.strokeStyle = "rgba(60,20,0,0.55)"),
+        (e.lineWidth = 0.7),
+        e.beginPath(),
+        e.moveTo(f * 4, 4.8),
+        e.lineTo(f * 16, -11.2),
+        e.stroke(),
+        (e.strokeStyle = "#fff1cf"),
+        (e.lineWidth = 0.9),
+        e.beginPath(),
+        e.moveTo(f * 4, 3.9),
+        e.lineTo(f * 16, -12.1),
+        e.stroke(),
+        Ax_light(e, f * 17.2, -13.6, 0.75, "rgba(255,190,90,0.6)", "#fff6d8"));
+    // keel with an emissive seam
     (z(e, [
       [0, 15],
       [3, 2],
       [0, -10],
       [-3, 2],
     ]),
-      (e.fillStyle = "#4a1f00"),
+      (e.fillStyle = ue(e, -3, 0, 3, 0, [
+        [0, "#6a2e00"],
+        [1, "#2e1100"],
+      ])),
       e.fill(),
+      We(e, "#2a1100", 0.7),
       e.beginPath(),
       e.moveTo(0, 13),
       e.lineTo(0, -7),
-      (e.strokeStyle = "#ffd27a"),
+      (e.strokeStyle = "#ffd88a"),
       (e.lineWidth = 1),
       e.stroke(),
-      e.save(),
-      (e.shadowColor = "#ff7a00"),
-      (e.shadowBlur = 6 * o),
       e.beginPath(),
-      e.arc(0, -12, 2.4, 0, V),
-      (e.fillStyle = "#fff1c0"),
+      e.moveTo(0, 9),
+      e.lineTo(0, -3),
+      (e.strokeStyle = "#ffffff"),
+      (e.lineWidth = 0.4),
+      e.stroke(),
+      (e.strokeStyle = "rgba(255,255,255,0.75)"),
+      (e.lineWidth = 0.7),
+      e.beginPath(),
+      e.moveTo(-1.2, 15.6),
+      e.lineTo(-5, 6.2),
+      e.stroke());
+    // thruster at the back: dark bell, white-hot core
+    (e.beginPath(),
+      e.ellipse(0, -12.2, 3.4, 2.3, 0, 0, V),
+      (e.fillStyle = "#331400"),
       e.fill(),
-      e.restore());
+      We(e, "#1a0900", 0.7),
+      Ax_light(e, 0, -12.2, 1.9, "rgba(255,140,30,0.75)", "#fff1c0"),
+      Ax_spec(e, -0.6, -12.8, 0.7, 0.5, 0, 0.95));
   }
   function ds(e, o = Math.PI / 6) {
     let s = [];
@@ -13241,47 +13653,105 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
     return s;
   }
   function ta(e, o) {
-    let s = [Math.PI / 2, Math.PI / 2 + V / 3, Math.PI / 2 - V / 3];
-    (e.save(),
-      (e.shadowColor = O.warden),
-      (e.shadowBlur = 7 * o),
-      (e.strokeStyle = "#e4d2ff"),
-      (e.lineWidth = 2.6));
-    for (let r of s)
-      (e.beginPath(), e.moveTo(0, 0), e.lineTo(Math.cos(r) * 19, Math.sin(r) * 19), e.stroke());
-    (z(e, ds(15)),
-      (e.fillStyle = O.warden),
-      e.fill(),
-      e.restore(),
-      z(e, ds(15)),
-      (e.fillStyle = ue(e, 0, -15, 0, 15, [
-        [0, "#dcc6ff"],
+    let s = [Math.PI / 2, Math.PI / 2 + V / 3, Math.PI / 2 - V / 3],
+      r = ds(15),
+      f = ds(9.5),
+      i = (n) => z(n, r);
+    for (let n of s)
+      Ax_glow(e, (y) => (y.beginPath(), y.moveTo(0, 0), y.lineTo(Math.cos(n) * 19, Math.sin(n) * 19)), O.warden, 0.9);
+    Ax_glow(e, i, O.warden, 0.9);
+    // spokes: dark core rod, lit edge
+    for (let n of s) {
+      let y = Math.cos(n) * 19,
+        p = Math.sin(n) * 19;
+      ((e.strokeStyle = "#1a0a33"),
+        (e.lineWidth = 3.4),
+        e.beginPath(),
+        e.moveTo(0, 0),
+        e.lineTo(y, p),
+        e.stroke(),
+        (e.strokeStyle = "#c9b3f5"),
+        (e.lineWidth = 2),
+        e.stroke(),
+        (e.strokeStyle = "rgba(255,255,255,0.75)"),
+        (e.lineWidth = 0.5),
+        e.beginPath(),
+        e.moveTo(-0.5, -0.5),
+        e.lineTo(y - 0.5, p - 0.5),
+        e.stroke());
+    }
+    (i(e),
+      (e.fillStyle = ue(e, -8, -15, 8, 15, [
+        [0, "#e6d6ff"],
         [0.5, O.warden],
-        [1, "#4a1f9a"],
+        [1, "#3f1888"],
+      ])),
+      e.fill());
+    // bevelled hex: each facet shaded by how it faces the top-left light
+    for (let n = 0; n < 6; n++) {
+      let y = r[n],
+        p = r[(n + 1) % 6],
+        w = (y[0] + p[0]) / 2,
+        k = (y[1] + p[1]) / 2,
+        T = Math.hypot(w, k),
+        S = (w / T) * -0.6 + (k / T) * -0.8;
+      (z(e, [y, p, f[(n + 1) % 6], f[n]]),
+        (e.fillStyle = S > 0 ? `rgba(255,248,255,${(S * 0.42).toFixed(3)})` : `rgba(14,4,32,${(-S * 0.5).toFixed(3)})`),
+        e.fill());
+    }
+    (e.strokeStyle = "rgba(20,7,40,0.5)"), (e.lineWidth = 0.5), e.beginPath();
+    for (let n = 0; n < 6; n++) (e.moveTo(r[n][0], r[n][1]), e.lineTo(f[n][0], f[n][1]));
+    (e.stroke(),
+      i(e),
+      We(e, "#12061f", 1.3),
+      z(e, f),
+      (e.fillStyle = K(e, -2, -3, 0.5, 10, [
+        [0, "#4a2690"],
+        [1, O.wardenDark],
       ])),
       e.fill(),
-      We(e, "#140726", 1.3),
-      z(e, ds(9.5)),
-      (e.fillStyle = O.wardenDark),
-      e.fill(),
-      We(e, "#e4d2ff", 1));
-    for (let r of s) {
-      let f = Math.cos(r) * 19,
-        i = Math.sin(r) * 19;
-      (e.beginPath(), e.arc(f, i, 2.6, 0, V), (e.fillStyle = "#f3eaff"), e.fill(), We(e, "#140726", 0.8));
+      We(e, "#d9c2ff", 0.9));
+    // spoke nodes: small lit spheres
+    for (let n of s) {
+      let y = Math.cos(n) * 19,
+        p = Math.sin(n) * 19;
+      (e.beginPath(),
+        e.arc(y, p, 2.8, 0, V),
+        (e.fillStyle = K(e, y - 1, p - 1, 0.2, 3.2, [
+          [0, "#ffffff"],
+          [0.4, "#e6daff"],
+          [1, "#7146c8"],
+        ])),
+        e.fill(),
+        We(e, "#12061f", 0.8),
+        Ax_spec(e, y - 0.9, p - 1, 0.7, 0.5, 0, 0.95));
     }
-    (e.save(),
-      (e.shadowColor = "#d9c2ff"),
-      (e.shadowBlur = 8 * o),
+    // emissive core crystal with a crisp four-point sparkle
+    (e.beginPath(),
+      e.arc(0, 0, 5.6, 0, V),
+      (e.strokeStyle = "rgba(217,194,255,0.6)"),
+      (e.lineWidth = 0.8),
+      e.stroke(),
       e.beginPath(),
-      e.arc(0, 0, 5, 0, V),
-      (e.fillStyle = K(e, 0, 0, 0, 5, [
+      e.arc(0, 0, 4.8, 0, V),
+      (e.fillStyle = K(e, 0, 0, 0, 4.8, [
         [0, "#ffffff"],
-        [0.5, "#e0ccff"],
+        [0.45, "#e6d4ff"],
         [1, "#8a52ff"],
       ])),
       e.fill(),
-      e.restore());
+      z(e, [
+        [0, -4.2],
+        [0.7, -0.7],
+        [4.2, 0],
+        [0.7, 0.7],
+        [0, 4.2],
+        [-0.7, 0.7],
+        [-4.2, 0],
+        [-0.7, -0.7],
+      ]),
+      (e.fillStyle = "#ffffff"),
+      e.fill());
   }
   var Hs = rt([
     [0, -26],
@@ -13291,80 +13761,129 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
     [10, 8],
   ]);
   function sa(e, o, s) {
-    (e.save(),
-      (e.shadowColor = O.breacher),
-      (e.shadowBlur = 7 * o),
-      z(e, Hs),
-      (e.fillStyle = O.breacherDark),
-      e.fill(),
-      e.restore());
-    for (let i of [1, -1])
-      ((e.fillStyle = "#3a0c0c"),
-        e.fillRect(i * 11 - 4, -30, 8, 5),
-        e.save(),
-        (e.shadowColor = "#ff8a2a"),
-        (e.shadowBlur = 5 * o),
-        (e.fillStyle = "#ffb25a"),
-        e.fillRect(i * 11 - 2.5, -31, 5, 2),
-        e.restore());
-    (z(e, Hs),
+    let r = (h) => z(h, Hs);
+    Ax_glow(e, r, O.breacher, 0.9);
+    // exhaust stacks
+    for (let h of [1, -1])
+      ((e.fillStyle = ue(e, h * 11 - 4, 0, h * 11 + 4, 0, [
+        [0, "#6a1c1c"],
+        [1, "#260404"],
+      ])),
+        e.fillRect(h * 11 - 4, -30.5, 8, 5.5),
+        (e.strokeStyle = "#1a0202"),
+        (e.lineWidth = 0.8),
+        e.strokeRect(h * 11 - 4, -30.5, 8, 5.5),
+        (e.fillStyle = "rgba(255,140,40,0.35)"),
+        e.fillRect(h * 11 - 3.6, -32.6, 7.2, 3.4),
+        (e.fillStyle = "#ffd08a"),
+        e.fillRect(h * 11 - 2.6, -31.6, 5.2, 1.6),
+        (e.fillStyle = "#fff6e0"),
+        e.fillRect(h * 11 - 1.6, -31.2, 3.2, 0.7));
+    (r(e),
       (e.fillStyle = ue(e, 0, -26, 0, 8, [
-        [0, "#8a1414"],
+        [0, "#8e1616"],
         [0.35, O.breacher],
         [1, "#ff8a7a"],
       ])),
       e.fill(),
-      We(e, "#260303", 1.4),
-      (e.strokeStyle = "rgba(40,0,0,0.75)"),
-      (e.lineWidth = 1.2),
+      e.save(),
+      r(e),
+      e.clip(),
+      (e.fillStyle = "rgba(255,210,200,0.12)"),
+      e.fillRect(-24, -28, 18, 40),
+      (e.fillStyle = "rgba(50,0,0,0.22)"),
+      e.fillRect(6, -28, 18, 40),
+      // hazard band along the lower edge
+      (e.fillStyle = "#1c0505"),
+      e.fillRect(-20, 2.6, 40, 4.4),
       e.beginPath(),
-      e.moveTo(-18, -14),
-      e.lineTo(18, -14),
-      e.moveTo(-14, -3),
-      e.lineTo(14, -3),
-      e.moveTo(-6, -26),
-      e.lineTo(-6, 8),
-      e.moveTo(6, -26),
-      e.lineTo(6, 8),
-      e.stroke(),
-      (e.fillStyle = "#ffd0c8"));
-    for (let [i, h] of [
+      e.rect(-20, 2.6, 40, 4.4),
+      e.clip(),
+      (e.fillStyle = "#ffc23a"));
+    for (let h = -22; h < 22; h += 4.4)
+      (z(e, [
+        [h, 7],
+        [h + 2.2, 7],
+        [h + 4.4, 2.6],
+        [h + 2.2, 2.6],
+      ]),
+        e.fill());
+    (e.restore(),
+      Ax_bevel(e, r, "rgba(255,200,190,0.55)", "rgba(40,0,0,0.6)", 0.9),
+      r(e),
+      We(e, "#240303", 1.4));
+    // embossed armour seams
+    let f = [
+      [-18, -14, 18, -14],
+      [-14, -3, 14, -3],
+      [-6, -26, -6, 2.6],
+      [6, -26, 6, 2.6],
+    ];
+    ((e.strokeStyle = "rgba(255,170,160,0.4)"), (e.lineWidth = 0.6), e.beginPath());
+    for (let [h, n, y, p] of f) (e.moveTo(h + 0.8, n + 0.8), e.lineTo(y + 0.8, p + 0.8));
+    (e.stroke(), (e.strokeStyle = "rgba(40,0,0,0.85)"), (e.lineWidth = 1.1), e.beginPath());
+    for (let [h, n, y, p] of f) (e.moveTo(h, n), e.lineTo(y, p));
+    e.stroke();
+    for (let [h, n] of [
       [-15, -20],
       [15, -20],
       [-12, -8],
       [12, -8],
+      [0, -20],
+      [0, -8],
     ])
-      (e.beginPath(), e.arc(i, h, 1.1, 0, V), e.fill());
-    let r = [
-      [-10, 6],
-      [10, 6],
+      (e.beginPath(),
+        e.arc(h, n, 1.15, 0, V),
+        (e.fillStyle = "#3a0505"),
+        e.fill(),
+        e.beginPath(),
+        e.arc(h - 0.3, n - 0.3, 0.6, 0, V),
+        (e.fillStyle = "#ffd6cc"),
+        e.fill());
+    // drill collar
+    (e.beginPath(),
+      e.roundRect ? e.roundRect(-11.5, 4.6, 23, 3.8, 1.2) : e.rect(-11.5, 4.6, 23, 3.8),
+      (e.fillStyle = ue(e, -11.5, 0, 11.5, 0, [
+        [0, "#8a8ea0"],
+        [0.3, "#f2f4fa"],
+        [1, "#3a3c48"],
+      ])),
+      e.fill(),
+      We(e, "#16161e", 0.9));
+    let i = [
+      [-10, 7.5],
+      [10, 7.5],
       [0, 27],
     ];
-    (z(e, r),
+    (z(e, i),
       (e.fillStyle = ue(e, -10, 0, 10, 0, [
-        [0, "#55586a"],
-        [0.4, "#eef0f8"],
-        [1, "#4a4c5a"],
+        [0, "#5c6072"],
+        [0.32, "#f4f6fc"],
+        [0.55, "#b8bccc"],
+        [1, "#3a3c4a"],
       ])),
       e.fill(),
       e.save(),
-      z(e, r),
-      e.clip(),
-      (e.strokeStyle = "rgba(25,25,35,0.85)"),
-      (e.lineWidth = 1.6));
-    let f = (s / 4) * 5;
-    for (let i = 2 + f; i < 30; i += 5) (e.beginPath(), e.moveTo(-12, i), e.lineTo(12, i - 6), e.stroke());
+      z(e, i),
+      e.clip());
+    let h = (s / 4) * 5;
+    for (let n = 2 + h; n < 30; n += 5)
+      ((e.strokeStyle = "rgba(20,20,30,0.9)"),
+        (e.lineWidth = 1.5),
+        e.beginPath(),
+        e.moveTo(-12, n),
+        e.lineTo(12, n - 6),
+        e.stroke(),
+        (e.strokeStyle = "rgba(255,255,255,0.55)"),
+        (e.lineWidth = 0.5),
+        e.beginPath(),
+        e.moveTo(-12, n + 1.2),
+        e.lineTo(12, n - 4.8),
+        e.stroke());
     (e.restore(),
-      z(e, r),
-      We(e, "#16161e", 1.1),
-      e.save(),
-      (e.shadowColor = "#ff5a2a"),
-      (e.shadowBlur = 6 * o),
-      e.beginPath(),
-      e.arc(0, 25, 2, 0, V),
-      (e.fillStyle = "#ffd2a0"),
-      e.fill(),
-      e.restore());
+      z(e, i),
+      We(e, "#14141c", 1.1),
+      Ax_light(e, 0, 25.4, 1.4, "rgba(255,110,50,0.75)", "#ffe2c0"));
   }
   function qs(e, o) {
     return (s) => {
@@ -13375,15 +13894,24 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
           n = 2 + r() * o * 0.3;
         ((s.fillStyle = K(s, i, h, 0, n, [
           [0, "rgba(10,6,4,0.85)"],
+          [0.55, "rgba(10,6,4,0.55)"],
           [1, "rgba(10,6,4,0)"],
         ])),
           s.beginPath(),
           s.arc(i, h, n, 0, V),
           s.fill());
       }
-      s.fillStyle = "#ffb04a";
-      for (let f = 0; f < 4; f++)
-        (s.beginPath(), s.arc((r() - 0.5) * o, (r() - 0.5) * o, 0.9, 0, V), s.fill());
+      // hairline cracks and hot embers
+      ((s.strokeStyle = "rgba(8,4,4,0.9)"), (s.lineWidth = 0.7));
+      for (let f = 0; f < 3; f++) {
+        let i = (r() - 0.5) * o,
+          h = (r() - 0.5) * o,
+          n = r() * V;
+        (s.beginPath(), s.moveTo(i, h));
+        for (let y = 0; y < 3; y++) ((n += (r() - 0.5) * 1.6), (i += Math.cos(n) * o * 0.22), (h += Math.sin(n) * o * 0.22), s.lineTo(i, h));
+        s.stroke();
+      }
+      for (let f = 0; f < 4; f++) Ax_light(s, (r() - 0.5) * o, (r() - 0.5) * o, 0.75, "rgba(255,120,30,0.55)", "#ffd27a");
     };
   }
   function $s(e) {
@@ -13416,8 +13944,17 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
               [0.25, "rgba(140,250,255,0.9)"],
               [1, "rgba(40,160,255,0)"],
             ])),
-            (r.shadowColor = O.player),
-            (r.shadowBlur = 6 * e),
+            r.fill(),
+            // [art] crisp white-hot inner cone instead of a blurred halo
+            r.beginPath(),
+            r.moveTo(-2.2, 0),
+            r.quadraticCurveTo(0, 15, 2.2, 0),
+            r.closePath(),
+            (r.fillStyle = ue(r, 0, 0, 0, 12, [
+              [0, "rgba(255,255,255,1)"],
+              [0.6, "rgba(255,255,255,0.75)"],
+              [1, "rgba(140,250,255,0)"],
+            ])),
             r.fill());
         },
         8,
@@ -13437,8 +13974,17 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
               [0.25, "rgba(255,224,138,0.9)"],
               [1, "rgba(255,192,74,0)"],
             ])),
-            (r.shadowColor = O.player2),
-            (r.shadowBlur = 6 * e),
+            r.fill(),
+            // [art] crisp white-hot inner cone instead of a blurred halo
+            r.beginPath(),
+            r.moveTo(-2.2, 0),
+            r.quadraticCurveTo(0, 15, 2.2, 0),
+            r.closePath(),
+            (r.fillStyle = ue(r, 0, 0, 0, 12, [
+              [0, "rgba(255,255,255,1)"],
+              [0.6, "rgba(255,255,255,0.75)"],
+              [1, "rgba(255,224,138,0)"],
+            ])),
             r.fill());
         },
         8,
@@ -13521,13 +14067,23 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         (e.lineWidth = Math.max(0.6, T * 0.18)),
         e.beginPath(),
         e.arc(w, k, T, 0.1 * Math.PI, 0.9 * Math.PI),
+        e.stroke(),
+        (e.strokeStyle = "rgba(14,10,8,0.5)"),
+        (e.lineWidth = Math.max(0.5, T * 0.14)),
+        e.beginPath(),
+        e.arc(w, k, T * 0.86, 1.08 * Math.PI, 1.92 * Math.PI),
         e.stroke());
     }
     let h = Math.floor(s * 2.2);
     for (let n = 0; n < h; n++)
       ((e.fillStyle = r() < 0.5 ? "rgba(25,20,16,0.35)" : "rgba(175,160,145,0.25)"),
         e.fillRect((r() - 0.5) * s * 2, (r() - 0.5) * s * 2, 0.9, 0.9));
-    (e.restore(), lt(e, o), (e.lineWidth = 1.2), (e.strokeStyle = "rgba(16,12,10,0.95)"), e.stroke());
+    (e.restore(),
+      Ax_bevel(e, (n) => lt(n, o), "rgba(214,198,178,0.42)", "rgba(10,8,6,0.5)", Math.max(0.6, s * 0.035)),
+      lt(e, o),
+      (e.lineWidth = 1.2),
+      (e.strokeStyle = "rgba(12,9,7,0.95)"),
+      e.stroke());
   }
   function Us(e, o, s) {
     let r = [];
@@ -13614,11 +14170,14 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         o[s + "_glow"].push(
           te(C, C, e, (E) => {
             (E.save(),
-              (E.shadowColor = O.asteroidGlow),
-              (E.shadowBlur = 14 * e),
               lt(E, h),
-              (E.fillStyle = "#0f5f73"),
-              E.fill(),
+              (E.strokeStyle = O.asteroidGlow),
+              (E.globalAlpha = 0.14),
+              (E.lineWidth = 8),
+              E.stroke(),
+              (E.globalAlpha = 0.3),
+              (E.lineWidth = 4.4),
+              E.stroke(),
               E.restore(),
               zs(E, h, r, he(i + 2), e),
               E.save(),
@@ -13632,15 +14191,15 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
               ])),
               E.fillRect(-r, -r, r * 2, r * 2),
               (E.globalCompositeOperation = "source-over"),
-              (E.shadowColor = O.asteroidGlow),
-              (E.shadowBlur = 6 * e),
-              Ks(E, p, "#e8ffff", Math.max(1.2, r * 0.07)),
+              Ks(E, p, "rgba(63,246,255,0.4)", Math.max(2.6, r * 0.16)),
+              Ks(E, p, "#e8ffff", Math.max(1, r * 0.06)),
               E.restore(),
               lt(E, h),
               (E.lineWidth = 2),
               (E.strokeStyle = "#bfffff"),
-              (E.shadowColor = O.asteroidGlow),
-              (E.shadowBlur = 10 * e),
+              E.stroke(),
+              (E.lineWidth = 0.7),
+              (E.strokeStyle = "#ffffff"),
               E.stroke());
           }),
         );
@@ -13668,6 +14227,17 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
               [1, O.fragmentDark],
             ])),
             n.fill(),
+            (n.lineWidth = 0.8),
+            (n.strokeStyle = "rgba(220,205,185,0.55)"),
+            n.beginPath(),
+            n.moveTo(h[h.length - 1][0], h[h.length - 1][1]),
+            n.lineTo(h[0][0], h[0][1]),
+            n.lineTo(h[1][0], h[1][1]),
+            n.stroke(),
+            n.beginPath(),
+            n.moveTo(h[0][0], h[0][1]));
+          for (let y of h) n.lineTo(y[0], y[1]);
+          (n.closePath(),
             (n.lineWidth = 1),
             (n.strokeStyle = "#1e1814"),
             n.stroke(),
@@ -13693,12 +14263,15 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
           w = Math.ceil(i + 10);
         n.push(
           te(w * 2, w * 2, e, (k) => {
-            ((k.shadowColor = O.asteroidGlow),
-              (k.shadowBlur = 6 * e * Math.min(1, i / 30 + 0.3)),
-              (k.strokeStyle = "rgba(190,255,255,0.95)"),
-              (k.lineWidth = h));
-            for (let T = 0; T < 6; T++)
-              (k.beginPath(), k.arc(0, 0, i, p + (T * V) / 6, p + (T * V) / 6 + 0.55), k.stroke());
+            for (let [T, S] of [
+              [h * 3, "rgba(63,246,255,0.22)"],
+              [h, "rgba(190,255,255,0.95)"],
+              [h * 0.4, "#ffffff"],
+            ]) {
+              ((k.strokeStyle = S), (k.lineWidth = T));
+              for (let C = 0; C < 6; C++)
+                (k.beginPath(), k.arc(0, 0, i, p + (C * V) / 6, p + (C * V) / 6 + 0.55), k.stroke());
+            }
           }),
         );
       }
@@ -13738,8 +14311,9 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
     ((o.bullet_enemy = te(48, 48, e, (i) => {
       ((i.fillStyle = K(i, 0, 0, 0, 24, [
         [0, "rgba(255,70,130,1)"],
-        [0.38, "rgba(255,40,110,0.55)"],
-        [0.7, "rgba(255,30,90,0.16)"],
+        [0.4, "rgba(255,40,110,0.6)"],
+        [0.5, "rgba(255,30,90,0.22)"],
+        [0.66, "rgba(255,30,90,0.05)"],
         [1, "rgba(255,30,90,0)"],
       ])),
         i.beginPath(),
@@ -13765,51 +14339,66 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         (i.strokeStyle = "rgba(255,210,225,0.95)"),
         i.beginPath(),
         i.arc(0, 0, 9.6, 0, V),
-        i.stroke());
+        i.stroke(),
+        Ax_spec(i, -3.4, -3.6, 1.5, 0.9, -0.7, 0.9));
     })),
       (o.bullet_player = te(16, 34, e, (i) => {
-        ((i.fillStyle = K(i, 0, 0, 0, 16, [
-          [0, "rgba(120,250,255,0.6)"],
-          [1, "rgba(60,200,255,0)"],
-        ])),
-          i.save(),
-          i.scale(0.5, 1),
-          i.beginPath(),
-          i.arc(0, 0, 16, 0, V),
-          i.fill(),
-          i.restore(),
-          (i.shadowColor = O.bulletPlayer),
-          (i.shadowBlur = 5 * e),
-          (i.fillStyle = ue(i, 0, -9, 0, 9, [
-            [0, "#ffffff"],
-            [0.7, "#c9feff"],
-            [1, "rgba(143,252,255,0.3)"],
+        // [art] crisp bolt: solid white-hot core, thin tight glow and a short tail (no soft blob, no shadowBlur)
+        let h = (n, y, p, w, k) => (i.beginPath(), i.roundRect ? i.roundRect(n, y, p, w, k) : i.rect(n, y, p, w));
+        (z(i, [
+          [-2.6, 8],
+          [2.6, 8],
+          [0, 16.5],
+        ]),
+          (i.fillStyle = ue(i, 0, 8, 0, 16.5, [
+            [0, "rgba(95,243,255,0.5)"],
+            [1, "rgba(95,243,255,0)"],
           ])),
-          i.beginPath(),
-          i.roundRect ? i.roundRect(-1.6, -9, 3.2, 18, 1.6) : i.rect(-1.6, -9, 3.2, 18),
-          i.fill());
+          i.fill(),
+          h(-4, -12.5, 8, 24, 4),
+          (i.fillStyle = "rgba(95,243,255,0.16)"),
+          i.fill(),
+          h(-2.8, -11.2, 5.6, 21.4, 2.8),
+          (i.fillStyle = "rgba(95,243,255,0.42)"),
+          i.fill(),
+          h(-1.7, -9.6, 3.4, 18.6, 1.7),
+          (i.fillStyle = ue(i, 0, -9.6, 0, 9, [
+            [0, "#ffffff"],
+            [0.55, "#d6feff"],
+            [1, "#5ff3ff"],
+          ])),
+          i.fill(),
+          (i.fillStyle = "#ffffff"),
+          i.fillRect(-0.55, -8.6, 1.1, 12));
       })),
       (o.bullet_player2 = te(16, 34, e, (i) => {
-        ((i.fillStyle = K(i, 0, 0, 0, 16, [
-          [0, "rgba(255,192,74,0.6)"],
-          [1, "rgba(255,150,40,0)"],
-        ])),
-          i.save(),
-          i.scale(0.5, 1),
-          i.beginPath(),
-          i.arc(0, 0, 16, 0, V),
-          i.fill(),
-          i.restore(),
-          (i.shadowColor = O.player2),
-          (i.shadowBlur = 5 * e),
-          (i.fillStyle = ue(i, 0, -9, 0, 9, [
-            [0, "#ffffff"],
-            [0.7, "#ffe08a"],
-            [1, "rgba(255,192,74,0.3)"],
+        // [art] crisp bolt: solid white-hot core, thin tight glow and a short tail (no soft blob, no shadowBlur)
+        let h = (n, y, p, w, k) => (i.beginPath(), i.roundRect ? i.roundRect(n, y, p, w, k) : i.rect(n, y, p, w));
+        (z(i, [
+          [-2.6, 8],
+          [2.6, 8],
+          [0, 16.5],
+        ]),
+          (i.fillStyle = ue(i, 0, 8, 0, 16.5, [
+            [0, "rgba(255,192,74,0.5)"],
+            [1, "rgba(255,192,74,0)"],
           ])),
-          i.beginPath(),
-          i.roundRect ? i.roundRect(-1.6, -9, 3.2, 18, 1.6) : i.rect(-1.6, -9, 3.2, 18),
-          i.fill());
+          i.fill(),
+          h(-4, -12.5, 8, 24, 4),
+          (i.fillStyle = "rgba(255,192,74,0.16)"),
+          i.fill(),
+          h(-2.8, -11.2, 5.6, 21.4, 2.8),
+          (i.fillStyle = "rgba(255,192,74,0.42)"),
+          i.fill(),
+          h(-1.7, -9.6, 3.4, 18.6, 1.7),
+          (i.fillStyle = ue(i, 0, -9.6, 0, 9, [
+            [0, "#ffffff"],
+            [0.55, "#ffeaa8"],
+            [1, "#ffc04a"],
+          ])),
+          i.fill(),
+          (i.fillStyle = "#ffffff"),
+          i.fillRect(-0.55, -8.6, 1.1, 12));
       })));
     let s = (i) =>
         te(i * 2 + 16, i * 2 + 16, e, (h) => {
@@ -13843,24 +14432,25 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
                 }
                 (h.closePath(), h.stroke());
               }
-          (h.restore(),
-            (h.shadowColor = O.shield),
-            (h.shadowBlur = 8 * e * Math.max(0.6, i / 48)),
-            (h.strokeStyle = "rgba(236,224,255,0.9)"),
-            (h.lineWidth = 2.5 * Math.max(0.75, i / 48)),
-            h.beginPath(),
-            h.arc(0, 0, i - 1.5, 0, V),
-            h.stroke());
+          h.restore();
+          let w = Math.max(0.75, i / 48);
+          for (let [k, T] of [
+            [6 * w, "rgba(195,162,255,0.16)"],
+            [3.6 * w, "rgba(195,162,255,0.32)"],
+            [2.2 * w, "rgba(236,224,255,0.95)"],
+            [0.8 * w, "#ffffff"],
+          ])
+            ((h.strokeStyle = T), (h.lineWidth = k), h.beginPath(), h.arc(0, 0, i - 1.5 - w, 0, V), h.stroke());
         }),
       r = (i, h) =>
         te(i * 2 + 16, i * 2 + 16, e, (n) => {
-          ((n.shadowColor = "#ffffff"),
-            (n.shadowBlur = 6 * e * Math.max(0.6, i / 48)),
-            (n.strokeStyle = "rgba(255,255,255,0.85)"),
-            (n.lineWidth = 3 * Math.max(0.7, i / 48)),
-            n.beginPath(),
-            n.arc(0, 0, i - (5 * i) / 48, -2.4 + h, -1.6 + h),
-            n.stroke());
+          let y = Math.max(0.7, i / 48);
+          for (let [p, w] of [
+            [7 * y, "rgba(255,255,255,0.12)"],
+            [4 * y, "rgba(255,255,255,0.3)"],
+            [2.2 * y, "rgba(255,255,255,0.95)"],
+          ])
+            ((n.strokeStyle = w), (n.lineWidth = p), n.beginPath(), n.arc(0, 0, i - (5 * i) / 48, -2.4 + h, -1.6 + h), n.stroke());
         });
     ((o.shield = s(ps)),
       (o.shield_flash = it(o.shield, "rgba(255,255,255,0.9)")),
@@ -13918,7 +14508,7 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
           i.fill());
       })),
       (o.tChevron = te(34, 22, e, (i) => {
-        ((i.shadowColor = O.telegraph), (i.shadowBlur = 5 * e), Xs(i, 26, 14, O.telegraph, "#3a2200"));
+        (Xs(i, 31, 19, "rgba(255,210,63,0.22)", "rgba(255,210,63,0.18)"), Xs(i, 26, 14, O.telegraph, "#3a2200"));
       })),
       (o.laneChevron = te(40, 24, e, (i) => Xs(i, 30, 14, "rgba(255,90,80,0.55)", "rgba(70,0,0,0.45)"))),
       (o.xFlash = we(64, e, "rgba(255,220,140,0.55)", "#ffffff", 0.12)),
@@ -13932,12 +14522,32 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
           i.beginPath(),
           i.arc(0, 0, 64, 0, V),
           i.fill());
+        // [art] billowing lobes so the fireball reads as a shape, not a smudge
+        let h = he(4711);
+        for (let n = 0; n < 7; n++) {
+          let y = (n / 7) * V + h() * 0.5,
+            p = 14 + h() * 10,
+            w = 22 + h() * 10,
+            k = Math.cos(y) * p,
+            T = Math.sin(y) * p;
+          ((i.fillStyle = K(i, k, T, 0, w, [
+            [0, "rgba(255,214,130,0.32)"],
+            [0.6, "rgba(255,130,45,0.16)"],
+            [1, "rgba(200,60,20,0)"],
+          ])),
+            i.beginPath(),
+            i.arc(k, T, w, 0, V),
+            i.fill());
+        }
       })),
       (o.xRing = te(140, 140, e, (i) => {
         ((i.fillStyle = K(i, 0, 0, 0, 66, [
           [0, "rgba(255,200,120,0)"],
-          [0.82, "rgba(255,200,120,0)"],
-          [0.93, "rgba(255,240,210,0.9)"],
+          [0.8, "rgba(255,200,120,0)"],
+          [0.88, "rgba(255,170,90,0.35)"],
+          [0.935, "rgba(255,246,225,1)"],
+          [0.955, "rgba(255,246,225,0.95)"],
+          [0.985, "rgba(255,160,80,0.2)"],
           [1, "rgba(255,160,80,0)"],
         ])),
           i.beginPath(),
@@ -13967,8 +14577,7 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       o === "spark"
         ? (f = te(32, 8, e.dpr, (y) => {
             ((y.fillStyle = K(y, 0, 0, 0, 16, [
-              [0, "#ffffff"],
-              [0.25, `rgba(${i},${h},${n},0.9)`],
+              [0, `rgba(${i},${h},${n},0.5)`],
               [1, `rgba(${i},${h},${n},0)`],
             ])),
               y.save(),
@@ -13976,7 +14585,28 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
               y.beginPath(),
               y.arc(0, 0, 16, 0, V),
               y.fill(),
-              y.restore());
+              y.restore(),
+              // [art] crisp tapered streak with a white-hot core
+              z(y, [
+                [-15, 0],
+                [2, -2.2],
+                [15, 0],
+                [2, 2.2],
+              ]),
+              (y.fillStyle = ue(y, -15, 0, 15, 0, [
+                [0, `rgba(${i},${h},${n},0)`],
+                [0.45, `rgba(${i},${h},${n},0.95)`],
+                [1, `rgba(${i},${h},${n},0.9)`],
+              ])),
+              y.fill(),
+              z(y, [
+                [-8, 0],
+                [4, -0.9],
+                [13, 0],
+                [4, 0.9],
+              ]),
+              (y.fillStyle = "#ffffff"),
+              y.fill());
           }))
         : (f = we(16, e.dpr, `rgba(${i},${h},${n},0.6)`, "#ffffff", 0.08)),
       e.tinted.set(r, f),
@@ -14162,14 +14792,8 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       e.fill());
   }
   function Lt(e, o, s, r, f) {
-    (e.save(),
-      (e.shadowColor = "#ff6a2a"),
-      (e.shadowBlur = 6 * f),
-      (e.fillStyle = "#ffcf7a"),
-      e.beginPath(),
-      e.arc(o, s, r, 0, V),
-      e.fill(),
-      e.restore());
+    // [art] crisp ember: hard core + tight halo (was a blurred dot)
+    Ax_light(e, o, s, r, "rgba(255,106,42,0.75)", "#ffcf7a");
   }
   function rn(e, o, s, r, f) {
     e.beginPath();
@@ -14180,46 +14804,99 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
     }
     e.closePath();
   }
+  function Ax_neon(e, o, s, r = 2) {
+    // emissive strip: faint wide underlay, saturated line, white-hot centre
+    (e.save(), o(e), (e.strokeStyle = s), (e.globalAlpha = 0.28), (e.lineWidth = r * 2.8), e.stroke());
+    ((e.globalAlpha = 1), (e.lineWidth = r), e.stroke(), (e.strokeStyle = "rgba(255,235,245,0.9)"), (e.lineWidth = r * 0.3), e.stroke(), e.restore());
+  }
   function ln(e, o, s, r, f) {
+    let i = (h) => z(h, on);
     (e.save(),
       e.scale(o, 1),
-      (e.fillStyle = "#2c3040"),
+      Ax_glow(e, i, O.boss, 1.5),
+      (e.fillStyle = ue(e, -64, -6, -64, 8, [
+        [0, "#4a5068"],
+        [1, "#1f2230"],
+      ])),
       e.fillRect(-64, -6, 18, 14),
-      (e.strokeStyle = O.boss),
-      (e.lineWidth = 1.2),
-      e.beginPath(),
-      e.moveTo(-64, 1),
-      e.lineTo(-46, 1),
-      e.stroke(),
+      (e.strokeStyle = "#0c0d14"),
+      (e.lineWidth = 0.8),
+      e.strokeRect(-64, -6, 18, 14),
+      Ax_neon(e, (h) => (h.beginPath(), h.moveTo(-63, 1), h.lineTo(-47, 1)), O.boss, 1.2),
+      // gun barrel
       (e.fillStyle = ue(e, -92, 0, -80, 0, [
         [0, "#3a3e50"],
-        [0.5, "#a6abc2"],
-        [1, "#2a2d3a"],
+        [0.4, "#c4c9de"],
+        [1, "#262936"],
       ])),
       e.fillRect(-92, 26, 12, 24),
-      e.save(),
-      (e.shadowColor = O.boss),
-      (e.shadowBlur = 8 * s),
+      (e.strokeStyle = "#0c0d14"),
+      (e.lineWidth = 0.9),
+      e.strokeRect(-92, 26, 12, 24),
+      (e.fillStyle = "rgba(10,10,16,0.7)"),
+      e.fillRect(-92, 32, 12, 1.2),
+      e.fillRect(-92, 38, 12, 1.2),
+      (e.fillStyle = "rgba(255,47,122,0.35)"),
+      e.fillRect(-91.5, 45.5, 11, 5.5),
       (e.fillStyle = "#ff8ab8"),
       e.fillRect(-90, 47, 8, 3),
-      e.restore(),
-      z(e, on),
+      (e.fillStyle = "#fff0f6"),
+      e.fillRect(-89, 48, 6, 1),
+      // pod hull
+      i(e),
       (e.fillStyle = cn(e, -30, 40)),
       e.fill(),
-      (e.lineWidth = 1.5),
-      (e.strokeStyle = "#0c0d14"),
-      e.stroke(),
-      (e.strokeStyle = O.boss),
-      (e.lineWidth = 2.2),
+      e.save(),
+      i(e),
+      e.clip(),
+      (e.fillStyle = ue(e, -84, -30, -84, 40, [
+        [0, "rgba(255,255,255,0.16)"],
+        [0.4, "rgba(255,255,255,0.03)"],
+        [1, "rgba(0,0,10,0.25)"],
+      ])),
+      e.fillRect(-110, -32, 52, 74),
+      (e.strokeStyle = "rgba(10,10,16,0.7)"),
+      (e.lineWidth = 0.9),
       e.beginPath(),
-      e.moveTo(-102, -10),
-      e.lineTo(-68, -20),
+      e.moveTo(-104, 22),
+      e.lineTo(-62, 22),
+      e.moveTo(-80, -26),
+      e.lineTo(-82, 40),
       e.stroke(),
-      (e.fillStyle = "#14161f"));
-    for (let i = 0; i < 3; i++) e.fillRect(-96 + i * 9, 2, 6, 14);
+      (e.strokeStyle = "rgba(200,206,228,0.35)"),
+      (e.lineWidth = 0.6),
+      e.beginPath(),
+      e.moveTo(-104, 23),
+      e.lineTo(-62, 23),
+      e.moveTo(-79, -26),
+      e.lineTo(-81, 40),
+      e.stroke(),
+      e.restore(),
+      Ax_bevel(e, i, "rgba(214,220,242,0.55)", "rgba(0,0,0,0.55)", 1, o),
+      i(e),
+      (e.lineWidth = 1.5),
+      (e.strokeStyle = "#0a0b12"),
+      e.stroke(),
+      Ax_neon(e, (h) => (h.beginPath(), h.moveTo(-102, -10), h.lineTo(-68, -20)), O.boss, 2));
+    // vents with lit lower lips
+    for (let h = 0; h < 3; h++)
+      ((e.fillStyle = "#101219"),
+        e.fillRect(-96 + h * 9, 2, 6, 14),
+        (e.fillStyle = "rgba(255,47,122,0.5)"),
+        e.fillRect(-96 + h * 9, 13, 6, 3),
+        (e.fillStyle = "rgba(190,196,220,0.55)"),
+        e.fillRect(-96 + h * 9, 16, 6, 0.7));
+    e.fillStyle = "#c8cde0";
+    for (let [h, n] of [
+      [-100, -4],
+      [-66, -6],
+      [-98, 26],
+      [-69, 26],
+    ])
+      (e.beginPath(), e.arc(h, n, 0.8, 0, V), e.fill());
     (r >= 1 &&
       (e.save(),
-      z(e, on),
+      i(e),
       e.clip(),
       Ze(e, -88, -6, 16),
       Ze(e, -72, 20, 10),
@@ -14231,21 +14908,16 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       e.restore());
   }
   function ia(e, o, s) {
-    let r = he(4242 + s);
-    (e.save(),
-      (e.shadowColor = O.boss),
-      (e.shadowBlur = 16 * o),
-      z(e, Xt),
-      (e.fillStyle = "#2a0f1e"),
-      e.fill(),
-      e.restore(),
+    let r = he(4242 + s),
+      f = (n) => z(n, Xt);
+    (Ax_glow(e, f, O.boss, 1.9),
       s < 3
         ? ln(e, 1, o, s >= 2 ? 1 : 0, r)
         : ((e.fillStyle = "#2c3040"),
           e.fillRect(-62, -6, 16, 14),
-          e.save(),
-          (e.shadowColor = "#ff6a2a"),
-          (e.shadowBlur = 10 * o),
+          (e.strokeStyle = "#0c0d14"),
+          (e.lineWidth = 0.8),
+          e.strokeRect(-62, -6, 16, 14),
           z(e, [
             [-62, -8],
             [-70, -4],
@@ -14254,9 +14926,14 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
             [-64, 9],
             [-62, 10],
           ]),
+          (e.strokeStyle = "rgba(255,106,42,0.4)"),
+          (e.lineWidth = 3),
+          e.stroke(),
           (e.fillStyle = "#ffb04a"),
           e.fill(),
-          e.restore()),
+          (e.strokeStyle = "#fff0c8"),
+          (e.lineWidth = 0.7),
+          e.stroke()),
       ln(e, -1, o, s >= 3 ? 1 : 0, r),
       [
         [-30, 1],
@@ -14271,19 +14948,50 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
             [n, -66],
             [n + 7, -52],
           ]),
-          (e.fillStyle = "#717792"),
+          (e.fillStyle = ue(e, n - 7, 0, n + 7, 0, [
+            [0, "#a3a9c4"],
+            [0.5, "#717792"],
+            [1, "#3a3f54"],
+          ])),
           e.fill(),
           (e.strokeStyle = "#0c0d14"),
           (e.lineWidth = 1.2),
+          e.stroke(),
+          (e.strokeStyle = "rgba(255,255,255,0.55)"),
+          (e.lineWidth = 0.6),
+          e.beginPath(),
+          e.moveTo(n - 5, -53),
+          e.lineTo(n - 0.6, -63),
           e.stroke());
       }),
-      z(e, Xt),
+      f(e),
       (e.fillStyle = cn(e, -54, 58)),
       e.fill(),
-      (e.lineWidth = 2),
-      (e.strokeStyle = "#0c0d14"),
+      // light from the top-left: a sheen across the upper armour, the right flank in shade
+      e.save(),
+      f(e),
+      e.clip(),
+      (e.fillStyle = ue(e, -58, -54, 58, 58, [
+        [0, "rgba(255,255,255,0.2)"],
+        [0.32, "rgba(255,255,255,0.06)"],
+        [0.33, "rgba(255,255,255,0)"],
+        [0.7, "rgba(0,0,12,0.06)"],
+        [1, "rgba(0,0,12,0.34)"],
+      ])),
+      e.fillRect(-60, -56, 120, 116),
+      (e.strokeStyle = "rgba(200,206,230,0.32)"),
+      (e.lineWidth = 0.7),
+      e.beginPath(),
+      e.moveTo(-50, -25),
+      e.lineTo(50, -25),
+      e.moveTo(-46, 15),
+      e.lineTo(46, 15),
+      e.moveTo(-23, -54),
+      e.lineTo(-29, 30),
+      e.moveTo(25, -54),
+      e.lineTo(31, 30),
       e.stroke(),
-      (e.strokeStyle = "rgba(10,10,16,0.7)"),
+      (e.strokeStyle = "rgba(10,10,16,0.75)"),
       (e.lineWidth = 1.2),
       e.beginPath(),
       e.moveTo(-50, -26),
@@ -14295,62 +15003,90 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       e.moveTo(24, -54),
       e.lineTo(30, 30),
       e.stroke(),
-      e.save(),
-      (e.shadowColor = O.boss),
-      (e.shadowBlur = 6 * o),
-      (e.strokeStyle = O.boss),
+      (e.fillStyle = "#c8cde0"));
+    for (let n of [-42, -16, 16, 42]) (e.beginPath(), e.arc(n, -30, 0.9, 0, V), e.fill(), e.beginPath(), e.arc(n * 0.9, 18, 0.9, 0, V), e.fill());
+    (e.restore(),
+      Ax_bevel(e, f, "rgba(214,220,242,0.6)", "rgba(0,0,0,0.6)", 1.1),
+      f(e),
       (e.lineWidth = 2),
-      e.beginPath(),
-      e.moveTo(-54, -4),
-      e.lineTo(-36, -4),
-      e.lineTo(-28, 30),
-      e.moveTo(54, -4),
-      e.lineTo(36, -4),
-      e.lineTo(28, 30),
+      (e.strokeStyle = "#0a0b12"),
       e.stroke(),
-      (e.fillStyle = "#ff7ab0"),
-      z(e, [
-        [-20, -38],
-        [-6, -34],
-        [-8, -30],
-        [-20, -33],
-      ]),
-      e.fill(),
-      z(e, [
-        [20, -38],
-        [6, -34],
-        [8, -30],
-        [20, -33],
-      ]),
-      e.fill(),
-      e.restore());
+      Ax_neon(
+        e,
+        (n) => (
+          n.beginPath(),
+          n.moveTo(-54, -4),
+          n.lineTo(-36, -4),
+          n.lineTo(-28, 30),
+          n.moveTo(54, -4),
+          n.lineTo(36, -4),
+          n.lineTo(28, 30)
+        ),
+        O.boss,
+        2,
+      ));
+    // angry eye slits: halo, hot fill, white-hot lid line
+    for (let n of [1, -1]) {
+      let y = [
+        [n * 20, -38],
+        [n * 6, -34],
+        [n * 8, -30],
+        [n * 20, -33],
+      ];
+      (z(e, y),
+        (e.strokeStyle = "rgba(255,47,122,0.4)"),
+        (e.lineWidth = 2.6),
+        e.stroke(),
+        (e.fillStyle = "#ff7ab0"),
+        e.fill(),
+        (e.strokeStyle = "#ffe6f0"),
+        (e.lineWidth = 0.7),
+        e.beginPath(),
+        e.moveTo(n * 19, -36.6),
+        e.lineTo(n * 7.5, -33.6),
+        e.stroke());
+    }
     let i = s === 3 ? 19 : 15;
     (e.beginPath(),
       e.arc(0, 6, 24, 0, V),
-      (e.fillStyle = "#1b1d28"),
+      (e.fillStyle = K(e, -6, 0, 2, 26, [
+        [0, "#2a2d3c"],
+        [1, "#111219"],
+      ], 0, 6)),
       e.fill(),
-      (e.strokeStyle = "#0c0d14"),
+      (e.strokeStyle = "#0a0b12"),
       (e.lineWidth = 1.5),
       e.stroke());
     let h = s === 1 ? 6 : s === 2 ? 4 : 2;
     for (let n = 0; n < 6; n++) {
       if (n >= h) continue;
       let y = (n * V) / 6 + 0.12,
-        p = ((n + 1) * V) / 6 - 0.12;
+        p = ((n + 1) * V) / 6 - 0.12,
+        w = (y + p) / 2,
+        k = Math.cos(w) * -0.6 + Math.sin(w) * -0.8;
       (e.beginPath(),
         e.arc(0, 6, 23, y, p),
         e.arc(0, 6, i + 2, p, y, !0),
         e.closePath(),
-        (e.fillStyle = "#5d637b"),
+        (e.fillStyle = k > 0 ? "#7a809a" : k > -0.5 ? "#5d637b" : "#464b60"),
         e.fill(),
-        (e.strokeStyle = "#0c0d14"),
+        (e.strokeStyle = "#0a0b12"),
         (e.lineWidth = 1),
+        e.stroke(),
+        (e.strokeStyle = "rgba(225,230,250,0.45)"),
+        (e.lineWidth = 0.6),
+        e.beginPath(),
+        e.arc(0, 6, 22.2, y + 0.05, p - 0.05),
         e.stroke());
     }
     if (
-      (e.save(),
-      (e.shadowColor = O.boss),
-      (e.shadowBlur = (s === 3 ? 18 : 10) * o),
+      (e.beginPath(),
+      e.arc(0, 6, i + 4.5, 0, V),
+      (e.fillStyle = K(e, 0, 6, i - 1, i + 4.5, [
+        [0, "rgba(255,47,122,0.55)"],
+        [1, "rgba(255,47,122,0)"],
+      ])),
+      e.fill(),
       e.beginPath(),
       e.arc(0, 6, i, 0, V),
       (e.fillStyle = K(e, 0, 6, 0, i, [
@@ -14360,10 +15096,13 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         [1, "#5a0026"],
       ])),
       e.fill(),
-      e.restore(),
+      (e.strokeStyle = "rgba(255,190,220,0.85)"),
+      (e.lineWidth = 0.8),
+      e.stroke(),
+      Ax_spec(e, -i * 0.38, 6 - i * 0.42, i * 0.22, i * 0.12, -0.6, 0.85),
       s >= 2 &&
         (e.save(),
-        z(e, Xt),
+        f(e),
         e.clip(),
         Ze(e, -34, -36, 14),
         Ze(e, 38, 22, 12),
@@ -14376,7 +15115,7 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         Lt(e, 40, 22, 1.4, o)),
       s >= 3)
     ) {
-      (e.save(), z(e, Xt), e.clip(), Ze(e, 24, -38, 16), Ze(e, -44, 4, 14), Ze(e, 8, 44, 12));
+      (e.save(), f(e), e.clip(), Ze(e, 24, -38, 16), Ze(e, -44, 4, 14), Ze(e, 8, 44, 12));
       for (let n = 0; n < 6; n++) wt(e, r, (r() - 0.5) * 90, (r() - 0.5) * 90, 7, 5);
       e.restore();
       for (let [n, y, p] of [
@@ -14391,10 +15130,14 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
           e.restore(),
           e.save(),
           rn(e, n, y, p + 1, r),
-          (e.shadowColor = "#ff6a2a"),
-          (e.shadowBlur = 6 * o),
+          (e.strokeStyle = "rgba(255,106,42,0.4)"),
+          (e.lineWidth = 3.2),
+          e.stroke(),
           (e.strokeStyle = "#ff9a4a"),
           (e.lineWidth = 1.2),
+          e.stroke(),
+          (e.strokeStyle = "#ffe0b0"),
+          (e.lineWidth = 0.4),
           e.stroke(),
           e.restore());
       for (let [n, y] of [
@@ -14685,72 +15428,105 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
   }
   var J = 384,
     Vt = [
-      { n: 210, r0: 0.3, r1: 0.75, a0: 0.22, a1: 0.62, v: 3 },
-      { n: 80, r0: 0.55, r1: 1.15, a0: 0.42, a1: 0.88, v: 8 },
+      { n: 210, r0: 0.3, r1: 0.75, a0: 0.22, a1: 0.62, v: 3, dust: 380 },
+      { n: 80, r0: 0.55, r1: 1.15, a0: 0.42, a1: 0.88, v: 8, dust: 70 },
       { n: 24, r0: 0.9, r1: 1.7, a0: 0.72, a1: 1, v: 18, glints: 7 },
     ],
     un = ["255,255,255", "200,225,255", "255,236,214", "190,240,255", "220,190,255", "180,255,240"];
+  // [sky] a star tile rendered in DEVICE pixels (T x T, T = round(J * scale)). Every star core sits on the pixel
+  // grid: faint stars are one device pixel, mid stars a 1+4 pixel cross, bright ones a small disc with a hot
+  // centre pixel; glints get pixel-aligned hairline diffraction spikes. Tiles are blitted 1:1 at whole-pixel
+  // offsets, so nothing is ever resampled or smeared.
   function dn(e, o, s) {
-    let r = e,
-      f = Pe(J * r, J * r),
-      i = f.getContext("2d");
-    i.scale(r, r);
-    let h = he(s),
-      n = (y, p, w, k, T) => {
-        for (let S of [-J, 0, J])
-          for (let C of [-J, 0, J]) {
-            let E = y + S,
-              W = p + C;
-            E < -6 ||
-              W < -6 ||
-              E > J + 6 ||
-              W > J + 6 ||
-              (w > 1 &&
-                ((i.fillStyle = K(i, E, W, 0, w * 3, [
-                  [0, `rgba(${T},${k * 0.5})`],
-                  [1, `rgba(${T},0)`],
-                ])),
-                i.beginPath(),
-                i.arc(E, W, w * 3, 0, V),
-                i.fill()),
-              (i.fillStyle = `rgba(${T},${k})`),
-              i.beginPath(),
-              i.arc(E, W, w, 0, V),
-              i.fill());
+    let r = Math.max(0.5, e),
+      T = Math.max(8, Math.round(J * r)),
+      f = Pe(T, T),
+      i = f.getContext("2d"),
+      h = he(s),
+      put = (x, y, w, k, c) => {
+        let d = w * r * 2,
+          gr = w > 1 ? w * 3 * r : 0,
+          m = Math.max(gr, d) + 2;
+        for (let S of [-T, 0, T])
+          for (let C of [-T, 0, T]) {
+            let E = x + S,
+              W = y + C;
+            if (E < -m || W < -m || E > T + m || W > T + m) continue;
+            let ix = Math.floor(E),
+              iy = Math.floor(W),
+              cx = ix + 0.5,
+              cy = iy + 0.5;
+            gr &&
+              ((i.fillStyle = K(i, cx, cy, 0, gr, [
+                [0, `rgba(${c},${(k * 0.34).toFixed(3)})`],
+                [0.3, `rgba(${c},${(k * 0.09).toFixed(3)})`],
+                [1, `rgba(${c},0)`],
+              ])),
+              i.fillRect(cx - gr, cy - gr, gr * 2, gr * 2));
+            if (d < 1.6) {
+              i.fillStyle = `rgba(${c},${(k * Math.min(1, 0.5 + d * 0.35)).toFixed(3)})`;
+              i.fillRect(ix, iy, 1, 1);
+            } else if (d < 3.2) {
+              let q = (d - 1.6) / 1.6;
+              i.fillStyle = `rgba(${c},${(k * (0.14 + 0.22 * q)).toFixed(3)})`;
+              (i.fillRect(ix - 1, iy, 1, 1), i.fillRect(ix + 1, iy, 1, 1), i.fillRect(ix, iy - 1, 1, 1), i.fillRect(ix, iy + 1, 1, 1));
+              i.fillStyle = `rgba(${c},${(k * (0.04 + 0.1 * q)).toFixed(3)})`;
+              (i.fillRect(ix - 1, iy - 1, 1, 1), i.fillRect(ix + 1, iy - 1, 1, 1), i.fillRect(ix - 1, iy + 1, 1, 1), i.fillRect(ix + 1, iy + 1, 1, 1));
+              i.fillStyle = `rgba(${c},${k.toFixed(3)})`;
+              i.fillRect(ix, iy, 1, 1);
+            } else {
+              ((i.fillStyle = `rgba(${c},${(k * 0.78).toFixed(3)})`), i.beginPath(), i.arc(cx, cy, d / 2, 0, V), i.fill());
+              i.fillStyle = `rgba(255,255,255,${Math.min(1, k * 1.1).toFixed(3)})`;
+              i.fillRect(ix, iy, 1, 1);
+            }
           }
       };
     for (let y = 0; y < o.n; y++)
-      n(
-        h() * J,
-        h() * J,
+      put(
+        h() * T,
+        h() * T,
         o.r0 + h() * (o.r1 - o.r0),
         o.a0 + h() * (o.a1 - o.a0),
         un[Math.floor(h() * un.length)],
       );
+    // unresolved star dust: single faint device pixels, gives the sky its fine grain
+    for (let y = 0; y < (o.dust || 0); y++) {
+      i.fillStyle = `rgba(${un[Math.floor(h() * un.length)]},${(0.06 + h() * h() * 0.22).toFixed(3)})`;
+      i.fillRect(Math.floor(h() * T), Math.floor(h() * T), 1, 1);
+    }
+    // a few bright stars with crisp four-point diffraction spikes (1 device px, pixel aligned, fading to the tips)
     for (let y = 0; y < (o.glints || 0); y++) {
-      let p = 20 + h() * (J - 40),
-        w = 20 + h() * (J - 40),
-        k = 5 + h() * 4;
-      ((i.strokeStyle = "rgba(220,240,255,0.55)"),
-        (i.lineWidth = 0.6),
-        i.beginPath(),
-        i.moveTo(p - k, w),
-        i.lineTo(p + k, w),
-        i.moveTo(p, w - k),
-        i.lineTo(p, w + k),
-        i.stroke(),
-        n(p, w, 1.3, 1, "255,255,255"));
+      let p = Math.floor((20 + h() * (J - 40)) * r),
+        w = Math.floor((20 + h() * (J - 40)) * r),
+        L = Math.max(4, Math.round((6 + h() * 5) * r * 1.3)),
+        c = h() < 0.5 ? "225,238,255" : "255,242,224",
+        sp = (x0, y0, x1, y1, a) => {
+          let g = i.createLinearGradient(x0, y0, x1, y1);
+          return (g.addColorStop(0, `rgba(${c},0)`), g.addColorStop(0.5, `rgba(${c},${a})`), g.addColorStop(1, `rgba(${c},0)`), g);
+        };
+      ((i.fillStyle = sp(p - L, 0, p + L + 1, 0, 0.85)), i.fillRect(p - L, w, 2 * L + 1, 1));
+      ((i.fillStyle = sp(0, w - L, 0, w + L + 1, 0.85)), i.fillRect(p, w - L, 1, 2 * L + 1));
+      if (r >= 1.75) {
+        // on hi-dpi screens give the inner third of each spike a little body
+        let q = Math.round(L * 0.4);
+        ((i.fillStyle = sp(p - q, 0, p + q + 1, 0, 0.3)), i.fillRect(p - q, w - 1, 2 * q + 1, 1), i.fillRect(p - q, w + 1, 2 * q + 1, 1));
+        ((i.fillStyle = sp(0, w - q, 0, w + q + 1, 0.3)), i.fillRect(p - 1, w - q, 1, 2 * q + 1), i.fillRect(p + 1, w - q, 1, 2 * q + 1));
+      }
+      put(p + 0.5, w + 0.5, 1.3, 1, "255,255,255");
     }
     return f;
   }
-  function ca(e, o) {
+  // [sky] the deep nebula backdrop, drawn as vectors straight into a device-resolution canvas (i = its 2D
+  // context, Wd x Hd device px). Soft veils for colour and depth, then fine fibrous wisps, dark dust lanes with
+  // branching tendrils and per-pixel grain so it reads as detail rather than haze. All kept dim for readability.
+  function ca(e, o, i, Wd, Hd) {
     let r = Math.max(120, Math.round((360 * o) / e)),
-      f = Pe(360, r),
-      i = f.getContext("2d"),
-      h = he(2026);
-    ((i.fillStyle = "#020309"),
-      i.fillRect(0, 0, 360, r),
-      (i.fillStyle = "rgba(8,12,34,1)"),
+      h = he(2026),
+      sx = Wd / 360,
+      sy = Hd / r,
+      u = 1 / Math.min(sx, sy); // one device pixel in nebula units
+    (i.setTransform(sx, 0, 0, sy, 0, 0),
+      (i.fillStyle = "#020309"),
       i.fillRect(0, 0, 360, r),
       (i.fillStyle = (() => {
         let k = i.createLinearGradient(0, 0, 0, r);
@@ -14809,6 +15585,50 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         i.arc(S, C, E, 0, V),
         i.fill());
     }
+    // [sky] fibrous emission wisps that follow the band: a faint sheath plus a fine bright core each
+    let q = he(2027),
+      band = Math.atan2(r * 0.5, 396),
+      wc = ["170,120,255", "110,210,240", "235,120,205", "130,160,255", "200,140,255", "120,230,220"],
+      walk = (T, spread, len, turn, segs) => {
+        let x = T * 396 - 18 + (q() - 0.5) * 50,
+          y = r * (0.1 + T * 0.5) + (q() - 0.5) * r * spread,
+          a = band + (q() - 0.5) * turn,
+          b = (q() - 0.5) * 0.25,
+          st = len / segs,
+          pts = [[x, y]];
+        for (let s = 0; s < segs; s++) ((b += (q() - 0.5) * 0.18), (a += b * 0.4), (x += Math.cos(a) * st), (y += Math.sin(a) * st), pts.push([x, y]));
+        return pts;
+      },
+      line = (pts) => {
+        i.beginPath();
+        i.moveTo(pts[0][0], pts[0][1]);
+        for (let s = 1; s < pts.length - 1; s++) i.quadraticCurveTo(pts[s][0], pts[s][1], (pts[s][0] + pts[s + 1][0]) / 2, (pts[s][1] + pts[s + 1][1]) / 2);
+        i.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+      };
+    ((i.lineCap = "round"), (i.lineJoin = "round"));
+    for (let k = 0; k < 64; k++) {
+      let pts = walk(q(), 0.3, 14 + q() * 40, 0.7, 8),
+        W = wc[Math.floor(q() * wc.length)];
+      line(pts);
+      ((i.strokeStyle = `rgba(${W},${(0.018 + q() * 0.022).toFixed(3)})`), (i.lineWidth = u * (5 + q() * 8)), i.stroke());
+      ((i.strokeStyle = `rgba(${W},${(0.024 + q() * 0.034).toFixed(3)})`), (i.lineWidth = u * (1.2 + q() * 1.3)), i.stroke());
+    }
+    // a few compact bright knots (star-forming clumps) with a hot pin-point
+    for (let k = 0; k < 9; k++) {
+      let T = q(),
+        S = T * 396 - 18 + (q() - 0.5) * 40,
+        C = r * (0.1 + T * 0.5) + (q() - 0.5) * r * 0.2,
+        E = 2.5 + q() * 5,
+        W = wc[k % wc.length];
+      ((i.fillStyle = K(i, S, C, 0, E, [
+        [0, `rgba(${W},0.16)`],
+        [0.4, `rgba(${W},0.05)`],
+        [1, `rgba(${W},0)`],
+      ])),
+        i.fillRect(S - E, C - E, E * 2, E * 2),
+        (i.fillStyle = "rgba(255,250,255,0.5)"),
+        i.fillRect(S - u * 0.5, C - u * 0.5, u, u));
+    }
     i.globalCompositeOperation = "source-over";
     for (let k = 0; k < 26; k++) {
       let T = h(),
@@ -14823,6 +15643,39 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
         i.arc(S, C, E, 0, V),
         i.fill());
     }
+    // [sky] dark dust lanes: soft-edged (stacked strokes) with a sharp inner core and branching tendrils
+    for (let k = 0; k < 10; k++) {
+      let pts = walk(q(), 0.26, 45 + q() * 110, 0.9, 12),
+        wd = 4 + q() * 7;
+      line(pts);
+      ((i.strokeStyle = "rgba(3,3,10,0.07)"), (i.lineWidth = wd * 1.8), i.stroke());
+      ((i.strokeStyle = "rgba(3,3,10,0.09)"), (i.lineWidth = wd), i.stroke());
+      ((i.strokeStyle = "rgba(2,2,8,0.12)"), (i.lineWidth = wd * 0.45), i.stroke());
+      ((i.strokeStyle = "rgba(1,1,5,0.16)"), (i.lineWidth = Math.max(u * 1.5, wd * 0.12)), i.stroke());
+      for (let t = 0; t < 5; t++) {
+        let p0 = pts[1 + Math.floor(q() * (pts.length - 2))],
+          a = band + (q() < 0.5 ? 1 : -1) * (0.7 + q() * 0.8),
+          x = p0[0],
+          y = p0[1];
+        i.beginPath();
+        i.moveTo(x, y);
+        for (let s = 0; s < 5; s++) ((a += (q() - 0.5) * 0.6), (x += Math.cos(a) * (2 + q() * 4)), (y += Math.sin(a) * (2 + q() * 4)), i.lineTo(x, y));
+        ((i.strokeStyle = "rgba(2,2,8,0.13)"), (i.lineWidth = u * (1.2 + q() * 2.4)), i.stroke());
+      }
+    }
+    // per-pixel grain: unresolved stars inside the band (device space, exactly one pixel each)
+    i.setTransform(1, 0, 0, 1, 0, 0);
+    i.globalCompositeOperation = "lighter";
+    let gN = Math.min(14e3, Math.round((Wd * Hd) / 650)),
+      gc = ["205,190,255", "190,230,255", "255,205,235", "230,235,255"];
+    for (let k = 0; k < gN; k++) {
+      let T = q(),
+        x = (T * 396 - 18 + (q() - 0.5) * 90) * sx,
+        y = (r * (0.1 + T * 0.5) + (q() - 0.5) * (q() - 0.5) * r * 1.2) * sy;
+      i.fillStyle = `rgba(${gc[k & 3]},${(0.04 + q() * q() * 0.2).toFixed(3)})`;
+      i.fillRect(Math.floor(x), Math.floor(y), 1, 1);
+    }
+    (i.setTransform(sx, 0, 0, sy, 0, 0), (i.globalCompositeOperation = "source-over"));
     let y = 360 * 1.02,
       p = -r * 0.08,
       w = Math.min(360, r) * 0.42;
@@ -14834,34 +15687,38 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       i.beginPath(),
       i.arc(y, p, w, 0, V),
       i.fill(),
-      (i.strokeStyle = "rgba(140,180,255,0.35)"),
-      (i.lineWidth = 1.2),
+      // crisp lit rim on the dark moon (1.5 device px) plus a thin atmosphere
+      (i.strokeStyle = "rgba(110,80,200,0.13)"),
+      (i.lineWidth = u * 7),
       i.beginPath(),
-      i.arc(y, p, w, Math.PI * 0.5, Math.PI * 1.05),
+      i.arc(y, p, w + u * 3, Math.PI * 0.55, Math.PI * 1),
       i.stroke(),
-      (i.strokeStyle = "rgba(110,80,200,0.15)"),
-      (i.lineWidth = 4),
+      (i.strokeStyle = "rgba(150,190,255,0.22)"),
+      (i.lineWidth = u * 3),
       i.beginPath(),
-      i.arc(y, p, w + 2, Math.PI * 0.55, Math.PI * 1),
+      i.arc(y, p, w + u, Math.PI * 0.5, Math.PI * 1.05),
+      i.stroke(),
+      (i.strokeStyle = "rgba(190,220,255,0.4)"),
+      (i.lineWidth = u * 1.5),
+      i.beginPath(),
+      i.arc(y, p, w - u * 0.75, Math.PI * 0.52, Math.PI * 1.03),
       i.stroke(),
       (i.fillStyle = K(i, 360 / 2, r * 0.45, Math.min(360, r) * 0.3, Math.max(360, r) * 0.75, [
         [0, "rgba(0,0,0,0)"],
         [1, "rgba(0,0,4,0.6)"],
       ])),
       i.fillRect(0, 0, 360, r),
-      f
+      i.setTransform(1, 0, 0, 1, 0, 0)
     );
   }
+  // [sky] static backdrop at full device resolution (capped only on very large screens to bound memory)
   function fa(e, o, s) {
-    let r = Math.min(s, Math.sqrt(65e5 / (e * o))),
+    let r = Math.min(s, Math.sqrt((me ? 6.5e6 : 1.05e7) / (e * o))),
       f = Math.max(1, Math.round(e * r)),
       i = Math.max(1, Math.round(o * r)),
       h = Pe(f, i),
       n = h.getContext("2d");
-    ((n.imageSmoothingQuality = "high"), n.drawImage(ca(e, o), 0, 0, f, i));
-    let y = dn(s, Vt[0], 100);
-    ((n.globalAlpha = 0.9), n.scale(r, r));
-    for (let p = 0; p < o; p += J) for (let w = 0; w < e; w += J) n.drawImage(y, w, p, J, J);
+    ca(e, o, n, f, i);
     return { c: h, k: r };
   }
   function pn() {
@@ -14874,53 +15731,107 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       h = (n, y) => 1 - (0.25 + n * 0.12) * y,
       // [tiberius] pre-rendered parallax nebula tile (transparent, cheap, scrolls slower than the stars)
       neb = null,
-      nebK = 0;
-    function mkNeb(y) {
-      let N = 384,
-        c2 = Pe(N * y, N * y),
+      nebK = 0,
+      want = "",
+      wantT = 0;
+    // [sky] the drifting nebula tile, in device px; it also carries the far star layer, so the sky has three
+    // parallax depths (far 1.6, mid 8, near 18 px/s) for the same number of full-screen passes as before
+    function mkNeb(y, far) {
+      let N = far ? far.width : Math.max(8, Math.round(384 * y)),
+        c2 = Pe(N, N),
         g2 = c2.getContext("2d"),
-        rnd = he(404);
-      g2.scale(y, y);
+        rnd = he(404),
+        sc = N / 384;
+      g2.setTransform(sc, 0, 0, sc, 0, 0);
       g2.globalCompositeOperation = "lighter";
-      let cols = ["90,42,160", "18,110,140", "140,30,110", "40,90,150", "160,40,120"];
+      let cols = ["90,42,160", "18,110,140", "140,30,110", "40,90,150", "160,40,120"],
+        wrap = (S, C, m, fn) => {
+          for (let a of [-384, 0, 384])
+            for (let b of [-384, 0, 384])
+              S + a > -m && S + a < 384 + m && C + b > -m && C + b < 384 + m && (g2.save(), g2.translate(S + a, C + b), fn(), g2.restore());
+        };
       for (let k = 0; k < 14; k++) {
-        let S = rnd() * N,
-          C = rnd() * N,
+        let S = rnd() * 384,
+          C = rnd() * 384,
           E = 40 + rnd() * 90,
           W = cols[k % cols.length],
-          I = 0.07 + rnd() * 0.07;
-        g2.save();
-        (g2.translate(S, C), g2.rotate((rnd() - 0.5) * 1.2));
-        ((g2.fillStyle = K(g2, 0, 0, 0, E, [
-          [0, `rgba(${W},${I})`],
-          [1, `rgba(${W},0)`],
-        ])),
-          g2.beginPath(),
-          g2.ellipse(0, 0, E, E * (0.4 + rnd() * 0.35), 0, 0, V),
-          g2.fill());
-        g2.restore();
+          I = 0.07 + rnd() * 0.07,
+          ro = (rnd() - 0.5) * 1.2,
+          ey = E * (0.4 + rnd() * 0.35);
+        // drawn wrapped, so the tile has no seams
+        wrap(S, C, E, () => {
+          (g2.rotate(ro),
+            (g2.fillStyle = K(g2, 0, 0, 0, E, [
+              [0, `rgba(${W},${I})`],
+              [1, `rgba(${W},0)`],
+            ])),
+            g2.beginPath(),
+            g2.ellipse(0, 0, E, ey, 0, 0, V),
+            g2.fill());
+        });
       }
+      // fine wisps inside the drifting veils
+      let q = he(405);
+      ((g2.lineCap = "round"), (g2.lineJoin = "round"));
+      for (let k = 0; k < 16; k++) {
+        let S = q() * 384,
+          C = q() * 384,
+          a = q() * V,
+          b = (q() - 0.5) * 0.3,
+          st = (25 + q() * 60) / 8,
+          W = cols[k % cols.length],
+          pts = [[0, 0]],
+          x = 0,
+          y2 = 0;
+        for (let t = 0; t < 8; t++) ((b += (q() - 0.5) * 0.2), (a += b * 0.4), (x += Math.cos(a) * st), (y2 += Math.sin(a) * st), pts.push([x, y2]));
+        let al = 0.03 + q() * 0.04;
+        wrap(S, C, 90, () => {
+          g2.beginPath();
+          g2.moveTo(0, 0);
+          for (let t = 1; t < pts.length; t++) g2.lineTo(pts[t][0], pts[t][1]);
+          ((g2.strokeStyle = `rgba(${W},${(al * 0.5).toFixed(3)})`), (g2.lineWidth = 5 / sc), g2.stroke());
+          ((g2.strokeStyle = `rgba(${W},${al.toFixed(3)})`), (g2.lineWidth = 1.2 / sc), g2.stroke());
+        });
+      }
+      // far stars ride with the nebula; added twice so they keep the brightness they had when baked static
+      far && (g2.setTransform(1, 0, 0, 1, 0, 0), g2.drawImage(far, 0, 0), g2.drawImage(far, 0, 0));
       return c2;
     }
     return {
       reset() {
-        ((e = null), (s = null), (r = ""), (f = null), (i = ""), (neb = null), (nebK = 0));
+        ((e = null), (s = null), (r = ""), (f = null), (i = ""), (neb = null), (nebK = 0), (want = ""));
       },
       draw(n, y, p, w, k, T = {}) {
-        (!e || o !== y) &&
-          ((e = Vt.map((G, R) => (R === 0 ? null : dn(y, G, 100 + R * 17)))),
-          (o = y),
-          (s = null),
-          (r = ""),
-          (i = ""));
-        let S = Math.round(p) + "x" + Math.round(w) + "@" + y;
-        S !== r && ((s = fa(p, w, y)), (r = S), (i = ""));
+        // [sky] work in the target's real device pixels: read the ctx transform (pure scale) when we can
+        let D = y > 0.2 ? y : 1,
+          ox = 0,
+          oy = 0,
+          dev = !1;
+        try {
+          let m = n.getTransform && n.getTransform();
+          m &&
+            typeof m.a == "number" &&
+            m.a > 0.2 &&
+            m.b === 0 &&
+            m.c === 0 &&
+            Math.abs(m.a - m.d) < 1e-6 &&
+            ((D = m.a), (ox = Math.round(m.e || 0)), (oy = Math.round(m.f || 0)), (dev = !0));
+        } catch {}
+        (!e || o !== D) &&
+          ((e = Vt.map((G, R) => dn(D, G, 100 + R * 17))), (o = D), (s = null), (r = ""), (i = ""), (neb = null));
+        let S = Math.round(p) + "x" + Math.round(w) + "@" + D;
+        if (S !== r) {
+          // a window being dragged: keep stretching the last backdrop until the size settles, then rebuild once
+          let t = Date.now();
+          want !== S && ((want = S), (wantT = t));
+          (!s || t - wantT > 160) && ((s = fa(p, w, D)), (r = S), (i = ""));
+        }
         let C = Math.max(0, Math.min(1, T.dim || 0)),
           E = !!T.reducedMotion,
           W = n.globalAlpha,
           I = T.field,
           Y =
-            S +
+            r +
             "|" +
             C.toFixed(2) +
             "|" +
@@ -14939,12 +15850,16 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
             R.drawImage(s.c, 0, 0),
             E)
           ) {
-            R.scale(X, X);
-            for (let U = 1; U < Vt.length; U++) {
-              let ne = (U * 131) % J;
-              R.globalAlpha = h(U, C);
-              for (let re = 0; re < w; re += J)
-                for (let de = -ne; de < p; de += J) R.drawImage(e[U], de, re, J, J);
+            // still sky: all three star layers baked in, 1:1 when the backdrop is at device resolution
+            for (let U = 0; U < Vt.length; U++) {
+              let t2 = e[U],
+                sc = X / D,
+                tw = t2.width * sc,
+                ne = Math.round(((U * 131) % J) * X);
+              R.globalAlpha = U ? h(U, C) : 0.9 * (1 - 0.6 * C);
+              for (let re = 0; re < G.height; re += tw)
+                for (let de = -ne; de < G.width; de += tw)
+                  sc === 1 ? R.drawImage(t2, Math.round(de), Math.round(re)) : R.drawImage(t2, de, re, tw, tw);
             }
           }
           if (I) {
@@ -14959,25 +15874,32 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
           }
           ((f = G), (i = Y));
         }
-        if (((n.globalAlpha = W), n.drawImage(f, 0, 0, p, w), !E)) {
-          (neb && nebK === y) || ((neb = mkNeb(y), nebK = y));
-          let nv = Math.round(((k * 1.6) % 384) * y) / y,
-            n2 = neb;
+        n.save();
+        n.globalAlpha = W;
+        // the backdrop: an exact 1:1 copy when it was built at this device scale and size
+        dev && r === S && s.k === D ? (n.setTransform(1, 0, 0, 1, ox, oy), n.drawImage(f, 0, 0)) : n.drawImage(f, 0, 0, p, w);
+        if (!E) {
+          dev && n.setTransform(1, 0, 0, 1, ox, oy);
+          let Wd = Math.ceil(p * D),
+            Hd = Math.ceil(w * D),
+            bl = dev ? (im, x, y2) => n.drawImage(im, x, y2) : (im, x, y2) => n.drawImage(im, x / D, y2 / D, im.width / D, im.height / D);
+          (neb && nebK === D) || ((neb = mkNeb(D, e[0])), (nebK = D));
+          let N = neb.width,
+            nv = Math.round(k * 1.6 * D) % N;
           n.globalAlpha = W * (1 - 0.45 * C) * 0.55;
           n.globalCompositeOperation = "lighter";
-          for (let re = -384 + nv; re < w; re += 384)
-            for (let de = -40; de < p; de += 384) n.drawImage(n2, de, re, 384, 384);
+          for (let re = -N + nv; re < Hd; re += N) for (let de = -Math.round(40 * D); de < Wd; de += N) bl(neb, de, re);
           n.globalCompositeOperation = "source-over";
           for (let G = 1; G < Vt.length; G++) {
-            let R = Vt[G],
-              X = e[G],
-              U = Math.round(((k * R.v) % J) * y) / y,
-              ne = (G * 131) % J;
+            let X = e[G],
+              TT = X.width,
+              U = Math.round(k * Vt[G].v * D) % TT,
+              ne = Math.round(((G * 131) % J) * D);
             n.globalAlpha = W * h(G, C);
-            for (let re = -J + U; re < w; re += J)
-              for (let de = -ne; de < p; de += J) n.drawImage(X, de, re, J, J);
+            for (let re = -TT + U; re < Hd; re += TT) for (let de = -ne; de < Wd; de += TT) bl(X, de, re);
           }
         }
+        n.restore();
         n.globalAlpha = W;
       },
     };
@@ -15452,13 +16374,13 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
     },
     es = {};
   function wn() {
-    return typeof window < "u" ? Math.min(3, window.devicePixelRatio || 1) : 1;
+    return typeof window < "u" ? Math.min(4, window.devicePixelRatio || 1) : 1;
   }
   function Ot() {
     $.ships || Mn(wn());
   }
   function Mn(e) {
-    e = Math.max(1, Math.min(3, e || wn()));
+    e = Math.max(1, Math.min(4, e || wn()));
     let o = typeof performance < "u" ? performance.now() : 0;
     return (
       ($.dpr = e),
@@ -15843,7 +16765,7 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
     F.W = Math.round(ts((F.fw / F.fh) * Ee, SB_WMIN, SB_WMAX));
     F.s = Math.min(F.fw / F.W, F.fh / Ee);
     let por = o >= e,
-      W = Math.min(v.q >= 3 ? 1.5 : v.q >= 2 ? 2 : gn, window.devicePixelRatio || 1),
+      W = Math.min(me ? (v.q >= 3 ? 1.5 : v.q >= 2 ? 2 : gn) : gn, window.devicePixelRatio || 1),
       Y = Math.round(e * W),
       G = Math.round(o * W);
     // turning a phone/iPad mid-run: pause first, so nobody gets hit while the screen reflows
@@ -15881,7 +16803,7 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
     w !== F.W && (sbSafeW() || k < F.s * 0.8) && (v.sim && v.sim.setWidth(F.W), (w = F.W), (k = F.s));
     let gw = w * k,
       gh = Ee * k,
-      R = ts(Math.round(L0.dpr * k * 4) / 4, 1, v.q >= 2 ? 2 : gn);
+      R = ts(Math.ceil(L0.dpr * k * 4 - 0.05) / 4, 1, me ? (v.q >= 2 ? 2 : gn) : 4);
     ((L0.artDpr == null || Math.abs(L0.artDpr - R) > 0.01) && ie.init(R),
       Object.assign(L0, { W: w, scale: k, gw, gh, ox: F.fx + (F.fw - gw) / 2, oy: F.fy + F.fh - gh, artDpr: R }),
       ns());
@@ -16997,45 +17919,180 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
     L.restore();
   }
   // a ringed gas giant far behind the battle; its colour follows the sector you are in
-  var TB_PLAN = {};
-  function Tb_planetArt(i) {
-    if (TB_PLAN[i]) return TB_PLAN[i];
+  // [sky] rendered at the exact device size it is shown (cached per sector and size) and blitted on whole device
+  // pixels, so the terminator, the lit rim and every ring band stay razor sharp. Light comes from the star (left).
+  var TB_PLAN = {},
+    TB_PLAN_N = 0;
+  function Tb_planetArt(i, px) {
+    px = Math.max(64, Math.round(px || 512));
+    let key = i + "@" + px;
+    if (TB_PLAN[key]) return TB_PLAN[key];
+    TB_PLAN_N > 7 && ((TB_PLAN = {}), (TB_PLAN_N = 0));
     let pal = [
         ["#7fe8ff", "#2a6f9e", "#0b1f3a"],
         ["#ff9ac0", "#9a2f5c", "#2a0b22"],
         ["#ffc27a", "#a5512a", "#2a1308"],
         ["#c9a8ff", "#5a33a8", "#160b33"],
       ][i],
-      S = 256,
-      c = Tb_canvas(S * 2, S * 1.4),
+      rgb = (x) => [parseInt(x.slice(1, 3), 16), parseInt(x.slice(3, 5), 16), parseInt(x.slice(5, 7), 16)],
+      P0 = rgb(pal[0]),
+      P1 = rgb(pal[1]),
+      P2 = rgb(pal[2]),
+      mx = (a, b, t) => [0, 1, 2].map((j) => Math.round(a[j] + (b[j] - a[j]) * t)),
+      cs = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a)).toFixed(3)})`,
+      S = px / 2,
+      c = Tb_canvas(px, Math.round(px * 0.7)),
       g = c.getContext("2d"),
       cx = S,
-      cy = S * 0.7,
-      R = S * 0.38;
-    let ring = (front) => {
-      (g.save(), g.translate(cx, cy), g.rotate(-0.32), g.beginPath(), g.ellipse(0, 0, R * 2.1, R * 0.5, 0, front ? 0 : Math.PI, front ? Math.PI : 6.283));
-      ((g.lineWidth = R * 0.16), (g.strokeStyle = pal[0] + "66"), g.stroke(), (g.lineWidth = R * 0.05), (g.strokeStyle = pal[0] + "aa"), g.stroke(), g.restore());
-    };
+      cy = c.height / 2,
+      R = S * 0.38,
+      hp = Math.max(1, px / 900), // ~1 device px
+      tilt = -0.32,
+      open = 0.24, // ring / equator opening (minor/major)
+      lx = -0.94,
+      ly = -0.34, // unit vector towards the light
+      rnd = he(7300 + i),
+      white = [255, 255, 255];
+    // ring density across its width: faint C ring, dense banded B ring, Cassini division, A ring, Encke gap
+    let dens = (t) =>
+        t < 0.15
+          ? 0.1 + t * 0.9
+          : t < 0.58
+            ? 0.5 + 0.16 * Math.sin(t * 71) + 0.1 * Math.sin(t * 29 + 1.3)
+            : t < 0.645
+              ? 0.03
+              : t < 0.9
+                ? 0.36 + 0.1 * Math.sin(t * 53 + 0.4)
+                : t < 0.918
+                  ? 0.04
+                  : 0.3 + 0.08 * Math.sin(t * 90),
+      NB = Math.max(40, Math.min(150, Math.round((R * 0.8) / hp / 1.6))),
+      ring = (front) => {
+        (g.save(), g.translate(cx, cy), g.rotate(tilt));
+        let a0 = front ? 0 : Math.PI,
+          a1 = front ? Math.PI : 6.283,
+          bw = ((R * 0.8) / NB) * 1.15;
+        g.lineCap = "butt";
+        for (let b = 0; b < NB; b++) {
+          let t = (b + 0.5) / NB,
+            rr = R * (1.35 + 0.8 * t);
+          ((g.strokeStyle = cs(mx(P0, P1, 0.25 + 0.4 * (0.5 + 0.5 * Math.sin(t * 37))), dens(t) * 0.85)),
+            (g.lineWidth = bw),
+            g.beginPath(),
+            g.ellipse(0, 0, rr, rr * open, 0, a0, a1),
+            g.stroke());
+        }
+        // crisp edges: outer rim, the B ring's bright outer edge and the inner edge
+        for (let [t, al] of [
+          [1, 0.55],
+          [0.58, 0.5],
+          [0.645, 0.3],
+          [0, 0.25],
+        ]) {
+          let rr = R * (1.35 + 0.8 * t);
+          ((g.strokeStyle = cs(mx(P0, white, 0.3), al)), (g.lineWidth = hp), g.beginPath(), g.ellipse(0, 0, rr, rr * open, 0, a0, a1), g.stroke());
+        }
+        g.restore();
+      };
+    // back half of the rings, then the planet's shadow cut out of it (the side away from the star)
     ring(!1);
-    let gr = g.createRadialGradient(cx - R * 0.4, cy - R * 0.4, R * 0.1, cx, cy, R);
-    (gr.addColorStop(0, pal[0]), gr.addColorStop(0.55, pal[1]), gr.addColorStop(1, pal[2]));
-    ((g.fillStyle = gr), g.beginPath(), g.arc(cx, cy, R, 0, 6.283), g.fill());
-    (g.save(), g.beginPath(), g.arc(cx, cy, R, 0, 6.283), g.clip(), (g.globalAlpha = 0.18), (g.fillStyle = pal[2]));
-    for (let b = -4; b <= 4; b++) g.fillRect(cx - R, cy + b * R * 0.22, R * 2, R * 0.07);
+    (g.save(),
+      (g.globalCompositeOperation = "destination-out"),
+      g.translate(cx, cy),
+      g.rotate(Math.atan2(-ly, -lx)),
+      (g.fillStyle = "rgba(0,0,0,0.82)"),
+      g.fillRect(0, -R * 0.98, R * 3, R * 1.96),
+      g.restore());
+    // planet disc: base colour, then latitude bands curved like the rings (it is seen from the ring plane's tilt)
+    (g.fillStyle = cs(P1, 1), g.beginPath(), g.arc(cx, cy, R, 0, 6.283), g.fill());
+    (g.save(), g.beginPath(), g.arc(cx, cy, R, 0, 6.283), g.clip(), g.translate(cx, cy), g.rotate(tilt));
+    let lat = (ph, th, wob) => [R * Math.cos(ph) * Math.cos(th), -R * Math.sin(ph) * 0.97 + R * Math.cos(ph) * open * Math.sin(th) + wob],
+      ph = -1.45;
+    while (ph < 1.45) {
+      let dh = 0.035 + rnd() * 0.11,
+        p2 = Math.min(1.5, ph + dh),
+        k = rnd(),
+        col = k < 0.33 ? P0 : k < 0.66 ? P2 : mx(P0, P1, 0.5),
+        al = 0.12 + rnd() * 0.3,
+        f1 = 3 + rnd() * 6,
+        f2 = 3 + rnd() * 6,
+        am = R * (0.004 + rnd() * 0.01),
+        q1 = rnd() * 6,
+        q2 = rnd() * 6;
+      g.beginPath();
+      for (let s = 0; s <= 28; s++) {
+        let th = (s / 28) * Math.PI,
+          pt = lat(p2, th, Math.sin(th * f1 + q1) * am);
+        s ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1]);
+      }
+      for (let s = 28; s >= 0; s--) {
+        let th = (s / 28) * Math.PI,
+          pt = lat(ph, th, Math.sin(th * f2 + q2) * am);
+        g.lineTo(pt[0], pt[1]);
+      }
+      (g.closePath(), (g.fillStyle = cs(col, al)), g.fill());
+      // a hairline at some band edges for fine detail
+      rnd() < 0.5 && ((g.strokeStyle = cs(mx(P0, white, 0.2), 0.12 + rnd() * 0.12)), (g.lineWidth = hp), g.stroke());
+      ph = p2;
+    }
+    // a storm oval with a bright collar
+    let st = lat(-0.42, 1.95, 0);
+    (g.save(),
+      g.translate(st[0], st[1]),
+      (g.fillStyle = cs(mx(P0, white, 0.25), 0.35)),
+      g.beginPath(),
+      g.ellipse(0, 0, R * 0.13, R * 0.055, 0, 0, 6.283),
+      g.fill(),
+      (g.strokeStyle = cs(P2, 0.5)),
+      (g.lineWidth = hp * 1.5),
+      g.beginPath(),
+      g.ellipse(0, 0, R * 0.095, R * 0.035, 0, 0, 6.283),
+      g.stroke(),
+      g.restore());
+    // shadow of the rings on the cloud tops (a dark arc just south of the equator)
+    (g.strokeStyle = "rgba(0,0,0,0.35)"),
+      (g.lineWidth = R * 0.07),
+      g.beginPath(),
+      g.ellipse(R * 0.06, R * 0.1, R * 1.4, R * 1.4 * open, 0, 0.15, Math.PI - 0.15),
+      g.stroke();
     g.restore();
+    (g.save(), g.beginPath(), g.arc(cx, cy, R, 0, 6.283), g.clip());
+    // limb darkening
+    let ld = g.createRadialGradient(cx, cy, R * 0.55, cx, cy, R);
+    (ld.addColorStop(0, "rgba(0,0,0,0)"), ld.addColorStop(0.8, "rgba(0,0,0,0.18)"), ld.addColorStop(1, "rgba(0,0,0,0.5)"));
+    ((g.fillStyle = ld), g.fillRect(cx - R, cy - R, R * 2, R * 2));
+    // night side with a crisp terminator (~60% of the disc lit)
+    let tg = g.createLinearGradient(cx + lx * R, cy + ly * R, cx - lx * R, cy - ly * R),
+      night = mx(P2, [0, 0, 0], 0.72);
+    (tg.addColorStop(0, cs(night, 0)), tg.addColorStop(0.55, cs(night, 0)), tg.addColorStop(0.62, cs(night, 0.88)), tg.addColorStop(1, cs(night, 0.97)));
+    ((g.fillStyle = tg), g.fillRect(cx - R, cy - R, R * 2, R * 2));
+    g.restore();
+    // lit rim: a hair-thin bright edge on the star side plus a thin atmosphere halo
+    let rim = (a, wd, rr) => {
+      let rg = g.createLinearGradient(cx + lx * R, cy + ly * R, cx - lx * R, cy - ly * R);
+      (rg.addColorStop(0, cs(mx(P0, white, 0.45), a)), rg.addColorStop(0.42, cs(P0, a * 0.25)), rg.addColorStop(0.55, cs(P0, 0)), rg.addColorStop(1, cs(P0, 0)));
+      ((g.strokeStyle = rg), (g.lineWidth = wd), g.beginPath(), g.arc(cx, cy, rr, 0, 6.283), g.stroke());
+    };
+    rim(0.45, R * 0.04, R + R * 0.02);
+    rim(1, Math.max(1.5 * hp, R * 0.011), R - Math.max(1.5 * hp, R * 0.011) / 2);
+    // front half of the rings passes in front of the disc
     ring(!0);
-    return (TB_PLAN[i] = c);
+    return ((TB_PLAN_N++), (TB_PLAN[key] = c));
   }
   function Tb_planet(o, red) {
     let f = v.sim && v.sim.s,
       i = f ? Math.floor(Math.min(f.wave, 999) / 5) % 4 : 0,
-      c = Tb_planetArt(i),
-      w = Math.min(o.vw, o.vh) * 0.42,
-      h = w * 0.7,
+      d = o.dpr || 1,
+      w0 = Math.min(o.vw, o.vh) * 0.42,
+      c = Tb_planetArt(i, w0 * d),
+      w = c.width / d,
+      h = c.height / d,
       t = red ? 0 : v.t,
       x = o.vw * 0.8 - w / 2 + Math.sin(t * 0.017) * o.vw * 0.03,
       y = o.vh * 0.2 - h / 2 + Math.cos(t * 0.013) * o.vh * 0.02;
-    (L.setTransform(o.dpr, 0, 0, o.dpr, 0, 0), (L.globalAlpha = v.scene === "play" ? 0.34 : 0.45), L.drawImage(c, x, y, w, h), (L.globalAlpha = 1));
+    // whole device pixels, native size: a 1:1 copy, never resampled
+    ((x = Math.round(x * d) / d), (y = Math.round(y * d) / d));
+    (L.setTransform(d, 0, 0, d, 0, 0), (L.globalAlpha = v.scene === "play" ? 0.34 : 0.45), L.drawImage(c, x, y, w, h), (L.globalAlpha = 1));
   }
   // [supernova] the dying star behind the battle; stage 0 -> 1 across the 4 sectors and on into Endless
   function Sn_stage(f) {
