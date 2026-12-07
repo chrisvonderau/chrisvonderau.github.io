@@ -9037,10 +9037,13 @@ function drawSlams(){
     cx.restore();
   }
 }
+const _popR=[];
 function drawPops(){
-  for(const p of G.fx.pops){const k=p.t/p.life;const pq=P3(p.x,p.y,10+k*40,_q1);if(!pq.vis)continue;const x=pq.x,y=pq.y,S=pq.s;
+  _popR.length=0;
+  for(const p of G.fx.pops){const k=p.t/p.life;const pq=P3(p.x,p.y,10+k*40,_q1);if(!pq.vis)continue;const x=pq.x,S=pq.s;let y=pq.y;
     const sc=p.sz*(k<0.15?0.6+k/0.15*0.6:1.2-0.2*(k-0.15)/0.85);
-    const fs=Math.max(13,16*S*sc);cx.save();cx.globalAlpha=k>0.75?(1-k)/0.25:1;cx.font=`900 italic ${fs}px -apple-system,"Segoe UI",Impact,sans-serif`;cx.textAlign='center';cx.textBaseline='middle';
+    const fs=Math.max(13,16*S*sc);
+    {const hw=fs*0.32*String(p.text).length;for(let g=0;g<4;g++){const hitR=_popR.find(r=>Math.abs(r.x-x)<r.hw+hw&&Math.abs(r.y-y)<(r.fs+fs)*0.55);if(!hitR)break;y=hitR.y-(hitR.fs+fs)*0.6;}_popR.push({x,y,hw,fs});}cx.save();cx.globalAlpha=k>0.75?(1-k)/0.25:1;cx.font=`900 italic ${fs}px -apple-system,"Segoe UI",Impact,sans-serif`;cx.textAlign='center';cx.textBaseline='middle';
     cx.lineWidth=Math.max(3,fs*0.18);cx.strokeStyle='rgba(8,16,30,.9)';cx.strokeText(p.text,x,y);cx.fillStyle=p.col;cx.fillText(p.text,x,y);cx.restore();}
 }
 
@@ -10674,7 +10677,7 @@ function franchiseHub(){
   const T=TEAMS[F.team],st=fStandings(F),rank=st.findIndex(x=>x.i===F.team)+1,me=st[rank-1];
   const RV=TEAMS[F.rival];
   const card=`<div class="teamcard"><div class="em">${T.em}</div><div><b>${esc(teamFull(T))}</b><small>Year ${F.year} · ${me.w}-${me.l}-${me.otl} · ${ordinal(rank)} place · 💰 ${F.coins} coins · ${DIFFS[F.diff]}${F.champs?' · 🏆×'+F.champs:''}</small></div></div>`;
-  const rivalHtml=`<div class="tag">🔥 Rival: ${RV.em} <b>${esc(RV.name)}</b> · rivalry meter ${'▮'.repeat(Math.round((F.rivalMeter||0)/10))}${'▯'.repeat(10-Math.round((F.rivalMeter||0)/10))}${(F.rivalMeter||0)>=100?' · BLOOD FEUD':''}<br><i>${esc(pick(RIVAL_TALK).replace('{r}',RV.name))}</i></div>`;
+  const rivalHtml=`<div class="tag">🔥 Rival: ${RV.em} <b>${esc(RV.name)}</b> · rivalry meter <span style="display:inline-block;vertical-align:middle;width:90px;height:9px;border-radius:5px;background:rgba(255,255,255,.18);overflow:hidden"><span style="display:block;height:100%;width:${Math.min(100,F.rivalMeter||0)}%;background:linear-gradient(90deg,#ffb020,#ff3b3b)"></span></span>${(F.rivalMeter||0)>=100?' · BLOOD FEUD':''}<br><i>${esc(pick(RIVAL_TALK).replace('{r}',RV.name))}</i></div>`;
   const items=[];let info='';const today=fToday(F);
   if(today){
     const rv=today.opp===F.rival,home=today.h===F.team;
