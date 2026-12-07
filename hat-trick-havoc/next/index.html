@@ -8446,7 +8446,7 @@ function updateCamera(dt,instant){
    (breakaways to the net, two human players far apart, a rush up the ice). */
 function actionZoom(){
   if(!G||G.mode==='attract')return 1;
-  const asp=VW/Math.max(1,VH),portrait=asp<1,lo=portrait?0.78:asp<1.45?0.68:0.62,base=900*clamp(asp/1.72,0.74,1)*(portrait?0.72:1);
+  const asp=VW/Math.max(1,VH),portrait=asp<1,lo=camClassic()?(portrait?0.52:0.66):asp<1.45?0.68:0.62,base=900*clamp(asp/1.72,0.74,1)*(portrait?0.72:1);
   if(G.state==='face')return lo+0.08;
   if(G.state!=='play')return Math.min(1,lo+0.12);
   const P=G.puck,o=P.owner;let y0=P.y,y1=P.y,x0=P.x,x1=P.x;
@@ -8454,6 +8454,8 @@ function actionZoom(){
   for(const s of G.sk)if(s.human>=0&&s.onIce&&!s.isG)add(s.x,s.y);
   if(isBreakaway()){const sd=o?o.side:(P.vy>0?1:0);add(RK.CX,goalY(sd));}
   if(!o&&hyp(P.vx,P.vy)>500)add(P.x+P.vx*0.35,P.y+P.vy*0.35); // let a long pass or shot stay in view
+  if(camClassic()){const cb=604*(portrait?0.85:1),ar=VH/Math.max(1,VW); /* 4.1.2: end-on (portrait phone) camera, rink width runs across the screen */
+    return clamp(Math.max(((x1-x0)*1.3+200)/cb,((y1-y0)*1.2+300)/(cb*ar*0.85)),portrait?0.52:0.66,1);}
   const need=Math.max((y1-y0)*1.25+300,(x1-x0)*1.5+220);
   return clamp(need/base,lo,1);
 }
@@ -9646,7 +9648,7 @@ function placeCamera(dt){
   else if(G.state==='fight'&&G.fight){mode='fight';const f=G.fight;
     half=frameCam(cam,ori,f.mx,f.my,22,(portrait?300:430),ori?0.5:0.36,26,asp);}
   else{mode=ori?'classic':'bc';
-    const Lw=(ori?604:900*clamp(asp/1.72,0.74,1))*zoomK()*(portrait?(ori?0.85:0.72):1)/clamp(CAM.zf,0.5,2)*clamp(CAM.az||1,ori?0.62:0.5,1); /* 4.1.2: action zoom on both cameras, so portrait phones get close-ups too */
+    const Lw=(ori?604:900*clamp(asp/1.72,0.74,1))*zoomK()*(portrait?(ori?0.85:0.72):1)/clamp(CAM.zf,0.5,2)*clamp(CAM.az||1,0.5,1); /* 4.1.2: action zoom on both cameras, so portrait phones get close-ups too */
     const pitch=ori?1.0:0.6-clamp(1.72-asp,0,0.45)*0.4;
     half=frameCam(cam,ori,CAM.x,CAM.y,8,Lw,pitch,ori?32:28,asp);
     if(!ori&&!portrait){ // never let the TV camera drift so far toward the near boards that empty floor shows under the rink
