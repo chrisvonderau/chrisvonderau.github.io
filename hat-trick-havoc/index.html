@@ -4247,7 +4247,8 @@ addEventListener('keyup',e=>{KB[e.code]=false;});
 addEventListener('blur',()=>{for(const k in KB)KB[k]=false;});
 const anyKey=a=>a.some(k=>KB[k]);
 function padState(i){const gps=navigator.getGamepads?navigator.getGamepads():[];return gps[i]||null;}
-const PADMAP={shoot:[2],pass:[0],deke:[1],back:[3],turbo:[5,7,6],pause:[9,8],goalie:[10],line:[4]}; 
+/* 4.1.1: Y shoot (hold = slap), X pass, A deke/check, B speed burst (turbo, also RB/triggers) */
+const PADMAP={shoot:[3],pass:[2],deke:[0],back:[],turbo:[1,5,7,6],pause:[9,8],goalie:[10],line:[4]}; 
 function padRead(gp){
   let x=gp.axes[0]||0,y=gp.axes[1]||0; const m=Math.hypot(x,y);
   
@@ -4845,7 +4846,9 @@ function shotTarget(s,P,ix,allowManual=true){
   if(dy*adir(s.side)>0&&t>0&&Math.abs(hitX-RK.CX)<RK.NHW+26&&((netX-P.x)*dx>=0||Math.abs(dx)<0.06)){
     return {x:netX,y:gy,manual:true,net:true};
   }
-  return {x:P.x+dx*115,y:P.y+dy*115,manual:true,net:false};
+  /* 4.1.1: a shot never goes backwards: aiming wide or away from the net still shoots at the opponent's net */
+  if(dy*adir(s.side)>0.15&&t>0)return {x:netX,y:gy,manual:true,net:true};
+  return aimFor(s,Math.abs(dx)>0.25?dx:0);
 }
 function shoot(s,type,charge=0,ix){
   const P=G.puck; if(P.owner!==s&&type!=='one')return;
@@ -8529,7 +8532,10 @@ function drawLabels3D(){
       if(s.windup>=0){const wind=clamp(s.windup/0.75,0,1),w=clamp(34*u,30,64),bh=Math.max(4,4.5*u),by=hY-tw*1.45-bh-5;
         cx.fillStyle='rgba(0,0,0,.55)';cx.fillRect(hX-w/2,by,w,bh);
         cx.fillStyle=wind<0.5?'#ffd23f':wind<0.95?'#ff8a3d':'#ff3d3d';cx.fillRect(hX-w/2,by,w*wind,bh);
-        if(wind>=0.98){cx.strokeStyle='#fff';cx.lineWidth=1;cx.strokeRect(hX-w/2,by,w,bh);}}
+        if(wind>=0.98){cx.strokeStyle='#fff';cx.lineWidth=1;cx.strokeRect(hX-w/2,by,w,bh);}
+        /* 4.1.1: say what releasing Y will do */
+        const lab=s.windup<0.22?'WRIST':wind>=0.98?'SLAP · MAX!':'SLAP SHOT';cx.font=`900 ${Math.round(clamp(9*u,10,15))}px sans-serif`;cx.textAlign='center';cx.textBaseline='bottom';
+        cx.lineWidth=3;cx.strokeStyle='rgba(0,0,0,.7)';cx.strokeText(lab,hX,by-2);cx.fillStyle=s.windup<0.22?'#7ff0ff':wind>=0.98?'#ff5a3d':'#ffb84d';cx.fillText(lab,hX,by-2);}
     }
     if(G.state!=='play'||P.owner===s){const fs=clamp(8.5*u,9,16);cx.font=`700 ${fs}px sans-serif`;cx.textBaseline='top';
       cx.fillStyle='rgba(255,255,255,.94)';cx.strokeStyle='rgba(0,0,0,.65)';cx.lineWidth=2.6;const ny=q.y+4*u+3;cx.strokeText(s.last,q.x,ny);cx.fillText(s.last,q.x,ny);}
@@ -10035,7 +10041,7 @@ function padCmd(k){
 
 /* ---------- splash / title ---------- */
 function splash(){
-  screen({logo:true,dim:false,html:`<div class="tag">A ridiculous arcade hockey night out</div>`,
+  screen({logo:true,dim:false,html:`<div class="tag">A ridiculous arcade hockey night out</div>${btnMap()}`,
     items:[{l:'▶ Tap, click or press any key to start',cls:'primary',act:startFromSplash}],
     hint:'Turns on the organ, the crowd and the announcer.<br>Xbox controllers: press A to start. For opposing teams, pick 2 Players · Head-to-Head.'});
 }
@@ -10063,9 +10069,12 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v4.1 · EPIC 3D</div>`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v4.1.1 · EPIC 3D</div>${btnMap()}`,items,focus,
     hint:padHint()});
 }
+/* 4.1.1: one-line Xbox button map for the title and pause screens */
+function btnMap(){const c=(l,col,t)=>`<span style="display:inline-flex;align-items:center;gap:4px;margin:2px 7px;white-space:nowrap"><b style="display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:${col};color:#0b1020;font:900 12px sans-serif">${l}</b>${t}</span>`;
+  return `<div class="btnmap" style="margin:8px auto 2px;max-width:640px;font-size:13px;font-weight:700;line-height:1.5;opacity:.95">🎮 ${c('Y','#ffd23f','Shoot · hold = SLAP')}${c('X','#4aa8ff','Pass')}${c('A','#5ee06a','Deke · Check')}${c('B','#ff5a5a','Speed burst')}</div>`;}
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
   if(gps.length)return '🎮 '+gps.length+' controller'+(gps.length>1?'s':'')+' connected. A selects, B goes back.';
   return isTouch?'Plug in or pair a controller any time. Touch controls appear in game.':'Keyboard: arrows or WASD to move, Enter to pick. Xbox controllers work too.';}
@@ -10147,7 +10156,7 @@ function openPause(){
   const rr=rpReady(); 
   if(rr)items.push({l:'📼 Replay: '+rr.label,act:()=>rpStart(rr,{kind:'pause'})});
   items.push({l:(m.mode==='season'||m.mode==='franchise')?'🚪 Quit game (it won’t count)':'🚪 Quit to menu',act:quitGame});
-  screen({title:'Paused',html:`<div class="big">${G.teams[0].em} ${G.score[0]} – ${G.score[1]} ${G.teams[1].em}</div><div class="tag">${G.ot?'Overtime':'Period '+G.period} · ${fmtClock(G.clock)} left</div>`,
+  screen({title:'Paused',html:`<div class="big">${G.teams[0].em} ${G.score[0]} – ${G.score[1]} ${G.teams[1].em}</div><div class="tag">${G.ot?'Overtime':'Period '+G.period} · ${fmtClock(G.clock)} left</div>${btnMap()}`,
     items,back:resume,startIsBack:true});
 }
 function openPauseAgain(){UI.paused=false;openPause();}
@@ -10188,9 +10197,9 @@ function cycleName(i,d){const k=i?'p2name':'p1name';const cur=pname(i);let j=NAM
 function typeName(i){if(typeof prompt!=='function')return;const k=i?'p2name':'p1name';let v=null;try{v=prompt('Player '+(i+1)+' name (shows on the superfan’s signs, 12 letters max):',pname(i));}catch(e){}
   if(v!=null){const c=cleanName(v);if(c){SET[k]=c;saveSet();toast('Player '+(i+1)+' is now '+c);}}}
 function howTo(back){
-  const pad=`<div class="ctrl"><b>Left stick</b><span>Skate and aim · aim your shot · RB or a trigger for turbo</span><b>A</b><span>Pass with the puck · switch skaters without it · confirm in menus</span><b>X</b><span>Tap to shoot, hold then release for a slap shot · poke check without the puck</span><b>B</b><span>Deke with the puck · body check on defense · back in menus or skip a replay</span><b>Y</b><span>Backhand during play · instant replay after a goal</span><b>LB</b><span>Change lines on the fly (Pro and up)</span><b>RB / triggers</b><span>Turbo</span><b>Menu</b><span>Pause</span><b>L3 (left stick click)</b><span>Take or release the goalie (advanced rules)</span><b>Turbo + B</b><span>⭐ Signature move when the star meter is full (or double-tap B)</span><b>Turbo + X</b><span>🔥 SUPER SHOT while your team is ON FIRE (or hold X to full power)</span></div>`;
+  const pad=`<div class="ctrl"><b>Left stick</b><span>Skate and aim</span><b>Y</b><span>SHOOT at the other team's net · tap for a quick wrister · hold to charge a SLAP SHOT (watch the meter over your head), let go to fire · poke check without the puck · instant replay after a goal</span><b>X</b><span>PASS with the puck · switch skaters without it</span><b>A</b><span>Deke with the puck (fake a shot while winding up) · BODY CHECK on defense · confirm in menus</span><b>B</b><span>Speed burst (turbo) · RB and the triggers do the same · back in menus or skip a replay</span><b>LB</b><span>Change lines on the fly (Pro and up)</span><b>Menu</b><span>Pause</span><b>L3 (left stick click)</b><span>Take or release the goalie (advanced rules)</span><b>B + A</b><span>⭐ Signature move when the star meter is full (or double-tap A)</span><b>B + Y</b><span>🔥 SUPER SHOT while your team is ON FIRE (or hold Y to full power)</span><b>2 players</b><span>Both controllers use the same buttons</span></div>`;
   const kb=`<div class="ctrl"><b>P1 keyboard</b><span>WASD skate · Space shoot (hold = slap) · E pass · Q deke · R backhand · Left Shift turbo · F goalie and C line change (Pro and up) · Esc pause</span><b>P2 keyboard</b><span>Arrows · Enter shoot · Period pass · Comma deke · Semicolon backhand · Right Shift turbo · M goalie · N line change</span><b>Touch</b><span>Drag on the left to skate. SHOOT (hold for a slap), PASS, DEKE, FLIP and TURBO on the right. GOALIE takes the net. Double-tap DEKE for your signature move; hold TURBO and tap SHOOT for a super shot when you're on fire.</span></div>`;
-  const tips=`<div class="hint" style="text-align:left">🚀 <b>What's new in 4.0 "EPIC 3D":</b> real 3D players and arena with a TV broadcast camera. The stick always moves you the way it points on screen (switch to the Classic end-to-end camera in Settings).<br>⭐ <b>Signature moves:</b> every skater has one (the Shark Attack spin-o-rama, the Cane Hook toe drag, the Seagull Dive Bomb...). Passes, hits and shots fill your star meter. When it's full, hold Turbo and press B (keyboard: Shift + Q; touch: double-tap DEKE) while carrying the puck. Defenders freeze, the goalie bites, and your next shot is deadly accurate.<br>🔥 <b>Super shot:</b> when your team is ON FIRE, hold X to full power, or hold Turbo and press X. The puck turns into a comet, the game goes slow-mo, and the fire is spent. Hard to stop, but Legend goalies still might.<br>💥 <b>Big hits:</b> a full-speed turbo check into the boards can shatter the glass, launch a guy over the boards onto the bench (he's back in a few seconds), or wipe out the referee.<br>🏢 <b>Franchise mode:</b> run a team for a season and playoffs, earn coins, buy upgrades, make trades and settle a rivalry. ❄️ <b>Pond hockey:</b> 3-on-3 outdoors with Grandpa on the call. The ice gets chewed up and the puck bounces funny.<br>🪧 <b>The superfan</b> in the front row has signs with your names on them. Set them in Settings → Player names.<br>🆕 <b>New in 3.0, shot control:</b> point the stick where you want it. A reticle shows the spot on the net. Tap X for a <b>wrister</b>: quick, accurate and lifted toward the top corners. Hold X past the click for a <b>slapper</b>: low and much harder, but the circle grows, so it's less accurate.<br>🆕 <b>Manual switch:</b> on defense, push the stick toward a teammate and press A to take him. With the stick centered, A takes the skater nearest the puck. Turn auto-switch off in Settings if you want full control.<br>🆕 <b>Line changes:</b> on Pro and up, skaters tire just by skating. When the bars under the score turn red, press LB (or C) to send out fresh legs on the fly. You can turn automatic changes off in Settings and call every one yourself.<br>🆕 <b>Momentum:</b> the hot-streak meter only fills from real chances, hits, pokes and saves, cools off faster, and empties when you're scored on. A computer team that's behind has to earn its comeback.<br>🆕 <b>Practice Rink:</b> endless shootout drills from the main menu. Every game now ends with a box score and a coach's tip.<br>⭐ <b>New in 2.9, skill moves:</b> hold X for a slap shot, then tap B to fake it and freeze the goalie. Pull the stick back toward your own end and press A for a drop pass. Playing goalie, press B to sprawl across the crease. Keyboard: hold Space and tap Q to fake.<br>🔥 <b>Hot streak:</b> shots, hits, pokes and saves fill the orange meter under your score. Fill it and your team is ON FIRE for 14 seconds: faster skating, harder shots. A goal against puts it out.<br>🎥 <b>Replays:</b> goal replays cut from the broadcast camera to a slow-mo net cam, then the sky cam. Press Y (or 🎥) to switch angles yourself.<br>⭐ <b>One-timer:</b> draw the goalie toward you, then pass across the crease. Press X just before the pass arrives. In co-op the receiving player shoots; with an AI teammate the passer can time the shot. Keyboard/touch: hold Shoot while receiving a pass.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: mash X or A (or tap SHOOT) faster than the other guy.<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press SHOOT while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle</b> unless you change them first. Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
+  const tips=`<div class="hint" style="text-align:left">🎮 <b>New in 4.1.1, controller fix:</b> Y shoots at the other team's net (tap for a wrister, hold for a slap shot with a meter over your head), X passes, A dekes or body checks, B is a speed burst. Both controllers work the same way.<br>🚀 <b>What's new in 4.0 "EPIC 3D":</b> real 3D players and arena with a TV broadcast camera. The stick always moves you the way it points on screen (switch to the Classic end-to-end camera in Settings).<br>⭐ <b>Signature moves:</b> every skater has one (the Shark Attack spin-o-rama, the Cane Hook toe drag, the Seagull Dive Bomb...). Passes, hits and shots fill your star meter. When it's full, hold B (speed burst) and press A (keyboard: Shift + Q; touch: double-tap DEKE) while carrying the puck. Defenders freeze, the goalie bites, and your next shot is deadly accurate.<br>🔥 <b>Super shot:</b> when your team is ON FIRE, hold Y to full power, or hold B and press Y. The puck turns into a comet, the game goes slow-mo, and the fire is spent. Hard to stop, but Legend goalies still might.<br>💥 <b>Big hits:</b> a full-speed turbo check into the boards can shatter the glass, launch a guy over the boards onto the bench (he's back in a few seconds), or wipe out the referee.<br>🏢 <b>Franchise mode:</b> run a team for a season and playoffs, earn coins, buy upgrades, make trades and settle a rivalry. ❄️ <b>Pond hockey:</b> 3-on-3 outdoors with Grandpa on the call. The ice gets chewed up and the puck bounces funny.<br>🪧 <b>The superfan</b> in the front row has signs with your names on them. Set them in Settings → Player names.<br>🆕 <b>New in 3.0, shot control:</b> point the stick where you want it. A reticle shows the spot on the net. Tap Y for a <b>wrister</b>: quick, accurate and lifted toward the top corners. Hold Y past the click for a <b>slapper</b>: low and much harder, but the circle grows, so it's less accurate.<br>🆕 <b>Manual switch:</b> on defense, push the stick toward a teammate and press X to take him. With the stick centered, X takes the skater nearest the puck. Turn auto-switch off in Settings if you want full control.<br>🆕 <b>Line changes:</b> on Pro and up, skaters tire just by skating. When the bars under the score turn red, press LB (or C) to send out fresh legs on the fly. You can turn automatic changes off in Settings and call every one yourself.<br>🆕 <b>Momentum:</b> the hot-streak meter only fills from real chances, hits, pokes and saves, cools off faster, and empties when you're scored on. A computer team that's behind has to earn its comeback.<br>🆕 <b>Practice Rink:</b> endless shootout drills from the main menu. Every game now ends with a box score and a coach's tip.<br>⭐ <b>New in 2.9, skill moves:</b> hold Y for a slap shot, then tap A to fake it and freeze the goalie. Pull the stick back toward your own end and press X for a drop pass. Playing goalie, press Y or A to sprawl across the crease. Keyboard: hold Space and tap Q to fake.<br>🔥 <b>Hot streak:</b> shots, hits, pokes and saves fill the orange meter under your score. Fill it and your team is ON FIRE for 14 seconds: faster skating, harder shots. A goal against puts it out.<br>🎥 <b>Replays:</b> goal replays cut from the broadcast camera to a slow-mo net cam, then the sky cam. Press Y (or 🎥) to switch angles yourself.<br>⭐ <b>One-timer:</b> draw the goalie toward you, then pass across the crease. Press Y just before the pass arrives. In co-op the receiving player shoots; with an AI teammate the passer can time the shot. Keyboard/touch: hold Shoot while receiving a pass.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: mash Y, X or A (or tap SHOOT) faster than the other guy.<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press SHOOT while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle</b> unless you change them first. Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
   screen({title:'How to Play',wide:true,html:`<h2 style="font-size:17px;margin:4px 0">🎮 Xbox controller</h2>${pad}<h2 style="font-size:17px;margin:4px 0">⌨️ Keyboard & touch</h2>${kb}${tips}`,items:[{l:'← Got it',cls:'primary',act:back}],back});
 }
 
@@ -10225,15 +10234,15 @@ function updatePadHints(){
     const P=G.puck;
     content=PL.filter(p=>p.on&&p.pad!=null&&p.ctrl&&G.humans.includes(p.id)).map(p=>{
       const sk=p.ctrl;
-      let label=P.owner===sk?(sk.windup>=0?'Release X Shoot · B Fake':'A Pass · X Shoot · B Deke'):'A Switch · X Poke';
-      if(P.owner===sk&&sk.windup<0){if(sigReady(p.side))label='⭐ Turbo+B '+esc(sk.sigName||'Signature')+' · '+label;if(G.fire&&G.fire[p.side]>0)label='🔥 Turbo+X SUPER SHOT · '+label;}
-      if(sk.isG)label=P.owner===sk?'A Clear puck':'Left stick · Guard net · B Sprawl';
-      else if(G.faceMeter&&!P.owner&&G.dropT<FACE_WINDOW&&sk.pos==='C')label='X Time the draw';
+      let label=P.owner===sk?(sk.windup>=0?'Release Y Shoot (hold = SLAP) · A Fake':'Y Shoot (hold = slap) · X Pass · A Deke · B Burst'):'X Switch · Y Poke · A Check';
+      if(P.owner===sk&&sk.windup<0){if(sigReady(p.side))label='⭐ B+A '+esc(sk.sigName||'Signature')+' · '+label;if(G.fire&&G.fire[p.side]>0)label='🔥 B+Y SUPER SHOT · '+label;}
+      if(sk.isG)label=P.owner===sk?'X Clear puck':'Left stick · Guard net · Y or A Sprawl';
+      else if(G.faceMeter&&!P.owner&&G.dropT<FACE_WINDOW&&sk.pos==='C')label='Y Time the draw';
       else if(!P.owner&&P.passTo&&(P.passTo===sk||(P.passTo.human<0&&P.last===sk))){
         const target=P.passTo, eta=hyp(P.x-target.x,P.y-target.y)/Math.max(1,hyp(P.vx,P.vy));
-        label=eta<0.22?'X Shoot now!':'X Time the one-timer';
+        label=eta<0.22?'Y Shoot now!':'Y Time the one-timer';
       }
-      else if(G.state==='shoot')label=G.so?.phase==='attempt'?'X Shoot':'Shootout';
+      else if(G.state==='shoot')label=G.so?.phase==='attempt'?'Y Shoot':'Shootout';
       return '<span><strong style="color:'+p.col+'">P'+(p.id+1)+'</strong>'+label+'</span>';
     }).join('');
   }
@@ -10304,7 +10313,7 @@ function statsHtml(g){
   h+='</table>';
   const us=PL[0].side, them=1-us; let tip;
   if(st.att[us]>0&&g.shots[us]/st.att[us]<0.5)tip='Half your shots missed the net. Watch the reticle: a wrister goes where it points.';
-  else if(fo>4&&st.fo[us]/fo<0.4)tip='You lost most of the draws. Press X while the faceoff needle is in the green.';
+  else if(fo>4&&st.fo[us]/fo<0.4)tip='You lost most of the draws. Press Y while the faceoff needle is in the green.';
   else if(g.shots[us]>0&&reg(us)/g.shots[us]<0.08)tip='Lots of shots, few goals. Pass across the crease and one-time it.';
   else if(!g.arcade&&st.chg[us]===0)tip='You never changed lines. Tired legs are slow legs: press LB (or C) when the bars turn red.';
   else tip=pick(['The stat sheet says you did fine. The stat sheet is very generous.','Analytics department approves. They\'re mostly a guy with a calculator and a hot dog.','Coach says keep shooting. Coach also says that about his golf game.']);
