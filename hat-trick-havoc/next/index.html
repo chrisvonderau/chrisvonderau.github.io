@@ -9602,7 +9602,7 @@ function frameCam(c,ori,tx,ty,tz,Lw,pitch,fovB,aspect){
   const dMax=2400; if(d>dMax){d=dMax;tanV=Lw/(2*d*aspect);}
   let fov=clamp(2*Math.atan(tanV)/DEG,8,82);
   if(Math.abs(c.fov-fov)>1e-3||c.aspect!==aspect){c.fov=fov;c.aspect=aspect;c.updateProjectionMatrix();}
-  tanV=Math.tan(fov*DEG/2);FC.d=d;FC.fov=fov;
+  tanV=Math.tan(fov*DEG/2);FC.d=d;FC.fov=fov;FC.tx=tx;
   const ch=Math.cos(pitch)*d,cv=Math.sin(pitch)*d;
   if(ori===0)c.position.set(tx+ch,tz+cv,ty);else c.position.set(tx,tz+cv,ty+ch);
   c.lookAt(tx,tz,ty);
@@ -9652,7 +9652,10 @@ function placeCamera(dt){
     if(!ori&&!portrait){ // never let the TV camera drift so far toward the near boards that empty floor shows under the rink
       const ang=pitch+FC.fov*DEG/2;
       if(ang<1.5){const ch=Math.cos(pitch)*FC.d,cv=Math.sin(pitch)*FC.d,tmax=RK.W+18-ch+(cv+8-28)/Math.tan(ang);
-        if(CAM.x>tmax)half=frameCam(cam,ori,tmax,CAM.y,8,Lw,pitch,28,asp);}}}
+        if(CAM.x>tmax)half=frameCam(cam,ori,tmax,CAM.y,8,Lw,pitch,28,asp);}}
+    if(!ori){ // 4.1.2: with the closer action camera, make sure the near boards never ride up and show the black void under them
+      let tx=FC.tx;
+      for(let i=0;i<10;i++){cam.updateMatrixWorld();tv.set(RK.W+20,30,CAM.y).project(cam);if(tv.y<=-1.0)break;tx-=22;half=frameCam(cam,ori,tx,CAM.y,8,Lw,pitch,ori?32:28,asp);}}}
   CS.mode=mode;V.camMode=mode;
   // shake
   const sh=Math.max(G.shake||0,CS.shk);CS.shk=Math.max(0,CS.shk-dt*30);
