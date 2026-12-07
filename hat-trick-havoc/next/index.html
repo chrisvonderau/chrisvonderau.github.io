@@ -9602,12 +9602,13 @@ function updateHatsGear(){
 const CS={lookX:RK.CX,lookY:RK.CY,lookZ:0,goalT:0,goalA:0,cut:0,cutPend:false,shk:0,mode:''};
 function zoomK(){return [1.34,1.16,1][SET.zoom==null?2:SET.zoom]||1;}
 // Frame the target with a given visible horizontal world width. ori 0 = broadcast (from +x), 1 = classic (from +y).
+const FC={d:0,fov:28};
 function frameCam(c,ori,tx,ty,tz,Lw,pitch,fovB,aspect){
   let tanV=Math.tan(fovB*DEG/2),d=Lw/(2*tanV*aspect);
   const dMax=2400; if(d>dMax){d=dMax;tanV=Lw/(2*d*aspect);}
   let fov=clamp(2*Math.atan(tanV)/DEG,8,82);
   if(Math.abs(c.fov-fov)>1e-3||c.aspect!==aspect){c.fov=fov;c.aspect=aspect;c.updateProjectionMatrix();}
-  tanV=Math.tan(fov*DEG/2);
+  tanV=Math.tan(fov*DEG/2);FC.d=d;FC.fov=fov;
   const ch=Math.cos(pitch)*d,cv=Math.sin(pitch)*d;
   if(ori===0)c.position.set(tx+ch,tz+cv,ty);else c.position.set(tx,tz+cv,ty+ch);
   c.lookAt(tx,tz,ty);
@@ -9651,8 +9652,12 @@ function placeCamera(dt){
     half=frameCam(cam,ori,f.mx,f.my,22,(portrait?300:430),ori?0.5:0.36,26,asp);}
   else{mode=ori?'classic':'bc';
     const Lw=(ori?604:900*clamp(asp/1.72,0.74,1))*zoomK()*(portrait?(ori?0.85:0.72):1)/clamp(CAM.zf,0.5,2);
-    const pitch=ori?1.0:0.6-clamp(2.0-asp,0,0.67)*0.3; // narrower screens (MacBook, iPad) look flatter so the rink fills to the bottom edge
-    half=frameCam(cam,ori,CAM.x,CAM.y,8,Lw,pitch,ori?32:28,asp);}
+    const pitch=ori?1.0:0.6-clamp(1.72-asp,0,0.45)*0.4;
+    half=frameCam(cam,ori,CAM.x,CAM.y,8,Lw,pitch,ori?32:28,asp);
+    if(!ori&&!portrait){ // never let the TV camera drift so far toward the near boards that empty floor shows under the rink
+      const ang=pitch+FC.fov*DEG/2;
+      if(ang<1.5){const ch=Math.cos(pitch)*FC.d,cv=Math.sin(pitch)*FC.d,tmax=RK.W+18-ch+(cv+8-28)/Math.tan(ang);
+        if(CAM.x>tmax)half=frameCam(cam,ori,tmax,CAM.y,8,Lw,pitch,28,asp);}}}
   CS.mode=mode;V.camMode=mode;
   // shake
   const sh=Math.max(G.shake||0,CS.shk);CS.shk=Math.max(0,CS.shk-dt*30);
