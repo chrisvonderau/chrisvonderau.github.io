@@ -6098,7 +6098,7 @@ function fxStep(dt){
   if(G.chantShow>0)G.chantShow-=dt;
   
   const r=G.ref;
-  if(r.down>0){r.down-=dt;r.x+=(r.vx||0)*dt;r.y+=(r.vy||0)*dt;r.vx=(r.vx||0)*(1-Math.min(1,dt*2.2));r.vy=(r.vy||0)*(1-Math.min(1,dt*2.2));
+  if(G.cer){}else if(r.down>0){r.down-=dt;r.x+=(r.vx||0)*dt;r.y+=(r.vy||0)*dt;r.vx=(r.vx||0)*(1-Math.min(1,dt*2.2));r.vy=(r.vy||0)*(1-Math.min(1,dt*2.2));
     r.x=clamp(r.x,12,RK.W-12);r.y=clamp(r.y,12,RK.L-12);
     if(r.down<=0){r.down=0;r.vx=r.vy=0;if(G.state==='play'&&Math.random()<0.6)pop(r.x,r.y-40,pick(['I’M OK!','STILL GOT MY WHISTLE!','NOBODY SAW THAT']),'#ffffff',0.8);}}
   else if(G.state!=='face'){const tx=RK.W-24,ty=G.faceDot?G.faceDot.y:RK.CY;r.x=lerp(r.x,tx,Math.min(1,dt*1.5));r.y=lerp(r.y,ty,Math.min(1,dt*1.5));}
@@ -9807,8 +9807,8 @@ let TRO=null;
 function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;}
 function buildBoat(){
   const g=new T.Group();
-  const silver=new T.MeshStandardMaterial({color:'#f1f4f8',metalness:1,roughness:0.12,envMapIntensity:1.7,side:T.DoubleSide});
-  const gold=new T.MeshStandardMaterial({color:'#ffcc4d',metalness:1,roughness:0.2,envMapIntensity:1.6});
+  const silver=new T.MeshStandardMaterial({color:'#f7f9fc',metalness:0.82,roughness:0.2,envMapIntensity:2.6,emissive:'#3a4656',emissiveIntensity:0.55,side:T.DoubleSide});
+  const gold=new T.MeshStandardMaterial({color:'#ffcc4d',metalness:0.9,roughness:0.22,envMapIntensity:2.2,emissive:'#5a3a00',emissiveIntensity:0.35});
   const ice=new T.MeshStandardMaterial({color:'#e4f6ff',metalness:0,roughness:0.06,transparent:true,opacity:0.86,emissive:'#4fb0ff',emissiveIntensity:0.22});
   const gravyM=new T.MeshStandardMaterial({color:'#8a4c18',metalness:0.05,roughness:0.18,emissive:'#3d1a04',emissiveIntensity:0.5});
   const H=9,prof=[];for(let i=0;i<=16;i++){const u=i/16;prof.push(new T.Vector2(2.0+9.2*Math.pow(Math.sin(u*Math.PI*0.5),0.68),u*H));}
@@ -9876,13 +9876,13 @@ function updateTrophy(dt){
   if(!q){if(TRO&&TRO.root.visible){TRO.root.visible=false;TRO.spot.intensity=0;TRO.shine.intensity=0;}return;}
   if(!TRO){try{buildTrophy();}catch(e){warn('trophy',e);return;}}
   TRO.root.visible=true;
-  const pz=-40+40*q.rise;TRO.ped.position.set(RK.CX,pz,RK.CY);TRO.ped.visible=q.rise>0.01;
-  let b={x:RK.CX,y:RK.CY,z:pz+38.4},yaw=q.spin||0,roll=0,pitch=0;
+  const pz=-34+34*q.rise;TRO.ped.position.set(RK.CX,pz,RK.CY);TRO.ped.scale.setScalar(0.8);TRO.ped.visible=q.rise>0.01;
+  let b={x:RK.CX,y:RK.CY,z:pz+33.6},yaw=q.spin||0,roll=0,pitch=0;
   if(q.mode==='ref'&&G.ref){const r=G.ref;b={x:r.x+(r.fx||0)*12,y:r.y+(r.fy||1)*12,z:30};yaw=Math.atan2(r.fx||0,r.fy||1)+Math.PI/2;roll=Math.sin(q.wob||0)*0.35;}
   else if(q.mode==='air'){b={x:q.x,y:q.y,z:q.z};roll=q.tumble||0;pitch=(q.tumble||0)*0.6;}
   else if(q.mode==='cap'&&q.cap){const h=capHands(q.cap);b={x:h.x,y:h.y,z:h.z+5.5};yaw=Math.PI/2+Math.sin(clock*1.3)*0.25;roll=Math.sin(clock*2.1)*0.06;}
   TRO.boat.position.set(b.x,b.z,b.y);TRO.boat.rotation.set(pitch,yaw,roll);
-  const s=q.boatScale||1;TRO.boat.scale.set(s,s,s);
+  const s=q.mode==='ped'?1.3:1.15;TRO.boat.scale.set(s,s,s);
   TRO.boat.visible=q.rise>0.55||q.mode!=='ped';
   V.boatPos=b;
   const L=clamp(q.light||0,0,1);
@@ -11121,7 +11121,7 @@ function cerFireworks(sh,n){const T_=sh.team,cols=[T_.c1,T_.c3||'#ffffff','#ffd2
   for(let k=0;k<n;k++)setTimeout(()=>{if(UI.show!==sh)return;const x=rnd(60,RK.W-60),y=rnd(RK.CY-420,RK.CY+420),z=rnd(260,400);
     cerBurst(x,y,z,[pick(cols),pick(cols)],46);SFX.boom(0.7);},k*rnd(260,420));}
 function cerGravy(x,y,z,n){
-  if(v3on())for(let i=0;i<n;i++)V3.emit(0,x+rnd(-6,6),y+rnd(-6,6),z,rnd(-40,40),rnd(-40,40),rnd(20,110),rnd(0.7,1.2),pick(['#7a3f12','#8b4c1b','#5e2f0c']),rnd(3,5.5),420);
+  if(v3on())for(let i=0;i<n;i++)V3.emit(0,x+rnd(-6,6),y+rnd(-6,6),z,rnd(-40,40),rnd(-40,40),rnd(20,110),rnd(0.7,1.2),pick(['#7a3f12','#8b4c1b','#5e2f0c']),rnd(1.6,2.5),420);
   else for(let i=0;i<n;i++)UI.show.parts.push({x,y,z,vx:rnd(-40,40),vy:rnd(-30,30),vz:rnd(20,110),g:420,t:0,life:1,c:'#7a3f12'});
 }
 SHOWFN.trophy={
@@ -11134,14 +11134,14 @@ SHOWFN.trophy={
     if(t<4.2){ // victory swirl
       crew.forEach((s,i)=>{const a=i/crew.length*Math.PI*2+t*0.95;s.celebrate=3;cerGlide(s,CX+Math.cos(a)*175,CY+Math.sin(a)*175,dt,260);});
     }else if(t<12.0){ // line up behind the pedestal
-      crew.forEach((s,i)=>{if(s===cap&&t>9.4){cerGlide(s,CX-48,CY-4,dt,120,1,0);s.celebrate=0;return;}
+      crew.forEach((s,i)=>{if(s===cap&&t>9.4){cerGlide(s,CX+82,CY-34,dt,130,-0.7,0.7);s.celebrate=0;return;}
         const n=crew.length,k=n>1?i/(n-1):0.5,a=Math.PI*(0.66+k*0.68);s.celebrate=t>7.6&&t<9.4?2:0;
         cerGlide(s,CX+Math.cos(a)*128,CY+Math.sin(a)*150,dt,200,CX-s.x,0);});
     }else if(t<14.2){ // the catch and the lift
-      crew.forEach((s,i)=>{if(s===cap)return;const a=i/crew.length*Math.PI*2+t*0.6;s.celebrate=t>12.6?3:0;cerGlide(s,cap.x+Math.cos(a)*70,cap.y+Math.sin(a)*70,dt,t>12.6?220:120,cap.x-s.x,cap.y-s.y);});
-      if(t<12.5)cerGlide(cap,CX-30,CY-2,dt,200,1,0);else{cerGlide(cap,cap.x,cap.y,dt,40,1,0);}
+      const oth=crew.filter(s=>s!==cap);oth.forEach((s,i)=>{const n=oth.length,a=Math.PI*(0.62+(n>1?i/(n-1):0.5)*0.76)+Math.sin(t*2+i)*0.05;s.celebrate=t>12.6?3:0;cerGlide(s,cap.x+Math.cos(a)*64,cap.y+Math.sin(a)*78,dt,t>12.6?220:140,cap.x-s.x,cap.y-s.y);});
+      if(t<12.5)cerGlide(cap,CX+82,CY-34,dt,200,-0.7,0.7);else{cerGlide(cap,cap.x,cap.y,dt,40,1,0);}
     }else if(t<25.0){ // victory lap, then gather for the photo
-      const R0=150,w=0.52,a0=Math.PI;
+      const R0=150,w=0.52,a0=-0.2;
       if(t<22.4){const a=a0+(t-14.2)*w;cerGlide(cap,CX+Math.cos(a)*R0,CY+Math.sin(a)*R0*1.25,dt,240);
         crew.forEach((s,i)=>{if(s===cap)return;const b=a-0.34*i;s.celebrate=3;cerGlide(s,CX+Math.cos(b)*R0,CY+Math.sin(b)*R0*1.25,dt,260);});}
       else cerPhoto(sh,dt,240);
@@ -11154,13 +11154,13 @@ SHOWFN.trophy={
     if(t>=9.6&&t<11.0&&q.mode==='ped'){q.mode='ref';ref.hold=1;}
     if(q.mode==='ref')q.wob=t*7*(t>10.6?1:0.3);
     /* ---- the referee ---- */
-    if(t>=8.0&&t<11.0){ref.show=1;const tx=CX+26,ty=CY+(t<9.6?30:2);const dx=tx-ref.x,dy=ty-ref.y,d=Math.hypot(dx,dy);
+    if(t>=8.0&&t<11.0){ref.show=1;const tx=CX+22,ty=CY+(t<9.6?40:26);const dx=tx-ref.x,dy=ty-ref.y,d=Math.hypot(dx,dy);
       if(d>2){const v=Math.min(150,d*2.5);ref.x+=dx/d*v*dt;ref.y+=dy/d*v*dt;}
-      if(t>9.6){ref.fx=lerp(ref.fx,-1,Math.min(1,dt*5));ref.fy=lerp(ref.fy,0,Math.min(1,dt*5));}}
+      if(t>9.6){const fx=cap.x-ref.x,fy=cap.y-ref.y,fl=Math.hypot(fx,fy)||1;ref.fx=lerp(ref.fx,fx/fl,Math.min(1,dt*5));ref.fy=lerp(ref.fy,fy/fl,Math.min(1,dt*5));}else{ref.fx=lerp(ref.fx,-0.2,Math.min(1,dt*4));ref.fy=lerp(ref.fy,-1,Math.min(1,dt*4));}}
     beat(sh,'slip',11.0,()=>{ref.down=1;ref.hold=0;ref.dan=Math.PI*0.9;q.mode='air';const b=V3&&V3.boatPos||{x:ref.x-12,y:ref.y,z:30};q.x=b.x;q.y=b.y;q.z=b.z;q.vz=250;q.tumble=0;q.f0={x:b.x,y:b.y};
       sayText('Oh no! He slipped! The Gravy Boat is AIRBORNE!',3);groan();SFX.whiff&&SFX.whiff();G.shake=4;});
     if(q.mode==='air'){const u=clamp((t-11.0)/1.45,0,1),h=(V3&&V3.capHands&&v3on())?V3.capHands(cap):{x:cap.x,y:cap.y,z:56};
-      q.x=lerp(q.f0.x,h.x,u);q.y=lerp(q.f0.y,h.y,u);q.z=lerp(30,h.z+5.5,u)+Math.sin(u*Math.PI)*120;q.tumble=u*Math.PI*2.6;
+      q.x=lerp(q.f0.x,h.x,u);q.y=lerp(q.f0.y,h.y,u);q.z=lerp(30,h.z+5.5,u)+Math.sin(u*Math.PI)*95;q.tumble=u*Math.PI*2.6;
       if(Math.random()<dt*20)cerGravy(q.x,q.y,q.z,2);
       if(u>=1){q.mode='cap';q.cap=cap;}}
     beat(sh,'catch',12.45,()=>{q.mode='cap';q.cap=cap;SFX.catch_();cheer(1.6);rumbleAll(0.6,0.6,250);
@@ -11198,8 +11198,8 @@ SHOWFN.trophy={
     const bp=(V3&&V3.boatPos)||{x:CX,y:CY,z:40};
     if(t<4.2){const a=-0.55+t*0.16;cerShot(sh,dt,[CX+Math.cos(a)*620,CY+Math.sin(a)*620,310],[CX,CY,8],42,t<0.05);}
     else if(t<8.0){const u=ease((t-4.2)/3.8);cerShot(sh,dt,[CX+300-u*120,CY+80-u*60,24+u*18],[CX,CY,22+u*18],40,false,1.6);}
-    else if(t<11.0){cerShot(sh,dt,[CX+250,CY+70,72],[CX-6,CY+4,34],44,t-dt<8.0);}
-    else if(t<12.6){cerShot(sh,dt,[CX+230,CY+40,46],[bp.x,bp.y,bp.z],48,false,4);}
+    else if(t<11.0){cerShot(sh,dt,[CX+270,CY+60,70],[CX+34,CY-2,32],46,t-dt<8.0);}
+    else if(t<12.6){cerShot(sh,dt,[CX+300,CY+70,36],[lerp(CX+40,bp.x,0.6),bp.y,lerp(40,bp.z,0.7)],56,false,3);}
     else if(t<14.2){cerShot(sh,dt,[cap.x+120,cap.y+26,16],[cap.x,cap.y,52],46,t-dt<12.6,3);}
     else if(t<19.0){const dx=cap.x-CX,dy=cap.y-CY,d=Math.hypot(dx,dy)||1,ox=dx/d,oy=dy/d;
       const px=clamp(cap.x+ox*120+oy*60,40,RK.W-40),py=clamp(cap.y+oy*120-ox*60,120,RK.L-120);cerShot(sh,dt,[px,py,64],[cap.x,cap.y,46],50,false,2.4);}
@@ -11238,7 +11238,7 @@ SHOWFN.trophy={
       cx.save();cx.globalAlpha=a;cx.fillStyle='rgba(5,12,26,.88)';rrPath(cx,x,y,w,h,10*k);cx.fill();cx.fillStyle=T_.c1;cx.fillRect(x,y,6*k,h);
       cx.textAlign='left';cx.textBaseline='middle';cx.fillStyle='#ffd23f';cx.font=`900 ${17*k}px ${F}`;cx.fillText('🏆 '+nm(sh.cap).toUpperCase(),x+16*k,y+h*0.36);
       cx.fillStyle='#cfe6ff';cx.font=`700 ${12*k}px ${F}`;cx.fillText('Captain · '+teamFull(T_)+' · '+sh.cap.goals+' G, '+sh.cap.ast+' A tonight',x+16*k,y+h*0.72);cx.restore();}
-    if(sh.drip&&t-sh.drip<2.6&&sh.cap){const p=P3(sh.cap.x,sh.cap.y,70);if(p.vis){cx.save();cx.globalAlpha=clamp(2.6-(t-sh.drip),0,1);cx.textAlign='center';cx.font=`900 italic ${22*k}px ${F}`;cx.lineWidth=4*k;cx.strokeStyle='#3a1a05';cx.strokeText('GRAVY BATH!',p.x,p.y-30*k-(t-sh.drip)*14*k);cx.fillStyle='#ffb35c';cx.fillText('GRAVY BATH!',p.x,p.y-30*k-(t-sh.drip)*14*k);cx.restore();}}
+    if(sh.drip&&t-sh.drip<2.6&&sh.cap){const p=P3(sh.cap.x,sh.cap.y,62);if(p.vis){cx.save();cx.globalAlpha=clamp(2.6-(t-sh.drip),0,1);cx.textAlign='center';cx.font=`900 italic ${22*k}px ${F}`;cx.lineWidth=4*k;cx.strokeStyle='#3a1a05';cx.strokeText('GRAVY BATH!',p.x,p.y-10*k-(t-sh.drip)*10*k);cx.fillStyle='#ffb35c';cx.fillText('GRAVY BATH!',p.x,p.y-10*k-(t-sh.drip)*10*k);cx.restore();}}
     // the cuckoo bird flies through
     if(sh.bird&&t-sh.bird<3.6){const u=(t-sh.bird)/3.6,bx=VW+60-u*(VW+160),by=VH*0.24+Math.sin(u*9)*14*k;drawBird(bx,by,k*2.4,t);
       if(u>0.18&&u<0.9)drawBubble('Cuckoo! CHAMPIONS!',bx,by-16*k,0,Math.max(12,15*k),220*k);}
