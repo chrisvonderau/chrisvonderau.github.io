@@ -206,7 +206,7 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Starbreak playfield"></canvas>
+<canvas id="game" aria-label="Supernova Siege playfield"></canvas>
 <div id="safe"></div>
 <div id="hud" class="hidden">
   <div id="hudbar">
@@ -4121,6 +4121,16 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       var onRight = hud.l > vw / 2;
       var left = onRight ? hud.r - w : hud.l;
       var top = hud.b + 10;
+      if (vw < 760) {
+        // narrow (phone) layout: the coin and power chips sit under the HUD, so hang the clock on the right under the buttons
+        onRight = true;
+        var br = [boxes.pause, boxes.mute, boxes.full].filter(function (b) { return b && b.t < hud.b + 40; });
+        var bb = br.length ? Math.max.apply(null, br.map(function (b) { return b.b; })) : hud.b;
+        var rr = br.length ? Math.max.apply(null, br.map(function (b) { return b.r; })) : vw - 8;
+        if (S.scale > 0.72) { S.scale = 0.72; S.dom && (S.dom.scale.style.transform = "scale(" + S.scale + ")"); w = CW * S.scale; h = CH * S.scale; }
+        left = rr - w;
+        top = bb + 8;
+      }
       var list = [boxes.pause, boxes.mute, boxes.full];
       for (var pass = 0; pass < 3; pass++) {
         for (var i = 0; i < list.length; i++) {
@@ -17659,10 +17669,11 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
     else n >= 2 && (t = `${cn} \xB7 1 PLAYER is selected, so only controller ${a[0] + 1} flies. Press 2 PLAYERS (or the 2 key) for co-op.`);
     (t !== Co.hint && ((h.textContent = t), (Co.hint = t)), h.classList.toggle("hidden", !t), h.classList.toggle("ok", ok));
     if (Co.want) {
-      let d = se.diff === "easy" ? "Easy" : "",
-        a = [`Co-op best ${(Se["campaignCoop" + d] || 0).toLocaleString()}`];
-      (ut !== "A" && Se["endlessCoop" + d] && a.push(`Endless ${Se["endlessCoop" + d].toLocaleString()} (L${Se["endlessLevelCoop" + d]})`),
-        (q("titleBest").textContent = a.join("  \xB7  ") + (d ? " (Easy)" : "")));
+      let d = { easy: "Easy", hard: "Hard", supernova: "Nova" }[se.diff] || "",
+        kk = se.players === "vs" ? "Versus" : "Coop", // [sn]
+        a = [`${kk === "Versus" ? "Versus" : "Co-op"} best ${(Se["campaign" + kk + d] || 0).toLocaleString()}`];
+      (ut !== "A" && Se["endless" + kk + d] && a.push(`Endless ${Se["endless" + kk + d].toLocaleString()} (L${Se["endlessLevel" + kk + d]})`),
+        (q("titleBest").textContent = a.join("  \xB7  ") + (d ? ` (${{ Easy: "Easy", Hard: "Hard", Nova: "Supernova" }[d]})` : "")));
     }
   }
   // per frame: title hint, join banner, controller-2 drop on the title
@@ -17816,7 +17827,7 @@ html.sbPulseR #vpad-badge { right: auto !important; left: calc(10px + env(safe-a
       let P = f.co.pl[i];
       if (!P.alive) continue;
       let y = Math.min(Ee - fs - 22, P.y + f.geo.player + 12);
-      ((L.strokeStyle = "rgba(0,0,0,0.8)"), L.strokeText("P" + (i + 1), P.x, y), (L.fillStyle = CO_COL[i]), L.fillText("P" + (i + 1), P.x, y));
+      ((L.strokeStyle = "rgba(0,0,0,0.8)"), L.strokeText(Sn_name(i), P.x, y), (L.fillStyle = CO_COL[i]), L.fillText(Sn_name(i), P.x, y)); // [sn] WREN / VEX tag
     }
     L.textBaseline = "middle";
   }
