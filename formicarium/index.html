@@ -851,7 +851,7 @@ function newP(){
     plug:null,seen:{},queue:[],noteT:0,losses:0,hurt:0,outcome:null,calm:0,lastAlarm:-99,
     sprays:[],tick:0,callowsDue:0,callowT:0,rounds:0,recapped:false,skitT:0,hudOff:0,majorAt:new Map(),f:null,log:[],holes:[],lost:null,autoQ:[]};
   if(pendingAuto){P.autoQ=pendingAuto;pendingAuto=null;}
-  var e0=document.getElementById("end"),st0=e0&&e0.querySelector("strong"),rm0=document.getElementById("remain");if(st0)st0.textContent="Observation complete";if(rm0)rm0.hidden=false;
+  var fnx=document.getElementById("fieldNote");if(fnx)fnx.classList.remove("top");var e0=document.getElementById("end"),st0=e0&&e0.querySelector("strong"),rm0=document.getElementById("remain");if(st0)st0.textContent="Observation complete";if(rm0)rm0.hidden=false;
 }
 /* ---------- walking along the tunnel graph (same rules as the workers) ---------- */
 function walk(w,dt,speed){
@@ -869,7 +869,8 @@ function pathTo(a,dest){var from=a.next||a.node;var r=route(from,dest);a.path=(r
 function threat(){return cActive()||foeThreat();}
 function inside(){var c=P&&P.c;return !!c&&(c.state==="hunt"||c.state==="flee");}
 function free(a){return !a.role&&!a.task&&!a.mode&&!a.job&&!a.soil&&!a.carry&&!a.down;}
-function note(k){var key=k;if(P.seen[key])return;P.seen[key]=1;var n=NOTES[key];if(n)P.queue.push(n);}
+var URGENT={army:1,lizard:1,flicker:1,queen_lost:1,collapse:1,abandon:1};
+function note(k){var key=k;if(P.seen[key])return;P.seen[key]=1;var n=NOTES[key];if(!n)return;if(URGENT[key]){if(key==="queen_lost"||key==="collapse"||key==="abandon")P.queue.length=0;P.queue.unshift(n);P.noteT=0;}else P.queue.push(n);}
 function sayDef(){note("def_"+S.spec);}
 /* ---------- sound: low, soft, nothing shrill ---------- */
 function sfx(kind,x){
@@ -1263,7 +1264,7 @@ function armyDone(f){
   f.state="gone";S.ants.forEach(function(a){if(a.mode==="duel")a.mode=null;});
   var gone=P.brood.root+P.brood.safe+S.ants.filter(function(a){return a.brood;}).length;
   if(f.killed>=f.total*.5){P.outcome="driven";defended();sfx("win");P.log.push("army ants beaten back ("+f.killed+" raiders killed"+(f.stolen?", "+f.stolen+(f.stolen===1?" pupa":" pupae")+" lost":"")+")");msg("The raid is over and the colony held. "+f.killed+" raiders didn't make it home"+(f.stolen?", though they got away with "+f.stolen+" pupae.":"."));}
-  else{var pw=f.stolen===1?" pupa":" pupae";P.log.push("army ants took "+f.stolen+pw);msg("The raiders are gone with "+f.stolen+" of the colony's"+pw+".");note("army_after");}
+  else{var pw=f.stolen===1?" pupa":" pupae";if(!f.stolen){P.log.push("army ants left empty-handed");msg("The raiders gave up and marched off empty-handed.");}else{P.log.push("army ants took "+f.stolen+pw);msg("The raiders are gone with "+f.stolen+" of the colony's"+pw+".");}note("army_after");}
   if(gone<=0&&f.stolen>0&&lvlOK())loseGame("abandon","army");
 }
 function updLizard(f,dt){
@@ -1326,7 +1327,7 @@ function endRun(){
   var end=document.getElementById("end"),st=end&&end.querySelector("strong"),rm=document.getElementById("remain"),rc=document.getElementById("recap");
   if(st)st.textContent="The predators won";if(rm)rm.hidden=true;
   if(rc)rc.textContent={queen:"The queen was killed.",collapse:"The colony collapsed.",abandon:"The brood was taken and the nest abandoned."}[P.lost]+" Workers lost: "+P.losses+". Raids survived: "+P.log.length+(P.log.length?" ("+P.log.join(", ")+")":"")+". Try Gentle for a winnable night, or go again.";
-  P.recapped=true;if(end)end.hidden=false;
+  P.recapped=true;if(end)end.hidden=false;var fn0=document.getElementById("fieldNote");if(fn0)fn0.classList.add("top");
 }
 /* ---------- drawing the new enemies ---------- */
 function drawRaider(x,y,dir,ph,dead,carry){
@@ -1544,7 +1545,7 @@ window.draw=function(){var t=origDraw.apply(this,arguments);try{if(t)postLayer(t
 var css=document.createElement("style");
 css.textContent="#predHud{position:absolute;right:10px;bottom:10px;z-index:4;background:#17120ee6;border:1px solid #9a5a32;border-radius:11px;padding:7px 10px;font:12px/1.4 system-ui;color:#f6e2c0;min-width:170px;pointer-events:none}#predHud b{color:#ffb48a}#predHud .bar{height:5px;background:#3a2a20;border-radius:3px;margin:4px 0;overflow:hidden}#predHud .bar i{display:block;height:100%;background:linear-gradient(90deg,#e8553a,#e9b246)}"+
 "#fieldNote{position:absolute;left:10px;bottom:10px;z-index:4;max-width:min(360px,58%);background:#1d1a12ee;border:1px solid #c9a15f;border-left:4px solid #ffcf7a;border-radius:10px;padding:8px 11px;font:13px/1.38 system-ui;color:#f3e6c9;box-shadow:0 6px 22px #0008;transition:opacity .4s;cursor:pointer}#fieldNote .k{font:800 10px system-ui;letter-spacing:.14em;color:#ffcf7a;text-transform:uppercase}#fieldNote strong{display:block;color:#fff1cf;font:700 14px Georgia,serif;margin:1px 0 2px}"+
-".theater #predHud,.theater #fieldNote{bottom:64px}#predBtn{background:#5a2616;border-color:#c26a3c;color:#ffe6cc}#predBtn:hover{background:#6e3019}#predKind,#predLevel{font:inherit;min-height:40px;border-radius:8px;background:#29241a;color:var(--ink);border:1px solid #625043;padding:4px 6px}"+
+"#fieldNote.top{top:10px;bottom:auto;right:10px;left:auto}.theater #predHud,.theater #fieldNote{bottom:64px}.theater #fieldNote.top{bottom:auto}#predBtn{background:#5a2616;border-color:#c26a3c;color:#ffe6cc}#predBtn:hover{background:#6e3019}#predKind,#predLevel{font:inherit;min-height:40px;border-radius:8px;background:#29241a;color:var(--ink);border:1px solid #625043;padding:4px 6px}"+
 "@media(max-width:620px){#fieldNote{font-size:10.5px;max-width:none;left:6px;right:6px;top:6px;bottom:auto;padding:5px 8px;z-index:6}#fieldNote strong{font-size:12px}#predHud{font-size:10px;min-width:110px;padding:4px 7px;right:6px;bottom:6px}}";
 document.head.appendChild(css);
 var glass=document.querySelector(".glass");
