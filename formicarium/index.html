@@ -914,7 +914,7 @@ function latchedList(){var c=P.c,r=[];if(!c)return r;for(var k in c.slots)if(c.s
 function nearestSeg(c,x,y){var b=null,m=1e9;for(var i=0;i<c.segs.length;i++){var s=c.segs[i],d=Math.hypot(s.x-x,s.y-y);if(d<m){m=d;b=i;}}return {i:b,d:m};}
 function slotFor(c,a){var best=null,bd=1e9;for(var i=1;i<c.segs.length;i++)for(var sd=-1;sd<=1;sd+=2){var key=i+":"+sd;if(c.slots[key])continue;var s=c.segs[i],nx=-Math.sin(s.dir)*sd,ny=Math.cos(s.dir)*sd,d=Math.hypot(s.x+nx*5-a.x,s.y+ny*5-a.y);if(d<bd){bd=d;best={i:i,sd:sd,key:key};}}return best;}
 function removeAnt(a){var i=S.ants.indexOf(a);if(i<0)return;S.ants.splice(i,1);if(S.follow>=S.ants.length)S.follow=Math.max(0,S.ants.length-1);if(S.scout===a)S.scout=null;}
-function seize(c,a){
+function seize(c,a){c.idle=0;
   if(a.mode==="latch")unlatch(a,true);
   if(a.task)endTask(a,true);a.brood=0;
   removeAnt(a);a.mode=null;a.role=null;a.task=null;
@@ -983,6 +983,7 @@ function updC(dt){
     if(c.prey){c.prey.hold+=dt;if(!c.prey.dead&&c.prey.hold>1.2)resolvePrey(c);else if(c.prey&&c.prey.dead){c.prey.eat-=dt;if(c.prey.eat<=0)dropCorpse(c);}}
     else{
       if(c.state==="hunt"&&!c.human&&(c.hp<c.max*L.flee||(S.ants.length<5&&c.kills>0))){c.state="flee";c.path=[];note("flee");sfx("flee");msg("It's had enough and is backing out with ants still hanging off its legs.");}
+      else if(c.state==="hunt"&&!c.human&&!c.prey&&(c.idle=(c.idle||0)+dt)>16){c.state="flee";c.path=[];note("flee");sfx("flee");msg(c.kills>0?"Fed and getting stung for nothing now. The centipede backs out to digest somewhere quieter.":"No easy catch left. The centipede gives up and backs out.");}
       if(c.state==="flee"&&!c.next&&!c.path.length){if(c.node===S.mouth){exitNest(c);return;}pathTo(c,S.mouth);}
       if(c.state==="hunt"&&!c.human){c.repath-=dt;if(c.repath<=0&&!c.next){c.repath=1;var tgt=null,bd=1e9;for(var i=0;i<S.ants.length;i++){var a=S.ants[i];if(a.mode==="latch"||a.mode==="dragged")continue;var d=Math.hypot(a.x-c.x,a.y-c.y);if(d<bd){bd=d;tgt=a;}}
           if(tgt){var dest=tgt.next&&dist(tgt.next,c)<dist(tgt.node,c)?tgt.next:tgt.node;pathTo(c,dest);if(!c.path.length&&dest!==c.node)c.path=[];}}}
