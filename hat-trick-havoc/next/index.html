@@ -8411,7 +8411,7 @@ function updateCamera(dt,instant){
   if(v3on()){ 
     const vis=window.V3.vis||900, hl=vis/2;
     if(camClassic()){const mn=-95+hl,mx=RK.W+95-hl;tx=mn>mx?RK.CX:clamp(tx,mn,mx);ty=clamp(ty,RK.GL+110,RK.L-RK.GL-40);if(VH>VW*1.05){const hv=hl*VH/VW*0.8,mnY=hv-60,mxY=RK.L+60-hv;ty=mnY>mxY?RK.CY:clamp(ty,mnY,mxY);}}
-    else{{const nar=VW/Math.max(1,VH)<1.6;tx=clamp(lerp(RK.CX,tx,nar?0.55:0.35),RK.CX-(nar?175:130),RK.CX+(nar?175:130));}const mn=hl-150,mx=RK.L-hl+150;ty=mn>mx?RK.CY:clamp(ty,mn,mx);}
+    else{{const nar=VW/Math.max(1,VH)<1.6;tx=clamp(lerp(RK.CX,tx,nar?0.55:0.35),RK.CX-(nar?175:130),RK.CX+(nar?60:130));}const mn=hl-150,mx=RK.L-hl+150;ty=mn>mx?RK.CY:clamp(ty,mn,mx);}
     if(G.state==='fight'&&G.fight){tx=G.fight.mx;ty=G.fight.my;}
   }else{
   const hw=VW/(2*S), hh=VH/(2*S*TILT);
@@ -9602,7 +9602,6 @@ function updateHatsGear(){
 const CS={lookX:RK.CX,lookY:RK.CY,lookZ:0,goalT:0,goalA:0,cut:0,cutPend:false,shk:0,mode:''};
 function zoomK(){return [1.34,1.16,1][SET.zoom==null?2:SET.zoom]||1;}
 // Frame the target with a given visible horizontal world width. ori 0 = broadcast (from +x), 1 = classic (from +y).
-const _nbV=new T.Vector3();
 function frameCam(c,ori,tx,ty,tz,Lw,pitch,fovB,aspect){
   let tanV=Math.tan(fovB*DEG/2),d=Lw/(2*tanV*aspect);
   const dMax=2400; if(d>dMax){d=dMax;tanV=Lw/(2*d*aspect);}
@@ -9652,11 +9651,8 @@ function placeCamera(dt){
     half=frameCam(cam,ori,f.mx,f.my,22,(portrait?300:430),ori?0.5:0.36,26,asp);}
   else{mode=ori?'classic':'bc';
     const Lw=(ori?604:900*clamp(asp/1.72,0.74,1))*zoomK()*(portrait?(ori?0.85:0.72):1)/clamp(CAM.zf,0.5,2);
-    let tx=CAM.x;half=frameCam(cam,ori,tx,CAM.y,8,Lw,ori?1.0:0.6,ori?32:28,asp);
-    if(!ori&&!portrait){ // keep the near boards at the bottom edge so no empty floor shows under the rink
-      const nb=(x)=>{frameCam(cam,ori,x,CAM.y,8,Lw,0.6,28,asp);cam.updateMatrixWorld();_nbV.set(RK.W+20,30,CAM.y).project(cam);return _nbV.y;};
-      const y0=nb(tx);let y1=0,sl=0;if(y0>-0.98){y1=nb(tx+60);sl=(y1-y0)/60;if(Math.abs(sl)>1e-5)tx=tx+clamp((-1-y0)/sl,-420,420);}
-      half=frameCam(cam,ori,tx,CAM.y,8,Lw,0.6,28,asp);}}
+    const pitch=ori?1.0:0.6-clamp(1.72-asp,0,0.4)*0.4; // narrower screens (iPad) look flatter so the rink fills to the bottom edge
+    half=frameCam(cam,ori,CAM.x,CAM.y,8,Lw,pitch,ori?32:28,asp);}
   CS.mode=mode;V.camMode=mode;
   // shake
   const sh=Math.max(G.shake||0,CS.shk);CS.shk=Math.max(0,CS.shk-dt*30);
