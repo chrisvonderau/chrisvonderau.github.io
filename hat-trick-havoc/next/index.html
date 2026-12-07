@@ -4295,7 +4295,8 @@ function pollPlayer(p,dt){
   p.mx=x;p.my=y; p.shotFromPad=!!pad?.shoot; p.dekeFromPad=!!pad?.deke;
   BTN.forEach(b=>{const st=p.b[b];const d=raw[b];st.p=d&&!st.d;st.r=!d&&st.d;if(st.r)st.rt=st.t;st.t=d?st.t+dt:0;st.d=d;});
 }
-function camBroadcast(){return SET.cam!=='classic'&&typeof G!=='undefined'&&!!G&&G.mode!=='attract';}
+function camClassic(){return SET.cam==='classic'||!(window.V3&&window.V3.on)||(window.innerHeight>window.innerWidth*1.05);}
+function camBroadcast(){return !camClassic()&&typeof G!=='undefined'&&!!G&&G.mode!=='attract';}
 /* world-space direction compare helpers: a world delta as it looks on screen (foreshortened depth axis) */
 function scrVec(dx,dy){return camBroadcast()?[dx*TILT,dy]:[dx,dy*TILT];}
 /* stick (already world-space) -> world aim direction, undoing the camera's depth squash */
@@ -8409,7 +8410,7 @@ function updateCamera(dt,instant){
   if(ra===2){tx=lerp(tx,RK.CX,0.6);ty=lerp(ty,RK.CY,0.35);}
   if(v3on()){ 
     const vis=window.V3.vis||900, hl=vis/2;
-    if(SET.cam==='classic'){const mn=-95+hl,mx=RK.W+95-hl;tx=mn>mx?RK.CX:clamp(tx,mn,mx);ty=clamp(ty,RK.GL+110,RK.L-RK.GL-40);}
+    if(camClassic()){const mn=-95+hl,mx=RK.W+95-hl;tx=mn>mx?RK.CX:clamp(tx,mn,mx);ty=clamp(ty,RK.GL+110,RK.L-RK.GL-40);}
     else{tx=clamp(lerp(RK.CX,tx,0.35),RK.CX-130,RK.CX+130);const mn=hl-150,mx=RK.L-hl+150;ty=mn>mx?RK.CY:clamp(ty,mn,mx);}
     if(G.state==='fight'&&G.fight){tx=G.fight.mx;ty=G.fight.my;}
   }else{
@@ -9160,7 +9161,7 @@ function drawHUD(dt){
     }
   }
   
-  if(VW>520||VH>VW){const bc=v3on()&&SET.cam!=='classic';
+  if(VW>520||VH>VW){const bc=v3on()&&!camClassic();
     let rw,rh;if(bc){rh=Math.min(48,VW*0.08);rw=rh*RK.L/RK.W*0.85;}else{rw=Math.min(54,VW*0.09);rh=rw*RK.L/RK.W*0.85;}
     const rx=VW-rw-12,ry=y0+(VH>VW?h+28:4);
     const mx=(x,y)=>bc?rx+(1-y/RK.L)*rw:rx+x/RK.W*rw, my=(x,y)=>bc?ry+x/RK.W*rh:ry+y/RK.L*rh;
@@ -9626,7 +9627,7 @@ function fanCamSpot(){
 function placeCamera(dt){
   const asp=VW/Math.max(1,VH), portrait=asp<1;
   const rp=G.rp&&G.rp.playing, ra=rp?(rp.angle||0):0;
-  const ori=SET.cam==='classic'?1:0;
+  const ori=camClassic()?1:0;
   let half=0,mode='bc';
   const P=G.puck;
   if(CS.cut>0&&!rp&&G.state==='goal'&&!(G.slowT>0)&&!UI.show){CS.cut-=dt;mode='fan';const f=fanCamSpot();half=lookCam(cam,f.p.x,f.p.y,f.p.z,f.t.x,f.t.y,f.t.z,40,asp);}
@@ -10099,7 +10100,7 @@ function settings(back){
     {l:'Auto-switch on defense',v:onoff('autoSw'),adj:tog('autoSw')},
     {l:'Automatic line changes',v:onoff('autoLines'),adj:tog('autoLines')},
     {l:'Drop-in Player 2',v:()=>SET.twoMode==='coop'?'Teammate':'Opponent',adj:()=>{SET.twoMode=SET.twoMode==='coop'?'vs':'coop';saveSet();}},
-    {l:'Camera view',v:()=>SET.cam==='classic'?'Classic (end to end)':'Broadcast (TV side view)',adj:()=>{SET.cam=SET.cam==='classic'?'broadcast':'classic';saveSet();if(typeof resize==='function')resize();}},
+    {l:'Camera view',v:()=>SET.cam==='classic'?'Classic (end to end)':'Broadcast (TV side view'+(window.innerHeight>window.innerWidth?'; classic when upright':'')+')',adj:()=>{SET.cam=SET.cam==='classic'?'broadcast':'classic';saveSet();if(typeof resize==='function')resize();}},
     {l:'Player 1 name',v:()=>esc(pname(0)),adj:d=>cycleName(0,d)},
     {l:'Player 2 name',v:()=>esc(pname(1)),adj:d=>cycleName(1,d)},
     {l:'✏️ Type player names',act:()=>{typeName(0);typeName(1);settings(back);}},
