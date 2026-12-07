@@ -1,6 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Formicarium • Backlit Tank — Through Clear Glass · Spotlight</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Formicarium • Backlit Tank · Predator Night</title>
 <meta property="og:title" content="Formicarium: Backlit Tank">
-<meta property="og:description" content="Watch an ant colony dig and forage in a backlit glass farm.">
+<meta property="og:description" content="Watch an ant colony dig, forage, and defend itself from a real centipede raid in a backlit glass farm.">
 <meta property="og:image" content="https://chrisvonderau.github.io/formicarium/showcase.webp">
 <meta property="og:url" content="https://chrisvonderau.github.io/formicarium/">
 <meta name="twitter:card" content="summary_large_image">
@@ -800,5 +800,539 @@ requestAnimationFrame(tick);
   PadCursor.on[8]=function(){$('focusFit').click();};
   PadCursor.on[9]=function(){toggleTheater();};
 })();
+</script>
+<script>
+/* Dec 7 2026: Predator. A real centipede raid and the colony's real defense:
+   alarm pheromone, recruitment, leg-pinning, stings or formic acid by species,
+   brood and queen evacuation, rescue of the injured, undertakers, entrance plugging,
+   and the predator cut up and carried home as food. Player 2 (second Xbox pad) can be the centipede. */
+(function(){
+"use strict";
+var LEVELS={
+  gentle:{hp:60,speed:31,bite:3.8,kill:.45,flee:.24,len:14,thrash:2.1,fling:1,name:"Gentle"},
+  fierce:{hp:130,speed:46,bite:2.4,kill:.7,flee:.4,len:18,thrash:1.2,fling:2,name:"Fierce"}
+};
+var DEF={
+  harvester:{mult:1.3,verb:"stinging"},
+  leaf:{mult:1.2,verb:"slicing with soldier jaws"},
+  carpenter:{mult:1.0,verb:"biting and spraying acid"},
+  weaver:{mult:1.15,verb:"pinning legs"}
+};
+var NOTES={
+  centipede:["The predator","Centipedes are night hunters, and many raid ant nests. The front pair of legs are venom claws called forcipules. Scolopendra centipedes can take ants, spiders, even small lizards."],
+  alarm:["Alarm pheromone","A seized ant releases alarm scent from glands at the base of its jaws. In red harvester ants the main compound is 4-methyl-3-heptanone. It spreads a few centimeters in seconds, and nestmates who smell it turn aggressive."],
+  contact:["Contact first","Ants can't see much. Most learn about an intruder by bumping into it with their antennae, then the alarm spreads by scent faster than any ant can run."],
+  def_harvester:["Harvester stings","Red harvester ants sting. By dose, Pogonomyrmex venom is among the most toxic insect venoms ever measured against mammals."],
+  def_leaf:["Leafcutter soldiers","Leafcutter majors have huge heads packed with jaw muscle. They rush the threat while the small workers keep clear."],
+  def_carpenter:["Acid spray","Carpenter ants have no sting. They bite, curl the abdomen forward and spray formic acid from a nozzle at the tip called the acidopore."],
+  def_weaver:["Spread-eagled","Weaver ants grab a prey's legs and pull in different directions until it is pinned spread-eagle, then bite and squirt formic acid into the wounds."],
+  latch:["Many tiny anchors","Ants don't fight one-on-one. Workers seize legs and antennae and hold on, so a crowd of small anchors slows even a big predator. Some get flung off. They come right back."],
+  brood:["Saving the brood","Nurse ants grab larvae and pupae and carry them to deeper chambers when the nest is attacked. The brood is the colony's future workforce."],
+  queen:["Protect the queen","The queen is the only egg-layer. Workers hustle her away from danger. A colony that loses its queen usually dwindles and dies."],
+  retreat:["Foragers fall back","Foragers that smell alarm scent drop their errands and head for the nest's core. Not every ant joins the fight."],
+  rescue:["Rescue the wounded","Matabele ants in Africa carry injured nestmates home and even clean their wounds. Desert Cataglyphis ants dig out and pull trapped nestmates free."],
+  midden:["The undertakers","A dead ant gives off oleic acid as it decays. Workers smell it and haul the body to a refuse pile, the midden. E. O. Wilson dabbed oleic acid on living ants, and nestmates carried them out too, kicking the whole way."],
+  food:["Predator becomes prey","A dead predator is protein. Workers cut it into carryable pieces and haul them home to feed the larvae."],
+  flee:["Cutting its losses","Predators rarely fight to the death. A centipede covered in biting, stinging ants usually backs out and leaves."],
+  plug:["Close the door","Many ants seal the entrance with soil after an attack and reopen it once things are quiet."],
+  plug_carpenter:["A door made of heads","Some carpenter ants (Colobopsis) have flat, armored heads and literally plug the nest entrance with them. Nestmates tap the right password and the doorman steps aside."],
+  blocked:["Locked out","A plugged entrance works. The predator taps the soil with its antennae, finds no way in, and moves on."],
+  callow:["New recruits","Pupae saved during the attack keep developing. Pale new callow workers emerge and replace the fallen."]
+};
+var P=null, pendingAuto=null;
+var MAXN=6;
+function R(a,b){return a+Math.random()*(b-a);}
+function surfY(x){return sky+Math.sin(x*.043)*1.3+Math.sin(x*.012)*3.2+Math.sin(x*.178)*.9;}
+function lvl(){var e=document.getElementById("predLevel");return e&&e.value==="fierce"?"fierce":"gentle";}
+function newP(){
+  P={S:S,c:null,clouds:[],corpses:[],pieces:[],midden:0,brood:{root:8,safe:0},safe:null,
+    queen:{x:S.root.x-7,y:S.root.y+1,dir:2.62,node:S.root,next:null,path:[],p:0},
+    plug:null,seen:{},queue:[],noteT:0,losses:0,hurt:0,outcome:null,calm:0,lastAlarm:-99,
+    sprays:[],tick:0,callowsDue:0,callowT:0,rounds:0,recapped:false,skitT:0,hudOff:0,majorAt:new Map()};
+  if(pendingAuto){P.auto=pendingAuto;pendingAuto=null;}
+}
+/* ---------- walking along the tunnel graph (same rules as the workers) ---------- */
+function walk(w,dt,speed){
+  if(!w.next){if(!w.path||!w.path.length)return false;w.next=w.path.shift();w.p=0;if(!valid(w.next)||!edgeBetween(w.node,w.next)){w.next=null;w.path=[];return false;}}
+  var e=edgeBetween(w.node,w.next);if(!e){w.next=null;w.path=[];return false;}
+  var down=e.parent===w.node;
+  w.p+=dt*speed/Math.max(1,dist(w.node,w.next));var f=clamp(w.p,0,1),t=down?f:1-f;
+  var a=edgePoint(e,t),b=edgePoint(e,clamp(t+(down?.03:-.03),0,1));
+  if(Math.hypot(b[0]-a[0],b[1]-a[1])>.001)w.dir=Math.atan2(b[1]-a[1],b[0]-a[0]);
+  w.x=a[0];w.y=a[1];
+  if(w.p>=1){w.node=w.next;w.next=null;}
+  return true;
+}
+function pathTo(a,dest){var from=a.next||a.node;var r=route(from,dest);a.path=(r.length&&r[0]===from)?r.slice(1):[];if(r.length===1&&from!==dest)a.path=[];}
+function threat(){var c=P&&P.c;return !!c&&(c.state==="hunt"||c.state==="flee"||c.state==="probe");}
+function inside(){var c=P&&P.c;return !!c&&(c.state==="hunt"||c.state==="flee");}
+function free(a){return !a.role&&!a.task&&!a.mode&&!a.job&&!a.soil&&!a.carry&&!a.down;}
+function note(k){var key=k;if(P.seen[key])return;P.seen[key]=1;var n=NOTES[key];if(n)P.queue.push(n);}
+function sayDef(){note("def_"+S.spec);}
+/* ---------- sound: low, soft, nothing shrill ---------- */
+function sfx(kind,x){
+  try{
+    if(!audioOn||!audio||audio.state!=="running"||document.hidden)return;
+    var now=audio.currentTime,out=master;
+    function tone(type,f1,f2,dur,g,at){var o=audio.createOscillator(),e=audio.createGain();o.type=type;o.frequency.setValueAtTime(f1,now+(at||0));o.frequency.exponentialRampToValueAtTime(f2,now+(at||0)+dur);e.gain.setValueAtTime(.0001,now+(at||0));e.gain.linearRampToValueAtTime(g,now+(at||0)+Math.min(.04,dur*.2));e.gain.exponentialRampToValueAtTime(.0001,now+(at||0)+dur);o.connect(e);e.connect(out);o.start(now+(at||0));o.stop(now+(at||0)+dur+.05);}
+    function grit(freq,dur,g,at,q){if(!sand)return;var s=audio.createBufferSource(),f=audio.createBiquadFilter(),e=audio.createGain();s.buffer=sand;f.type="bandpass";f.frequency.value=freq;f.Q.value=q||1.4;e.gain.setValueAtTime(.0001,now+(at||0));e.gain.linearRampToValueAtTime(g,now+(at||0)+.01);e.gain.exponentialRampToValueAtTime(.0001,now+(at||0)+dur);s.connect(f);f.connect(e);e.connect(out);s.start(now+(at||0),Math.random()*.5);s.stop(now+(at||0)+dur+.02);}
+    if(kind==="skitter"){for(var i=0;i<5;i++)grit(R(800,1150),.045,.045,i*.05,2.2);}
+    else if(kind==="strike"){tone("sine",170,62,.24,.34);grit(650,.12,.22,0,1.1);}
+    else if(kind==="alarm"){tone("triangle",330,326,.13,.1);tone("triangle",247,245,.18,.1,.15);}
+    else if(kind==="crunch"){grit(560,.14,.2,0,1);grit(420,.12,.14,.09,1);}
+    else if(kind==="flee"){tone("triangle",230,105,.6,.12);}
+    else if(kind==="win"){tone("sine",196,196,1.4,.09);tone("sine",247,247,1.4,.08,.08);tone("sine",294,294,1.5,.08,.16);}
+    else if(kind==="thud"){tone("sine",120,80,.16,.18);grit(380,.1,.12);}
+  }catch(e){}
+}
+function buzz(ms,st,pad){var ps=navigator.getGamepads?navigator.getGamepads():[];for(var i=0;i<ps.length;i++){var p=ps[i];if(!p||(pad!=null&&p!==pad))continue;if(p.vibrationActuator)try{p.vibrationActuator.playEffect("dual-rumble",{duration:ms,strongMagnitude:st,weakMagnitude:.5});}catch(e){}}}
+/* ---------- the centipede ---------- */
+function release(level,quiet){
+  if(!S||S.ended)return false;
+  if(!P||P.S!==S)newP();
+  var c0=P.c;if(c0&&c0.state!=="gone"&&c0.state!=="dead"){if(!quiet)msg("One centipede at a time. The ants have enough on their plate.");return false;}
+  var L=LEVELS[level]||LEVELS.gentle,left=Math.random()<.5,x=left?-40:W+40;
+  var c={L:L,level:level,state:"approach",x:x,y:surfY(x)-3,dir:left?0:Math.PI,hp:L.hp,max:L.hp,hist:[],segs:[],t:0,bite:2.2,prey:null,thrash:L.thrash,node:null,next:null,path:[],p:0,repath:0,side:left?-1:1,human:false,humanT:0,phase:0,moving:true,kills:0,slots:{},open:0};
+  for(var i=60;i>=0;i--){var hx=x-(left?1:-1)*i*2;c.hist.push({x:hx,y:surfY(hx)-3});}
+  segs(c);P.c=c;P.rounds++;P.outcome=null;P.hudOff=0;
+  note("centipede");sfx("skitter",x);
+  msg(L.name+" centipede on the surface. Thirty-odd legs, zero invitations. It's heading for the entrance.");
+  return true;
+}
+function segs(c){
+  var sp=6.2,n=c.L.len,h=c.hist,out=[],acc=0,k=1,i=h.length-1;
+  out.push({x:c.x,y:c.y,dir:c.dir});
+  var px=c.x,py=c.y;
+  while(k<n&&i>=0){var q=h[i],d=Math.hypot(px-q.x,py-q.y);
+    if(acc+d>=sp){var f=(sp-acc)/d,nx=px+(q.x-px)*f,ny=py+(q.y-py)*f;out.push({x:nx,y:ny,dir:Math.atan2(py-ny,px-nx)});px=nx;py=ny;acc=0;k++;}
+    else{acc+=d;px=q.x;py=q.y;i--;}}
+  while(out.length<n){var l=out[out.length-1];out.push({x:l.x-Math.cos(l.dir)*sp,y:l.y-Math.sin(l.dir)*sp,dir:l.dir});}
+  c.segs=out;
+}
+function pushHist(c){var h=c.hist,l=h[h.length-1];if(!l||Math.hypot(l.x-c.x,l.y-c.y)>1){h.push({x:c.x,y:c.y});if(h.length>c.L.len*10)h.shift();}}
+function latchedList(){var c=P.c,r=[];if(!c)return r;for(var k in c.slots)if(c.slots[k])r.push(c.slots[k]);return r;}
+function nearestSeg(c,x,y){var b=null,m=1e9;for(var i=0;i<c.segs.length;i++){var s=c.segs[i],d=Math.hypot(s.x-x,s.y-y);if(d<m){m=d;b=i;}}return {i:b,d:m};}
+function slotFor(c,a){var best=null,bd=1e9;for(var i=1;i<c.segs.length;i++)for(var sd=-1;sd<=1;sd+=2){var key=i+":"+sd;if(c.slots[key])continue;var s=c.segs[i],nx=-Math.sin(s.dir)*sd,ny=Math.cos(s.dir)*sd,d=Math.hypot(s.x+nx*5-a.x,s.y+ny*5-a.y);if(d<bd){bd=d;best={i:i,sd:sd,key:key};}}return best;}
+function removeAnt(a){var i=S.ants.indexOf(a);if(i<0)return;S.ants.splice(i,1);if(S.follow>=S.ants.length)S.follow=Math.max(0,S.ants.length-1);if(S.scout===a)S.scout=null;}
+function seize(c,a){
+  if(a.mode==="latch")unlatch(a,true);
+  if(a.task)endTask(a,true);a.brood=0;
+  removeAnt(a);a.mode=null;a.role=null;a.task=null;
+  c.prey={a:a,hold:0,eat:0};c.bite=c.L.bite;c.kills++;
+  cloud(a.x,a.y,155,9);sfx("strike",a.x);sfx("alarm",a.x);buzz(160,.55);
+  note("alarm");
+  if(c.kills===1)msg("Strike! The seized worker just released alarm scent. Watch the red cloud spread and the colony change gears.");
+}
+function resolvePrey(c){
+  var pr=c.prey,a=pr.a,h=c.segs[0];
+  var kill=Math.random()<c.L.kill;
+  if(S.ants.length<5)kill=false;
+  if(kill){pr.eat=c.level==="fierce"?2.4:3.2;pr.dead=true;P.losses++;sfx("crunch",h.x);msg(P.losses===1?"That worker is lost. The centipede stops to eat, and that pause is exactly what the defenders need.":"Another worker lost. The centipede has to stop to eat each one.");return;}
+  // injured but alive: dropped where it was bitten
+  c.prey=null;var n=nearest(h.x,h.y);if(!n){P.losses++;return;}
+  a.x=h.x+Math.cos(c.dir+1.6)*6;a.y=h.y+Math.sin(c.dir+1.6)*6;a.node=n;a.next=null;a.path=[];a.p=0;a.wait=0;a.carry=false;a.soil=false;a.job=null;
+  a.mode="down";a.down=true;a.kind="injured · waiting for help";S.ants.push(a);P.hurt++;
+  msg("A bitten worker was dropped alive. Watch for a nestmate coming to drag it home.");
+}
+function dropCorpse(c){var pr=c.prey,h=c.segs[0];var n=nearest(h.x,h.y);P.corpses.push({x:h.x+Math.cos(c.dir)*5,y:h.y+Math.sin(c.dir)*5,dir:Math.random()*6,node:n,carrier:null});c.prey=null;}
+function cloud(x,y,max,life){P.clouds.push({x:x,y:y,r:4,max:max,life:life,lifeMax:life});P.lastAlarm=S.t;}
+function die(c){
+  c.state="dead";P.outcome="killed";
+  latchedList().forEach(function(a){unlatch(a,false);});
+  if(c.prey){if(c.prey.dead)dropCorpse(c);else{c.prey.hold=9;resolvePrey(c);}}
+  var g=c.level==="fierce"?4:3;
+  for(var i=0;i<c.segs.length;i+=g){var part=c.segs.slice(i,i+g);if(!part.length)continue;var cx=0,cy=0;part.forEach(function(s){cx+=s.x;cy+=s.y;});cx/=part.length;cy/=part.length;
+    P.pieces.push({x:cx,y:cy,head:i===0,tail:i+g>=c.segs.length,segs:part.map(function(s){return {dx:s.x-cx,dy:s.y-cy,dir:s.dir};}),node:nearest(cx,cy),carrier:null,helpers:[]});}
+  sfx("win");buzz(400,.8);note("food");defended();
+  msg("The centipede is dead. Now it's lunch. Workers are cutting it into pieces and hauling them to the queen's chamber.");
+}
+function defended(){
+  if(P.defendedFor===P.rounds)return;P.defendedFor=P.rounds;
+  var g=Math.min(2,MAXN-S.budget);if(g>0){S.budget+=g;stats();}
+  P.banner={t:4,text:P.outcome==="killed"?"COLONY DEFENDED · PREDATOR KILLED":"COLONY DEFENDED · PREDATOR DRIVEN OFF"};
+  if(P.losses)P.callowsDue=Math.min(4,P.losses);P.callowT=0;
+}
+function unlatch(a,fling){
+  var c=P.c;if(c&&a.latch)delete c.slots[a.latch.key];a.latch=null;
+  if(fling){var ang=Math.random()*6.28;a.x+=Math.cos(ang)*11;a.y+=Math.sin(ang)*11;a.stun=.9;}
+  var n=nearest(a.x,a.y)||S.root;a.mode="free";a.freeTo=n;a.next=null;a.path=[];a.p=0;
+}
+function updC(dt){
+  var c=P.c;if(!c||c.state==="gone")return;
+  c.t+=dt;c.bite-=dt;var L=c.L,lat=latchedList(),moved=false;
+  var slow=1-Math.min(.75,lat.length*.07),sp=L.speed*slow*((c.state==="flee"||c.state==="exit")?1.3:1);
+  if(c.state==="dead")return;
+  if(c.state==="approach"||c.state==="exit"||c.state==="leave"){
+    var tx=c.state==="approach"?S.mouth.x:(c.side<0?-60:W+60),dx=Math.sign(tx-c.x)||1;
+    c.x+=dx*sp*1.9*dt;c.y=surfY(c.x)-3;c.dir=dx>0?0:Math.PI;moved=true;
+    if(c.state==="approach"&&Math.abs(c.x-tx)<3){c.x=tx;if(P.plug){c.state="blocked";c.t=0;note("blocked");msg("It found the entrance plugged. Lots of antenna tapping. No way in.");}else{c.state="probe";c.t=0;msg("It's tasting the entrance with its antennae. The doormat said WELCOME. The colony did not mean it.");}}
+    if((c.state==="exit"||c.state==="leave")&&(c.x<-50||c.x>W+50)){c.state="gone";c.t=0;}
+  }else if(c.state==="blocked"){if(c.t>2.4){c.state="leave";c.side=Math.random()<.5?-1:1;}}
+  else if(c.state==="probe"){
+    var k=clamp(c.t/1.6,0,1);c.y=surfY(c.x)-3+(S.mouth.y-surfY(c.x)+3)*k;c.dir=(c.dir*(1-k*.2))+(Math.PI/2)*k*.2;moved=true;
+    contactAlarm(c);
+    if(c.t>1.7){c.state="hunt";c.node=S.mouth;c.next=null;c.path=[];c.x=S.mouth.x;c.y=S.mouth.y;c.dir=Math.PI/2;msg("It's inside. Nobody in the colony knows yet.");}
+  }else if(c.state==="hunt"||c.state==="flee"){
+    // damage from every ant holding on
+    var dmg=0;lat.forEach(function(a){dmg+=a.major?1.6:1;});c.hp-=dt*dmg*DEF[S.spec].mult*.5;
+    if(lat.length&&Math.random()<dt*lat.length*.9){var a0=lat[Math.floor(Math.random()*lat.length)],s0=c.segs[a0.latch.i];if(s0)P.sprays.push({x:a0.x,y:a0.y,tx:s0.x,ty:s0.y,life:.35,acid:S.spec==="carpenter"||S.spec==="weaver"});}
+    if(c.hp<=0){die(c);return;}
+    // thrash: shake ants off, sometimes bite one holding near the head
+    c.thrash-=dt;if(c.thrash<=0){c.thrash=L.thrash*R(.8,1.2);if(lat.length>=2){c.open=1;sfx("thud",c.x);for(var f=0;f<L.fling&&lat.length;f++){var j=Math.floor(Math.random()*lat.length);unlatch(lat.splice(j,1)[0],true);}
+        var near=lat.filter(function(a){return a.latch&&a.latch.i<=3;});if(near.length&&!c.prey&&Math.random()<(c.level==="fierce"?.55:.3)){var v=near[0];seize(c,v);}}}
+    if(c.prey){c.prey.hold+=dt;if(!c.prey.dead&&c.prey.hold>1.2)resolvePrey(c);else if(c.prey&&c.prey.dead){c.prey.eat-=dt;if(c.prey.eat<=0)dropCorpse(c);}}
+    else{
+      if(c.state==="hunt"&&!c.human&&(c.hp<c.max*L.flee||(S.ants.length<5&&c.kills>0))){c.state="flee";c.path=[];note("flee");sfx("flee");msg("It's had enough and is backing out with ants still hanging off its legs.");}
+      if(c.state==="flee"&&!c.next&&!c.path.length){if(c.node===S.mouth){exitNest(c);return;}pathTo(c,S.mouth);}
+      if(c.state==="hunt"&&!c.human){c.repath-=dt;if(c.repath<=0&&!c.next){c.repath=1;var tgt=null,bd=1e9;for(var i=0;i<S.ants.length;i++){var a=S.ants[i];if(a.mode==="latch"||a.mode==="dragged")continue;var d=Math.hypot(a.x-c.x,a.y-c.y);if(d<bd){bd=d;tgt=a;}}
+          if(tgt){var dest=tgt.next&&dist(tgt.next,c)<dist(tgt.node,c)?tgt.next:tgt.node;pathTo(c,dest);if(!c.path.length&&dest!==c.node)c.path=[];}}}
+      if(c.human)humanStep(c);
+      moved=walk(c,dt,sp)||moved;
+      if(c.bite<=0&&c.state==="hunt"){var h=c.segs[0];for(var i2=0;i2<S.ants.length;i2++){var b=S.ants[i2];if(b.mode==="dragged"||b.mode==="down"||b.mode==="assist")continue;if(Math.hypot(b.x-c.x,b.y-c.y)<(c.human&&c.lunge?20:13)){seize(c,b);break;}}}
+      c.lunge=false;
+    }
+    contactAlarm(c);
+  }
+  if(moved){c.phase+=dt*sp*.42;pushHist(c);P.skitT-=dt;if(P.skitT<=0){P.skitT=.55;sfx("skitter",c.x);}}
+  c.open=Math.max(0,c.open-dt*2);
+  segs(c);
+}
+function exitNest(c){
+  c.state="exit";c.side=c.x<W/2?-1:1;latchedList().forEach(function(a){unlatch(a,false);});
+  P.outcome="driven";defended();sfx("win");buzz(300,.6);
+  P.plug={left:S.spec==="carpenter"?24:22,workers:[]};note(S.spec==="carpenter"?"plug_carpenter":"plug");
+  msg("Driven off! It's leaving with fewer friends than it came with. Workers are packing the entrance shut behind it.");
+}
+function contactAlarm(c){
+  for(var i=0;i<S.ants.length;i++){var a=S.ants[i];if(a.mode==="latch"||a.role)continue;var s=nearestSeg(c,a.x,a.y);if(s.d<15){a.alarmed=true;if(!P.seen.contact&&c.kills===0)note("contact");if(S.t-(a.puff||-9)>2.5){a.puff=S.t;cloud(a.x,a.y,60,3.5);}}}
+}
+/* ---------- Player 2 drives the centipede ---------- */
+var p2=null;
+function humanStep(c){
+  if(c.next||c.path.length||!p2)return;
+  var ax=p2.ax,ay=p2.ay;if(Math.hypot(ax,ay)<.35)return;
+  var best=null,bv=.25;
+  for(var i=0;i<S.nodes.length;i++){var n=S.nodes[i];if(!valid(n)||n===c.node)continue;if(!edgeBetween(c.node,n))continue;var vx=n.x-c.node.x,vy=n.y-c.node.y,l=Math.hypot(vx,vy)||1,dt=(vx*ax+vy*ay)/l/Math.hypot(ax,ay);if(dt>bv){bv=dt;best=n;}}
+  if(best)c.path=[best];
+}
+function readPads(){
+  var ps=navigator.getGamepads?navigator.getGamepads():[],seen=0,p1=null,q=null;
+  for(var i=0;i<ps.length;i++){var p=ps[i];if(!p||!p.connected)continue;seen++;if(seen===1)p1=p;else if(seen===2){q=p;break;}}
+  if(!q){p2=null;return;}
+  var prev=p2&&p2.pad===q?p2.prev:[];p2={pad:q,ax:q.axes[0]||0,ay:q.axes[1]||0,prev:[]};
+  for(var b=0;b<16;b++)p2.prev[b]=!!(q.buttons[b]&&q.buttons[b].pressed);
+  function hit(b){return p2.prev[b]&&!prev[b];}
+  if(!S||S.ended||S.paused)return;
+  if(!P||P.S!==S)newP();
+  var c=P.c,active=c&&c.state==="hunt";
+  if(hit(0)||hit(9)){if(!c||c.state==="gone"||c.state==="dead"){if(release(lvl()))msg("Player 2 is the centipede. Left stick picks a tunnel, A lunges. The colony is the computer.");if(P.c)P.c.human=true;}else if(active){c.human=true;c.lunge=true;c.humanT=0;}}
+  if(active&&Math.hypot(p2.ax,p2.ay)>.35){c.human=true;c.humanT=0;}
+  if(active&&hit(1)&&c.node===S.mouth&&!c.next){exitNest(c);}
+  if(c&&c.human){c.humanT+=1/60;if(c.humanT>8)c.human=false;}
+}
+/* ---------- ant behavior during and after the raid ---------- */
+var origMove=window.move,origUpdate=window.update,origDraw=window.draw,origWalk=window.updateWalk,origAnt=window.ant;
+function freeWalk(a,dt){
+  if(a.stun>0){a.stun-=dt;return;}
+  var t=a.freeTo||a.node,d=Math.hypot(t.x-a.x,t.y-a.y),v=(a.v||50)*dt;
+  if(d<=v||d<.5){a.x=t.x;a.y=t.y;a.node=t;a.mode=null;a.freeTo=null;a.next=null;a.path=[];a.p=0;return;}
+  a.dir=Math.atan2(t.y-a.y,t.x-a.x);a.x+=(t.x-a.x)/d*v;a.y+=(t.y-a.y)/d*v;
+}
+function speedUp(a,k){if(a.vBase==null)a.vBase=a.v;a.v=a.vBase*k;}
+function speedReset(a){if(a.vBase!=null){a.v=a.vBase;a.vBase=null;}}
+function assignRole(a){
+  var c=P.c,nurses=0,defs=0;S.ants.forEach(function(b){if(b.role==="nurse")nurses++;if(b.role==="defend"||b.mode==="latch")defs++;});
+  var dRoot=dist(a,S.root),dC=Math.hypot(a.x-c.x,a.y-c.y);
+  if(!P.safe)pickSafe();
+  if(nurses<3&&dRoot<130&&!a.major&&P.brood.root>0&&dC>45&&P.safe!==S.root){a.role="nurse";note("brood");}
+  else if(a.major||defs<Math.ceil(S.ants.length*.55)||dC<60){a.role="defend";sayDef();note("latch");}
+  else{a.role="flee";note("retreat");}
+  speedUp(a,a.role==="defend"?1.45:1.25);a.path=[];a.target=null;a.source=null;
+  if(P.queen.node===S.root&&!P.queen.moving&&P.safe&&P.safe!==S.root){P.queen.path=route(S.root,P.safe).slice(1);P.queen.moving=true;note("queen");msg("The queen is being hustled to the back chamber. She did not hold the door for anyone.");}
+}
+function pickSafe(){
+  var c=P.c,best=S.root,bv=-1;
+  S.nodes.forEach(function(n){if(!valid(n)||n===S.mouth||n===S.shaft)return;var v=n.y*1.2+(c?Math.hypot(n.x-c.x,n.y-c.y):0)*.6;if(n.width<9)v*=.8;if(v>bv){bv=v;best=n;}});
+  P.safe=best;
+}
+function roleMove(a,dt){
+  var c=P.c;
+  if(a.role==="defend"){
+    if(!c||c.state!=="hunt"&&c.state!=="flee"){a.role=null;speedReset(a);return origMove(a,dt);}
+    a.kind="defending · "+DEF[S.spec].verb;
+    var s=nearestSeg(c,a.x,a.y);
+    if(!a.next&&s.d<48){var sl=slotFor(c,a);if(sl){var seg=c.segs[sl.i],tx=seg.x-Math.sin(seg.dir)*sl.sd*5,ty=seg.y+Math.cos(seg.dir)*sl.sd*5,d=Math.hypot(tx-a.x,ty-a.y);
+        if(d<4){c.slots[sl.key]=a;a.latch=sl;a.mode="latch";a.path=[];return;}
+        var v=(a.v||50)*dt;a.dir=Math.atan2(ty-a.y,tx-a.x);a.x+=(tx-a.x)/d*Math.min(v,d);a.y+=(ty-a.y)/d*Math.min(v,d);a.off=true;return;}}
+    if(a.off){a.off=false;a.mode="free";a.freeTo=nearest(a.x,a.y)||a.node;return;}
+    if(!a.next&&!a.path.length){var tgt=nearest(c.segs[s.i].x,c.segs[s.i].y);if(tgt&&tgt!==a.node)pathTo(a,tgt);if(!a.path.length){a.wait=.15;return;}}
+    return origMove(a,dt);
+  }
+  if(a.role==="nurse"){
+    if(!threat()&&!a.brood){a.role=null;speedReset(a);return origMove(a,dt);}
+    a.kind=a.brood?"nurse · carrying a pupa to safety":"nurse · fetching brood";
+    if(!a.next&&!a.path.length){
+      var safe=P.safe||S.root;
+      if(a.brood){if(a.node===safe){a.brood=0;P.brood.safe++;a.wait=.3;}else{pathTo(a,safe);if(!a.path.length){a.brood=0;P.brood.root++;}}}
+      else if(P.brood.root>0){if(a.node===S.root){P.brood.root--;a.brood=1;a.wait=.35;}else pathTo(a,S.root);}
+      else{a.role="flee";}
+      if(!a.path.length&&!a.next)return;
+    }
+    return origMove(a,dt);
+  }
+  if(a.role==="flee"){
+    if(!threat()){a.role=null;speedReset(a);return origMove(a,dt);}
+    a.kind="retreating from alarm scent";
+    if(!a.next&&!a.path.length){var dst=P.safe||S.root;if(a.node!==dst)pathTo(a,dst);if(!a.path.length){a.wait=.4;a.dir+=R(-.6,.6);return;}}
+    return origMove(a,dt);
+  }
+}
+function holdLatch(a,dt){
+  var c=P.c;if(!c||!a.latch||(c.state!=="hunt"&&c.state!=="flee")){unlatch(a,false);return;}
+  var s=c.segs[a.latch.i];if(!s){unlatch(a,false);return;}
+  var sd=a.latch.sd,w=Math.sin(S.t*21+a.phase)*.7;
+  a.x=s.x-Math.sin(s.dir)*sd*(5.2+w*.3);a.y=s.y+Math.cos(s.dir)*sd*(5.2+w*.3);
+  a.dir=Math.atan2(Math.cos(s.dir)*sd,-Math.sin(s.dir)*sd)+Math.PI+w*.25;
+  a.kind=(a.latch.i<3?"clamped near the venom claws":"holding a leg")+" · "+DEF[S.spec].verb;
+}
+function taskMove(a,dt){
+  var tk=a.task;
+  if(a.next||a.path.length){origMove(a,dt);carry(a);return;}
+  if(tk.phase==="go"){
+    if(a.node!==tk.dest){pathTo(a,tk.dest);if(!a.path.length){endTask(a,true);}return;}
+    var it=tk.item;
+    if(it&&(tk.type==="rescue"||tk.type==="undertake"||tk.type==="haul")){
+      if(tk.type==="rescue"&&it.mode!=="down"){endTask(a);return;}
+      if(tk.type!=="rescue"&&it.carrier&&it.carrier!==a){endTask(a);return;}
+      var d=Math.hypot(it.x-a.x,it.y-a.y);
+      if(d>3&&!tk.reached){var st=(a.v||50)*dt;a.dir=Math.atan2(it.y-a.y,it.x-a.x);a.x+=(it.x-a.x)/d*Math.min(st,d);a.y+=(it.y-a.y)/d*Math.min(st,d);return;}
+      tk.reached=true;
+    }
+    if(tk.type==="rescue"){it.mode="dragged";it.kind="injured · being carried home";speedUp(a,.62);note("rescue");msg("A nestmate is dragging the injured worker home.");}
+    else if(tk.type==="undertake"){it.carrier=a;speedUp(a,.8);note("midden");}
+    else if(tk.type==="haul"){it.carrier=a;speedUp(a,.55);
+      for(var h=0;h<(it.segs.length>2?2:1);h++){var hh=nearestFree(it.x,it.y,45);if(!hh)break;hh.mode="assist";hh.task={type:"assist",item:it};it.helpers.push(hh);}}
+    else if(tk.type==="brood"){if(P.brood.safe<=0){endTask(a);return;}P.brood.safe--;a.brood=1;}
+    else if(tk.type==="plug"){a.mode="plug";a.kind=S.spec==="carpenter"&&a.major?"doorman · plugging the entrance with its head":"packing soil into the entrance";return;}
+    tk.phase="home";tk.dest=S.root;if(tk.type==="undertake")tk.dest=S.mouth;
+    if(Math.hypot(a.x-a.node.x,a.y-a.node.y)>1){a.mode="free";a.freeTo=a.node;return;}
+    pathTo(a,tk.dest);return;
+  }
+  if(tk.phase==="home"){
+    if(a.node!==tk.dest){pathTo(a,tk.dest);if(!a.path.length)endTask(a,true);return;}
+    if(tk.type==="rescue"){var v2=tk.item;v2.mode=null;v2.down=false;v2.node=S.root;v2.x=S.root.x;v2.y=S.root.y;v2.next=null;v2.path=[];v2.p=0;v2.wait=7;v2.kind="recovering";msg("The injured worker made it home. It will rest, then go back to work.");}
+    else if(tk.type==="undertake"){P.corpses.splice(P.corpses.indexOf(tk.item),1);P.midden++;if(P.midden===1)msg("Undertakers are carrying the dead out to the refuse pile. Ants are tidy like that.");}
+    else if(tk.type==="haul"){P.pieces.splice(P.pieces.indexOf(tk.item),1);tk.item.helpers.forEach(function(h){h.mode=null;h.task=null;speedReset(h);});S.food+=3;stats();sfx("crunch",a.x);if(!P.hauled){P.hauled=1;msg("Centipede delivered to the queen's chamber: +3 food. Revenge is a dish best served to larvae.");}}
+    else if(tk.type==="brood"){a.brood=0;P.brood.root++;}
+    endTask(a);return;
+  }
+}
+function endTask(a,failed){var tk=a.task;a.task=null;a.mode=null;speedReset(a);if(!tk)return;
+  if(failed){if(tk.item&&tk.item.carrier===a)tk.item.carrier=null;if(tk.type==="rescue"&&tk.item&&tk.item.mode==="dragged"){tk.item.mode="down";}if(tk.type==="brood"&&a.brood){a.brood=0;P.brood.safe++;}if(tk.item&&tk.item.helpers){tk.item.helpers.forEach(function(h){h.mode=null;h.task=null;});tk.item.helpers=[];}}}
+function carry(a){
+  var tk=a.task;if(!tk||tk.phase!=="home")return;var bx=a.x-Math.cos(a.dir)*7,by=a.y-Math.sin(a.dir)*7;
+  if(tk.type==="rescue"){var v=tk.item;v.x=bx;v.y=by;v.dir=a.dir+.4;}
+  else if(tk.type==="undertake"||tk.type==="haul"){var it=tk.item;it.x=a.x-Math.cos(a.dir)*(tk.type==="haul"?10:6);it.y=a.y-Math.sin(a.dir)*(tk.type==="haul"?10:6);it.cdir=a.dir;
+    if(it.helpers)it.helpers.forEach(function(h,i){var sd=i%2?1:-1;h.x=it.x-Math.sin(a.dir)*sd*6+Math.cos(a.dir)*(-3-i*3);h.y=it.y+Math.cos(a.dir)*sd*6+Math.sin(a.dir)*(-3-i*3);h.dir=a.dir;h.kind="helping haul the centipede";});}
+}
+function give(a,type,item,dest){a.task={type:type,item:item,dest:dest,phase:"go"};a.role=null;a.path=[];a.target=null;a.source=null;a.kind={rescue:"rescuing an injured nestmate",undertake:"undertaker · removing the dead",haul:"hauling centipede meat home",brood:"nurse · bringing brood back",plug:"heading to seal the entrance"}[type];}
+function nearestFree(x,y,maxd){var b=null,m=maxd||1e9;S.ants.forEach(function(a){if(!free(a))return;var d=Math.hypot(a.x-x,a.y-y);if(d<m){m=d;b=a;}});return b;}
+function antMove(a,dt){
+  if(!P||P.S!==S)return origMove(a,dt);
+  if(a.majorSet==null){a.majorSet=1;a.major=(S.spec==="leaf"||S.spec==="carpenter")&&Math.random()<.25;}
+  if(a.mode==="latch")return holdLatch(a,dt);
+  if(a.mode==="down"){a.kind="injured · waiting for help";return;}
+  if(a.mode==="dragged"||a.mode==="assist")return;
+  if(a.mode==="free")return freeWalk(a,dt);
+  if(a.mode==="plug"){if(!P.plug){a.mode=null;endTask(a);return;}var m=S.mouth,j=P.plug.workers.indexOf(a);a.x=m.x+(j-1)*5+Math.sin(S.t*9+a.phase)*.8;a.y=m.y-1+Math.cos(S.t*7+a.phase)*.6;a.dir=-Math.PI/2+(j-1)*.4;return;}
+  if(a.task)return taskMove(a,dt);
+  if(threat()&&!a.role&&!a.job&&!a.soil){if(a.alarmed||alarmedAt(a.x,a.y))assignRole(a);}
+  a.alarmed=false;
+  if(a.role)return roleMove(a,dt);
+  return origMove(a,dt);
+}
+function alarmedAt(x,y){for(var i=0;i<P.clouds.length;i++){var o=P.clouds[i];if(Math.hypot(o.x-x,o.y-y)<o.r)return true;}return false;}
+window.move=antMove;
+window.update=function(dt){
+  origUpdate(dt);
+  if(!S)return;if(!P||P.S!==S)newP();
+  if(P.auto&&S.t>=P.auto.at){var lv=P.auto.level;P.auto=null;release(lv,true);}
+  updC(dt);
+  P.clouds=P.clouds.filter(function(o){o.r+=(o.max-o.r)*Math.min(1,dt*1.5);return (o.life-=dt)>0;});
+  P.sprays=P.sprays.filter(function(o){return (o.life-=dt)>0;});
+  // latched ants keep re-marking the predator with alarm scent
+  latchedList().forEach(function(a){if(Math.random()<dt*.5)cloud(a.x,a.y,50,2.6);});
+  // queen walks to safety and back
+  var q=P.queen;if(q.path.length||q.next){walk(q,dt,24);if(!q.path.length&&!q.next)q.moving=false;}
+  if(threat()&&P.safe){var c=P.c;if(c.state==="hunt"&&Math.hypot(c.x-P.safe.x,c.y-P.safe.y)<70){var old=P.safe;pickSafe();if(P.safe!==old){if(q.node===old&&!q.next){q.path=route(old,P.safe).slice(1);q.moving=true;}}}}
+  var calm=!threat()&&!P.clouds.some(function(o){return o.max>80;});
+  P.calm=calm?P.calm+dt:0;
+  P.tick-=dt;if(P.tick<=0){P.tick=.5;
+    // rescue the injured
+    S.ants.forEach(function(v){if(v.mode!=="down"||v.rescuer&&v.rescuer.task&&v.rescuer.task.item===v)return;var c=P.c;if(c&&c.state==="hunt"&&Math.hypot(c.x-v.x,c.y-v.y)<40)return;var r=nearestFree(v.x,v.y);if(r){give(r,"rescue",v,v.node);v.rescuer=r;}});
+    // haul predator pieces home with helpers
+    P.pieces.forEach(function(pc){if(pc.carrier&&pc.carrier.task&&pc.carrier.task.item===pc)return;pc.carrier=null;var r=nearestFree(pc.x,pc.y);if(!r)return;give(r,"haul",pc,pc.node);pc.carrier=r;});
+    if(P.calm>1.5){
+      P.corpses.forEach(function(cp){if(cp.carrier&&cp.carrier.task&&cp.carrier.task.item===cp)return;cp.carrier=null;var r=nearestFree(cp.x,cp.y);if(r){give(r,"undertake",cp,cp.node||nearest(cp.x,cp.y));cp.carrier=r;}});
+      // brood goes home once things are quiet
+      if(P.calm>6&&P.brood.safe>0){var carrying=S.ants.filter(function(a){return a.task&&a.task.type==="brood";}).length;if(carrying<Math.min(3,P.brood.safe)){var r2=nearestFree(P.safe.x,P.safe.y);if(r2)give(r2,"brood",null,P.safe);}}
+      if(P.calm>7&&q.node!==S.root&&!q.next&&!q.path.length){q.path=route(q.node,S.root).slice(1);q.moving=true;if(!P.queenHome){P.queenHome=1;msg("All quiet. The queen is being escorted back to her chamber.");}}
+      if(P.calm>8)S.ants.forEach(function(a){if(a.role){a.role=null;speedReset(a);}});
+    }
+    // plug the entrance after a raid
+    if(P.plug){if(P.plug.workers.length<(S.spec==="carpenter"?1:3)&&P.plug.left>4){var r3=null,m3=1e9;S.ants.forEach(function(a){if(!free(a))return;if(S.spec==="carpenter"&&!a.major&&S.ants.some(function(b){return b.major&&free(b);}))return;var d=dist(a,S.mouth);if(d<m3){m3=d;r3=a;}});if(r3){give(r3,"plug",null,S.mouth);P.plug.workers.push(r3);}}
+      P.plug.left-=.5;if(P.plug.left<=0){P.plug.workers.forEach(function(a){if(a.task&&a.task.type==="plug"){a.mode=null;endTask(a);}});P.plug=null;msg("All clear. The entrance is open for business again.");}}
+    // callow workers from saved pupae
+    if(P.callowsDue>0&&P.calm>10){P.callowT+=.5;if(P.callowT>=3){P.callowT=0;P.callowsDue--;spawn();var nw=S.ants[S.ants.length-1];nw.callow=1;note("callow");msg("A pale new callow worker just emerged from a saved pupa.");}}
+  }
+  if(P.banner){P.banner.t-=dt;if(P.banner.t<=0)P.banner=null;}
+  if(S.finished&&!P.recapped){P.recapped=true;if(P.rounds){var r=document.getElementById("recap");if(r)r.textContent+=" Predator: "+(P.outcome==="killed"?"killed and eaten":P.outcome==="driven"?"driven off":"still loose")+". Workers lost: "+P.losses+". Rescued injured: "+P.hurt+".";}}
+};
+/* ---------- drawing ---------- */
+function drawCent(c,alpha){
+  var g=ctx,sg=c.segs,n=sg.length;if(!n)return;
+  g.save();g.globalAlpha=alpha==null?1:alpha;
+  // soft shadow
+  g.lineCap="round";g.lineJoin="round";g.strokeStyle="#0a0604";g.globalAlpha*=.38;g.lineWidth=10;g.beginPath();g.moveTo(sg[0].x-1.5,sg[0].y+2.5);for(var i=1;i<n;i++)g.lineTo(sg[i].x-1.5,sg[i].y+2.5);g.stroke();g.globalAlpha=alpha==null?1:alpha;
+  var walking=c.state!=="dead"&&c.state!=="probe"&&c.state!=="blocked";
+  // legs: one pair per trunk segment, metachronal wave from tail to head
+  for(var i=n-1;i>=1;i--){var s=sg[i],cs=Math.cos(s.dir),sn=Math.sin(s.dir),last=i===n-1;
+    for(var sd=-1;sd<=1;sd+=2){
+      var ph=c.phase*2.2-i*.9+(sd>0?Math.PI:0),sw=walking?Math.sin(ph)*.45:Math.sin(i+sd)*.15;
+      var bx=s.x-sn*sd*3,by=s.y+cs*sd*3,L=last?13:6.8;
+      var ang=last?s.dir+Math.PI+sd*.32:s.dir+sd*Math.PI/2-sd*sw,ang2=last?ang:ang+sd*.55;
+      var kx=bx+Math.cos(ang)*L*.5,ky=by+Math.sin(ang)*L*.5,fx=kx+Math.cos(ang2)*L*.5,fy=ky+Math.sin(ang2)*L*.5;
+      g.strokeStyle="#2a1406";g.lineWidth=1.5;g.beginPath();g.moveTo(bx,by);g.lineTo(kx,ky);g.lineTo(fx,fy);g.stroke();
+      g.strokeStyle=last?"#d98b2a":"#e9b246";g.lineWidth=.85;g.beginPath();g.moveTo(bx,by);g.lineTo(kx,ky);g.lineTo(fx,fy);g.stroke();
+    }}
+  // body plates (tergites), tail to head
+  for(var j=n-1;j>=1;j--){var s2=sg[j],w=3.4+Math.sin(Math.min(1,j/(n*.35))*Math.PI/2)*1.1-(j>n-4?(j-(n-4))*.45:0);
+    g.save();g.translate(s2.x,s2.y);g.rotate(s2.dir);
+    var gr=g.createLinearGradient(0,-w,0,w);gr.addColorStop(0,"#9b4a1e");gr.addColorStop(.38,"#6a2a12");gr.addColorStop(1,"#2c1007");
+    g.fillStyle=gr;g.beginPath();g.ellipse(0,0,3.9,w,0,0,6.283);g.fill();
+    g.strokeStyle="#1a0904";g.lineWidth=.6;g.stroke();
+    g.fillStyle="#140703";g.fillRect(-3.9,-w*.9,.9,w*1.8);
+    g.strokeStyle="#e0a35a55";g.lineWidth=.5;g.beginPath();g.ellipse(.4,-w*.35,2.4,w*.35,0,3.4,6.0);g.stroke();
+    g.restore();}
+  // head, antennae, venom claws
+  var h=sg[0];g.save();g.translate(h.x,h.y);g.rotate(h.dir);
+  var wave=Math.sin(S.t*(c.state==="probe"||c.state==="blocked"?11:5)),open=c.prey?.25:(c.open*.7+(c.state==="hunt"?.25+.1*Math.sin(S.t*6):.1));
+  g.strokeStyle="#c58a3d";g.lineWidth=.8;
+  for(var sd2=-1;sd2<=1;sd2+=2){g.beginPath();g.moveTo(3.4,sd2*1.4);g.bezierCurveTo(9,sd2*(3+wave*sd2*1.5),13,sd2*(5.5-wave*sd2*2),18,sd2*(4+wave*2.5));g.stroke();}
+  for(var sd3=-1;sd3<=1;sd3+=2){g.fillStyle="#3a1408";g.beginPath();g.moveTo(1,sd3*2.4);g.quadraticCurveTo(6.2,sd3*(3.4+open*3),6.8,sd3*(.6+open*2.2));g.lineTo(5.6,sd3*(.9+open*2));g.quadraticCurveTo(4.6,sd3*2.4,1,sd3*1.2);g.fill();
+    g.fillStyle="#0d0502";g.beginPath();g.arc(6.5,sd3*(.7+open*2.2),.55,0,6.283);g.fill();}
+  var hg=g.createRadialGradient(-.6,-1.2,.4,0,0,4.6);hg.addColorStop(0,"#d1612a");hg.addColorStop(1,"#5e200b");g.fillStyle=hg;g.beginPath();g.ellipse(0,0,4.4,3.7,0,0,6.283);g.fill();g.strokeStyle="#1a0904";g.lineWidth=.6;g.stroke();
+  g.restore();
+  // the prey held in the claws
+  if(c.prey){var a=c.prey.a,px=h.x+Math.cos(h.dir)*7.5,py=h.y+Math.sin(h.dir)*7.5;
+    origAnt(px,py,h.dir+1.4,S.t*30,.92,true,species[S.spec].color,false,c.prey.dead?null:{rate:1,phase:S.t*24});}
+  g.restore();
+}
+function drawCorpse(o){
+  var g=ctx;g.save();g.translate(o.x,o.y);g.rotate(o.cdir!=null?o.cdir:o.dir);g.globalAlpha=.92;
+  g.strokeStyle="#2a1a12";g.lineWidth=.7;for(var i=-1;i<=1;i++)for(var s=-1;s<=1;s+=2){g.beginPath();g.moveTo(i*2,0);g.quadraticCurveTo(i*2+1,s*3,i*2-1.5,s*1.6);g.stroke();}
+  g.fillStyle="#4a2c1d";g.beginPath();g.ellipse(-4,0,3.2,2.4,0,0,6.283);g.fill();g.beginPath();g.ellipse(0,0,2.2,1.4,0,0,6.283);g.fill();g.beginPath();g.ellipse(3.6,.6,1.9,1.7,.5,0,6.283);g.fill();
+  g.restore();
+}
+function drawPiece(pc){
+  var g=ctx,cd=pc.cdir;g.save();g.translate(pc.x,pc.y);if(cd!=null)g.rotate(cd-(pc.segs[0]?pc.segs[0].dir:0));
+  pc.segs.forEach(function(s){g.save();g.translate(s.dx,s.dy);g.rotate(s.dir);g.strokeStyle="#e9b246";g.lineWidth=.8;for(var sd=-1;sd<=1;sd+=2){g.beginPath();g.moveTo(0,sd*3);g.lineTo(-1.5,sd*6.5);g.lineTo(-4,sd*7.2);g.stroke();}
+    var gr=g.createLinearGradient(0,-4,0,4);gr.addColorStop(0,"#9b4a1e");gr.addColorStop(1,"#2c1007");g.fillStyle=gr;g.beginPath();g.ellipse(0,0,3.9,pc.head?3.7:4.2,0,0,6.283);g.fill();g.strokeStyle="#1a0904";g.lineWidth=.6;g.stroke();g.restore();});
+  g.restore();
+}
+function drawBrood(x,y,n,spread){
+  var g=ctx;for(var i=0;i<n;i++){var a=i*2.39996,r=Math.sqrt(i)*spread,bx=x+Math.cos(a)*r*1.5,by=y+Math.sin(a)*r*.7;
+    g.save();g.translate(bx,by);g.rotate(a);
+    if(i%3===2){g.fillStyle="#f6f0e2";g.strokeStyle="#c9b796";g.lineWidth=.5;g.beginPath();g.arc(0,0,2.1,.6,5.2);g.lineTo(0,0);g.fill();g.stroke();}
+    else{var gr=g.createLinearGradient(-2.6,0,2.6,0);gr.addColorStop(0,"#efe1bf");gr.addColorStop(1,"#c8a978");g.fillStyle=gr;g.beginPath();g.ellipse(0,0,2.7,1.5,0,0,6.283);g.fill();g.fillStyle="#8d6a44";g.beginPath();g.arc(2.2,0,.6,0,6.283);g.fill();}
+    g.restore();}
+}
+function preLayer(){
+  if(!S||!P||P.S!==S)return;var g=ctx;
+  // alarm scent clouds
+  P.clouds.forEach(function(o){var k=o.life/o.lifeMax,a=Math.min(1,k*1.6)*(o.max>80?.34:.22);var gr=g.createRadialGradient(o.x,o.y,0,o.x,o.y,o.r);gr.addColorStop(0,"rgba(255,92,52,"+a+")");gr.addColorStop(.6,"rgba(255,120,60,"+a*.45+")");gr.addColorStop(1,"rgba(255,140,70,0)");g.fillStyle=gr;g.beginPath();g.arc(o.x,o.y,o.r,0,6.283);g.fill();
+    if(o.max>80){g.strokeStyle="rgba(255,150,90,"+a*.7+")";g.lineWidth=1;g.setLineDash([3,5]);g.beginPath();g.arc(o.x,o.y,o.r*.92,S.t*.6,S.t*.6+6.283);g.stroke();g.setLineDash([]);}});
+  // brood piles
+  drawBrood(S.root.x+16,S.root.y+4,Math.min(12,P.brood.root),2.1);
+  if(P.safe&&P.brood.safe)drawBrood(P.safe.x+3,P.safe.y+2,Math.min(12,P.brood.safe),2.1);
+  // refuse pile outside the entrance
+  if(P.midden){var mx=S.mouth.x+34,my=surfY(S.mouth.x+34)-1;for(var i=0;i<Math.min(9,P.midden*2+1);i++){g.fillStyle=i%2?"#3a2418":"#5a3a26";g.beginPath();g.ellipse(mx+(i%4-1.5)*3,my-Math.floor(i/4)*2,2.3,1.3,i,0,6.283);g.fill();}}
+  // entrance plug
+  if(P.plug){var m=S.mouth;if(S.spec==="carpenter"){}else{g.fillStyle="#5b3f2b";g.beginPath();g.ellipse(m.x,m.y-1,9,5.5,0,0,6.283);g.fill();for(var j=0;j<14;j++){g.fillStyle=j%2?"#8a6446":"#3d2a1c";g.fillRect(m.x-8+((j*37)%16),m.y-5+((j*13)%9),1.3,1.3);}}}
+  P.corpses.forEach(drawCorpse);
+  P.pieces.forEach(drawPiece);
+  if(P.c&&P.c.state!=="gone"&&P.c.state!=="dead")drawCent(P.c);
+}
+function postLayer(t){
+  if(!S||!P||P.S!==S)return;var g=ctx;
+  g.save();g.setTransform(1,0,0,1,0,0);g.translate(t.sx,t.sy);g.scale(t.scale,t.scale);g.translate(-t.cam.x,-t.cam.y);
+  // pupae carried in mandibles
+  S.ants.forEach(function(a){if(!a.brood)return;var x=a.x+Math.cos(a.dir)*8,y=a.y+Math.sin(a.dir)*8;g.save();g.translate(x,y);g.rotate(a.dir);var gr=g.createLinearGradient(-2.6,0,2.6,0);gr.addColorStop(0,"#f2e5c6");gr.addColorStop(1,"#c6a674");g.fillStyle=gr;g.beginPath();g.ellipse(0,0,2.8,1.6,0,0,6.283);g.fill();g.restore();});
+  // sting flashes / acid spray
+  P.sprays.forEach(function(o){var k=o.life/.35;if(o.acid){for(var i=0;i<4;i++){var f=1-k+i*.08;g.fillStyle="rgba(236,232,150,"+(k*.7)+")";g.beginPath();g.arc(o.x+(o.tx-o.x)*f+Math.sin(i*3)*1.2,o.y+(o.ty-o.y)*f+Math.cos(i*2)*1.2,.9,0,6.283);g.fill();}}
+    else{g.strokeStyle="rgba(255,236,170,"+k+")";g.lineWidth=.9;g.beginPath();g.moveTo(o.x,o.y);g.lineTo(o.x+(o.tx-o.x)*.7,o.y+(o.ty-o.y)*.7);g.stroke();}});
+  // health bar and count above the predator
+  var c=P.c;if(c&&(c.state==="hunt"||c.state==="flee"||c.state==="probe"||c.state==="approach")){var h=c.segs[Math.floor(c.segs.length/2)]||c.segs[0],lat=latchedList().length,bw=36,x=h.x-bw/2,y=Math.min.apply(null,c.segs.map(function(s){return s.y;}))-14;
+    g.fillStyle="#120c08cc";g.fillRect(x-1,y-1,bw+2,5);g.fillStyle=c.hp/c.max>.5?"#e9b246":c.hp/c.max>.25?"#ef8a3a":"#e8553a";g.fillRect(x,y,bw*Math.max(0,c.hp/c.max),3);
+    g.font="bold 8px system-ui";g.fillStyle="#ffe3b0";g.textAlign="center";g.fillText((c.human?"P2 · ":"")+(lat?"🐜×"+lat:"centipede"),h.x,y-3);g.textAlign="start";}
+  g.restore();
+  // banner
+  if(P.banner){var k=Math.min(1,P.banner.t,4-P.banner.t+.001);g.save();g.globalAlpha=Math.max(0,Math.min(1,k*2));var fs=Math.max(15,Math.min(30,size.w/32));g.font="800 "+fs+"px Georgia, serif";g.textAlign="center";var tw=g.measureText(P.banner.text).width;g.fillStyle="#140f0bd9";g.fillRect(size.w/2-tw/2-18,size.h*.16-fs,tw+36,fs*1.6);g.fillStyle="#ffdf9a";g.fillText(P.banner.text,size.w/2,size.h*.16+fs*.12);g.restore();}
+}
+window.updateWalk=function(){origWalk.apply(this,arguments);try{if(P&&P.S===S){P.majorAt=new Map();S.ants.forEach(function(a){if(a.major)P.majorAt.set(a.x+","+a.y,1);});}preLayer();}catch(e){console.error(e);}};
+window.ant=function(x,y,dir,t,w,full,color,carry,motion,queen){
+  if(queen&&P&&S&&P.S===S){var q=P.queen;if(q.node!==S.root||q.next){x=q.x;y=q.y;dir=q.dir;}}
+  else if(P&&P.majorAt&&P.majorAt.has(x+","+y))w*=1.32;
+  return origAnt(x,y,dir,t,w,full,color,carry,motion,queen);
+};
+window.draw=function(){var t=origDraw.apply(this,arguments);try{if(t)postLayer(t);}catch(e){console.error(e);}return t;};
+/* ---------- HUD, field notes, buttons ---------- */
+var css=document.createElement("style");
+css.textContent="#predHud{position:absolute;right:10px;bottom:10px;z-index:4;background:#17120ee6;border:1px solid #9a5a32;border-radius:11px;padding:7px 10px;font:12px/1.4 system-ui;color:#f6e2c0;min-width:170px;pointer-events:none}#predHud b{color:#ffb48a}#predHud .bar{height:5px;background:#3a2a20;border-radius:3px;margin:4px 0;overflow:hidden}#predHud .bar i{display:block;height:100%;background:linear-gradient(90deg,#e8553a,#e9b246)}"+
+"#fieldNote{position:absolute;left:10px;bottom:10px;z-index:4;max-width:min(360px,58%);background:#1d1a12ee;border:1px solid #c9a15f;border-left:4px solid #ffcf7a;border-radius:10px;padding:8px 11px;font:13px/1.38 system-ui;color:#f3e6c9;box-shadow:0 6px 22px #0008;transition:opacity .4s;cursor:pointer}#fieldNote .k{font:800 10px system-ui;letter-spacing:.14em;color:#ffcf7a;text-transform:uppercase}#fieldNote strong{display:block;color:#fff1cf;font:700 14px Georgia,serif;margin:1px 0 2px}"+
+".theater #predHud,.theater #fieldNote{bottom:64px}#predBtn{background:#5a2616;border-color:#c26a3c;color:#ffe6cc}#predBtn:hover{background:#6e3019}#predLevel{font:inherit;min-height:40px;border-radius:8px;background:#29241a;color:var(--ink);border:1px solid #625043;padding:4px 6px}"+
+"@media(max-width:620px){#fieldNote{font-size:11px;max-width:62%;padding:5px 8px}#fieldNote strong{font-size:12px}#predHud{font-size:10px;min-width:120px;padding:4px 7px}}";
+document.head.appendChild(css);
+var glass=document.querySelector(".glass");
+var hud=document.createElement("div");hud.id="predHud";hud.hidden=true;glass.appendChild(hud);
+var fn=document.createElement("div");fn.id="fieldNote";fn.hidden=true;fn.title="Tap to dismiss";glass.appendChild(fn);
+fn.addEventListener("click",function(){if(P)P.noteT=0;fn.hidden=true;});
+var tools=document.querySelector(".tools.more");
+var btn=document.createElement("button");btn.id="predBtn";btn.type="button";btn.textContent="🐛 Release centipede";
+var sel=document.createElement("select");sel.id="predLevel";sel.setAttribute("aria-label","Predator strength");sel.innerHTML='<option value="gentle">Gentle (easy)</option><option value="fierce">Fierce (hard)</option>';
+if(tools){tools.insertBefore(sel,tools.firstChild);tools.insertBefore(btn,tools.firstChild);}
+btn.onclick=function(){beginAudio();release(lvl());};
+var dock=document.getElementById("focusDock");if(dock){var fb=document.createElement("button");fb.type="button";fb.id="focusPred";fb.textContent="🐛 Centipede";fb.onclick=function(){beginAudio();release(lvl());};dock.insertBefore(fb,dock.children[1]||null);}
+// start screen: predator quick start and custom option
+var quick=document.getElementById("quick");
+if(quick){var pq=document.createElement("button");pq.id="predQuick";pq.className="primary";pq.type="button";pq.style.marginLeft="8px";pq.style.background="linear-gradient(#8a3a1e,#5a2414)";pq.style.borderColor="#d07a45";pq.style.color="#fff0dc";pq.textContent="🐛 Predator Night · Centipede raid";
+  quick.parentNode.insertBefore(pq,quick.nextSibling);
+  pq.onclick=function(){beginAudio();pendingAuto={at:28,level:lvl()};start("harvester","loam","natural",240,freshSeed(),false);msg("The colony is settling in. Something with a lot of legs is out there tonight.");};}
+var cfg=document.querySelector("#custom .configs");
+if(cfg){var lab=document.createElement("label");lab.innerHTML='Predator<select id="predStart"><option value="off">None</option><option value="gentle">Centipede · gentle (easy)</option><option value="fierce">Centipede · fierce (hard)</option></select>';cfg.appendChild(lab);}
+var launch=document.getElementById("launch");
+if(launch)launch.addEventListener("click",function(){var v=document.getElementById("predStart");if(v&&v.value!=="off"&&S){if(sel)sel.value=v.value;pendingAuto={at:40,level:v.value};if(P&&P.S===S){P.auto=pendingAuto;pendingAuto=null;}}});
+addEventListener("keydown",function(e){if(!S||e.repeat||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.key==="p"||e.key==="P"){beginAudio();release(lvl());}});
+if(window.PadCursor){PadCursor.on[7]=function(){beginAudio();release(lvl());};PadCursor.on[6]=function(){if(fn&&!fn.hidden){fn.hidden=true;if(P)P.noteT=0;}};}
+var help=document.querySelector("#controls .help + .help")||document.querySelector("#controls .help");
+if(help){var hp=document.createElement("p");hp.className="help";hp.innerHTML="🐛 <b>Predator:</b> press Release centipede (or P, or RT on Xbox) and watch the colony defend itself the way real ants do. Field notes explain what's real. 🎮 A second Xbox controller can play the centipede: stick picks a tunnel, A lunges, B leaves at the entrance.";help.parentNode.insertBefore(hp,help.nextSibling);}
+window.FormicariumPredator={state:function(){return P;},release:function(l){return release(l||lvl());}};
+var hudT=0;
+(function loop(){requestAnimationFrame(loop);
+  try{readPads();}catch(e){}
+  if(!S||!P||P.S!==S){hud.hidden=true;fn.hidden=true;return;}
+  // field notes queue (real time, so they read even when paused)
+  var now=performance.now()/1000;
+  if(fn.hidden||now>P.noteT){if(P.queue.length&&!(S.intro&&!S.introSkipped&&S.t<9)){var n=P.queue.shift();fn.innerHTML='<div class="k">Field note · this is real</div><strong>'+n[0]+'</strong>'+n[1];fn.hidden=false;P.noteT=now+Math.max(8,n[1].length/22);}else if(now>P.noteT)fn.hidden=true;}
+  if(now-hudT<.2)return;hudT=now;
+  var c=P.c;btn.disabled=!!(c&&c.state!=="gone"&&c.state!=="dead");
+  if(!c){hud.hidden=true;return;}
+  var lat=latchedList().length,st={approach:"crossing the surface",probe:"probing the entrance",blocked:"locked out by the plug",hunt:"hunting inside the nest",flee:"retreating",exit:"driven off",leave:"giving up",dead:"killed · being carried home",gone:P.outcome==="driven"?"driven off":"gone"}[c.state]||c.state;
+  if(c.state==="gone"||c.state==="dead"){P.hudOff+=.2;if(P.hudOff>14&&!P.pieces.length){hud.hidden=true;return;}}
+  hud.hidden=false;
+  hud.innerHTML='<b>🐛 '+c.L.name+' centipede</b>'+(c.human?' · Player 2':'')+'<br>'+st+'<div class="bar"><i style="width:'+Math.max(0,Math.round(c.hp/c.max*100))+'%"></i></div>Holding on '+lat+' · Lost '+P.losses+' · Hurt '+P.hurt+(P.pieces.length?' · Pieces to haul '+P.pieces.length:'');
+})();
+})();
+
 </script>
 </body></html>
