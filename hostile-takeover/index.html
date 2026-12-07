@@ -10491,6 +10491,85 @@ if (typeof UI !== 'undefined') {
   };
 }
 
+
+/* ===== Hostile Takeover v2 (Dec 7): Effects Low/High, lantern breaks, heavier bloater pops ===== */
+if (Save.d.fx !== 'low' && Save.d.fx !== 'high') Save.d.fx = 'high';
+const FX_LOW = () => Save.d.fx === 'low';
+/* ----- Effects Low: thin the GPU particles, drop short flashes, fewer 2D bits ----- */
+if (typeof World3D !== 'undefined') {
+  const W = World3D.prototype, oFx = W.fx, oFL = W.fxLight;
+  W.fx = function (kind, x, y, h, o) { if (FX_LOW() && kind !== 'core' && Math.random() > 0.35) return; return oFx.call(this, kind, x, y, h, o); };
+  W.fxLight = function (x, y, i, r, dur) { if (FX_LOW() && dur < 0.3) return; return oFL.call(this, x, y, i, r, dur); };
+}
+{
+  const P = Game.prototype, oPart = P.part, oUpd = P.update, oEx = P.explode;
+  const LOWK = { blood: 1, gib: 1, slime: 1, debris: 1, dust: 1, spark: 1, smoke: 1, chunk: 1 };
+  P.part = function (kind, x, y, z, o) {
+    if (FX_LOW() && LOWK[kind] && Math.random() > 0.5) return { kind, x, y, z: z || 0, vx: 0, vy: 0, vz: 0, t: 0, life: 0, size: 1 };
+    return oPart.call(this, kind, x, y, z, o);
+  };
+  /* ----- lantern breaks: glass sparks, a fireball, embers, lingering soot, shake and a whoomp ----- */
+  P.lanternBurst = function (f) {
+    const w = this.renderer && this.renderer.w3d;
+    if (w && w.fx) {
+      for (let k = 0; k < 10; k++) w.fx('core', f.x + rand(-8, 8), f.y + rand(-8, 8), rand(4, 14), { s: rand(20, 90), vz: rand(30, 110), sm: 0.7 });
+      for (let k = 0; k < 18; k++) w.fx('fire', f.x, f.y, rand(4, 14), { s: rand(60, 170), vz: rand(40, 150) });
+      for (let k = 0; k < 40; k++) w.fx('spark', f.x, f.y, rand(6, 16), { s: rand(140, 380), vz: rand(60, 260), life: rand(0.2, 0.55) });
+      for (let k = 0; k < 18; k++) w.fx('ember', f.x + rand(-24, 24), f.y + rand(-24, 24), rand(6, 24), { s: rand(10, 60), vz: rand(30, 80) });
+      for (let k = 0; k < 12; k++) w.fx('smoke', f.x + rand(-30, 30), f.y + rand(-30, 30), rand(14, 34), { s: rand(10, 40), vz: rand(10, 30), life: rand(3.5, 6) });
+      if (w.fxLight) w.fxLight(f.x, f.y, 4.2, 95, 0.45);
+    }
+    this.shake = Math.max(this.shake || 0, 7); this.flash = Math.max(this.flash || 0, 0.12);
+    try { Audio2.noise(0.7, 320, 0.8, 'lowpass', 0.55, 0, 0.5, 70); Audio2.tone(70, 0.5, 'sine', 0.35, 0, 38); } catch (e) {}
+    for (const p of this.players) if (p.ctrl && (p.host || p.wraith || p.human) && dist(p.host || p.wraith || p.human, f) < 360) p.ctrl.rumble(0.5, 0.4, 220);
+  };
+  P.update = function (dt) {
+    oUpd.call(this, dt);
+    if (this.fires) for (const f of this.fires) if (!f._v2 && f.kind === 'fire') { f._v2 = 1; if (f.r === 58 && f.max === 5 && f.t > 4.8) this.lanternBurst(f); }
+  };
+  /* ----- bloater pops: a wet crack on top of the boom, and a smoke pall that hangs around ----- */
+  P.explode = function (z) {
+    const r = oEx.call(this, z);
+    if (z && z.type === 'bloater') {
+      try { Audio2.play('smash', 0.9); Audio2.noise(2.2, 160, 0.6, 'lowpass', 0.35, 0.15, 0.7, 50); } catch (e) {}
+      const w = this.renderer && this.renderer.w3d;
+      if (w && w.fx) for (let k = 0; k < 14; k++) w.fx('smoke', z.x + rand(-60, 60), z.y + rand(-60, 60), rand(6, 22), { s: rand(5, 25), vz: rand(4, 14), life: rand(6, 9) });
+    }
+    return r;
+  };
+}
+/* ----- Settings: Effects High / Low ----- */
+if (typeof UI !== 'undefined') {
+  const oSet = UI.settings, oShow = UI.show;
+  UI.settings = function (from) { this._addFx = true; try { return oSet.call(this, from); } finally { this._addFx = false; } };
+  UI.show = function (screen, html, items, sel) {
+    if (this._addFx && screen === 'settings' && items && !items.some(i => i.label === 'Effects')) {
+      items = items.slice(); let at = items.findIndex(i => i.label === 'Full Screen'); if (at < 0) at = items.length - 1;
+      items.splice(at, 0, { opt: 1, label: 'Effects', val: () => FX_LOW() ? 'Low' : 'High', change: () => { Save.d.fx = FX_LOW() ? 'high' : 'low'; Save.save(); }, hint: () => FX_LOW() ? 'Low: lighter fire, smoke and sparks for older iPads and long co-op nights.' : 'High: full fire, smoke, sparks, embers and flashes.' });
+    }
+    return oShow.call(this, screen, html, items, sel);
+  };
+}
+/* ----- How to Play: text scrolls, Back stays pinned on every screen size ----- */
+{
+  const st = document.createElement('style');
+  st.textContent = '#menu.on[data-s="help"]{display:flex;flex-direction:column;overflow:hidden}' +
+    '#menu[data-s="help"] .help{overflow-y:auto;flex:1 1 auto;min-height:0;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-right:4px}' +
+    '#menu[data-s="help"] .items{position:static;flex:none;padding-top:8px;background:none}' +
+    '#menu[data-s="help"] h2{flex:none}';
+  document.head.appendChild(st);
+}
+/* ----- audio: a missing or busy sound device never throws (game stays silent instead) ----- */
+{
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (AC && AC.prototype.resume && !AC.prototype._v2safe) {
+    const r = AC.prototype.resume;
+    AC.prototype.resume = function () { try { const p = r.call(this); return p && p.catch ? p.catch(() => {}) : p; } catch (e) { return Promise.resolve(); } };
+    AC.prototype._v2safe = 1;
+  }
+  window.addEventListener('unhandledrejection', e => { const m = e.reason && (e.reason.message || ''); if (/audio device/i.test(m)) e.preventDefault(); });
+}
+
 </script>
 <script>
 /* Vonderau Games: logs this game as recently played, for the "Jump back in" row on the home page. */
