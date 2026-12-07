@@ -1056,7 +1056,7 @@ function assignRole(a){
   if(!P.safe)pickSafe();
   var fk=!cActive()&&P.f&&P.f.state!=="gone"?P.f.kind:null;
   if(fk==="lizard"){a.role="flee";note("retreat");}
-  else if(fk==="flicker"){if(dC<70&&defs<Math.ceil(S.ants.length*.35)){a.role="defend";sayDef();}else{a.role="flee";note("retreat");}}
+  else if(fk==="flicker"){if(dC<160&&defs<Math.ceil(S.ants.length*.35)){a.role="defend";sayDef();}else{a.role="flee";note("retreat");}}
   else if(nurses<3&&dRoot<130&&!a.major&&P.brood.root>0&&dC>45&&P.safe!==S.root){a.role="nurse";note("brood");}
   else if(a.major||defs<Math.ceil(S.ants.length*.55)||dC<60){a.role="defend";sayDef();note("latch");}
   else{a.role="flee";note("retreat");}
@@ -1172,7 +1172,7 @@ var FOES={centipede:"🐛 Centipede",army:"🐜 Army ant raid",lizard:"🦎 Horn
 var FL={
   gentle:{army:9,duel:.74,lizCap:3,lizCd:1.5,plugAt:1,flCap:3,flCd:1.7,flAnnoy:4,queen:false},
   normal:{army:12,duel:.56,lizCap:7,lizCd:1.0,plugAt:3,flCap:6,flCd:1.15,flAnnoy:8,queen:true},
-  fierce:{army:22,duel:.4,lizCap:13,lizCd:.7,plugAt:6,flCap:11,flCd:.8,flAnnoy:13,queen:true}
+  fierce:{army:19,duel:.44,lizCap:13,lizCd:.7,plugAt:6,flCap:11,flCd:.8,flAnnoy:13,queen:true}
 };
 Object.assign(NOTES,{
   army:["Army ant raid","Some army ants, like Neivamyrmex in the American Southwest, specialize in raiding other ant colonies. They pour in by the hundreds, following each other's scent trail, and they're after the brood: larvae and pupae they carry home as food."],
@@ -1209,7 +1209,7 @@ function summon(kind,level,quiet){
   var f={kind:kind,level:level,F:F,state:"approach",t:0,side:left?-1:1,name:FOES[kind]};
   P.rounds++;P.outcome=null;P.hudOff=0;P.f=f;P.cur="f";
   if(kind==="army"){f.raiders=[];f.stolen=0;f.killed=0;f.total=F.army;
-    for(var i=0;i<F.army;i++){var x=(left?-24:W+24)-(left?1:-1)*i*8;f.raiders.push({x:x,y:surfY(x)-2,dir:left?0:Math.PI,st:"march",node:null,next:null,path:[],p:0,ph:Math.random()*6,carry:0,fight:null,wait:0,qh:Math.random()<(level==="fierce"?.85:level==="normal"?.45:0)});}
+    for(var i=0;i<F.army;i++){var x=(left?-24:W+24)-(left?1:-1)*i*8;f.raiders.push({x:x,y:surfY(x)-2,dir:left?0:Math.PI,st:"march",node:null,next:null,path:[],p:0,ph:Math.random()*6,carry:0,fight:null,wait:0,qh:Math.random()<(level==="fierce"?.7:level==="normal"?.45:0)});}
     note("army");sfx("march");msg("A column of army ants is marching across the surface toward the entrance. They're not here for the scenery.");}
   else if(kind==="lizard"){f.x=left?-90:W+90;f.face=left?1:-1;f.tx=S.mouth.x-f.face*58;f.eaten=0;f.cd=1;f.tongue=0;f.ph=0;
     note("lizard");msg("A horned lizard is waddling over. It has the entrance on its menu, and the menu is ants.");}
@@ -1290,7 +1290,7 @@ function updFlicker(f,dt){
   var gy=surfY(f.x);
   if(f.state==="approach"){f.fy+=(gy-f.fy)*Math.min(1,dt*3);if(Math.abs(f.fy-gy)<1.5){f.fy=gy;f.state="dig";f.t=0;msg("It's hammering a hole straight down toward the chamber.");}return;}
   if(f.state==="dig"){f.k=Math.min(1,f.t/2.6);if(Math.random()<dt*6)sfx("peck",f.x);if(f.t>.6&&!f.alarmed){f.alarmed=1;cloud(n.x,n.y,90,5);}
-    if(f.k>=1){f.state="feed";f.t=0;note("flicker_tongue");msg("It broke through. The tongue is in the chamber now, fishing for ants.");}return;}
+    if(f.k>=1){f.state="feed";f.t=0;cloud(n.x,n.y,140,7);S.ants.slice().sort(function(a,b){return Math.hypot(a.x-n.x,a.y-n.y)-Math.hypot(b.x-n.x,b.y-n.y);}).slice(0,f.level==="fierce"?3:5).forEach(function(a){if(!a.role&&!a.task&&!a.mode&&!a.job&&!a.soil){a.role="defend";speedUp(a,1.45);a.path=[];}});note("flicker_tongue");msg("It broke through. The tongue is in the chamber now, fishing for ants.");}return;}
   if(f.state==="feed"){
     var biters=S.ants.filter(function(a){return a.role==="defend"&&a.node===n&&!a.next;}).length;f.biters=biters;
     if(biters){f.annoy+=dt*biters*.55;if(!f.bitSaid){f.bitSaid=1;note("flicker_bite");}}
