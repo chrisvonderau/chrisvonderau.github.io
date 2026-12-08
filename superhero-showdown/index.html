@@ -100,6 +100,26 @@ h2{
 .xb-b{ background:#ff3a6a; color:#fff; }
 .xb-a{ background:#7cffd2; }
 .xb-sh{ background:#e8d4ff; }
+/* v9 port of v7: HOW TO FIGHT controller card */
+.ctrlcard{ background:rgba(15,8,28,.9); border:4px solid var(--ink); border-radius:6px; padding:10px 14px; margin:10px auto 0; max-width:900px; text-align:left; box-shadow:6px 6px 0 rgba(0,0,0,.45); }
+.cc-h{ font-family:var(--font); font-size:26px; color:var(--gold); text-align:center; letter-spacing:1px; -webkit-text-stroke:2px var(--ink); paint-order:stroke fill; }
+.cc-grid{ display:grid; grid-template-columns:1fr 1fr; gap:4px 22px; }
+.cc-row{ display:grid; grid-template-columns:62px auto; column-gap:8px; align-items:center; padding:3px 0; border-bottom:1px dashed rgba(255,255,255,.12); }
+.cc-row .xbox-pill{ grid-row:span 2; justify-self:center; font-size:14px; padding:4px 10px; min-width:40px; text-align:center; }
+.cc-row b{ font-family:var(--font); font-size:19px; letter-spacing:.6px; color:#fff8f0; }
+.cc-row i{ font-style:normal; font-size:12.5px; color:#cfc4f0; }
+.cc-foot{ margin-top:7px; font-size:13px; color:#e6deff; text-align:center; }
+.cc-foot.cc-coop{ margin-top:3px; color:#7cffd2; }
+.xbox-pill.xb-st{ background:#3a2558; color:#fff; min-width:44px; font-size:11px; }
+@media (max-width:700px){ .cc-grid{ grid-template-columns:1fr; } .ctrlcard{ padding:8px 10px; } .cc-row b{ font-size:16px; } }
+@media (max-height:860px){ .ctrlcard{ padding:6px 12px; } .cc-row{ padding:1px 0; } .cc-row b{ font-size:16px; } .cc-row i{ font-size:11.5px; } .cc-h{ font-size:21px; } }
+@media (max-height:500px){ .ctrlcard{ padding:4px 8px; margin-top:6px; } .cc-h{ font-size:15px; -webkit-text-stroke:1px var(--ink); } .cc-grid{ grid-template-columns:repeat(5,auto); gap:3px 10px; justify-content:center; } .cc-col{ display:contents; } .cc-row{ grid-template-columns:auto auto; column-gap:4px; border:0; padding:0; } .cc-row .xbox-pill{ grid-row:auto; font-size:10px; padding:2px 5px; min-width:26px; } .xbox-pill.xb-st{ min-width:30px; font-size:8.5px; } .cc-row b{ font-size:12.5px; } .cc-row i, .cc-foot{ display:none; } }
+/* v9 port of v7: phone portrait "turn sideways" prompt (shown/hidden by JS) */
+#rotate{ position:fixed; inset:0; z-index:60; display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; background:radial-gradient(circle at 50% 40%, #2a1650, #0b0620); color:#ffe566; font-family:"Bangers",Impact,sans-serif; letter-spacing:1px; padding:24px; cursor:pointer; }
+#rotate .ph{ font-size:84px; line-height:1; animation:rotPhone 1.8s ease-in-out infinite; }
+#rotate b{ font-size:38px; -webkit-text-stroke:2px #1a1028; text-shadow:4px 5px 0 #1a1028; }
+#rotate small{ font-family:"Trebuchet MS",Verdana,sans-serif; font-size:15px; color:#cfc4ff; }
+@keyframes rotPhone{ 0%,25%{ transform:rotate(0deg); } 60%,100%{ transform:rotate(-90deg); } }
 .teams{ display:flex; gap:16px; justify-content:center; flex-wrap:wrap; }
 .team{ background:rgba(0,0,0,0.28); border:3px solid var(--ink); padding:8px 12px; min-width:270px; border-radius:4px; }
 .team.p1{ outline:3px solid #3ad0ff; }
@@ -309,6 +329,7 @@ h2{
 <canvas id="hud"></canvas>
 <div id="ui"></div>
 <div id="touch"></div>
+<div id="rotate" role="dialog" aria-label="Turn your phone sideways"><div class="ph">📱</div><b>TURN YOUR PHONE SIDEWAYS</b><small>Superhero Showdown plays best in landscape.<br>Tap to play anyway.</small></div>
 <script>
 (() => {
 "use strict";
@@ -1681,6 +1702,13 @@ void main() {
  powerPreference: opts.powerPreference || "high-performance"
  };
  const gl = this.domElement.getContext("webgl2", ctxOpts) || this.domElement.getContext("webgl", ctxOpts);
+ if (!gl) {
+  const d = document.createElement("div");
+  d.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#0b0b26;color:#fff;font:22px/1.4 Bangers,Impact,sans-serif;letter-spacing:1px;z-index:99999";
+  d.innerHTML = "<div><div style='font-size:46px;color:#ffd23f'>KA-BLANK!</div>Our heroes need 3D graphics, and this browser has them switched off.<br>Try Safari or Chrome with hardware acceleration turned on.</div>";
+  document.body.appendChild(d);
+  throw new Error("WebGL unavailable");
+ }
  this.gl = gl;
  this.isWebGL2 = typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext;
  this.extInst = this.isWebGL2 ? null : gl.getExtension("ANGLE_instanced_arrays");
@@ -5684,7 +5712,7 @@ function uy(n) {
 
  if (axX < -0.35 || u(14)) r = -1;
  if (axX > 0.35 || u(15)) r = 1;
- if (axY < -0.58 || u(12)) a = 1;
+ if (axY < -0.74 || u(12)) a = 1;
  if (axY > 0.58 || u(13)) a = -1;
 
  i._padIdx = t.indexOf(c);
@@ -5890,7 +5918,7 @@ class Us {
  if (i.tryDHC(this)) return this.finish(t);
  }
  if (e && i.phase === "fight" && !this.script) {
- if (this.team.duo ? (this.duoRole === "p1" || this.duoRole === "p2") : i.teams[this.team.side].fighters[i.teams[this.team.side].active] === this) {
+ if (this.team.duo ? (this.duoRole === "p1" || this.duoRole === "p2" || this.duoRole === "foe") : i.teams[this.team.side].fighters[i.teams[this.team.side].active] === this) {
  if (this.want(e, "team", a)) { if (i.tryTeamSuper(this)) return this.finish(t); this.used.team = void 0; }
  if (this.want(e, "super", a)) { if (i.trySuper(this)) return this.finish(t); this.used.super = void 0; }
  if (this.want(e, "tag", a)) { if (i.tryTag(this)) return this.finish(t); this.used.tag = void 0; }
@@ -6215,7 +6243,8 @@ class td {
  this.teams = [0, 1].map(e => {
  const i = { side: e, active: 0, meter: this.labMode ? 300 : 0, assistCd: 0, tagCd: 0, combo: 0, comboT: 0, fighters: [] };
  i.fighters = t.teams[e].slice(0, t.solo && !(e === 0 && t.duo) ? 1 : 2).map((s, r) => new Us(this, s, i, r));
- if (e === 0) { this.duoOn = false; if (t.duo && i.fighters.length > 1) this.duoInit(i, t); else { this.duoStick = false; this.duoBanner = null; this.duoIntroN = 0; } }
+ if (e === 0) { this.duoOn = false; this.duoFoe = false; if (t.duo && i.fighters.length > 1) this.duoInit(i, t); else { this.duoStick = false; this.duoBanner = null; this.duoIntroN = 0; } }
+ else if (this.duoOn && i.fighters.length > 1 && this.duoFoeOk(t)) this.duoFoeInit(i, t);
  return i;
  });
  for (const e in this.stats) this.stats[e] = 0;
@@ -6239,7 +6268,8 @@ class td {
  });
  const dk = this.diffKey;
  this.duoDmg = { easy: 0.55, normal: 0.6, hard: 0.66, nightmare: 0.7 }[dk] || 0.6;
- this.cpuScale *= human ? ({ easy: 1, normal: 1.2, hard: 1.3, nightmare: 1.35 }[dk] || 1.2) : ({ easy: 1, normal: 1.1, hard: 1.15, nightmare: 1.2 }[dk] || 1.1);
+ this._duoT0 = tm;
+ if (!this.duoFoeOk(o)) this.cpuScale *= human ? ({ easy: 1, normal: 1.2, hard: 1.3, nightmare: 1.35 }[dk] || 1.2) : ({ easy: 1, normal: 1.1, hard: 1.15, nightmare: 1.2 }[dk] || 1.1);
  if (!this.duoAI) this.duoAI = new $c(this, 0);
  const ai = this.duoAI;
  ai.mode = "fight"; ai.hold = {}; ai.release = {}; ai.think = 0.35; ai.x = 0; ai.y = 0; ai.blockT = 0; ai.reactT = void 0;
@@ -6248,14 +6278,49 @@ class td {
  if (human) this.duoBannerSet(this.duoIntroN === 1 ? "PLAYER 2 HAS ENTERED THE CHAT" : Q(["DOUBLE TROUBLE!", "FRIENDSHIP IS A WEAPON!", "TWO HEROES, ONE BRAIN CELL!", "NO TAGS. JUST VIBES."]), "P1 + P2 vs CPU · shared super meter");
  else this.duoBannerSet(Q(["BUDDY SYSTEM: ENGAGED!", "SIDEKICK DEPLOYED!", "TWO HEROES ENTER!"]), p.def.name + " (CPU) has your back");
  }
+ duoFoeOk(o) { return !!o && !o.versus && !o.lab && !o.bonus && !o.boss && !o.finale && !o.cpuSolo && !o.solo && !!o.teams && !!o.teams[1] && o.teams[1].length > 1; }
+ duoFoeInit(tm, o) {
+ this.duoFoe = true;
+ tm.duo = { cpuTeam: true, human: false, coop: false, roles: ["foe", "foe2"] };
+ tm.fighters.forEach((f, k) => { f.duoRole = tm.duo.roles[k]; f.duoZ = k ? -0.42 : 0; });
+ this.duoFoeDmg = { easy: 0.5, normal: 0.75, hard: 0.85, nightmare: 0.92 }[this.diffKey] || 0.75;
+ if (!this.duoAIE) this.duoAIE = new $c(this, 1);
+ const ai = this.duoAIE;
+ ai.mode = "fight"; ai.hold = {}; ai.release = {}; ai.think = 0.6; ai.x = 0; ai.y = 0; ai.blockT = 0; ai.reactT = void 0;
+ this.duoCtlE = null; this._dfpB = null;
+ const t0 = this._duoT0, hm = !!(t0 && t0.duo && t0.duo.human), Q = a => a[Math.random() * a.length | 0];
+ const who = hm ? "P1 + P2" : "You + " + (t0 && t0.fighters[1] ? t0.fighters[1].def.name.replace("THE ", "") : "buddy");
+ this.duoBannerSet(hm && this.duoIntroN === 1 ? "PLAYER 2 HAS ENTERED THE CHAT" : Q(["FULL 2v2! EVERYBODY FIGHTS!", "DOUBLE DATE FROM HECK!", "TAG TEAM? NAH. ALL AT ONCE!", "FOUR-WAY FRACAS!"]), who + " vs " + tm.fighters.map(f => f.def.name.replace("THE ", "")).join(" + ") + " · no waiting in line");
+ }
+ duoFoeProf() {
+ const b = this.diff, dk = this.diffKey;
+ if (this._dfpB !== b) {
+ const k = dk === "easy" ? [0.6, 1.35] : dk === "normal" ? [0.78, 1.15] : [0.88, 1.08];
+ this._dfpB = b; this._dfp = Object.assign({}, b, { aiTier: dk === "easy" ? 1 : Math.max(1, (b.aiTier || 2) - (dk === "normal" ? 1 : 0)), aiAggro: (b.aiAggro || 0.5) * k[0], aiReact: (b.aiReact || 0.3) * k[1] });
+ }
+ return this._dfp;
+ }
+ duoTickE(dt, now) {
+ const tm = this.teams[1];
+ if (!tm || !tm.duo || !tm.duo.cpuTeam) { this.duoCtlE = null; return; }
+ const pf = tm.fighters.find(f => f.duoRole === "foe2" && f.alive);
+ if (!pf) { this.duoCtlE = null; return; }
+ const ai = this.duoAIE; ai.me = () => pf; ai.prof = this.duoFoeProf();
+ const pad = ai.update(dt, now), tg = pf.foe();
+ // Leash: the 2nd baddie stays in the scrap instead of wandering off-camera
+ if (tg && this.phase === "fight" && Math.abs(pf.x - tg.x) > 5 && pf.canAct()) {
+ const d = Math.sign(tg.x - pf.x); pad.x = d; pad.held.left = d < 0; pad.held.right = d > 0;
+ }
+ this.duoCtlE = pad;
+ }
  duoBannerSet(text, sub) { this.duoBanner = { text, sub, t0: performance.now() / 1000 }; }
  duoPlace(tm, f, k) {
  f.onstage = true; f.duoRole = tm.duo.roles[k] || "cpu"; f.koT = 0; f.duoTakeover = false; f._duoFoe = null;
- if (k) { f.x = -4.2; f.facing = 1; f.setState("intro"); }
+ if (k) { f.x = tm.side ? 4.2 : -4.2; f.facing = tm.side ? -1 : 1; f.setState("intro"); }
  }
  duoInput(f, c) {
  const r = f.duoRole;
- return r === "p1" ? (c ? c[0] : null) : r === "p2" ? Ds[1] : r === "cpu" ? this.duoCtl : null;
+ return r === "p1" ? (c ? c[0] : null) : r === "p2" ? Ds[1] : r === "cpu" ? this.duoCtl : r === "foe" ? (c ? c[1] : null) : r === "foe2" ? this.duoCtlE : null;
  }
  // Physical pad index for co-op P2 (-1 = keyboard). Drop-in P2 is always the 2nd pad.
  duoP2Pad() {
@@ -6304,7 +6369,8 @@ class td {
  const was = f.duoRole, o = alive[0];
  f.duoRole = "out"; f.koT = 0;
  if (t.fighters[t.active] === f) t.active = t.fighters.indexOf(o);
- if (was === "p1" && o.duoRole === "cpu") { o.duoRole = "p1"; o.duoTakeover = true; this.duoBannerSet("YOU'RE DRIVING NOW!", "Your buddy is napping. Take the wheel: " + o.def.name); }
+ if (t.duo.cpuTeam) { if (o.duoRole === "foe2") o.duoRole = "foe"; const Q = a => a[Math.random() * a.length | 0]; this.duoBannerSet(Q(["ONE DOWN, ONE TO GO!", "HALF A VILLAIN TEAM!", "THAT'S ONE FOR THE HIGHLIGHT REEL!"]), f.def.name.replace("THE ", "") + " is napping. " + o.def.name.replace("THE ", "") + " looks nervous."); }
+ else if (was === "p1" && o.duoRole === "cpu") { o.duoRole = "p1"; o.duoTakeover = true; this.duoBannerSet("YOU'RE DRIVING NOW!", "Your buddy is napping. Take the wheel: " + o.def.name); }
  else if (was === "p1") this.duoBannerSet("P1 IS DOWN!", "P2, it's all you. No pressure. (Lots of pressure.)");
  else if (was === "p2") this.duoBannerSet("P2 IS DOWN!", "Hang in there, P1. They're cheering from the floor.");
  else this.duoBannerSet("PARTNER DOWN!", "They'll walk it off. You've got this.");
@@ -6314,13 +6380,13 @@ class td {
  duoPost() {
  const tm = this.teams[0], ft = this.teams[1];
  if (!tm || !tm.duo || !ft) return;
- const r = this.activeOf(0), a = this.activeOf(1), mid = r && a ? (r.x + a.x) / 2 : 0;
+ const r = this.activeOf(0), a = this.activeOf(1), mid = r && a ? (r.x + a.x) / 2 : 0, pk = !!ft.duo;
  for (const f of tm.fighters) {
- if (f === r || !f.onstage) continue;
- if (r && a) f.x = rs(f.x, mid - 6.5, mid + 6.5);
+ if ((f === r && !pk) || !f.onstage) continue;
+ if (r && a && f !== r) f.x = rs(f.x, mid - 6.5, mid + 6.5);
  if (f.alive && f.state !== "down") {
  for (const b of ft.fighters) {
- if (!b.onstage || !b.alive || b.state === "down" || b.state === "tagout" || Math.abs(f.y - b.y) >= 1.4) continue;
+ if ((f === r && b === a) || !b.onstage || !b.alive || b.state === "down" || b.state === "tagout" || Math.abs(f.y - b.y) >= 1.4) continue;
  const o = b.x - f.x, l = 0.62 * ((f.baseScale || 1) + (b.baseScale || 1)) / 2;
  if (Math.abs(o) < l) {
  const c = (l - Math.abs(o)) / 2 * (o >= 0 ? 1 : -1);
@@ -6330,6 +6396,7 @@ class td {
  }
  f.x = rs(f.x, -ss, ss);
  }
+ if (pk) for (const b of ft.fighters) { if (b === a || !b.onstage) continue; if (r && a) b.x = rs(b.x, mid - 6.5, mid + 6.5); b.x = rs(b.x, -ss, ss); }
  }
  duoCall(t) {
  const e = t.team, p = e.fighters.find(f => f !== t && f.alive && f.onstage && f.duoRole === "cpu");
@@ -6367,9 +6434,10 @@ class td {
  const a = tm.fighters[tm.active];
  if (!tm.duo) return a;
  let best = null, bs = 1e9;
+ const mate = f.duoRole === "foe2" ? f.team.fighters.find(x => x !== f && x.duoRole === "foe" && x.alive) : null, mt = mate && mate._duoFoe, mb = this.diffKey === "easy" ? 2.6 : 1.6;
  for (const g of tm.fighters) {
  if (!g.onstage || !g.alive || g.state === "tagout") continue;
- const sc = Math.abs(g.x - f.x) - (g.state === "attack" ? 0.9 : 0) - (g === f._duoFoe ? 1.1 : 0);
+ const sc = Math.abs(g.x - f.x) - (g.state === "attack" ? 0.9 : 0) - (g === f._duoFoe ? 1.1 : 0) + (mt && g === mt ? mb : 0);
  if (sc < bs) { bs = sc; best = g; }
  }
  if (best) f._duoFoe = best;
@@ -6413,7 +6481,7 @@ class td {
 
  update(t, e, i) {
  this.now = e; this.ctrl = i;
- if (this.duoOn) this.duoTick(t, e);
+ if (this.duoOn) { this.duoTick(t, e); if (this.duoFoe) this.duoTickE(t, e); }
  let s = t;
  this.fovKick = Math.max(0, this.fovKick - t * 14);
  this.camRoll *= Math.exp(-t * 10);
@@ -6730,7 +6798,7 @@ class td {
  let p = false;
  if (t.crits > 0 && !i.super) { t.crits--; p = true; d *= 1.6; if (t.crits <= 0) t.critT = 0; }
 
- const g = (this.isHuman(t) ? s.dmgDealt : this.isHuman(e) ? s.dmgTaken : 1) * (t.duoRole === "cpu" ? (this.duoDmg || 0.6) : 1);
+ const g = (this.isHuman(t) ? s.dmgDealt : this.isHuman(e) ? s.dmgTaken : 1) * (t.duoRole === "cpu" ? (this.duoDmg || 0.6) : 1) * (t.team && t.team.duo && t.team.duo.cpuTeam ? (this.duoFoeDmg || 0.75) : 1);
  const m = i.dmg * d * g * (t.buffT > 0 ? t.buffDmg : 1) * (e.buffT > 0 ? e.buffTake : 1) * (this.dmgMod || 1);
  if (t.team && t.team.side === 0) this.stats.dmg += m;
  if (this.vampire > 0 && t.alive && t.hp < t.maxHp) t.hp = Math.min(t.maxHp, t.hp + m * this.vampire);
@@ -7418,23 +7486,24 @@ class id {
  if (b.sub) this.drawText(b.sub, x, y + bh * 0.5 * sz + 24 * a, 22 * a, "#ffe566", { alpha: al, shadow: false });
  }
  duoBar(t, O, h, g, a, r, o, i, p) {
- const e = this.g, H = a * 0.62, Y = 16 * i, K = r + o + 42 * i, lt = g;
- const ro = O.duoRole, col = ro === "p2" ? "#7cffd2" : ro === "cpu" ? "#ff9a3a" : ro === "p1" ? "#ffe566" : "#8a7aa8";
- const lab = ro === "p2" ? "P2" : ro === "cpu" ? "CPU" : ro === "p1" ? (O.duoTakeover ? "YOU" : "P1") : "";
+ const e = this.g, H = a * 0.62, Y = 16 * i, K = r + o + 42 * i, RR = h === 1, lt = RR ? g + a - H : g, px = p + (RR ? -30 : 30) * i;
+ const ro = O.duoRole; let col = ro === "p2" ? "#7cffd2" : ro === "cpu" ? "#ff9a3a" : ro === "p1" ? "#ffe566" : "#8a7aa8";
+ if (RR) { col = O.alive ? cn(O.def.pal.main) : "#8a7aa8"; }
+ const lab = RR ? "" : ro === "p2" ? "P2" : ro === "cpu" ? "CPU" : ro === "p1" ? (O.duoTakeover ? "YOU" : "P1") : "";
  const Ut = Math.max(0, O.hp) / O.maxHp, Z = Math.min(1 - Ut, O.red / O.maxHp);
  e.save();
- e.beginPath(); e.arc(p + 30 * i, K + Y / 2, 17 * i, 0, Math.PI * 2);
+ e.beginPath(); e.arc(px, K + Y / 2, 17 * i, 0, Math.PI * 2);
  e.fillStyle = O.alive ? cn(O.def.pal.main) : "#555"; e.fill(); e.lineWidth = 4 * i; e.strokeStyle = col; e.stroke();
  e.fillStyle = qi; e.fillRect(lt - 3 * i, K - 3 * i, H + 6 * i, Y + 6 * i);
  e.fillStyle = "#3a2050"; e.fillRect(lt, K, H, Y);
- e.fillStyle = "#ff3a3a"; e.fillRect(lt + H - H * Ut - H * Z, K, H * Z, Y);
+ e.fillStyle = "#ff3a3a"; e.fillRect(RR ? lt + H * Ut : lt + H - H * Ut - H * Z, K, H * Z, Y);
  e.fillStyle = O.alive ? ((Ut < 0.25 && (t.clock * 4 | 0) % 2) ? "#ff6a3a" : col) : "#555";
- e.fillRect(lt + H - H * Ut, K, H * Ut, Y);
- e.fillStyle = "rgba(255,255,255,0.35)"; e.fillRect(lt + H - H * Ut, K + 2 * i, H * Ut, 4 * i);
+ e.fillRect(RR ? lt : lt + H - H * Ut, K, H * Ut, Y);
+ e.fillStyle = "rgba(255,255,255,0.35)"; e.fillRect(RR ? lt : lt + H - H * Ut, K + 2 * i, H * Ut, 4 * i);
  e.restore();
- this.drawText(O.def.name.replace("THE ", "")[0], p + 30 * i, K + Y / 2 + 1 * i, 20 * i, "#fff8f0", { shadow: false });
+ this.drawText(O.def.name.replace("THE ", "")[0], px, K + Y / 2 + 1 * i, 20 * i, "#fff8f0", { shadow: false });
  const call = ro === "cpu" && O.alive && t.teams[0].assistCd <= 0 ? "  ▶ CALL [" + (padConnected ? "RB" : "I") + "]" : "";
- this.drawText((lab ? lab + " · " : "") + (O.alive ? O.def.name : "K.O. — NAPPING") + call, lt + H + 10 * i, K + Y / 2, 18 * i, O.alive ? col : "#aaa", { align: "left", shadow: false });
+ this.drawText((lab ? lab + " · " : "") + (O.alive ? O.def.name : "K.O. — NAPPING") + call, RR ? lt - 10 * i : lt + H + 10 * i, K + Y / 2, 18 * i, O.alive ? col : "#aaa", { align: RR ? "right" : "left", shadow: false });
  }
  bars(t) {
  const e = this.g, i = this.s, s = this.w, r = 18 * i, a = Math.min(560 * i, s * 0.4), o = 30 * i;
@@ -8144,6 +8213,30 @@ function D0() {
 }
 window.addEventListener("resize", D0);
 window.addEventListener("orientationchange", () => setTimeout(D0, 120));
+// v9 port of v7: phone in portrait -> "turn your phone sideways" prompt. Touch phones only
+// (coarse pointer, width < 500, taller than wide); never desktop/iPad. A tap dismisses it for this page session;
+// it hides by itself once the phone is sideways. If it pops up mid-fight the fight is paused.
+{
+ const rot = document.getElementById("rotate");
+ if (rot) {
+ let rotOff = false;
+ const rotWant = () => {
+ const coarse = !!(window.matchMedia && matchMedia("(pointer:coarse)").matches) || (navigator.maxTouchPoints > 0 && "ontouchstart" in window);
+ const vw = innerWidth, vh = innerHeight;
+ return !rotOff && coarse && vh > vw && vw < 500;
+ };
+ const rotCheck = () => {
+ const on = rotWant(), was = rot.style.display === "flex";
+ rot.style.display = on ? "flex" : "none";
+ if (on && !was) { try { if (Pe === "game") sh(); } catch {} }
+ };
+ rot.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); rotOff = true; rotCheck(); });
+ addEventListener("resize", rotCheck);
+ addEventListener("orientationchange", () => { rotCheck(); setTimeout(rotCheck, 250); });
+ if (window.visualViewport) visualViewport.addEventListener("resize", rotCheck);
+ rotCheck();
+ }
+}
 
 const Nr = document.getElementById("ui");
 const It = (n, t, e) => { const i = document.createElement(n); if (t) i.className = t; if (e != null) i.innerHTML = e; return i; };
@@ -8183,6 +8276,31 @@ function _e(n, t) {
  xo.style.display = (n === "game" && xT()) ? "block" : "none";
 }
 
+// v9 port of v7: HOW TO FIGHT controller card (mapping checked against uy() in v9)
+function ctrlCard() {
+ const P = (c, k) => `<span class="xbox-pill ${c}">${k}</span>`;
+ return `<div class="ctrlcard">
+ <div class="cc-h">HOW TO FIGHT</div>
+ <div class="cc-grid">
+ <div class="cc-col">
+ <div class="cc-row">${P("xb-sh","LT")}<b>DASH</b><i>dodge in or out</i></div>
+ <div class="cc-row">${P("xb-sh","LB")}<b>BLOCK</b><i>tap just in time to PARRY</i></div>
+ <div class="cc-row">${P("xb-st","STICK")}<b>MOVE</b><i>up = jump · down = crouch</i></div>
+ <div class="cc-row">${P("xb-st","START")}<b>PAUSE</b><i>on player 1's controller</i></div>
+ </div>
+ <div class="cc-col">
+ <div class="cc-row">${P("xb-sh","RT")}<b>SUPER</b><i>when the bar says SUPER READY</i></div>
+ <div class="cc-row">${P("xb-sh","RB")}<b>PARTNER RUSH</b><i>tap: your pal's special (or ASSIST) · hold: TAG</i></div>
+ <div class="cc-row">${P("xb-x","X")}<b>PUNCH</b><i>tap X X X for a combo</i></div>
+ <div class="cc-row">${P("xb-y","Y")}<b>BIG HIT</b><i>down+Y sweep · toward+Y smash</i></div>
+ <div class="cc-row">${P("xb-b","B")}<b>SPECIAL</b><i>your hero's signature move</i></div>
+ <div class="cc-row">${P("xb-a","A")}<b>JUMP</b><i>and OK in menus · B goes back</i></div>
+ </div>
+ </div>
+ <div class="cc-foot">${P("xb-sh","LT")}+${P("xb-sh","RT")} or ${P("xb-x","X")}+${P("xb-y","Y")} TEAM SUPER with two bars · ${P("xb-x","X")}${P("xb-x","X")}${P("xb-x","X")} then down+${P("xb-y","Y")} launcher, then ${P("xb-a","A")} to chase</div>
+ <div class="cc-foot cc-coop">CO-OP: P2 uses the second controller · its START takes over a CPU partner</div>
+ </div>`;
+}
 function Oy() {
  return `
  <b>Xbox</b>
@@ -8381,6 +8499,7 @@ function mT() {
  }, "btn small");
  }
 
+ n.appendChild(It("div", "", ctrlCard()));
  // Active team Move List cards
  if (Kt.teams && Kt.teams[0]) {
  const ml = It("div", "movelist");
@@ -8652,6 +8771,7 @@ const Py = {
  if (n.won && ot.newUnlocks.length) t.appendChild(It("div", "tag", "UNLOCKED: " + ot.newUnlocks.map(Hy).join(", ") + " — now playable!"));
  const r = It("div", "row"); t.appendChild(r);
  Re(r, "FIGHT!", () => L0(), "btn big").id = "vsGo";
+ if (ot.kind === "endless" ? ot.k === 1 : ot.i === 0) t.appendChild(It("div", "", ctrlCard()));
  Re(r, "QUIT RUN", () => yo(false), "btn small");
  },
  bonusres() {
@@ -8817,7 +8937,7 @@ function ET(n) {
  const t = Kt.activeOf(0), e = Kt.activeOf(1);
  let i = 0, s = 4, r = 0;
  if (t && e) {
- const g = (Kt.duoOn ? Kt.fighters().filter(m => m.onstage && m.state !== "tagout" && (m === t || m === e || (m.alive && m.team.side === 0))) : [t, e].filter(m => m.onstage)).map(m => m.x);
+ const g = (Kt.duoOn ? Kt.fighters().filter(m => m.onstage && m.state !== "tagout" && (m === t || m === e || (m.alive && (m.team.side === 0 || !!Kt.teams[1].duo)))) : [t, e].filter(m => m.onstage)).map(m => m.x);
  if (g.length) { i = (Math.min(...g) + Math.max(...g)) / 2; s = Math.max(...g) - Math.min(...g); }
  r = Math.max(t.onstage ? t.y : 0, e.onstage ? e.y : 0);
  }
