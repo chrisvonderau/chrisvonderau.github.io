@@ -6098,9 +6098,14 @@ function stepGame(dt){
   if(G.state==='over'||G.state==='inter'){G.st+=dt;if(!G.cer)for(const s of G.sk){if(s.onIce&&!s.isG){s.ix=s.iy=0;moveSkater(s,dt);}}fxStep(dt);return;}
   
   G.clock-=dt;
+  let returned=0;
   for(const s of G.sk){if(s.box>0){s.box-=dt;if(s.box<=0){s.box=0;s.onIce=s.isG||pickFor(s.side,s.pos)===s;s.x=6+20;s.y=RK.CY+(s.side===0?60:-60);s.vx=120;s.vy=0;s.down=0;s.boxKind=null; 
         const p=PL.find(p=>p.on&&G.humans.includes(p.id)&&p.side===s.side&&!p.ctrl);if(p)setCtrl(p,s);
-        if(Math.random()<0.5)pop(s.x+30,s.y-30,'BACK IN!','#9fe3ff',0.7);}}}
+        if(s.onIce)returned|=1<<s.side;}}}
+  if(returned&&G.mode!=='attract'){
+    G.penReturn={sides:returned,until:G.time+1.8};
+    SFX.menu(); // One short, volume-controlled chime even for simultaneous releases.
+  }
   for(const p of PL){if(p.on&&G.humans.includes(p.id)){if(!p.ctrl||!p.ctrl.onIce){const c=sideSk(p.side).find(t=>t.human<0);if(c)setCtrl(p,c);}humanStep(p,dt);}}
   aiStep(dt);
   for(const s of G.sk)if(s.onIce)moveSkater(s,dt);
@@ -9080,6 +9085,41 @@ function drawPops(){
 
 /* ---------- HUD ---------- */
 function fmtClock(t){t=Math.max(0,Math.ceil(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
+function powerPlayClock(sk){
+  let home=0,away=0,next=Infinity;
+  for(const s of sk)if(!s.isG&&s.box>0){
+    if(s.side===0)home++;else away++;
+    next=Math.min(next,s.box);
+  }
+  if(home===away)return null;
+  return {side:home<away?0:1,seconds:next};
+}
+function drawPowerPlayHUD(k,x0,y0,w,h){
+  if(G.rp?.playing||G.state==='over'||G.state==='shoot'||G.state==='inter')return;
+  const pp=powerPlayClock(G.sk);
+  const recent=G.penReturn;
+  if(!pp&&!(recent&&G.time<recent.until))return;
+  cx.save();
+  cx.textAlign='center';cx.textBaseline='middle';
+  if(pp){
+    const x=pp.side===0?x0+62*k:x0+w-62*k;
+    const y=y0+h+7*k,bw=Math.max(112,138*k),bh=24*k;
+    cx.fillStyle='rgba(12,22,37,.97)';rrPath(cx,x-bw/2,y,bw,bh,7*k);cx.fill();
+    cx.strokeStyle=pp.seconds<=5?'#ffad70':'#ffe287';cx.lineWidth=1.25;cx.stroke();
+    cx.fillStyle=pp.seconds<=5?'#ffbd93':'#ffe287';
+    cx.font=`900 ${Math.max(10,13*k)}px system-ui,sans-serif`;
+    cx.fillText('POWER PLAY · '+fmtClock(pp.seconds),x,y+bh/2);
+  }
+  if(recent&&G.time<recent.until&&G.state==='play'){
+    const label=recent.sides===3?'BOTH SKATERS BACK':G.teams[recent.sides===1?0:1].abbr+' SKATER BACK';
+    const y=y0+h+(pp?43:19)*k,x=VW/2;
+    cx.font=`900 ${Math.max(10,13*k)}px system-ui,sans-serif`;
+    const bw=cx.measureText(label).width+20*k,bh=21*k;
+    cx.fillStyle='rgba(9,32,40,.96)';rrPath(cx,x-bw/2,y-bh/2,bw,bh,6*k);cx.fill();
+    cx.fillStyle='#abffcf';cx.fillText(label,x,y);
+  }
+  cx.restore();
+}
 function drawHUD(dt){
   if(G.mode==='attract')return;
   drawCuckoo(); 
@@ -9101,8 +9141,6 @@ function drawHUD(dt){
     if(G.heat){const hv=G.heat[side],fire=G.fire[side]>0,hb=sx+8*k,hw=bw2-16*k,hy=y0+h-10*k; 
       cx.fillStyle='rgba(0,0,0,.45)';cx.fillRect(hb,hy,hw,3*k);cx.fillStyle=fire?`hsl(${25+20*Math.sin(G.time*12)},100%,55%)`:'#ff8a3d';cx.fillRect(hb,hy,hw*hv,3*k);
       if(fire){cx.font=`${13*k}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;cx.textAlign='center';cx.fillText('🔥',sx+bw2-40*k,y0+h/2);}}
-    const pp=inBox(1-side)-inBox(side);
-    if(pp>0&&G.state!=='over'){const bt=Math.max(...G.sk.filter(s=>s.side!==side&&s.box>0).map(s=>s.box));cx.fillStyle='#ffd23f';cx.font=`800 ${11*k}px sans-serif`;cx.textAlign='center';cx.fillText('POWER PLAY '+fmtClock(bt),sx+bw2/2,y0+h+10*k);}
   }
   if(G.sigMeter!=null){for(let side=0;side<2;side++){const v=typeof G.sigMeter==='number'?(side===0?G.sigMeter:-1):G.sigMeter[side];if(!(v>=0))continue;
       const bw2=112*k,sx=side===0?x0+6*k:x0+w-6*k-bw2,full=v>=0.999;cx.fillStyle='rgba(0,0,0,.55)';cx.fillRect(sx+8*k,y0+h+1*k,bw2-16*k,3.5*k);
@@ -9111,6 +9149,7 @@ function drawHUD(dt){
   cx.fillText(fmtClock(G.clock),VW/2+8*k,y0+h/2-6*k);
   cx.fillStyle='#9fc6ea';cx.font=`700 ${11*k}px sans-serif`;cx.fillText(G.ot?(G.po?'OT'+(G.period-3>1?G.period-3:''):'OT'):'PERIOD '+G.period,VW/2,y0+h/2+12*k);
   if(G.state==='play'){cx.fillStyle=`rgba(255,64,64,${0.6+0.4*Math.sin(G.time*6)})`;cx.beginPath();cx.arc(VW/2-34*k,y0+h/2-6*k,3*k,0,7);cx.fill();} 
+  drawPowerPlayHUD(k,x0,y0,w,h);
   cx.restore();
   
   if(G.state==='play'&&G.fire&&G.mode!=='attract'&&!(G.rp&&G.rp.playing)){for(let side=0;side<2;side++){
@@ -10126,7 +10165,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v4.1.3 · EPIC 3D</div>${btnMap()}`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v4.1.4 · EPIC 3D</div>${btnMap()}`,items,focus,
     hint:padHint()});
 }
 /* 4.1.1: one-line Xbox button map for the title and pause screens */
