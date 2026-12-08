@@ -133,6 +133,18 @@ h2{
 .hint{ font-size:13px; color:#b8acd8; }
 .stats{ font-size:17px; margin:10px 0; }
 .stats b{ color:var(--gold); }
+.ctrlcard{ background:rgba(15,8,28,.9); border:4px solid var(--ink); border-radius:6px; padding:10px 14px; margin:10px auto 0; max-width:900px; text-align:left; box-shadow:6px 6px 0 rgba(0,0,0,.45); }
+.cc-h{ font-family:var(--font); font-size:26px; color:var(--gold); text-align:center; letter-spacing:1px; -webkit-text-stroke:2px var(--ink); paint-order:stroke fill; }
+.cc-grid{ display:grid; grid-template-columns:1fr 1fr; gap:4px 22px; }
+.cc-row{ display:grid; grid-template-columns:62px auto; column-gap:8px; align-items:center; padding:3px 0; border-bottom:1px dashed rgba(255,255,255,.12); }
+.cc-row .xbox-pill{ grid-row:span 2; justify-self:center; font-size:14px; padding:4px 10px; min-width:40px; text-align:center; }
+.cc-row b{ font-family:var(--font); font-size:19px; letter-spacing:.6px; color:#fff8f0; }
+.cc-row i{ font-style:normal; font-size:12.5px; color:#cfc4f0; }
+.cc-foot{ margin-top:7px; font-size:13px; color:#e6deff; text-align:center; }
+.xbox-pill.xb-st{ background:#3a2558; color:#fff; min-width:44px; font-size:11px; }
+@media (max-width:700px){ .cc-grid{ grid-template-columns:1fr; } .ctrlcard{ padding:8px 10px; } .cc-row b{ font-size:16px; } }
+@media (max-height:860px){ .ctrlcard{ padding:6px 12px; } .cc-row{ padding:1px 0; } .cc-row b{ font-size:16px; } .cc-row i{ font-size:11.5px; } .cc-h{ font-size:21px; } }
+@media (max-height:500px){ .ctrlcard{ padding:4px 8px; margin-top:6px; } .cc-h{ font-size:15px; -webkit-text-stroke:1px var(--ink); } .cc-grid{ grid-template-columns:repeat(5,auto); gap:3px 10px; justify-content:center; } .cc-col{ display:contents; } .cc-row{ grid-template-columns:auto auto; column-gap:4px; border:0; padding:0; } .cc-row .xbox-pill{ grid-row:auto; font-size:10px; padding:2px 5px; min-width:26px; } .xbox-pill.xb-st{ min-width:30px; font-size:8.5px; } .cc-row b{ font-size:12.5px; } .cc-row i, .cc-foot{ display:none; } }
 .movelist{
   display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
   gap:10px; text-align:left; margin:10px 0; max-width:920px;
@@ -5184,7 +5196,7 @@ function uy(n) {
 
       if (axX < -0.35 || u(14)) r = -1;
       if (axX > 0.35 || u(15)) r = 1;
-      if (axY < -0.58 || u(12)) a = 1;
+      if (axY < -0.74 || u(12)) a = 1;
       if (axY > 0.58 || u(13)) a = -1;
 
       const btnA = u(0), btnB = u(1), btnX = u(2), btnY = u(3);
@@ -5305,6 +5317,7 @@ class Us {
     if (T) for (const f of T.fighters) if (ok(f)) { const k = Math.abs(f.x - this.x) + Math.abs(f.y - this.y) * 0.5; if (k < d) { d = k; b = f; } }
     const p = this._foe;
     if (b && p !== b && ok(p) && p.team === T && Math.abs(p.x - this.x) + Math.abs(p.y - this.y) * 0.5 < d + 0.6) b = p;
+    if (T && b && g.humanPad(this) < 0) { const m = T.fighters[this.slot || 0]; if (m && m !== b && ok(m) && Math.abs(m.x - this.x) + Math.abs(m.y - this.y) * 0.5 < d + 3) b = m; }
     return (this._foe = b);
   }
   canAct() { return ["idle", "walk", "back", "crouch", "block", "jump", "fall", "land"].includes(this.state); }
@@ -5608,7 +5621,13 @@ class Us {
 
     if (i === "frozen") a = 0;
     Gf(e, this.pose, zf(s, r), t, a);
-    e.root.position.set(this.x, this.y, 0);
+    const g8 = this.g; let zt8 = 0;
+    if (g8.brawl && this.slot && this.onstage && this.alive) {
+      const m8 = this.team.fighters[0], o8 = g8.teams[1 - this.team.side], q8 = o8 && o8.fighters[1];
+      if (m8 && m8.onstage && m8.alive && q8 && q8.onstage && q8.alive) zt8 = -0.85;
+    }
+    this.zl = (this.zl || 0) + (zt8 - (this.zl || 0)) * Math.min(1, t * 5);
+    e.root.position.set(this.x, this.y, this.zl);
     e.root.scale.x = this.facing * (this.baseScale || 1);
     e.root.rotation.y = -0.18 * this.facing;
     Hf(e, this.t, this.vx * this.facing, this.vy);
@@ -5700,6 +5719,7 @@ class td {
     }
     for (const e in this.stats) this.stats[e] = 0;
     this.startRound();
+    if (t.stage && t.stage.mod && !t.bonus) this.after(0.5, () => this.emit("announce", { text: t.stage.mod.name + "!", col: 16770560, side: 0, small: true }));
     if (t.bonus) {
       this.bonus = new qf(this, t.bonus);
       this.timer = 30;
@@ -5713,6 +5733,8 @@ class td {
 
   startRound() {
     this.round++;
+    this.hold = null; this.hitstop = 0; this.fovKick = 0; this.cineGo = null;
+    if (this.brawlAI) for (const A of this.brawlAI) { if (A.hold) for (const k in A.hold) A.hold[k] = false; A.x = 0; A.y = 0; A.think = 0; }
     this.timer = 99;
     this.phase = "intro";
     this.phaseT = 0;
@@ -5731,6 +5753,8 @@ class td {
       if (this.round === 1 && !this.labMode) e.meter = 0;
       e.fighters.forEach((i, s) => {
         i.reset((e.side === 0 ? -1 : 1) * (this.brawl && s ? 4.3 : 2.6));
+        i.zl = 0; i._foe = null; i.koT = 0; i.__gone = 0; i.sjFollow = false; i.blocking = false; i.crouchBlocking = false;
+        i.buffT = 0; i.buffDmg = 1; i.buffTake = 1; i.banT = 0; i.revT = 0; i.hist = []; i.lastChain = null; i.tagT = 0;
         i.onstage = this.brawl || s === 0; i.koT = 0;
         i.script = null;
         if (s === 0 || this.brawl) i.setState("intro");
@@ -6008,7 +6032,7 @@ class td {
     let p = false;
     if (t.crits > 0 && !i.super) { t.crits--; p = true; d *= 1.6; if (t.crits <= 0) t.critT = 0; }
 
-    const g = this.isHuman(t) ? ((!this.brawl || this.humanPad(t) >= 0) ? s.dmgDealt : 0.9) : (this.isHuman(e) ? s.dmgTaken : 1) * (this.brawl ? this.brawlDmg : 1);
+    const g = this.isHuman(t) ? ((!this.brawl || this.humanPad(t) >= 0) ? s.dmgDealt : (this.diffKey === "easy" ? 0.6 : this.diffKey === "normal" ? 0.8 : 0.9)) : (this.isHuman(e) ? s.dmgTaken : 1) * (this.brawl ? this.brawlDmg : 1);
     const m = i.dmg * d * g * (t.buffT > 0 ? t.buffDmg : 1) * (e.buffT > 0 ? e.buffTake : 1) * (this.dmgMod || 1);
     if (t.team && t.team.side === 0) this.stats.dmg += m;
     e.hp -= m;
@@ -6280,7 +6304,7 @@ class td {
     const A = L.filter(f => f.alive && f.state !== "down");
     for (let p = 0; p < A.length; p++) for (let q = p + 1; q < A.length; q++) {
       const r = A[p], a = A[q];
-      if (Math.abs(r.y - a.y) >= 1.4) continue;
+      if (r.team === a.team || Math.abs(r.y - a.y) >= 1.4) continue;
       const same = r.team === a.team, o = a.x - r.x, l = (same ? 0.42 : 0.62) * ((r.baseScale || 1) + (a.baseScale || 1)) / 2;
       if (Math.abs(o) < l) { const c = (l - Math.abs(o)) / 2 * (same ? 0.35 : 1) * (o >= 0 ? 1 : -1); r.x -= c; a.x += c; }
     }
@@ -6364,7 +6388,7 @@ class $c {
   profile(b) {
     b = this.prof || b;
     if (!this.ally || !this.g.brawl) return b;
-    if (this._pb !== b) { this._pb = b; this._pa = Object.assign({}, b, { aiAggro: b.aiAggro * 0.78, aiReact: b.aiReact * 1.15 }); }
+    if (this._pb !== b) { this._pb = b; this._pa = Object.assign({}, b, { aiAggro: b.aiAggro * (this.g.diffKey === "easy" ? 0.6 : 0.78), aiReact: b.aiReact * (this.g.diffKey === "easy" ? 1.35 : 1.15) }); }
     return this._pa;
   }
   pair() {
@@ -6376,7 +6400,7 @@ class $c {
   }
   // ally spacing: don't stand on your partner; hop over to flank when they're in the way
   allyStep(r, a, f, u) {
-    if (!this.ally || !this.g.brawl || r.state === "attack" || r.air) return false;
+    return false;
     const m = r.team.fighters.find(x => x !== r && x.alive && x.onstage);
     if (!m) return false;
     const d = m.x - r.x, ad = Math.abs(d);
@@ -6552,6 +6576,22 @@ class id {
     const s = Math.min(e * 0.56, i * 0.95), r = s * 0.52;
     return { x: t.side === 0 ? e * 0.04 : e * 0.96 - s, y: i * 0.2, w: s, h: r };
   }
+  markers(t, e) {
+    const r = this.g, a = this.s;
+    for (const f of t.fighters()) {
+      if (!f.onstage || !f.alive) continue;
+      const hp = t.humanPad(f);
+      if (hp < 0 && f.team.side !== 0) continue;
+      const lab = hp >= 0 ? "P" + (hp + 1) : "PAL", col = hp === 0 ? "#3ad0ff" : hp === 1 ? "#ff3dbe" : "#c8bfff";
+      const q = this.project(e, f.x, f.y + 2.55 * (f.baseScale || 1), f.zl || 0);
+      if (q.behind) continue;
+      const k = hp >= 0 ? 1 : 0.78, bob = Math.sin((t.clock || 0) * 6 + f.slot) * 3 * a;
+      r.save(); r.translate(q.x, q.y + bob);
+      r.beginPath(); r.moveTo(-14 * a * k, -8 * a); r.lineTo(14 * a * k, -8 * a); r.lineTo(0, 10 * a * k); r.closePath();
+      r.fillStyle = col; r.fill(); r.lineWidth = 3 * a; r.strokeStyle = qi; r.stroke(); r.restore();
+      this.drawText(lab, q.x, q.y + bob - 26 * a, (hp >= 0 ? 31 : 21) * a, col);
+    }
+  }
   project(t, e, i, s) {
     const r = this._v || (this._v = new t.position.constructor());
     r.set(e, i, s).project(t);
@@ -6625,6 +6665,7 @@ class id {
     if (!t || !t.teams.length) return;
 
     if (s.showHud) this.bars(t);
+    if (s.showHud && t.brawl && (t.phase === "fight" || t.phase === "intro")) this.markers(t, e);
 
     for (const h of this.panels) {
       const u = this.panelRect(h), f = Math.min(1, h.t / 0.12), d = h.t > h.life - 0.15 ? (h.life - h.t) / 0.15 : 1;
@@ -6792,9 +6833,9 @@ function _y(n) {
     { cpu: ["landfill", "unsubscriber"], arena: Ps[1] },
     { cpu: ["nostalgist", "fineprint"], arena: Ps[2], bonusAfter: "smash" },
     { cpu: [t, e[0] || "grayscale"], arena: Ps[3], rival: true, taunt: "Two can play at this, " + an(t).name.replace("THE ", "") + "!" },
-    { cpu: ["mandate", "landfill"], arena: Ps[4] },
-    { cpu: ["unsubscriber", "nostalgist"], arena: Ps[5], bonusAfter: "catch" },
-    { cpu: ["fineprint", "unsubscriber"], arena: Ps[6] },
+    { cpu: ["mandate", "landfill"], arena: Ps[4], mod: yy[0] },
+    { cpu: ["unsubscriber", "nostalgist"], arena: Ps[5], bonusAfter: "catch", mod: yy[1] },
+    { cpu: ["fineprint", "unsubscriber"], arena: Ps[6], mod: yy[3] },
     { cpu: ["doover"], arena: "storm", boss: true, finale: true }
   ].map((s, r) => Object.assign({ n: r + 1 }, s));
 }
@@ -7403,6 +7444,30 @@ function _e(n, t) {
   xo.style.display = (n === "game" && xT()) ? "block" : "none";
 }
 
+
+function ctrlCard() {
+  const P = (c, k) => `<span class="xbox-pill ${c}">${k}</span>`;
+  return `<div class="ctrlcard">
+    <div class="cc-h">HOW TO FIGHT</div>
+    <div class="cc-grid">
+      <div class="cc-col">
+        <div class="cc-row">${P("xb-sh","LT")}<b>DASH</b><i>dodge in or out</i></div>
+        <div class="cc-row">${P("xb-sh","LB")}<b>BLOCK</b><i>tap just in time to PARRY</i></div>
+        <div class="cc-row">${P("xb-st","STICK")}<b>MOVE</b><i>up = jump · down = crouch</i></div>
+        <div class="cc-row">${P("xb-st","START")}<b>PAUSE</b><i>either controller</i></div>
+      </div>
+      <div class="cc-col">
+        <div class="cc-row">${P("xb-sh","RT")}<b>SUPER</b><i>when the bar flashes READY</i></div>
+        <div class="cc-row">${P("xb-sh","RB")}<b>PARTNER RUSH</b><i>your pal's special (or ASSIST)</i></div>
+        <div class="cc-row">${P("xb-x","X")}<b>PUNCH</b><i>tap X X X for a combo</i></div>
+        <div class="cc-row">${P("xb-y","Y")}<b>BIG HIT</b><i>down+Y sweep · toward+Y smash</i></div>
+        <div class="cc-row">${P("xb-b","B")}<b>SPECIAL</b><i>your hero's signature move</i></div>
+        <div class="cc-row">${P("xb-a","A")}<b>JUMP</b><i>and OK in menus · B goes back</i></div>
+      </div>
+    </div>
+    <div class="cc-foot">${P("xb-sh","LT")}+${P("xb-sh","RT")} TEAM SUPER with two bars · ${P("xb-x","X")} after ${P("xb-y","Y")} launcher, then A to chase · You are ${'<span style="color:#3ad0ff">P1 ▼</span>'}</div>
+  </div>`;
+}
 function Oy() {
   return `
     <b>Xbox</b>
@@ -7605,6 +7670,7 @@ function mT() {
     }, "btn small");
   }
 
+  n.appendChild(It("div", "", ctrlCard()));
   // Active team Move List cards
   if (Kt.teams && Kt.teams[0]) {
     const ml = It("div", "movelist");
@@ -7620,7 +7686,6 @@ function mT() {
     }
     n.appendChild(ml);
   }
-
   const e = It("div", "row"); t.appendChild(e); U0(e);
   Re(t, "QUIT TO TITLE", () => {
     En = false; qy(); ot = null;
@@ -7628,7 +7693,7 @@ function mT() {
     nt.stopMusic(); ni.stop();
     _e("title");
   }, "btn small").id = "quit";
-  n.appendChild(It("div", "help", Oy()));
+  n.appendChild(It("div", "help", "<b>Keys</b> WASD / Arrows · J Punch · K Big hit · L Special · Space Block · Shift Dash · I Partner · O Super · T Team Super · P Pause"));
   Nr.appendChild(n);
 }
 
@@ -7801,6 +7866,7 @@ const Py = {
     if (n.won && ot.newUnlocks.length) t.appendChild(It("div", "tag", "UNLOCKED: " + ot.newUnlocks.map(Hy).join(", ") + " — now playable!"));
     const r = It("div", "row"); t.appendChild(r);
     Re(r, "FIGHT!", () => L0(), "btn big").id = "vsGo";
+    if ((ot.kind === "arcade" && ot.i === 0) || (ot.kind !== "arcade" && ot.i === 0 && !ot.k)) t.appendChild(It("div", "", ctrlCard()));
     Re(r, "QUIT RUN", () => yo(false), "btn small");
   },
   bonusres() {
