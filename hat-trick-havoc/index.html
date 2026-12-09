@@ -10182,7 +10182,7 @@ function padCmd(k,i){
 function splash(){
   screen({logo:true,dim:false,html:`<div class="tag">A ridiculous arcade hockey night out</div>${btnMap()}`,
     items:[{l:'▶ Tap, click or press any key to start',cls:'primary',act:startFromSplash}],
-    hint:'Turns on the organ, the crowd and the announcer.<br>Xbox controllers: press A to start. For two Xbox controllers, pick 2 Xbox Controllers · Head-to-Head.'});
+    hint:'Turns on the organ, the crowd and the announcer.<br>Xbox controllers: press A to start. Pick Two Xbox Players to play head-to-head.'});
 }
 function startFromSplash(){
   if(UI.started)return; UI.started=true; auInit(); unlockSpeech();
@@ -10197,20 +10197,25 @@ function title(focus){
   if(!G||G.mode!=='attract')startAttract();
   mixAttract(true);
   const S=loadSeason();
-  const items=[
-    {l:'⚡ Quick Game · 90 seconds',cls:'primary',act:()=>startExhibition(UI.exh||defaultExh(),true)},
-    {l:'🎮 2 Xbox Controllers · Head-to-Head',act:openXboxLobby},
-    {l:'🏒 2 Players · Keyboard / Mixed',act:headToHeadSetup},
-    {l:S?(S.phase==='done'?'🏆 Season · see the results':'🏒 Continue Season · '+esc(TEAMS[S.team].name)):'🏒 New Season',act:()=>S?seasonHub():newSeasonSetup()},
-    {l:(()=>{const F=loadFranchise();return F?'🏢 Continue Franchise · Year '+F.year+' · '+esc(TEAMS[F.team].name):'🏢 Franchise Mode · run the team';})(),act:franchiseMenu},
-    {l:'❄️ Pond Hockey (outdoor)',act:pondSetup},
-    {l:'🎯 Exhibition',act:exhibitionSetup},
-    {l:'🥅 Practice Rink · shootout drills',act:practiceSetup},
-    {l:'🎮 How to Play',act:()=>howTo(title)},
-    {l:'⚙️ Settings',act:()=>settings(title)}
-  ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v4.1.7 · EPIC 3D</div>${btnMap()}`,items,focus,
-    hint:padHint()});
+  screen({logo:true,html:`<div class="ver">v4.1.8 · EPIC 3D</div>`,items:[
+    {l:'🎮 Two Xbox Players',cls:'primary',act:openXboxLobby},
+    {l:'⚡ Quick Game',act:()=>startExhibition(UI.exh||defaultExh(),true)},
+    {l:'🏆 Season',v:()=>S?(S.phase==='done'?'Results':'Continue'):'New',act:()=>S?seasonHub():newSeasonSetup()},
+    {l:'More',act:moreMenu}
+  ],focus,hint:padHint()});
+}
+function moreMenu(){
+  const F=loadFranchise();
+  screen({title:'More',items:[
+    {l:'🏒 Two Players · Keyboard / Mixed',act:headToHeadSetup},
+    {l:F?'🏢 Continue Franchise':'🏢 Franchise',act:franchiseMenu},
+    {l:'❄️ Pond Hockey',act:pondSetup},
+    {l:'🎯 Exhibition',act:()=>exhibitionSetup()},
+    {l:'🥅 Practice Rink',act:practiceSetup},
+    {l:'🎮 Controls',act:()=>howTo(moreMenu)},
+    {l:'⚙️ Settings',act:()=>settings(moreMenu)},
+    {l:'← Main Menu',cls:'small',act:()=>title(3)}
+  ],back:()=>title(3)});
 }
 /* 4.1.1: one-line Xbox button map for the title and pause screens */
 function btnMap(){const c=(l,col,t)=>`<span style="display:inline-flex;align-items:center;gap:4px;margin:2px 7px;white-space:nowrap"><b style="display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:${col};color:#0b1020;font:900 12px sans-serif">${l}</b>${t}</span>`;
@@ -10249,7 +10254,7 @@ function openXboxLobby(){
   UI.xboxLobby={pads:[null,null],teams:[o.home,o.home===o.away?(o.home+1)%TEAMS.length:o.away],locked:[false,false]};
   paintXboxLobby();
 }
-function closeXboxLobby(){UI.xboxLobby=null;title(1);}
+function closeXboxLobby(){UI.xboxLobby=null;title(0);}
 function paintXboxLobby(){
   const L=UI.xboxLobby;if(!L)return;
   const ready=xboxLobbyReady(L);
