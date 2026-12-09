@@ -279,7 +279,7 @@ body:has(#q:not(:placeholder-shown)) .rp{display:none!important}
     <div class="stage-bg" aria-hidden="true"></div>
     <div class="stage-in">
       <div class="spot-copy" aria-live="polite">
-        <span class="eyebrow">New</span>
+        <button type="button" class="eyebrow" data-show-new aria-controls="results" title="Show the 10 newest games">New</button>
         <h2 class="spot-title">Pick a game. Press start.</h2>
         <p class="spot-what">Every game runs right in your browser.</p>
         <div class="spot-actions">
@@ -300,7 +300,7 @@ body:has(#q:not(:placeholder-shown)) .rp{display:none!important}
       <button type="button" class="nav-random" data-random><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/><circle cx="16" cy="8" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="8" cy="16" r="1.4" fill="currentColor"/><circle cx="16" cy="16" r="1.4" fill="currentColor"/></svg> Random</button>
     </div>
   </div>
-  <nav class="jump chips" aria-label="Categories"><button type="button" class="chip" data-filter="all" aria-pressed="true">All <b>93</b></button><a href="#action" class="chip" data-filter="action" style="--c:var(--action)" aria-pressed="false" title="Action &amp; Arcade"><span aria-hidden="true">⚡</span> Action <b>21</b></a><a href="#shooters" class="chip" data-filter="shooters" style="--c:var(--shooters)" aria-pressed="false" title="Shooters"><span aria-hidden="true">🎯</span> Shooters <b>17</b></a><a href="#adventure" class="chip" data-filter="adventure" style="--c:var(--adventure)" aria-pressed="false" title="Platformers &amp; Adventure"><span aria-hidden="true">🗺️</span> Adventure <b>11</b></a><a href="#racing" class="chip" data-filter="racing" style="--c:var(--racing)" aria-pressed="false" title="Racing &amp; Driving"><span aria-hidden="true">🏁</span> Racing <b>6</b></a><a href="#puzzles" class="chip" data-filter="puzzles" style="--c:var(--puzzles)" aria-pressed="false" title="Puzzles"><span aria-hidden="true">🧩</span> Puzzles <b>7</b></a><a href="#strategy" class="chip" data-filter="strategy" style="--c:var(--strategy)" aria-pressed="false" title="Strategy, Board &amp; Tycoon"><span aria-hidden="true">♟️</span> Strategy <b>17</b></a><a href="#party" class="chip" data-filter="party" style="--c:var(--party)" aria-pressed="false" title="Word, Trivia &amp; Party"><span aria-hidden="true">🎉</span> Party <b>14</b></a></nav>
+  <nav class="jump chips" aria-label="Categories"><button type="button" class="chip" data-filter="all" aria-pressed="true">All <b>93</b></button><button type="button" class="chip" data-filter="new" aria-pressed="false" aria-controls="results" style="--c:var(--puzzles)">New <b>10</b></button><a href="#action" class="chip" data-filter="action" style="--c:var(--action)" aria-pressed="false" title="Action &amp; Arcade"><span aria-hidden="true">⚡</span> Action <b>21</b></a><a href="#shooters" class="chip" data-filter="shooters" style="--c:var(--shooters)" aria-pressed="false" title="Shooters"><span aria-hidden="true">🎯</span> Shooters <b>17</b></a><a href="#adventure" class="chip" data-filter="adventure" style="--c:var(--adventure)" aria-pressed="false" title="Platformers &amp; Adventure"><span aria-hidden="true">🗺️</span> Adventure <b>11</b></a><a href="#racing" class="chip" data-filter="racing" style="--c:var(--racing)" aria-pressed="false" title="Racing &amp; Driving"><span aria-hidden="true">🏁</span> Racing <b>6</b></a><a href="#puzzles" class="chip" data-filter="puzzles" style="--c:var(--puzzles)" aria-pressed="false" title="Puzzles"><span aria-hidden="true">🧩</span> Puzzles <b>7</b></a><a href="#strategy" class="chip" data-filter="strategy" style="--c:var(--strategy)" aria-pressed="false" title="Strategy, Board &amp; Tycoon"><span aria-hidden="true">♟️</span> Strategy <b>17</b></a><a href="#party" class="chip" data-filter="party" style="--c:var(--party)" aria-pressed="false" title="Word, Trivia &amp; Party"><span aria-hidden="true">🎉</span> Party <b>14</b></a></nav>
 </div>
 <main id="main">
 <section id="action" class="cat" style="--c:var(--action)" data-cat="action">
@@ -451,6 +451,13 @@ body:has(#q:not(:placeholder-shown)) .rp{display:none!important}
 <script>
 (function(){
   var games = Array.prototype.slice.call(document.querySelectorAll("a.g"));
+  var dated = games.filter(function(g){ return isFinite(Date.parse(g.getAttribute("data-added"))); });
+  dated.sort(function(a,b){ return Date.parse(b.getAttribute("data-added")) - Date.parse(a.getAttribute("data-added")); });
+  var latest = [], seenLatest = Object.create(null);
+  dated.forEach(function(g){
+    var key = g.href.replace(/[?#].*$/, "").replace(/\/(?:index\.html)?$/, "");
+    if(!seenLatest[key] && latest.length < 10){ seenLatest[key] = true; latest.push(g); }
+  });
   function pickRandom(){
     if(!games.length) return;
     location.href = games[Math.floor(Math.random()*games.length)].href;
@@ -463,7 +470,7 @@ body:has(#q:not(:placeholder-shown)) .rp{display:none!important}
   /* keep the filter chip counts and search hint in step with the cards on the page */
   Array.prototype.forEach.call(document.querySelectorAll(".chip[data-filter]"), function(ch){
     var f = ch.getAttribute("data-filter"), b = ch.querySelector("b"); if(!b) return;
-    b.textContent = f === "all" ? games.length : document.querySelectorAll('section.cat[data-cat="' + f + '"] a.g').length;
+    b.textContent = f === "new" ? latest.length : f === "all" ? games.length : document.querySelectorAll('section.cat[data-cat="' + f + '"] a.g').length;
   });
   var qIn = document.getElementById("q"); if(qIn) qIn.setAttribute("placeholder", "Search " + games.length + " games by name or style\u2026");
 
@@ -497,12 +504,6 @@ body:has(#q:not(:placeholder-shown)) .rp{display:none!important}
      only fill in if fewer than eight dated cards exist. No list to update by hand. */
   var stage = document.querySelector(".stage");
   if(stage && games.length){
-    var dated = [];
-    games.forEach(function(g){ if(g.getAttribute("data-added")) dated.push(g); });
-    dated.sort(function(a, b){
-      var da = a.getAttribute("data-added"), db = b.getAttribute("data-added");
-      if(db < da) return -1; if(db > da) return 1; return 0;
-    });
     var newest = dated.length ? Date.parse(dated[0].getAttribute("data-added")) : 0;
     var recentN = dated.filter(function(g){ return newest - Date.parse(g.getAttribute("data-added")) <= 5 * 86400000; }).length;
     var picks = dated.slice(0, Math.min(16, Math.max(8, recentN)));
@@ -585,7 +586,7 @@ body:has(#q:not(:placeholder-shown)) .rp{display:none!important}
   }
 
   /* search (rebuilt): results panel under the search bar, ranked, ES5 only */
-  var input = document.getElementById("q"), chips = Array.prototype.slice.call(document.querySelectorAll(".chip")),
+  var input = document.getElementById("q"), chips = Array.prototype.slice.call(document.querySelectorAll(".chip[data-filter]")),
       empty = document.querySelector(".empty"), cats = Array.prototype.slice.call(document.querySelectorAll("section.cat")),
       spotEl = document.querySelector("section.spot"), mainEl = document.getElementById("main"), active = null, lastQ = null;
   var cards = [];
@@ -602,7 +603,7 @@ body:has(#q:not(:placeholder-shown)) .rp{display:none!important}
   var panel = document.createElement("section"); panel.id = "results"; panel.className = "cat hidden"; panel.setAttribute("aria-live", "polite");
   panel.innerHTML = '<header class="shelf-head"><div class="sh-icon" aria-hidden="true">🔎</div><div class="sh-copy"><h2>Search results</h2><p class="tagline"></p></div><div class="sh-count"><b class="rcount">0</b><small>games</small></div></header><div class="grid rgrid"></div>';
   mainEl.insertBefore(panel, mainEl.firstChild);
-  var rgrid = panel.querySelector(".rgrid"), rcount = panel.querySelector(".rcount"), rtag = panel.querySelector(".tagline");
+  var rgrid = panel.querySelector(".rgrid"), rcount = panel.querySelector(".rcount"), rtag = panel.querySelector(".tagline"), rhead = panel.querySelector("h2");
   function score(c, q){
     if(c.title.indexOf(q) === 0) return 0;
     if((" " + c.title).indexOf(" " + q) !== -1) return 1;
@@ -618,7 +619,7 @@ body:has(#q:not(:placeholder-shown)) .rp{display:none!important}
     var raw = input.value || "", q = norm(raw);
     var key = q + "|" + (active || ""); if(key === lastQ) return; lastQ = key;
     restore();
-    if(!q){
+    if(!q && active !== "new"){
       panel.classList.add("hidden"); if(spotEl) spotEl.classList.remove("hidden"); empty.classList.add("hidden");
       cats.forEach(function(sec){
         var n = 0; Array.prototype.forEach.call(sec.querySelectorAll("a.g"), function(g){ var ok = !active || active === g.getAttribute("data-cat"); g.classList.toggle("hidden", !ok); if(ok) n++; });
@@ -626,13 +627,21 @@ body:has(#q:not(:placeholder-shown)) .rp{display:none!important}
       });
       return;
     }
-    var hits = [];
-    cards.forEach(function(c, i){ if(active && active !== c.cat) return; var sc = score(c, q); if(sc >= 0) hits.push({ c: c, s: sc, i: i }); });
-    hits.sort(function(x, y){ return (x.s - y.s) || (x.i - y.i); });
+    var hits = [], isNew = active === "new";
+    if(isNew){
+      latest.forEach(function(g, i){
+        var c = cards.filter(function(card){ return card.el === g; })[0];
+        if(c && (!q || score(c,q) >= 0)) hits.push({c:c,i:i});
+      });
+    } else {
+      cards.forEach(function(c, i){ if(active && active !== c.cat) return; var sc = score(c, q); if(sc >= 0) hits.push({ c: c, s: sc, i: i }); });
+      hits.sort(function(x, y){ return (x.s - y.s) || (x.i - y.i); });
+    }
     hits.forEach(function(h){ var g = h.c.el; g.classList.remove("hidden"); var m = /--c:[^;]+/.exec(h.c.color); if(m) g.setAttribute("style", (g.getAttribute("style") || "").replace(/;?--c:[^;]+/g, "") + ";" + m[0]); g.setAttribute("data-rc", "1"); rgrid.appendChild(g); });
     cats.forEach(function(sec){ sec.classList.add("hidden"); });
     if(spotEl) spotEl.classList.add("hidden");
-    rcount.textContent = hits.length; rtag.textContent = "Best matches for \u201c" + raw.replace(/^\s+|\s+$/g, "") + "\u201d";
+    rcount.textContent = hits.length; rhead.textContent = isNew ? "New games" : "Search results";
+    rtag.textContent = isNew ? (q ? "Matches among the 10 newest games" : "The 10 newest games, newest first") : "Best matches for \u201c" + raw.replace(/^\s+|\s+$/g, "") + "\u201d";
     panel.classList.toggle("hidden", hits.length === 0);
     empty.classList.toggle("hidden", hits.length !== 0); empty.querySelector("b").textContent = raw;
     try { var y = panel.getBoundingClientRect().top + window.pageYOffset - ((document.querySelector(".bar") || {}).offsetHeight || 0) - 12; if(window.pageYOffset > y + 4) window.scrollTo(0, Math.max(0, y)); } catch(e){}
@@ -645,12 +654,15 @@ body:has(#q:not(:placeholder-shown)) .rp{display:none!important}
   document.addEventListener("keydown", function(e){
     if(e.key === "/" && document.activeElement !== input && !e.metaKey && !e.ctrlKey){ e.preventDefault(); input.focus(); }
   });
+  var newShortcut = document.querySelector("[data-show-new]");
+  if(newShortcut) newShortcut.addEventListener("click", function(){ var newChip = document.querySelector('[data-filter="new"]'); if(newChip) { newChip.focus(); newChip.click(); } });
   chips.forEach(function(ch){
     ch.addEventListener("click", function(e){ e.preventDefault();
       var f = ch.getAttribute("data-filter"); active = (active === f || f === "all") ? null : f;
+      if(active === "new") input.value = "";
       chips.forEach(function(c){ c.setAttribute("aria-pressed", (active ? c.getAttribute("data-filter") === active : c.getAttribute("data-filter") === "all") ? "true" : "false"); });
       apply();
-      if(!norm(input.value)){ var target = active ? document.getElementById(active) : mainEl;
+      if(!norm(input.value)){ var target = active === "new" ? panel : active ? document.getElementById(active) : mainEl;
         if(target){ var y = target.getBoundingClientRect().top + window.pageYOffset - (document.querySelector(".bar").offsetHeight + 12); if(window.pageYOffset > y || active) window.scrollTo(0, y); } }
     });
   });
