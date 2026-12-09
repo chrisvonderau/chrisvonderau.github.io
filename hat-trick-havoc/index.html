@@ -157,7 +157,7 @@ table.box{margin:8px auto 2px;border-collapse:collapse;font-size:13px;min-width:
 <button id="fsBtn" title="Full screen" aria-label="Full screen">⛶</button>
 <button class="mi small" id="skip">Skip show ▶</button>
 <div id="goalBadge" role="status" aria-atomic="true"></div><div id="rpGoalActions"><button id="rpBtn" title="Watch the last goal">▶ Instant Replay</button><button id="rpNext" title="Skip to the next faceoff">Next Faceoff →</button></div>
-<div id="rpControllerHint" aria-hidden="true"></div><div id="rpBar"><span id="rpLbl"></span><button id="rpRestart" title="Restart replay">⏮</button><button id="rpPlay" title="Play / pause">⏸</button><input id="rpScrub" type="range" min="0" max="100" value="0" step="1"><button id="rpAngle" title="Camera angle (Xbox Y)">📺</button><button id="rpSpeed" title="Playback speed">1×</button><button id="rpExit" title="Skip replay (Xbox B / Esc)">✕</button></div>
+<div id="rpControllerHint" aria-hidden="true"></div><div id="rpBar"><span id="rpLbl"></span><button id="rpRestart" title="Restart replay">⏮</button><button id="rpPlay" title="Play / pause">⏸</button><input id="rpScrub" type="range" min="0" max="100" value="0" step="1"><button id="rpAngle" title="Camera angle (Xbox Y)">📺</button><button id="rpSpeed" title="Playback speed">1×</button><button id="rpExit" title="Skip replay (Xbox A / Esc)">✕</button></div>
 <div id="rpWipe"><div class="band"></div><span>REPLAY</span></div>
 <div class="screen" id="scr"></div>
 <script>(function(){if(!/diag/.test(location.hash))return;var L=[];window.addEventListener('error',function(e){L.push('ERR '+e.message+' @'+(e.lineno||''))});
@@ -5982,7 +5982,7 @@ function resolveSo(res){
   so.result=res; so.phase='between'; so.t=0;
   if(G.practice){const pr=G.practice;pr.a++;if(res==='goal'){pr.g++;pr.run++;pr.best=Math.max(pr.best,pr.run);if(pr.run===5)setTimeout(()=>{if(G&&G.practice)cuckoo('Cuckoo! Five in a row! The goalie is asking for a transfer to the junior league.');},1500);}else pr.run=0;}
   if(res==='goal'){
-    so.score[side]++;
+    so.score[side]++;so.replayed=false;G.rp.lastGoal=null;
     pop(RK.CX,goalY(side)+adir(side)*-60,'GOAL!','#ffd23f',2.2);
     rpMark('SHOOTOUT GOAL — '+nm(sh)+' · '+G.teams[side].abbr,true); 
     if(side===0){SFX.horn();cheer(1.2);}else boo(0.8);
@@ -6026,7 +6026,7 @@ function shootStep(dt){
   }
   if(so.phase==='between'){
     so.t+=dt; goaliesStep(dt); stepPuckLoose(dt);
-    if(so.t>=1.4)advanceSo();
+    if(so.t>=1.4){if(so.result==='goal'&&!so.replayed&&goalReplayAvailable())watchGoal();else advanceSo();}
     return;
   }
   so.t+=dt;
@@ -6168,10 +6168,10 @@ function rpRecord(){
   const r=G.rp; r.step++;
   r.buf.push(rpSnap(G));
   if(r.pendingGoal){
-    const m=r.pendingGoal,frames=r.buf.slice(-Math.min(r.buf.length,157));
+    const m=r.pendingGoal,frames=r.buf.slice(-Math.min(r.buf.length,181));
     r.lastGoal={...m,start:r.step-frames.length+1,end:r.step,goalFrame:r.step,frames};
     r.pendingGoal=null;
-  }else if(r.lastGoal&&r.step-r.lastGoal.end===1&&r.step<=r.lastGoal.goalFrame+82&&
+  }else if(r.lastGoal&&r.step-r.lastGoal.end===1&&r.step<=r.lastGoal.goalFrame+108&&
     ((G.state==='goal'&&G.st>0.1)||(G.state==='shoot'&&G.so?.phase==='between'))){
     r.lastGoal.frames.push(r.buf[r.buf.length-1]); r.lastGoal.end=r.step;
   }
@@ -6182,7 +6182,7 @@ function rpRecord(){
 function rpMark(label,goal=false){ 
   if(!G||!G.rp||G.mode==='attract')return;
   const r=G.rp;
-  if(goal){r.pendingGoal={label,card:G.state==='goal'?G.goalCard:null};return;}
+  if(goal){r.pendingGoal={label,card:G.state==='goal'?G.goalCard:G.state==='shoot'&&G.so?.result==='goal'?{team:G.teams[G.so.shooter.side].name,by:nm(G.so.shooter),score:G.so.score.join(' – ')}:null};return;}
   r.markers.push({label,start:r.step-RP_PRE,end:r.step+RP_POST});
   if(r.markers.length>4)r.markers.shift();
 }
@@ -6227,7 +6227,12 @@ function rpExit(){
   const r=G&&G.rp,p=r&&r.playing;if(!p)return;
   r.playing=null;rpShowBar(false);
   const ret=p.ret;
-  if(ret.kind==='goal'){UI.paused=false;syncInput();if(G.state==='goal'){G.goalReplaySkipped=true;G.st=0;}showTouch(isTouch&&PL[0].pad==null);}
+  if(ret.kind==='goal'){
+    UI.paused=false;syncInput();
+    if(G.state==='goal'){G.goalReplaySkipped=true;G.st=0;}
+    else if(G.state==='shoot'&&G.so?.phase==='between'){G.so.replayed=true;G.so.t=1.4;}
+    showTouch(isTouch&&PL[0].pad==null);
+  }
   else if(ret.kind==='pause'){UI.paused=false;openPause();}
   else if(ret.kind==='end'){endScreen(ret.g,ret.m);}
   if(G&&G._endPending){const e=G._endPending;G._endPending=null;if(typeof finishMatch==='function')finishMatch(e.g,e.m);else endScreen(e.g,e.m);} 
@@ -6239,6 +6244,7 @@ function rpWipe(cb){
 }
 function rpShowBar(on){
   const b=$('rpBar');if(!b)return;b.classList.toggle('on',!!on);
+  if(on)$('rpExit').textContent=hasActivePad()?'A · Skip':'Skip ⏭';
   if(on)rpSyncBar();
 }
 function rpSyncBar(){
@@ -8551,7 +8557,7 @@ function render(dt){
   drawGoalReflection();
   drawFans();
   drawNet(true);
-  
+  drawPossessionRing(false);
   const ents=[];
   for(const s of G.sk)if(s.onIce)ents.push({y:s.y,f:()=>drawSkater(s)});
   for(const s of G.sk)if(!s.onIce&&s.box>0)ents.push({y:-1e4,f:()=>drawBoxed(s)});
@@ -8569,12 +8575,33 @@ function render(dt){
 /* ---------- 4.0: 2D overlays drawn over the 3D world ---------- */
 const _q1={x:0,y:0,s:0,vis:false},_q2={x:0,y:0,s:0,vis:false};
 function drawOverlay3D(dt){
+  drawPossessionRing(true);
   drawLabels3D();
   drawAim();
   drawSlams(); drawPops();
   drawChant();
   drawPip3D();
   drawHUD(dt);
+}
+const POSSESSION_SCALE=1.12;
+function hasVisiblePossession(s){
+  return !!(s&&s.onIce&&G.puck.owner===s&&G.mode!=='attract'&&!UI.show);
+}
+function drawPossessionRing(projected){
+  const s=G.puck.owner;if(!hasVisiblePossession(s))return;
+  const r=s.isG?31:28;
+  cx.save();cx.lineJoin='round';cx.beginPath();
+  if(projected){
+    for(let i=0;i<32;i++){
+      const a=i*Math.PI/16,q=P3(s.x+Math.cos(a)*r,s.y+Math.sin(a)*r,0,_q1);
+      if(!q.vis){cx.restore();return;}
+      if(i===0)cx.moveTo(q.x,q.y);else cx.lineTo(q.x,q.y);
+    }
+    cx.closePath();
+  }else cx.ellipse(X(s.x),Y(s.y),r*S,r*S*TILT,0,0,Math.PI*2);
+  cx.strokeStyle='#212025';cx.lineWidth=6;cx.stroke();
+  cx.strokeStyle='#ffda48';cx.lineWidth=3.2;cx.stroke();
+  cx.restore();
 }
 function drawLabels3D(){
   const P=G.puck;
@@ -8838,7 +8865,7 @@ function drawDowned(s,x,y,u){
   for(let i=0;i<3;i++){const a=G.time*5+i*2.1;cx.fillText('★',x+Math.cos(a)*12*u,y-16*u+Math.sin(a)*4*u);}cx.restore();
 }
 function drawSkater(s){
-  const x=X(s.x),y=Y(s.y),u=S*1.08,t=s.team;
+  const x=X(s.x),y=Y(s.y),u=S*1.08*(hasVisiblePossession(s)?POSSESSION_SCALE:1),t=s.team;
   const P=G.puck,has=P.owner===s;
   const fx=s.fx,fy=s.fy,px=-fy,py=fx;
   const spd=hyp(s.vx,s.vy);
@@ -9489,6 +9516,7 @@ function poseSkaters(dt){
   const boxN=[0,0];
   for(const s of G.sk){
     const e=rigFor(s); e.seen=frameNo; const root=e.rig.root;
+    root.scale.setScalar(hasVisiblePossession(s)?POSSESSION_SCALE:1);
     if(s.onIce){root.visible=true;poseRig(e,s,dt);}
     else if(s.box>0){
       root.visible=true;const q=boxSeat(s,boxN[s.side]++);
@@ -10100,7 +10128,7 @@ addEventListener('keydown',e=>{
     if(e.code==='KeyY'){e.preventDefault();watchGoal();return;}
     if(e.code==='Enter'){e.preventDefault();skipGoal();return;}
   }
-  if(UI.show&&['Enter','Space','Escape','NumpadEnter'].includes(e.code)){skipShow();return;}
+  if(UI.show&&['Enter','Space','Escape','NumpadEnter'].includes(e.code)){e.preventDefault();if(!e.repeat)skipShow();return;}
   if(!UI.def||e.repeat&&!/Arrow|Key[WASD]/.test(e.code))return;
   const c=e.code;
   if(c==='ArrowUp'||c==='KeyW')menuNav('up');else if(c==='ArrowDown'||c==='KeyS')menuNav('down');
@@ -10110,13 +10138,19 @@ addEventListener('keydown',e=>{
 });
 
 const MP={prev:{},rep:{}};
+function hasActivePad(){return PL.some(p=>p.on&&p.pad!=null);}
+function syncShowSkipLabel(){
+  const b=$('skip'),label=UI.show?.kind==='trophy'?(hasActivePad()?'A · Skip Ceremony':'Skip Ceremony'):'Skip show ▶';
+  if(b.textContent!==label)b.textContent=label;
+}
 function menuPadTick(dt){
   const gps=navigator.getGamepads?navigator.getGamepads():[];
+  for(const i of Object.keys(MP.prev))if(!gps[i]){delete MP.prev[i];delete MP.rep[i];}
   for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp)continue;
     const bt=k=>{const b=gp.buttons[k];return !!(b&&(b.pressed||b.value>0.5));};
     const ax=gp.axes[0]||0,ay=gp.axes[1]||0;
     const st={up:bt(12)||ay<-0.6,down:bt(13)||ay>0.6,left:bt(14)||ax<-0.6,right:bt(15)||ax>0.6,ok:bt(0),back:bt(1),start:bt(9),replay:bt(3)};
-    const pv=MP.prev[i]||{}; MP.prev[i]=st; MP.rep[i]=MP.rep[i]||{};
+    const pv=MP.prev[i]||((UI.show?.kind==='trophy'||G?.rp?.playing?.ret.kind==='goal')?st:{}); MP.prev[i]=st; MP.rep[i]=MP.rep[i]||{};
     for(const k in st){
       const edge=st[k]&&!pv[k];
       if(st[k]&&!edge&&['up','down','left','right'].includes(k)){MP.rep[i][k]=(MP.rep[i][k]||0)-dt;if(MP.rep[i][k]<=0){MP.rep[i][k]=0.11;padCmd(k);}}
@@ -10126,10 +10160,9 @@ function menuPadTick(dt){
 }
 function padCmd(k){
   if(!UI.started){startFromSplash();return;}
-  if(UI.show){if(k==='ok'||k==='start'||k==='back')skipShow();return;}
-  if(G?.rp?.playing){if(k==='back'||k==='ok')rpExit();else if(k==='replay')rpCycleAngle();return;}
+  if(UI.show){if(k==='ok'||(UI.show.kind!=='trophy'&&(k==='start'||k==='back')))skipShow();return;}
+  if(G?.rp?.playing){if(k==='ok'||(k==='back'&&G.rp.playing.ret.kind!=='goal'))rpExit();else if(k==='replay')rpCycleAngle();return;}
   if(k==='replay'&&goalReplayAvailable()){watchGoal();return;}
-  if(k==='ok'&&goalReplayAvailable()&&G.state==='goal'){skipGoal();return;}
   if(!UI.def)return;
   if(k==='start')k=UI.def.startIsBack?'back':'ok';
   menuNav(k);
@@ -10165,7 +10198,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v4.1.4 · EPIC 3D</div>${btnMap()}`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v4.1.5 · EPIC 3D</div>${btnMap()}`,items,focus,
     hint:padHint()});
 }
 /* 4.1.1: one-line Xbox button map for the title and pause screens */
@@ -10258,7 +10291,7 @@ function openPause(){
 function openPauseAgain(){UI.paused=false;openPause();}
 function resume(){hideScreen();UI.paused=false;syncInput();showTouch(isTouch&&PL[0].pad==null);}
 function quitGame(){UI.inGame=false;UI.paused=false;G=null;PL[1].on=false;if(UI.match&&UI.match.mode==='season')seasonHub();else if(UI.match&&UI.match.mode==='franchise')franchiseHub();else title();}
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&UI.inGame&&!UI.paused&&!UI.show&&G&&G.state!=='over')openPause();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&UI.inGame&&!UI.paused&&!UI.show&&G&&G.state!=='over'&&G.state!=='goal'&&!(G.state==='shoot'&&G.so?.result==='goal'&&G.so?.phase==='between'))openPause();});
 
 /* ---------- settings / how to ---------- */
 function settings(back){
@@ -10941,7 +10974,7 @@ function startIntermission(per){
   $('skip').classList.add('on'); showTouch(false);
   CROWD.target=0.55; claps(6,0.25);
 }
-function skipShow(){if(!UI.show)return;if(UI.show.kind==='trophy'&&UI.show.t<1.5)return;endIntermission();}
+function skipShow(){if(UI.show)endIntermission();}
 function endIntermission(){
   if(!UI.show)return; const sh0=UI.show; UI.show=null; $('skip').classList.remove('on');
   try{speechSynthesis.cancel();}catch(e){}
@@ -11177,7 +11210,10 @@ cannon:{
 };
 
 /* ---------- 4.1: the Frozen Gravy Boat trophy ceremony ---------- */
-function finishMatch(g,m){if(g&&g._champ&&!g._cerDone&&G===g){g._cerDone=1;startCeremony(g,m);}else endScreen(g,m);}
+function finishMatch(g,m){
+  if(UI.show?.kind==='trophy'&&UI.show.g===g)return;
+  if(g&&g._champ&&!g._cerDone&&G===g){g._cerDone=1;startCeremony(g,m);}else endScreen(g,m);
+}
 function champCaptain(g,side){
   const sk=g.sk.filter(s=>s.side===side&&!s.isG),v=s=>s.goals*3+s.ast*2+s.hits*0.2+(s.human>=0?1.5:0);
   sk.sort((a,b)=>v(b)-v(a));return sk[0]||g.sk.find(s=>s.side===side);
@@ -11194,7 +11230,7 @@ function startCeremony(g,m){
   const hs=g.humans.filter(i=>PL[i]&&PL[i].on&&PL[i].side===side);
   g.cer=true; UI.paused=false; showTouch(false);
   const F=m&&m.mode==='franchise'?loadFranchise():null;
-  UI.show={kind:'trophy',t:0,dur:31,beats:{},parts:[],cam:{x:RK.CX,y:RK.CY},g,m,side,team,cap,crew,hs,
+  UI.show={kind:'trophy',t:0,dur:36,beats:{},parts:[],cam:{x:RK.CX,y:RK.CY},g,m,side,team,cap,crew,hs,
     year:F?'Year '+F.year:'This season',tro:{rise:0,mode:'ped',spin:0,light:0,cap:null},look:null,flash:0};
   $('skip').classList.add('on');
   CROWD.target=1;
@@ -11374,7 +11410,7 @@ const STEP=1/60; let lastT=performance.now(), accT=0;
 function stepOnce(dt){
   if(G.mode!=='attract'&&UI.inGame){
     for(const p of PL)if(p.on&&G.humans.includes(p.id))pollPlayer(p,dt);
-    if(PL.some(p=>p.on&&G.humans.includes(p.id)&&p.b.pause.p)&&!UI.show){openPause();return;}
+    if(PL.some(p=>p.on&&G.humans.includes(p.id)&&p.b.pause.p)&&!UI.show&&G.state!=='over'&&G.state!=='goal'){openPause();return;}
   }
   stepGame(dt);
   rpRecord(); 
@@ -11390,7 +11426,7 @@ function frame(t){
     const live=G.mode==='attract'||(UI.inGame&&!UI.paused);
     if(live){if(G.slowT>0){G.slowT-=dt;accT+=dt*0.3;}else accT+=dt; 
       let n=0;while(accT>=STEP&&n<5){stepOnce(STEP);accT-=STEP;n++;if(!G||UI.paused)break;}if(n>=5)accT=0;}else accT=0;
-    if(UI.show&&live&&G)stepShow(dt);
+    if(UI.show&&live&&G){syncShowSkipLabel();stepShow(dt);}
     if(!live)fxStep(dt); 
   }
   crowdTick(dt);
@@ -11399,13 +11435,17 @@ function frame(t){
     const pad=PL.some(p=>p.on&&p.pad!=null),style=(pad?'pad':'plain')+(G?.state==='goal'?'face':'shootout');
     if(b._on!==on){b._on=on;b.classList.toggle('on',on);}
     if(on&&b._style!==style){b._style=style;$('rpBtn').textContent=pad?'Y · Instant Replay':'▶ Instant Replay';
-      $('rpNext').textContent=pad?'A · Next Faceoff':'Next Faceoff →';$('rpNext').style.display=G.state==='goal'?'':'none';}}
+      $('rpNext').textContent='Next Faceoff →';$('rpNext').style.display=G.state==='goal'?'':'none';}}
   updatePadHints();
   
   let rp=G&&G.rp&&G.rp.playing;
   if(rp){const fr=rp.marker.frames?rp.marker.frames[Math.round(rp.idx)-rp.start]:null;const lit=!!(fr&&fr.goalLight>1.2);if(lit&&!rp.lit&&!rp.paused){SFX.horn();cheer(1);}rp.lit=lit;} 
   if(rp&&rp.auto&&rp.gi>=0){const na=rp.idx<rp.gi-58?0:rp.idx<rp.gi+50?1:0;if(na!==rp.angle){rp.angle=na;rp.speed=na===1?.46:1;}}
-  if(rp&&!rp.paused){rp.idx+=dt*60*rp.speed;if(rp.idx>=rp.end){rp.idx=rp.end;if(rp.ret.kind==='goal'&&(rp.hold+=dt)>1.1)rpExit();else if(rp.ret.kind!=='goal')rp.paused=true;}}
+  if(rp&&!rp.paused){
+    if(rp.idx<rp.end){rp.idx=Math.min(rp.end,rp.idx+dt*60*rp.speed);}
+    else if(rp.ret.kind==='goal'){if((rp.hold+=dt)>=2.0)rpExit();}
+    else rp.paused=true;
+  }
   rp=G&&G.rp&&G.rp.playing;
   const rpSwap=rp?rpSwapIn():null;
   try{
