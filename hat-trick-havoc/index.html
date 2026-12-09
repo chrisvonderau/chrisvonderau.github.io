@@ -6154,7 +6154,8 @@ function fxStep(dt){
 
 const RP_CAP=900; 
 const RP_PRE=360; 
-const RP_POST=120; 
+const RP_POST=120;
+const RP_GOAL_TAIL=108;
 function rpInit(g){g.rp={buf:[],step:0,markers:[],playing:null,lastGoal:null,pendingGoal:null};}
 function rpSnap(g){
   const sk=g.sk.map(s=>({...s}));
@@ -6171,7 +6172,7 @@ function rpRecord(){
     const m=r.pendingGoal,frames=r.buf.slice(-Math.min(r.buf.length,181));
     r.lastGoal={...m,start:r.step-frames.length+1,end:r.step,goalFrame:r.step,frames};
     r.pendingGoal=null;
-  }else if(r.lastGoal&&r.step-r.lastGoal.end===1&&r.step<=r.lastGoal.goalFrame+108&&
+  }else if(r.lastGoal&&r.step-r.lastGoal.end===1&&r.step<=r.lastGoal.goalFrame+RP_GOAL_TAIL&&
     ((G.state==='goal'&&G.st>0.1)||(G.state==='shoot'&&G.so?.phase==='between'))){
     r.lastGoal.frames.push(r.buf[r.buf.length-1]); r.lastGoal.end=r.step;
   }
@@ -10153,12 +10154,14 @@ function menuPadTick(dt){
     const pv=MP.prev[i]||((UI.show?.kind==='trophy'||G?.rp?.playing?.ret.kind==='goal')?st:{}); MP.prev[i]=st; MP.rep[i]=MP.rep[i]||{};
     for(const k in st){
       const edge=st[k]&&!pv[k];
-      if(st[k]&&!edge&&['up','down','left','right'].includes(k)){MP.rep[i][k]=(MP.rep[i][k]||0)-dt;if(MP.rep[i][k]<=0){MP.rep[i][k]=0.11;padCmd(k);}}
-      else if(edge){MP.rep[i][k]=0.38;padCmd(k);}
+      if(st[k]&&!edge&&['up','down','left','right'].includes(k)){MP.rep[i][k]=(MP.rep[i][k]||0)-dt;if(MP.rep[i][k]<=0){MP.rep[i][k]=0.11;padCmd(k,i);}}
+      else if(edge){MP.rep[i][k]=0.38;padCmd(k,i);}
     }
   }
 }
-function padCmd(k){
+function padCmd(k,i){
+  const assigned=PL.some(p=>p.on&&p.pad===i&&G?.humans.includes(p.id));
+  if((UI.show?.kind==='trophy'||G?.rp?.playing?.ret.kind==='goal')&&!assigned)return;
   if(!UI.started){startFromSplash();return;}
   if(UI.show){if(k==='ok'||(UI.show.kind!=='trophy'&&(k==='start'||k==='back')))skipShow();return;}
   if(G?.rp?.playing){if(k==='ok'||(k==='back'&&G.rp.playing.ret.kind!=='goal'))rpExit();else if(k==='replay')rpCycleAngle();return;}
@@ -10198,7 +10201,7 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v4.1.5 · EPIC 3D</div>${btnMap()}`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v4.1.6 · EPIC 3D</div>${btnMap()}`,items,focus,
     hint:padHint()});
 }
 /* 4.1.1: one-line Xbox button map for the title and pause screens */
@@ -10349,8 +10352,11 @@ function syncGoalBadge(rp){
   b.innerHTML=card?`<small>${rp?'INSTANT REPLAY':'SCORE UPDATE'}</small><strong>${scored?'GOAL!':'WATCH THE FINISH'}</strong><span>${scored?esc(card.team+(card.by?' · '+card.by:'')+' · '+card.score):esc(card.team)}</span>`:'';
 }
 function goalReplayAvailable(){
-  return !!(UI.inGame&&G&&G.mode!=='attract'&&!UI.paused&&!UI.show&&G.rp?.lastGoal&&
-    (G.state==='goal'||(G.state==='shoot'&&G.so?.phase==='between'&&G.so.result==='goal')));
+  const goal=G?.rp?.lastGoal;
+  if(!UI.inGame||!goal||G.mode==='attract'||UI.paused||UI.show)return false;
+  // An early Y/click must not stop the recording while the goal tail is still growing.
+  return G.state==='goal'?(goal.end>=goal.goalFrame+RP_GOAL_TAIL||G.st<=0):
+    (G.state==='shoot'&&G.so?.phase==='between'&&G.so.result==='goal'&&G.so.t>=1.4);
 }
 function watchGoal(){if(goalReplayAvailable())rpStart(G.rp.lastGoal,{kind:'goal'});}
 function skipGoal(){if(goalReplayAvailable()&&G.state==='goal'){G.goalReplaySkipped=true;G.st=0;syncInput();}}
