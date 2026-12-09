@@ -9933,7 +9933,7 @@ if (typeof World3D !== 'undefined') {
     { id: 'boss', make: g => ({ text: `Turn ${g.act.boss ? g.act.boss[1] : 'the boss'}`, ok: () => !!g.stats.bossTurned }) },
     { id: 'early', make: g => ({ text: 'Break in before 1 AM', ok: () => g.breachP != null && g.breachP < 4 / 8.5 }) },
     { id: 'power', make: g => ({ text: `Turn someone right after a host power (${BTN('b')})`, ok: () => !!g.stats.powerTurn }) },
-    { id: 'hunter', make: g => ({ text: 'Turn the Hunter who stalks you', ok: () => !!g.stats.hunterTurned }) },
+    { id: 'hunter', make: g => ({ text: g.p9sub === 'aihero' ? 'Bite the Hero once he is down' : 'Turn the Hunter who stalks you', ok: () => !!g.stats.hunterTurned }) },
     { id: 'chain', make: g => ({ text: 'Leap through 3 bodies in a row', ok: () => (g.stats.bestChain || 0) >= 3 }) },
     { id: 'nodie', make: g => ({ text: 'Win without losing a life', ok: () => g.over === 'z' && !g.stats.deaths, end: true }) }
   ];
@@ -10932,7 +10932,7 @@ if (typeof UI !== 'undefined') {
     grabExtra: 14, holdMax: 2.5, throwSpd: 340, throwT: 0.62, throwDmg: 20,
     roarHold: 0.6, roarR: 450, roarT: 6, roarCd: [6, 8, 9, 10],
     dodgeDist: 140, dodgeT: 0.3, dodgeCd: 1.1,
-    laserT: [1.0, 0.7, 0.7, 0.55], laserLock: [0.5, 0.4, 0.38, 0.32], hostDmg: [0.6, 0.85, 1, 1.15]
+    laserT: [1.0, 0.7, 0.7, 0.55], laserLock: [0.5, 0.4, 0.38, 0.32], hostDmg: [0.42, 0.8, 1, 1.15]
   };
   const diffOf = g => (g.o && g.o.diff) || 0;
   const personZ = p => !!(p && p.role === 'z' && p.ctrl && !p.ai);
@@ -11335,7 +11335,7 @@ if (typeof UI !== 'undefined') {
   const oHZ = P.hurtZombie;
   P.hurtZombie = function (z, dmg, src, quiet) {
     if (z && !quiet && z.p9iframe > this.t && !(z.collapse > 0) && src && src.kind === 'h') { if (this.isPlayerHost(z)) this.p9close(z); return; }
-    if (z && src && src.kind === 'h' && this.isPlayerHost(z) && (z.host.ctrl || !this.humansPlayer)) dmg *= K.hostDmg[diffOf(this)];
+    if (z && src && src.kind === 'h' && this.isPlayerHost(z) && (z.host.ctrl || !this.humansPlayer)) dmg *= K.hostDmg[diffOf(this)] * (this.guide && !this.guide.done ? 0.6 : 1);
     if (this._p9shot && this._p9shot.tgt === z) this._p9shot.hit = true;
     return oHZ.apply(this, [z, dmg, src, quiet].concat(Array.prototype.slice.call(arguments, 4)));
   };
@@ -12521,9 +12521,10 @@ if (typeof UI !== 'undefined' && UI.show) {
   };
   P.p9fortify = function (h) {
     const H = h.p9, b = this.nearBarricade(h, 95); if (!b) return false;
+    if (!h.ctrl && b.b._p9lock) return false; // the computer Hero leaves the mission's breach point alone
     if (H.fortCd > 0) { if (h.ctrl) this.addFloat(h.x, h.y - 50, `Steel brace in ${Math.ceil(H.fortCd)}s`, '#ccc', 0.9, 12); return true; }
     if (b.b.hp <= 0) { let blocked = false; this.near((b.tx + .5) * TS, (b.ty + .5) * TS, 40, z => { if (z.kind === 'z') blocked = true; }); if (blocked) { if (h.ctrl) this.addFloat(h.x, h.y - 50, 'Something is in the way!', '#ffd0a0', 1); return true; } }
-    b.b.hp = b.b.max; b.b.broken = false; b.b.p9steel = this.t + 25; H.fortCd = 12; H.forts++; this.flowT = 0;
+    b.b.hp = b.b.max; b.b.broken = false; b.b.p9steel = this.t + 25; H.fortCd = !h.ctrl && this.o.diff === 0 ? 26 : 12; H.forts++; this.flowT = 0;
     const cx = (b.tx + .5) * TS, cy = (b.ty + .5) * TS;
     for (let k = 0; k < 14; k++) this.part('spark', cx, cy, 20, { s: rand(40, 140), life: 0.4 });
     Audio2.play('board'); Audio2.play('wood', 0.6); this.shake = Math.max(this.shake, 2); h.barkT = Math.min(h.barkT, 1); this.bark(h, HB.fort);
@@ -12743,6 +12744,7 @@ if (typeof UI !== 'undefined' && UI.show) {
   P.hurtZombie = function (z, dmg, src, quiet) {
     if (!(src && src.p9hero) || !z || z.dead || z.collapse > 0) return oHZ.call(this, z, dmg, src, quiet);
     const H = src.p9; if (H.lsT > 0) dmg *= 2;
+    if (!src.ctrl && isP(z) && this.o.diff === 0) dmg *= 0.55; // Easy: the computer Hero hits the parasite's body softer
     const host = !!isP(z), r = oHZ.call(this, z, dmg, src, quiet);
     if (host) { H.ls = Math.min(1, H.ls + (quiet ? 0.003 : 0.07)); if (!quiet) H.hitsP++; }
     if (z.dead || z.hp <= 0) { H.ls = Math.min(1, H.ls + 0.04); H.kills++; }
@@ -13331,7 +13333,7 @@ if (typeof UI !== 'undefined' && UI.show) {
     if ((b._p9dT || 0) > this.t) return; b._p9dT = this.t + 0.6;
     for (let k = 0; k < 3; k++) this.part('spark', b._p9x + rand(-12, 12), b._p9y + rand(-6, 6), 24, { s: rand(40, 110), life: 0.35 });
     if (this.p9persons().some(p => { const e = p.host || p.wraith; return e && Math.hypot(e.x - b._p9x, e.y - b._p9y) < 520; }) && (b._p9fT || 0) < this.t) {
-      b._p9fT = this.t + 6; this.addFloat(b._p9x, b._p9y - 60, pick(['Too sturdy for the pack. Break it YOURSELF!', 'The pack can\'t. You can.', 'Locked tight. Your claws only!']), '#ffd34d', 2, 14);
+      b._p9fT = this.t + 6; this.addFloat(b._p9x, b._p9y + 46, pick(['Too sturdy for the pack. Break it YOURSELF!', 'The pack can\'t. You can.', 'Locked tight. Your claws only!']), '#ffd34d', 2, 14);
     }
   };
   const isEntry = (g, tx, ty) => { const b = g.mission && g.barAt(tx, ty); return !!(b && b._p9lock); };
