@@ -4293,7 +4293,7 @@ function pollPlayer(p,dt){
     BTN.forEach(b=>{if(anyKey(s[b]))raw[b]=true;}); }
   let pad=null;
   if(p.pad!=null){const gp=padState(p.pad);if(gp){const r=pad=padRead(gp);if(r.x||r.y){x=r.x;y=r.y;}BTN.forEach(b=>{if(r[b])raw[b]=true;});}}
-  if(p.id===0&&TOUCH.on){if(TOUCH.mx||TOUCH.my){x=TOUCH.mx;y=TOUCH.my;}BTN.forEach(b=>{if(TOUCH.b[b])raw[b]=true;});}
+  if(p.id===0&&TOUCH.on&&!UI.match?.xboxPads){if(TOUCH.mx||TOUCH.my){x=TOUCH.mx;y=TOUCH.my;}BTN.forEach(b=>{if(TOUCH.b[b])raw[b]=true;});}
   const m=Math.hypot(x,y); if(m>1){x/=m;y/=m;}
   /* 4.0: broadcast camera (rink runs left-right on screen): turn the screen-space stick into a world direction.
      screen right (+1,0) -> world (0,-1); screen up (0,-1) -> world (-1,0). Menus/attract stay raw. */
@@ -10147,7 +10147,7 @@ function syncShowSkipLabel(){
 function menuPadTick(dt){
   const gps=navigator.getGamepads?navigator.getGamepads():[];
   for(const i of Object.keys(MP.prev))if(!gps[i]){delete MP.prev[i];delete MP.rep[i];}
-  for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp)continue;
+  for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp||gp.connected===false)continue;
     const bt=k=>{const b=gp.buttons[k];return !!(b&&(b.pressed||b.value>0.5));};
     const ax=gp.axes[0]||0,ay=gp.axes[1]||0;
     const st={up:bt(12)||ay<-0.6,down:bt(13)||ay>0.6,left:bt(14)||ax<-0.6,right:bt(15)||ax>0.6,ok:bt(0),back:bt(1),start:bt(9),replay:bt(3)};
@@ -10163,6 +10163,13 @@ function padCmd(k,i){
   const assigned=PL.some(p=>p.on&&p.pad===i&&G?.humans.includes(p.id));
   if((UI.show?.kind==='trophy'||G?.rp?.playing?.ret.kind==='goal')&&!assigned)return;
   if(!UI.started){startFromSplash();return;}
+  if(UI.xboxLobby){
+    xboxLobbyInput(k,i);
+    return;
+  }
+  if(k==='ok'&&UI.match?.xboxPads&&UI.inGame&&!assigned&&G?.state!=='over'){
+    claimMissingXboxPad(i);return;
+  }
   if(UI.show){if(k==='ok'||(UI.show.kind!=='trophy'&&(k==='start'||k==='back')))skipShow();return;}
   if(G?.rp?.playing){if(k==='ok'||(k==='back'&&G.rp.playing.ret.kind!=='goal'))rpExit();else if(k==='replay')rpCycleAngle();return;}
   if(k==='replay'&&goalReplayAvailable()){watchGoal();return;}
@@ -10175,7 +10182,7 @@ function padCmd(k,i){
 function splash(){
   screen({logo:true,dim:false,html:`<div class="tag">A ridiculous arcade hockey night out</div>${btnMap()}`,
     items:[{l:'▶ Tap, click or press any key to start',cls:'primary',act:startFromSplash}],
-    hint:'Turns on the organ, the crowd and the announcer.<br>Xbox controllers: press A to start. For opposing teams, pick 2 Players · Head-to-Head.'});
+    hint:'Turns on the organ, the crowd and the announcer.<br>Xbox controllers: press A to start. For two Xbox controllers, pick 2 Xbox Controllers · Head-to-Head.'});
 }
 function startFromSplash(){
   if(UI.started)return; UI.started=true; auInit(); unlockSpeech();
@@ -10192,7 +10199,8 @@ function title(focus){
   const S=loadSeason();
   const items=[
     {l:'⚡ Quick Game · 90 seconds',cls:'primary',act:()=>startExhibition(UI.exh||defaultExh(),true)},
-    {l:'🏒 2 Players · Head-to-Head',act:headToHeadSetup},
+    {l:'🎮 2 Xbox Controllers · Head-to-Head',act:openXboxLobby},
+    {l:'🏒 2 Players · Keyboard / Mixed',act:headToHeadSetup},
     {l:S?(S.phase==='done'?'🏆 Season · see the results':'🏒 Continue Season · '+esc(TEAMS[S.team].name)):'🏒 New Season',act:()=>S?seasonHub():newSeasonSetup()},
     {l:(()=>{const F=loadFranchise();return F?'🏢 Continue Franchise · Year '+F.year+' · '+esc(TEAMS[F.team].name):'🏢 Franchise Mode · run the team';})(),act:franchiseMenu},
     {l:'❄️ Pond Hockey (outdoor)',act:pondSetup},
@@ -10201,12 +10209,24 @@ function title(focus){
     {l:'🎮 How to Play',act:()=>howTo(title)},
     {l:'⚙️ Settings',act:()=>settings(title)}
   ];
-  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v4.1.6 · EPIC 3D</div>${btnMap()}`,items,focus,
+  screen({logo:true,html:`<div class="tag">Ten teams. Zero dignity. One Frozen Gravy Boat.</div><div class="ver">v4.1.7 · EPIC 3D</div>${btnMap()}`,items,focus,
     hint:padHint()});
 }
 /* 4.1.1: one-line Xbox button map for the title and pause screens */
 function btnMap(){const c=(l,col,t)=>`<span style="display:inline-flex;align-items:center;gap:4px;margin:2px 7px;white-space:nowrap"><b style="display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:${col};color:#0b1020;font:900 12px sans-serif">${l}</b>${t}</span>`;
   return `<div class="btnmap" style="margin:8px auto 2px;max-width:640px;font-size:13px;font-weight:700;line-height:1.5;opacity:.95">🎮 ${c('Y','#ffd23f','Shoot · hold = SLAP')}${c('X','#4aa8ff','Pass')}${c('A','#5ee06a','Deke · Check')}${c('B','#ff5a5a','Speed burst')}</div>`;}
+function xboxControlsCard(){
+  const button=(x,y,label,color)=>`<circle cx="${x}" cy="${y}" r="8" fill="${color}"/><text x="${x}" y="${y+3}" text-anchor="middle" fill="#08101a" font-weight="900" font-size="9">${label}</text>`;
+  return `<section aria-label="Xbox controls" style="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 12px;margin:10px auto;padding:7px 10px;border:1px solid #49627e;border-radius:12px;max-width:590px;background:#102139">
+    <svg role="img" aria-label="Xbox controller layout showing left stick and A, B, X, Y buttons" width="139" height="74" viewBox="0 0 165 88">
+      <path d="M51 11h63c16 0 24 10 28 23l11 31c5 17-8 23-18 13l-18-19H48L30 78C20 88 7 82 12 65l11-31C27 21 35 11 51 11Z" fill="#1e3048" stroke="#a5bfd7" stroke-width="2"/>
+      <circle cx="48" cy="33" r="12" fill="#091423" stroke="#78e1fa" stroke-width="2"/><circle cx="48" cy="33" r="6" fill="#78e1fa"/>
+      <circle cx="98" cy="53" r="10" fill="#091423" stroke="#627a95"/><path d="M65 45v15m-7-7h14" stroke="#a5bfd7" stroke-width="4"/>
+      ${button(116,18,'Y','#ffd23f')}${button(129,31,'B','#ff5a5a')}${button(103,31,'X','#4aa8ff')}${button(116,44,'A','#5ee06a')}
+    </svg>
+    <div style="text-align:left;color:#f2f8ff;font-size:13px;line-height:1.35"><b>Xbox controls</b><br>Left stick: skate and aim · Y: shoot<br>X: pass · A: juke/check · B: speed burst<br><small>A also skips replays and the championship ceremony.</small></div>
+  </section>`;
+}
 function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
   if(gps.length)return '🎮 '+gps.length+' controller'+(gps.length>1?'s':'')+' connected. A selects, B goes back.';
   return isTouch?'Plug in or pair a controller any time. Touch controls appear in game.':'Keyboard: arrows or WASD to move, Enter to pick. Xbox controllers work too.';}
@@ -10221,6 +10241,79 @@ function startAttract(){
 
 /* ---------- exhibition ---------- */
 function defaultExh(){return {home:SET.lastHome??0,away:SET.lastAway??1,pl:'1',diff:SET.diff,plen:SET.plen};}
+function xboxPadPresent(i){const p=i!=null?padState(i):null;return !!(p&&p.connected!==false);}
+function xboxReady(a){return a[0]!==a[1]&&a.every(xboxPadPresent);}
+function xboxLobbyReady(L){return xboxReady(L.pads)&&L.locked.every(Boolean);}
+function openXboxLobby(){
+  const o={...defaultExh(),...UI.exh};
+  UI.xboxLobby={pads:[null,null],teams:[o.home,o.home===o.away?(o.home+1)%TEAMS.length:o.away],locked:[false,false]};
+  paintXboxLobby();
+}
+function closeXboxLobby(){UI.xboxLobby=null;title(1);}
+function paintXboxLobby(){
+  const L=UI.xboxLobby;if(!L)return;
+  const ready=xboxLobbyReady(L);
+  const card=(i,label)=>{
+    const t=TEAMS[L.teams[i]],joined=L.pads[i]!=null,locked=L.locked[i];
+    return `<div style="padding:11px;border:2px solid ${locked?'#77f4b7':joined?'#8edbff':'#65829e'};border-radius:10px;min-width:0"><b>${label}</b><br><span style="color:#f4f9ff">${t.em} ${esc(teamFull(t))}</span><br><small style="color:${locked?'#77f4b7':'#c5d9ea'}">${locked?'✓ Ready':joined?'◀ / ▶ Change team · A Ready':'Press A on your controller'}</small></div>`;
+  };
+  screen({title:'2 Xbox Controllers · Head-to-Head',
+    html:`<div class="tag">Join, choose your teams, and play.</div><div aria-live="polite" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px auto;max-width:520px">${card(0,'Player 1')}${card(1,'Player 2')}</div>${xboxControlsCard()}`,
+    items:[...(ready?[{l:'🏒 Drop the puck!',cls:'primary',act:startXboxMatch}]:[]),
+      {l:'← Back',cls:'small',act:closeXboxLobby}],
+    hint:ready?'Both teams are locked. Either controller: A to drop the puck.':'On each controller: A to join, left or right to pick a team, A to lock it. B unlocks.',
+    back:closeXboxLobby});
+}
+function xboxLobbyInput(k,i){
+  const L=UI.xboxLobby;if(!L||!xboxPadPresent(i))return;
+  const slot=L.pads.indexOf(i);
+  if(slot<0){
+    const free=L.pads.indexOf(null);
+    if(k==='ok'&&free>=0){L.pads[free]=i;SFX.menu();paintXboxLobby();}
+    return;
+  }
+  if(k==='ok'){
+    if(xboxLobbyReady(L)){startXboxMatch();return;}
+    if(L.locked[slot])return;
+    L.locked[slot]=true;
+  }else if(k==='left'||k==='right'){
+    if(L.locked[slot])return;
+    const dir=k==='left'?-1:1,other=L.teams[1-slot];
+    do{L.teams[slot]=(L.teams[slot]+dir+TEAMS.length)%TEAMS.length;}while(L.teams[slot]===other);
+  }else if(k==='back'){
+    if(L.locked[slot])L.locked[slot]=false;
+    else{L.pads[slot]=null;}
+  }else return;
+  SFX.menu();paintXboxLobby();
+}
+function watchXboxLobby(){
+  const L=UI.xboxLobby;if(!L)return;
+  let changed=false;
+  for(let i=0;i<2;i++)if(L.pads[i]!=null&&!xboxPadPresent(L.pads[i])){L.pads[i]=null;L.locked[i]=false;changed=true;}
+  if(changed)paintXboxLobby();
+}
+function startXboxMatch(){
+  const L=UI.xboxLobby;if(!L||!xboxLobbyReady(L))return;
+  const xboxPads=L.pads.slice();
+  const o={...defaultExh(),...UI.exh,pl:'vs',home:L.teams[0],away:L.teams[1]};
+  UI.exh=o;SET.lastHome=o.home;SET.lastAway=o.away;saveSet();
+  UI.xboxLobby=null;
+  startMatch({mode:'exh',home:o.home,away:o.away,pl:'vs',diff:o.diff,plen:o.plen,userSide:0,xboxPads});
+}
+function watchXboxMatch(){
+  const p=UI.match?.xboxPads;if(!p)return;
+  for(let i=0;i<2;i++){
+    const next=xboxPadPresent(p[i])?p[i]:null;
+    if(PL[i].pad===next)continue;
+    PL[i].pad=next;pollPlayer(PL[i],0);BTN.forEach(b=>{PL[i].b[b].p=false;});
+    toast(next==null?'P'+(i+1)+' disconnected. Reconnect or press A on a spare controller.':'🎮 Player '+(i+1)+' reconnected');
+  }
+}
+function claimMissingXboxPad(i){
+  const p=UI.match?.xboxPads;if(!p||p.includes(i)||!xboxPadPresent(i))return;
+  const side=p.findIndex(x=>!xboxPadPresent(x));if(side<0)return;
+  p[side]=i;watchXboxMatch();
+}
 function headToHeadSetup(){
   UI.exh={...(UI.exh||defaultExh()),pl:'vs'};
   exhibitionSetup(true);
@@ -10263,7 +10356,8 @@ function startMatch(m){
   const two=m.pl==='vs'||m.pl==='coop';
   PL[0].on=true; PL[0].side=m.userSide||0; PL[0].kb=two?0:2;
   PL[1].on=two; PL[1].kb=1; PL[1].side=m.pl==='coop'?PL[0].side:1-PL[0].side;
-  if(two&&navigator.getGamepads)bindTwoPads(navigator.getGamepads());
+  if(m.xboxPads){for(let i=0;i<2;i++){PL[i].pad=m.xboxPads[i];PL[i].kb=-1;}}
+  else if(two&&navigator.getGamepads)bindTwoPads(navigator.getGamepads());
   const prevTwo=SET.twoMode; if(two)SET.twoMode=m.pl;
   newGame({mode:m.mode,home:m.home,away:m.away,homeTeam:m.homeTeam||null,awayTeam:m.awayTeam||null,rival:m.rival??null,pond:!!m.pond,humans:two?[0,1]:[0],versus:m.pl==='vs',userSide:m.userSide,diff:m.diff,plen:m.plen,playoff:!!m.playoff,sgame:m.sgame||null,shows:(m.practice||m.pond)?0:SET.shows,quick:!!m.quick});
   if(m.practice){G.practice={g:0,a:0,best:0,run:0};G.introBanner='PRACTICE RINK';startShootout();}
@@ -10332,7 +10426,7 @@ function howTo(back){
   const pad=`<div class="ctrl"><b>Left stick</b><span>Skate and aim</span><b>Y</b><span>SHOOT at the other team's net · tap for a quick wrister · hold to charge a SLAP SHOT (watch the meter over your head), let go to fire · poke check without the puck · instant replay after a goal</span><b>X</b><span>PASS with the puck · switch skaters without it</span><b>A</b><span>Deke with the puck (fake a shot while winding up) · BODY CHECK on defense · confirm in menus</span><b>B</b><span>Speed burst (turbo) · RB and the triggers do the same · back in menus or skip a replay</span><b>LB</b><span>Change lines on the fly (Pro and up)</span><b>Menu</b><span>Pause</span><b>L3 (left stick click)</b><span>Take or release the goalie (advanced rules)</span><b>B + A</b><span>⭐ Signature move when the star meter is full (or double-tap A)</span><b>B + Y</b><span>🔥 SUPER SHOT while your team is ON FIRE (or hold Y to full power)</span><b>2 players</b><span>Both controllers use the same buttons</span></div>`;
   const kb=`<div class="ctrl"><b>P1 keyboard</b><span>WASD skate · Space shoot (hold = slap) · E pass · Q deke · R backhand · Left Shift turbo · F goalie and C line change (Pro and up) · Esc pause</span><b>P2 keyboard</b><span>Arrows · Enter shoot · Period pass · Comma deke · Semicolon backhand · Right Shift turbo · M goalie · N line change</span><b>Touch</b><span>Drag on the left to skate. SHOOT (hold for a slap), PASS, DEKE, FLIP and TURBO on the right. GOALIE takes the net. Double-tap DEKE for your signature move; hold TURBO and tap SHOOT for a super shot when you're on fire.</span></div>`;
   const tips=`<div class="hint" style="text-align:left">🎥 <b>New in 4.1.2, action camera:</b> the TV camera now rides in close on the puck so the players read big, and eases wider on breakaways, long passes and when two players are far apart. Want more of the rink? Settings → Zoom.<br>🎮 <b>New in 4.1.1, controller fix:</b> Y shoots at the other team's net (tap for a wrister, hold for a slap shot with a meter over your head), X passes, A dekes or body checks, B is a speed burst. Both controllers work the same way.<br>🚀 <b>What's new in 4.0 "EPIC 3D":</b> real 3D players and arena with a TV broadcast camera. The stick always moves you the way it points on screen (switch to the Classic end-to-end camera in Settings).<br>⭐ <b>Signature moves:</b> every skater has one (the Shark Attack spin-o-rama, the Cane Hook toe drag, the Seagull Dive Bomb...). Passes, hits and shots fill your star meter. When it's full, hold B (speed burst) and press A (keyboard: Shift + Q; touch: double-tap DEKE) while carrying the puck. Defenders freeze, the goalie bites, and your next shot is deadly accurate.<br>🔥 <b>Super shot:</b> when your team is ON FIRE, hold Y to full power, or hold B and press Y. The puck turns into a comet, the game goes slow-mo, and the fire is spent. Hard to stop, but Legend goalies still might.<br>💥 <b>Big hits:</b> a full-speed turbo check into the boards can shatter the glass, launch a guy over the boards onto the bench (he's back in a few seconds), or wipe out the referee.<br>🏢 <b>Franchise mode:</b> run a team for a season and playoffs, earn coins, buy upgrades, make trades and settle a rivalry. ❄️ <b>Pond hockey:</b> 3-on-3 outdoors with Grandpa on the call. The ice gets chewed up and the puck bounces funny.<br>🪧 <b>The superfan</b> in the front row has signs with your names on them. Set them in Settings → Player names.<br>🆕 <b>New in 3.0, shot control:</b> point the stick where you want it. A reticle shows the spot on the net. Tap Y for a <b>wrister</b>: quick, accurate and lifted toward the top corners. Hold Y past the click for a <b>slapper</b>: low and much harder, but the circle grows, so it's less accurate.<br>🆕 <b>Manual switch:</b> on defense, push the stick toward a teammate and press X to take him. With the stick centered, X takes the skater nearest the puck. Turn auto-switch off in Settings if you want full control.<br>🆕 <b>Line changes:</b> on Pro and up, skaters tire just by skating. When the bars under the score turn red, press LB (or C) to send out fresh legs on the fly. You can turn automatic changes off in Settings and call every one yourself.<br>🆕 <b>Momentum:</b> the hot-streak meter only fills from real chances, hits, pokes and saves, cools off faster, and empties when you're scored on. A computer team that's behind has to earn its comeback.<br>🆕 <b>Practice Rink:</b> endless shootout drills from the main menu. Every game now ends with a box score and a coach's tip.<br>⭐ <b>New in 2.9, skill moves:</b> hold Y for a slap shot, then tap A to fake it and freeze the goalie. Pull the stick back toward your own end and press X for a drop pass. Playing goalie, press Y or A to sprawl across the crease. Keyboard: hold Space and tap Q to fake.<br>🔥 <b>Hot streak:</b> shots, hits, pokes and saves fill the orange meter under your score. Fill it and your team is ON FIRE for 14 seconds: faster skating, harder shots. A goal against puts it out.<br>🎥 <b>Replays:</b> goal replays cut from the broadcast camera to a slow-mo net cam, then the sky cam. Press Y (or 🎥) to switch angles yourself.<br>⭐ <b>One-timer:</b> draw the goalie toward you, then pass across the crease. Press Y just before the pass arrives. In co-op the receiving player shoots; with an AI teammate the passer can time the shot. Keyboard/touch: hold Shoot while receiving a pass.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: mash Y, X or A (or tap SHOOT) faster than the other guy.<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press SHOOT while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle</b> unless you change them first. Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
-  screen({title:'How to Play',wide:true,html:`<h2 style="font-size:17px;margin:4px 0">🎮 Xbox controller</h2>${pad}<h2 style="font-size:17px;margin:4px 0">⌨️ Keyboard & touch</h2>${kb}${tips}`,items:[{l:'← Got it',cls:'primary',act:back}],back});
+  screen({title:'How to Play',wide:true,html:`${xboxControlsCard()}<h2 style="font-size:17px;margin:4px 0">Detailed Xbox controls</h2>${pad}<h2 style="font-size:17px;margin:4px 0">⌨️ Keyboard & touch</h2>${kb}${tips}`,items:[{l:'← Got it',cls:'primary',act:back}],back});
 }
 
 /* ---------- touch controls ---------- */
@@ -11424,9 +11518,11 @@ function stepOnce(dt){
 function frame(t){
   requestAnimationFrame(frame);
   let dt=(t-lastT)/1000; lastT=t; if(!(dt>0))dt=0; dt=Math.min(dt,0.1);
+  watchXboxLobby();
+  if(UI.inGame&&UI.match?.xboxPads)watchXboxMatch();
   menuPadTick(dt);
   const kbP1=UI.inGame&&G&&G.mode!=='attract'&&PL[0].pad==null&&(performance.now()-UI.lastKbT<30000||TOUCH.on);
-  scanPads(pi=>{if(UI.inGame&&G&&G.mode!=='attract'&&!UI.paused&&!G.humans.includes(1)){if(humanJoin(1)){PL[0].kb=0;PL[1].kb=1;}}},kbP1,UI.inGame&&G?.mode!=='attract'&&(UI.match?.pl==='vs'||UI.match?.pl==='coop'));
+  if(!UI.xboxLobby&&!(UI.inGame&&UI.match?.xboxPads))scanPads(pi=>{if(UI.inGame&&G&&G.mode!=='attract'&&!UI.paused&&!G.humans.includes(1)){if(humanJoin(1)){PL[0].kb=0;PL[1].kb=1;}}},kbP1,UI.inGame&&G?.mode!=='attract'&&(UI.match?.pl==='vs'||UI.match?.pl==='coop'));
   if(touchShown&&PL[0].pad!=null)showTouch(false);
   if(G){
     const live=G.mode==='attract'||(UI.inGame&&!UI.paused);
