@@ -1,4 +1,7 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Jade Star Checkers</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -207,6 +210,7 @@ kbd{font-family:var(--f-ui);font-size:11px;border:1px solid var(--line);border-b
         <div class="toggles">
           <button class="btn" id="btnHints" type="button" aria-pressed="true">Hints <span class="state">On</span></button>
           <button class="btn" id="btnCB" type="button" aria-pressed="false">Colorblind <span class="state">Off</span></button>
+          <button class="btn" id="btnRumble" type="button" aria-pressed="true">Rumble <span class="state">On</span></button>
         </div>
         <div class="vol">
           <button class="btn" id="btnSound" type="button" aria-pressed="true">Sound <span class="state">On</span></button>
@@ -431,10 +435,18 @@ const store = {
 };
 const defaultStats = () => ({ pvp: { 1: 0, 2: 0 }, ai: { easy: { w: 0, l: 0, best: null }, medium: { w: 0, l: 0, best: null }, hard: { w: 0, l: 0, best: null } } });
 let settings = Object.assign({ mode: 'ai', diff: 'medium', first: 'human', names: ['Jade', 'Obsidian'] }, store.get('jadestar.settings', {}));
-let prefs = Object.assign({ hints: true, sound: true, vol: 70, theme: 'lacquer', cb: false }, store.get('jadestar.prefs', {}));
+let prefs = Object.assign({ hints: true, sound: true, rumble: true, vol: 70, theme: 'lacquer', cb: false }, store.get('jadestar.prefs', {}));
 let stats = Object.assign(defaultStats(), store.get('jadestar.stats', {}));
 const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const savePrefs = () => store.set('jadestar.prefs', prefs);
+// Controller rumble for player p (never the AI). Vs AI: every connected pad (they all drive the board).
+// Two players: the mover's own pad (Jade = pad 1, Obsidian = pad 2) when it is connected, else the shared pad(s).
+function rumble(p, ms, strong) {
+  if (prefs.rumble === false || isAI(p) || !window.VPad || !VPad.rumble) return;
+  const on = [0, 1, 2, 3].filter(s => VPad.state(s));
+  const slots = settings.mode !== 'ai' && VPad.state(p - 1) ? [p - 1] : on;
+  for (const s of slots) try { VPad.rumble(s, ms, strong); } catch (e) {}
+}
 
 // ---------- themes
 const THEMES = {
@@ -792,8 +804,8 @@ function animPos(t) {
 function stepAnim(t) {
   if (!anim) return;
   const n = anim.path.length - 1, e = (t - anim.t0) / anim.dur, done = Math.min(n, Math.floor(e));
-  while (anim.hop < done && anim.hop < n - 1) { anim.hop++; anim.jump ? sHop(anim.hop - 1) : sClick(); }
-  if (e >= n) { const a = anim; anim = null; if (a.jump) sHop(n - 1); sClick(); a.done(); }
+  while (anim.hop < done && anim.hop < n - 1) { anim.hop++; if (anim.jump) { sHop(anim.hop - 1); rumble(anim.p, 45, 0.15); } else sClick(); }
+  if (e >= n) { const a = anim; anim = null; if (a.jump) { sHop(n - 1); rumble(a.p, 45, 0.15); } sClick(); a.done(); }
 }
 // particles (board coordinates)
 function sparkleAt(i, p) {
@@ -895,14 +907,15 @@ function play(mv, animate) {
   const entered = !GOAL[p][mv.from] && GOAL[p][mv.to];
   deselect(); hoverPrev = null; hoverPrevCell = -1; peek = null; disarmResign();
   const id = gameId;
-  const done = () => { if (id !== gameId) return; if (entered) sparkleAt(mv.to, p); afterMove(p); };
+  const done = () => { if (id !== gameId) return; if (entered) { sparkleAt(mv.to, p); rumble(p, 90, 0.3); } afterMove(p); };
   if (animate && !REDUCED) anim = { p, path: mv.path, jump: mv.jump, t0: performance.now(), hop: 0, dur: mv.jump ? 300 : 230, to: mv.to, done };
-  else { if (mv.jump) sHop(mv.path.length - 2); sClick(); done(); }
+  else { if (mv.jump) { sHop(mv.path.length - 2); rumble(p, 60, 0.15); } sClick(); done(); }
   updateUI(); renderLog();
 }
 function endGame(winner, resignedBy) {
   G.over = true; G.winner = winner; G.resigned = resignedBy || 0; recordWin(winner);
   if (settings.mode === 'ai' && winner === 2) sLose(); else sFanfare();
+  if (settings.mode === 'ai' && winner === 2) rumble(1, 380, 0.55); else rumble(winner, 600, 0.85);
   burst(winner); deselect(); updateUI();
   const id = gameId; setTimeout(() => { if (id === gameId && G.over) showWin(); }, resignedBy ? 700 : 1400);
 }
@@ -1009,7 +1022,7 @@ function updateUI() {
   $('btnResign').disabled = !G.active || G.over;
   if ($('btnResign').disabled) disarmResign();
   $('logCount').textContent = G.log.length;
-  setToggle('btnHints', prefs.hints); setToggle('btnSound', prefs.sound); setToggle('btnCB', prefs.cb);
+  setToggle('btnHints', prefs.hints); setToggle('btnSound', prefs.sound); setToggle('btnCB', prefs.cb); setToggle('btnRumble', prefs.rumble !== false);
   const vol = $('vol'); vol.value = prefs.vol; vol.style.setProperty('--fill', prefs.vol + '%'); $('volOut').textContent = prefs.sound ? prefs.vol + '%' : 'Muted';
   $('record').innerHTML = recordLine();
   document.body.dataset.board = prefs.theme; document.body.classList.toggle('cb', prefs.cb);
@@ -1111,6 +1124,7 @@ $('btnNew').onclick = () => { audio(); openSetup(); };
 $('btnUndo').onclick = () => { audio(); undo(); };
 $('btnHints').onclick = () => { prefs.hints = !prefs.hints; savePrefs(); updateUI(); };
 $('btnCB').onclick = () => { prefs.cb = !prefs.cb; savePrefs(); rebuildArt(); updateUI(); toast(prefs.cb ? 'Colorblind markings on: ▲ Jade · ◆ Obsidian' : 'Colorblind markings off'); };
+$('btnRumble').onclick = () => { prefs.rumble = prefs.rumble === false; savePrefs(); updateUI(); if (prefs.rumble) rumble(1, 150, 0.5); };
 $('btnSound').onclick = () => {
   audio(); prefs.sound = !prefs.sound; if (prefs.sound && prefs.vol === 0) prefs.vol = 50;
   savePrefs(); applyVolume(); updateUI(); if (prefs.sound) sSelect();
@@ -1817,4 +1831,37 @@ var PadNav = (function () {
 </script>
 <!-- vpad:end -->
 <script src="/recent.js" async></script>
+
+<!-- vgfs:start (full-screen button, added 2026-12-10) -->
+<style id="vgfs-css">#vgfs-btn{position:fixed;z-index:2147483000;width:38px;height:38px;padding:0;margin:0;border-radius:10px;border:1px solid rgba(255,255,255,.4);background:rgba(10,12,20,.5);color:#fff;cursor:pointer;opacity:.8;transition:opacity .5s;display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;touch-action:manipulation;box-shadow:0 2px 8px rgba(0,0,0,.35)}#vgfs-btn svg{width:22px;height:22px;pointer-events:none}#vgfs-btn.vgfs-idle{opacity:.2}#vgfs-btn:hover,#vgfs-btn:focus-visible{opacity:1;outline:2px solid #7cf}#vgfs-btn.vgfs-tr{top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right))}#vgfs-btn.vgfs-tl{top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left))}#vgfs-btn.vgfs-br{bottom:max(8px,env(safe-area-inset-bottom));right:max(8px,env(safe-area-inset-right))}#vgfs-btn.vgfs-bl{bottom:max(8px,env(safe-area-inset-bottom));left:max(8px,env(safe-area-inset-left))}#vgfs-tip{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147483001;max-width:min(92vw,520px);padding:10px 16px;border-radius:12px;background:rgba(10,12,20,.88);color:#fff;font:600 15px/1.35 system-ui,-apple-system,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .35s}#vgfs-tip.vgfs-on{opacity:1}</style>
+<script id="vgfs-js" data-pos="bl" data-key="1" data-pad="1">(function(){if(window.__vgfs)return;window.__vgfs=1;var d=document,de=d.documentElement,s=d.currentScript||d.getElementById('vgfs-js'),o=(s&&s.dataset)||{},pos=o.pos||'tr',useKey=o.key!=='0',usePad=o.pad!=='0',off=+o.off||0;
+var EN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',EX='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+function fsEl(){return d.fullscreenElement||d.webkitFullscreenElement||null}
+function req(){return de.requestFullscreen||de.webkitRequestFullscreen}
+function standalone(){try{return navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches}catch(e){return false}}
+var tipEl,tipT;function tip(m){if(!tipEl){tipEl=d.createElement('div');tipEl.id='vgfs-tip';(d.body||de).appendChild(tipEl)}tipEl.textContent=m;tipEl.classList.add('vgfs-on');clearTimeout(tipT);tipT=setTimeout(function(){tipEl.classList.remove('vgfs-on')},3800)}
+var b=d.createElement('button');b.id='vgfs-btn';b.type='button';b.className='vgfs-'+pos;b.setAttribute('aria-label','Full screen');b.title='Full screen'+(useKey?' (F)':'');
+function icon(){var f=!!fsEl();b.innerHTML=f?EX:EN;b.setAttribute('aria-label',f?'Exit full screen':'Full screen')}
+function toggle(fromPad){var r=req();if(fsEl()){var x=d.exitFullscreen||d.webkitExitFullscreen;try{x&&x.call(d)}catch(e){}return}
+if(!r){if(!standalone())tip('For full screen on iPhone, tap Share, then “Add to Home Screen”, and play from the new icon.');return}
+var hint=function(){tip(fromPad?'Press F, or tap the ⛶ button, to go full screen':'Full screen isn’t available here')};
+try{var p=r===de.requestFullscreen?r.call(de,{navigationUI:'hide'}):r.call(de);if(p&&p.then)p.then(function(){try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(function(){})}catch(e){}},hint);else if(fromPad)setTimeout(function(){if(!fsEl())hint()},300)}catch(e){hint()}}
+var last=0;function act(e){e.preventDefault();e.stopPropagation();var t=Date.now();if(t-last<400)return;last=t;toggle(false)}
+b.addEventListener('pointerup',act);b.addEventListener('click',act);
+['pointerdown','mousedown','touchstart','touchend','mouseup'].forEach(function(n){b.addEventListener(n,function(e){e.stopPropagation()},{passive:true})});
+function onFs(){icon();setTimeout(function(){try{window.dispatchEvent(new Event('resize'))}catch(e){}},80)}
+d.addEventListener('fullscreenchange',onFs);d.addEventListener('webkitfullscreenchange',onFs);
+var idleT;function wake(){b.classList.remove('vgfs-idle');clearTimeout(idleT);idleT=setTimeout(function(){b.classList.add('vgfs-idle')},3500)}
+['mousemove','pointerdown','touchstart','keydown'].forEach(function(n){window.addEventListener(n,wake,{passive:true,capture:true})});
+function typing(t){return t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))}
+if(useKey)window.addEventListener('keydown',function(e){if((e.key==='f'||e.key==='F')&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!typing(e.target)){toggle(false)}},true);
+if(usePad&&navigator.getGamepads){var prev={},polling=false;function poll(){var pads=navigator.getGamepads()||[],any=false;for(var i=0;i<pads.length;i++){var g=pads[i];if(!g)continue;any=true;var v=g.buttons[8]&&g.buttons[8].pressed;if(v&&!prev[i])toggle(true);prev[i]=v}if(any)requestAnimationFrame(poll);else polling=false}
+window.addEventListener('gamepadconnected',function(){if(!polling){polling=true;requestAnimationFrame(poll)}})}
+function place(){var vv=window.visualViewport;if(!vv){if(off)b.style[pos.charAt(1)==='l'?'left':'right']=(8+off)+'px';return}var wide=window.innerWidth-vv.width>2||window.innerHeight-vv.height>2;if(!wide){b.style.left=b.style.top=b.style.right=b.style.bottom='';if(off)b.style[pos.charAt(1)==='l'?'left':'right']='calc(max(8px, env(safe-area-inset-'+(pos.charAt(1)==='l'?'left':'right')+')) + '+off+'px)';return}var L=pos.charAt(1)==='l',T=pos.charAt(0)==='t';b.style.right=b.style.bottom='auto';b.style.left=(vv.offsetLeft+(L?8+off:vv.width-46-off))+'px';b.style.top=(vv.offsetTop+(T?8:vv.height-46))+'px'}
+if(window.visualViewport){visualViewport.addEventListener('resize',place);visualViewport.addEventListener('scroll',place)}window.addEventListener('resize',place);
+function mount(){if(!b.isConnected&&d.body){d.body.appendChild(b);icon();wake();place()}}
+if(d.body)mount();else d.addEventListener('DOMContentLoaded',mount);setInterval(mount,2000);
+})();</script>
+<!-- vgfs:end -->
+
 </body></html>

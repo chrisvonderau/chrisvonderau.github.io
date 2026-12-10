@@ -192,6 +192,7 @@ body.touch .pausebtn{width:56px;height:44px;font-size:15px}
         </div>
         <button class="chip tog" id="btnFriend">AI friend · On</button>
         <button class="chip tog" id="btnRivals">Rivals · On</button>
+        <button class="chip tog" id="btnRumble">Rumble · On</button>
       </div>
       <p class="diffnote" id="diffNote"></p>
       <div class="sub-actions">
@@ -313,8 +314,8 @@ try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && t
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
 // v2: difficulty, AI friend / rivals toggles and top-10 scores live under a new key; the v1 save above is untouched and still kept up to date.
 const SET_KEY = 'ragnarok-rising-v2', DIFFS = ['easy', 'normal', 'hard', 'endless'];
-const set2 = { diff: 'normal', friend: true, rivals: true, scores: { easy: [], normal: [], hard: [], endless: [] }, seeded: false };
-try { const s = JSON.parse(localStorage.getItem(SET_KEY) || 'null'); if (s && typeof s === 'object') { if (DIFFS.includes(s.diff)) set2.diff = s.diff; if (typeof s.friend === 'boolean') set2.friend = s.friend; if (typeof s.rivals === 'boolean') set2.rivals = s.rivals; if (s.scores && typeof s.scores === 'object') for (const d of DIFFS) if (Array.isArray(s.scores[d])) set2.scores[d] = s.scores[d].filter(e => e && typeof e.s === 'number').slice(0, 10); set2.seeded = !!s.seeded; } } catch (e) {}
+const set2 = { diff: 'normal', friend: true, rivals: true, rumble: true, scores: { easy: [], normal: [], hard: [], endless: [] }, seeded: false };
+try { const s = JSON.parse(localStorage.getItem(SET_KEY) || 'null'); if (s && typeof s === 'object') { if (DIFFS.includes(s.diff)) set2.diff = s.diff; if (typeof s.friend === 'boolean') set2.friend = s.friend; if (typeof s.rivals === 'boolean') set2.rivals = s.rivals; if (typeof s.rumble === 'boolean') set2.rumble = s.rumble; if (s.scores && typeof s.scores === 'object') for (const d of DIFFS) if (Array.isArray(s.scores[d])) set2.scores[d] = s.scores[d].filter(e => e && typeof e.s === 'number').slice(0, 10); set2.seeded = !!s.seeded; } } catch (e) {}
 if (!set2.seeded) { set2.seeded = true; if (save.best > 0) { set2.scores.normal.push({ s: save.best, w: save.bestWave || 0, h: 'Earlier saga', d: '', v: false }); set2.scores.normal.sort((a, b) => b.s - a.s); } }
 function persist2() { try { localStorage.setItem(SET_KEY, JSON.stringify(set2)); } catch (e) {} }
 persist2();
@@ -706,6 +707,14 @@ function burst(x, y, n, col, speed, life, size, kind = 'glow') {
   for (let i = 0; i < n; i++) { const a = rand(TAU), s = rand(0.25, 1) * speed; part(x, y, Math.cos(a) * s, Math.sin(a) * s, life * rand(0.6, 1.2), size * rand(0.6, 1.3), col, kind); }
 }
 function shake(a) { shakeAmt = Math.max(shakeAmt, a * (reduceMotion ? 0.3 : 1)); }
+// Controller rumble: who = a hero (its own pad; the AI Valkyrie has none) or 'all' (every human player's pad).
+const rumbleLast = [0, 0, 0, 0];
+function rumble(who, ms, strong) {
+  if (set2.rumble === false || !window.VPad || !VPad.rumble) return;
+  const slots = who === 'all' ? (mode === 'duo' ? [0, 1] : [0]) : (who && !who.ai && who.kind !== 'valk' ? [who.idx] : []);
+  const now = performance.now();
+  for (const s of slots) { if (now - rumbleLast[s] < 70) continue; rumbleLast[s] = now; try { VPad.rumble(s, ms, strong); } catch (e) {} }
+}
 function floatText(x, y, txt, col = 'white', size = 15) { texts.push({ x, y, txt, col, size, life: 1.5, max: 1.5 }); }
 let pendingBanner = null;
 function showBanner(title, sub, glow = 'rgba(92,200,255,0.8)', dur = 2.6, big = false) {
@@ -743,7 +752,7 @@ function killEnemy(e, h) {
   comboN++; comboT = COMBO_WINDOW; comboPop = 1; comboBest = Math.max(comboBest, comboN);
   score += Math.round(e.score * (1 + wave * 0.12) * D.score) + Math.min(comboN, 99) * 2;
   if (comboN >= 5 && comboN % 5 === 0) { sfx.combo(comboN / 5); if (comboN % 25 === 0) { floatText(W / 2, H * 0.3, `${comboN}-kill streak`, 'gold', 20); flash.a = Math.max(flash.a, 0.12); flash.col = '255,214,150'; } }
-  if (e.boss) freeze(0.22); else if (e.type === 'giant' || e.rival) { freeze(0.06); shake(6); } else if (e.crit) freeze(0.04);
+  if (e.boss) freeze(0.22); else if (e.type === 'giant' || e.rival) { freeze(0.06); shake(6); rumble(h, 140, 0.55); } else if (e.crit) { freeze(0.04); rumble(h, 60, 0.2); }
   if (e.rival) { floatText(e.x, e.y - 40 * U, `${e.name} is beaten`, 'rose', 16); shocks.push({ x: e.x, y: e.y, r: 0, max: 160 * U, col: 'violet', w: 10 }); }
   const col = { draugr: 'ice', wolf: 'red', wisp: 'ember', giant: 'frost', fenrir: 'red', jorm: 'venom', surtr: 'fire', rival: 'violet' }[e.type] || 'ember';
   burst(e.x, e.y, e.boss ? 120 : e.type === 'giant' ? 40 : 16, col, (e.boss ? 520 : 260) * U, e.boss ? 1.3 : 0.7, (e.boss ? 14 : 6) * U);
@@ -759,7 +768,7 @@ function killEnemy(e, h) {
   if (e.boss) bossDown(e);
 }
 function bossDown(b) {
-  currentBoss = null; slowT = 2.2; flash.a = 0.9; flash.col = '255,240,220'; shake(30); freeze(0.25); bloomBoost = 1.5;
+  currentBoss = null; slowT = 2.2; flash.a = 0.9; flash.col = '255,240,220'; shake(30); freeze(0.25); bloomBoost = 1.5; rumbleLast.fill(0); rumble('all', 650, 1);
   sfx.thunder(1.4); sfx.victory();
   burst(b.x, b.y, 140, 'gold', 720 * U, 1.8, 12 * U); burst(b.x, b.y, 50, 'white', 420 * U, 0.8, 8 * U);
   shocks.push({ x: b.x, y: b.y, r: 0, max: Math.hypot(W, H), col: 'gold', w: 34 }, { x: b.x, y: b.y, r: 0, max: Math.hypot(W, H) * 0.7, col: 'white', w: 14, delay: 0.18 });
@@ -773,6 +782,7 @@ function startEnding(b) {
   state = 'ending'; endingT = 5.2; slowT = 3; setPlayingUI(false); document.body.classList.remove('playing');
   showBanner(`${b.name} falls`, 'Ragnarök is turned back. The world tree stands.', 'rgba(255,198,96,0.95)', 5, true); banner.boss = true;
   for (const h of heroes) { if (h.down) reviveHero(h, 1); h.inv = 99; }
+  setTimeout(() => rumble('all', 500, 0.6), 900);
   setMusic('calm', 0.4); setTimeout(() => sfx.fanfare(), 900);
 }
 function bossPhaseCheck(b) {
@@ -782,7 +792,7 @@ function bossPhaseCheck(b) {
   const lines = { fenrir: ['The chain-scar burns. Fenrir runs faster', 'Fenrir hunts with the whole pack'], jorm: ['Venom pours from every scale', 'The sea itself rises with the serpent'], surtr: ['The flaming sword grows', 'Muspelheim pours through the sky'] }[b.type];
   const glow = { fenrir: 'rgba(255,60,40,0.9)', jorm: 'rgba(130,255,110,0.85)', surtr: 'rgba(255,110,30,0.95)' }[b.type];
   showBanner(`${b.name} · Phase ${ph === 2 ? 'II' : 'III'}`, lines[ph - 2], glow, 1.8);
-  sfx.roar(b.type === 'fenrir' ? 1.3 : b.type === 'jorm' ? 0.85 : 0.6); shake(18); freeze(0.12); bloomBoost = 1.1;
+  sfx.roar(b.type === 'fenrir' ? 1.3 : b.type === 'jorm' ? 0.85 : 0.6); shake(18); freeze(0.12); bloomBoost = 1.1; rumble('all', 320, 0.8);
   flash.a = 0.35; flash.col = { fenrir: '255,90,70', jorm: '140,255,150', surtr: '255,140,60' }[b.type];
   shocks.push({ x: b.x, y: b.y, r: 0, max: 520 * U, col: { fenrir: 'red', jorm: 'venom', surtr: 'fire' }[b.type], w: 22 });
   b.sigT = Math.min(b.sigT, 1.4);
@@ -804,10 +814,10 @@ function muspelSword(b, ang) {
 function hurtHero(h, dmg, src) {
   if (h.down || h.inv > 0 || state !== 'play' || TEST.god) return;
   dmg *= D.edmg * (friendOn ? TUNE.friendDmg : (diff === 'easy' || diff === 'normal' ? TUNE.soloDmg : TUNE.hardSoloDmg));
-  TEST[h.kind === 'valk' ? 'valkDmg' : 'dmgTaken'] += dmg * (1 - team.armor); if (h.kind !== 'valk') { const k = (currentBoss && !currentBoss.dead ? currentBoss.type + (currentBoss.phase || '') : '-') + ':' + (src || '?'); TEST.src[k] = (TEST.src[k] || 0) + dmg * (1 - team.armor); } h.hp -= dmg * (1 - team.armor); if (h.kind !== 'valk' && h.hp > 0) TEST.minHp = Math.min(TEST.minHp, h.hp); h.inv = 0.75; hurtFlash = 0.35; shake(7); sfx.hurt(); freeze(dmg >= 18 ? 0.07 : 0.045);
+  TEST[h.kind === 'valk' ? 'valkDmg' : 'dmgTaken'] += dmg * (1 - team.armor); if (h.kind !== 'valk') { const k = (currentBoss && !currentBoss.dead ? currentBoss.type + (currentBoss.phase || '') : '-') + ':' + (src || '?'); TEST.src[k] = (TEST.src[k] || 0) + dmg * (1 - team.armor); } h.hp -= dmg * (1 - team.armor); if (h.kind !== 'valk' && h.hp > 0) TEST.minHp = Math.min(TEST.minHp, h.hp); h.inv = 0.75; hurtFlash = 0.35; shake(7); sfx.hurt(); rumble(h, dmg >= 18 ? 180 : 120, dmg >= 18 ? 0.75 : 0.5); freeze(dmg >= 18 ? 0.07 : 0.045);
   burst(h.x, h.y, 12, 'red', 220 * U, 0.4, 4 * U);
   if (h.hp <= 0) {
-    h.hp = 0; h.down = true; h.revive = 0; TEST.downs[h.kind]++; sfx.fall(); burst(h.x, h.y, 30, 'gold', 260 * U, 1, 6 * U);
+    h.hp = 0; h.down = true; h.revive = 0; TEST.downs[h.kind]++; sfx.fall(); rumbleLast[h.idx & 3] = 0; rumble(h, 420, 1); burst(h.x, h.y, 30, 'gold', 260 * U, 1, 6 * U);
     if (heroes.every(o => o.down)) startDying();
     else floatText(h.x, h.y - 40 * U, `${NAMES[h.kind]} has fallen. Stand close to revive.`, 'gold', 15);
   }
@@ -846,14 +856,14 @@ function skyBolt(e, dmg, h) {
 }
 function thorStorm(h) {
   storms.push({ h, t: 1.5, k: 0 });
-  flash.a = 0.75; flash.col = '200,232,255'; shake(18); slowT = 0.45; sfx.thunder(1.3); freeze(0.07); bloomBoost = 1;
+  flash.a = 0.75; flash.col = '200,232,255'; shake(18); slowT = 0.45; sfx.thunder(1.3); rumble(h, 300, 0.9); freeze(0.07); bloomBoost = 1;
   floatText(h.x, h.y - 46 * U, "Mjölnir's Wrath", 'storm', 20);
   for (const e of enemies.slice()) if (!e.dead && onScreen(e)) skyBolt(e, 45 * team.dmgMul * (e.boss ? 2.5 : 1), h);
 }
 function freyaGrace(h) {
   rings.push({ x: h.x, y: h.y, r: 0, max: Math.hypot(W, H) * 0.75, hit: new Set(), h });
   for (const o of heroes) { if (o.down) reviveHero(o, 0.35); else o.hp = Math.min(team.maxHp, o.hp + team.maxHp * 0.35); o.inv = 2.5; o.graceT = 2.5; }
-  flash.a = 0.5; flash.col = '255,214,150'; slowT = 0.35; shake(8); sfx.grace(); freeze(0.05); bloomBoost = 0.8;
+  flash.a = 0.5; flash.col = '255,214,150'; slowT = 0.35; shake(8); sfx.grace(); rumble(h, 220, 0.45); freeze(0.05); bloomBoost = 0.8;
   floatText(h.x, h.y - 46 * U, "Valkyrie's Grace", 'gold', 20);
   for (let i = 0; i < 50; i++) { const a = rand(TAU), s = rand(80, 420) * U; part(h.x, h.y, Math.cos(a) * s, Math.sin(a) * s, rand(0.8, 1.6), rand(4, 9) * U, pick(['gold', 'rose']), 'glow', 1.5); }
 }
@@ -931,7 +941,7 @@ function spawnBoss(kind) {
   const finale = kind === 'surtr' && wave === 15 && !endlessRun; if (finale) b.title = 'The Fire Giant · Final battle';
   showBanner(b.name, { fenrir: 'The Bound Wolf has broken his chain', jorm: 'The World Serpent rises from the sea', surtr: 'The Fire Giant brings the end of all things' }[kind], { fenrir: 'rgba(255,60,40,0.9)', jorm: 'rgba(130,255,110,0.85)', surtr: 'rgba(255,110,30,0.95)' }[kind], 3.2);
   if (finale) banner.sub = 'The last battle of the saga. Bring him down and the world is saved.';
-  sfx.roar(kind === 'fenrir' ? 1.2 : kind === 'jorm' ? 0.8 : 0.65); setMusic('boss', 1); shake(12);
+  sfx.roar(kind === 'fenrir' ? 1.2 : kind === 'jorm' ? 0.8 : 0.65); setMusic('boss', 1); shake(12); rumble('all', 380, 0.7);
 }
 // ---------------------------------------------------------------- rival warriors: AI foes who hunt the same horde for glory
 const RIVALS = [['Hrolf the Grim', '#7a1f3a', 'rose'], ['Sigrun Red-Axe', '#8a2a1a', 'red'], ['Ulfar Oathbreaker', '#4a2a7a', 'violet'], ['Asta Crow-Banner', '#2a2a5a', 'violet'], ['Bjarki Bear-Shirt', '#6a3a14', 'ember'], ['Grima Ash-Eye', '#5a1a4a', 'rose']];
@@ -1930,6 +1940,7 @@ function refreshOpts() {
   document.querySelectorAll('.seg-b').forEach(b => { const on = b.dataset.diff === set2.diff; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
   $('btnFriend').textContent = `AI friend · ${set2.friend ? 'On' : 'Off'}`; $('btnFriend').classList.toggle('off', !set2.friend);
   $('btnRivals').textContent = `Rivals · ${set2.rivals ? 'On' : 'Off'}`; $('btnRivals').classList.toggle('off', !set2.rivals);
+  $('btnRumble').textContent = `Rumble · ${set2.rumble !== false ? 'On' : 'Off'}`; $('btnRumble').classList.toggle('off', set2.rumble === false);
   $('diffNote').textContent = DIFF[set2.diff].note + (set2.friend ? ' Brynhild the Valkyrie fights beside you.' : '') + (set2.rivals ? ' Rival warriors race you for kills.' : '');
 }
 function heroLabel() { return (mode === 'duo' ? 'Thor & Freya' : NAMES[mode]) + (friendOn ? ' + Brynhild' : ''); }
@@ -1985,7 +1996,7 @@ function chooseBlessing(i) {
 }
 function pauseGame() { if (state !== 'play') return; state = 'paused'; setPlayingUI(false); showOnly('scrPause'); setMusic('calm'); }
 function resumeGame() { if (state !== 'paused') return; initAudio(); state = 'play'; showOnly(null); setPlayingUI(true); setMusic(currentBoss ? 'boss' : 'battle'); }
-function startDying() { state = 'dying'; dyingT = 2.4; slowT = 1.6; setMusic('off'); sfx.dirge(); setPlayingUI(false); document.body.classList.remove('playing'); }
+function startDying() { rumbleLast.fill(0); rumble('all', 700, 1); state = 'dying'; dyingT = 2.4; slowT = 1.6; setMusic('off'); sfx.dirge(); setPlayingUI(false); document.body.classList.remove('playing'); }
 function showGameOver() {
   state = 'over'; const earned = Math.floor(runSilver), newBest = score > save.best;
   save.bank += earned; if (newBest) save.best = score; save.bestWave = Math.max(save.bestWave, wave); persist();
@@ -2043,6 +2054,7 @@ $('btnHall').addEventListener('click', () => { initAudio(); sfx.click(); openHal
 document.querySelectorAll('.seg-b').forEach(b => b.addEventListener('click', () => { initAudio(); sfx.click(); set2.diff = b.dataset.diff; persist2(); refreshTitle(); }));
 $('btnFriend').addEventListener('click', () => { initAudio(); sfx.click(); set2.friend = !set2.friend; persist2(); refreshOpts(); });
 $('btnRivals').addEventListener('click', () => { initAudio(); sfx.click(); set2.rivals = !set2.rivals; persist2(); refreshOpts(); });
+$('btnRumble').addEventListener('click', () => { initAudio(); sfx.click(); set2.rumble = set2.rumble === false; persist2(); refreshOpts(); if (set2.rumble) rumble('all', 160, 0.5); });
 $('btnScores').addEventListener('click', () => { initAudio(); sfx.click(); openScores('title'); });
 $('btnVicScores').addEventListener('click', () => { sfx.click(); openScores('victory', diff); });
 $('btnScoresBack').addEventListener('click', () => { sfx.click(); closeScores(); });

@@ -2,6 +2,10 @@
   "use strict";
 
   const WIDTH = 800;
+  // Controller rumble on the player's pad (VPad slot 0); a no-op with no controller.
+  function rumble(ms, strong) {
+    try { if (window.VPad && window.VPad.rumble) window.VPad.rumble(0, ms, strong); } catch (e) { /* ignore */ }
+  }
   const HEIGHT = 600;
   const HUD_HEIGHT = 54;
   const TWO_PI = Math.PI * 2;
@@ -1114,6 +1118,7 @@
           this.floatingTexts.push(new FloatingText(this.player.x, this.player.y - 36, label, POWER_UPS[powerUp.type].color, 15));
           this.createBurst(powerUp.x, powerUp.y, POWER_UPS[powerUp.type].color, 20, 120);
           this.audio.powerUp();
+          rumble(90, 0.25);
         }
       }
 
@@ -1243,6 +1248,11 @@
     destroyEnemy(enemy, awardPoints) {
       this.createExplosion(enemy.x, enemy.y, enemy.color, enemy.type === "boss" ? 54 : 22, enemy.type === "boss" ? 260 : 165);
       this.audio.enemyExplosion();
+      if (enemy.type === "boss") {
+        rumble(380, 0.8);
+      } else if (awardPoints) {
+        rumble(45, 0.12);
+      }
 
       if (awardPoints) {
         this.combo += 1;
@@ -1275,6 +1285,7 @@
         this.screenShake = 8;
         this.createBurst(this.player.x, this.player.y, "#fff36a", 34, 210);
         this.audio.powerUp();
+        rumble(140, 0.45);
         return;
       }
 
@@ -1282,6 +1293,7 @@
       this.screenShake = 18;
       this.createExplosion(this.player.x, this.player.y, "#7df9ff", 52, 250);
       this.audio.playerExplosion();
+      rumble(this.lives > 0 ? 380 : 650, this.lives > 0 ? 0.9 : 1);
       this.enemyBullets = [];
 
       if (this.lives > 0) {
@@ -1304,6 +1316,7 @@
       this.floatingTexts.push(new FloatingText(WIDTH / 2, HEIGHT / 2 + 58, `Bonus +${totalBonus}`, "#fff36a", 22));
       this.createBurst(WIDTH / 2, HEIGHT / 2, "#7df9ff", 70, 230);
       this.audio.waveClear();
+      rumble(220, 0.4);
       this.saveHighScore();
     }
 

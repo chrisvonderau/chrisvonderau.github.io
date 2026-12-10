@@ -3228,6 +3228,13 @@ var HH = window.HH = window.HH || {};
         pts: [[0.08, 0.22], [0.4 * r, 0.5], [0.9 * r, 0.3], [1.3 * r, 0.46], [2.2 * r, 0.2], [3.6 * r, 0.0001]] });
       T(E, t, o, { f: 45, f2: 32, glide: 3, pts: [[0.3, 0.14], [2, 0.09], [3.5, 0.0001]] });
     },
+    thunderClose: function (E, t, o) {
+      // close strike: a dry crack kept under ~3.4 kHz (nothing piercing), a quick echo crack, then a heavy rolling rumble
+      N(E, t, o, { w: 1, hp: 700, lp: 3400, a: 0.003, d: 0.16, v: 0.13 });
+      N(E, t + 0.07, o, { w: 1, hp: 500, lp: 2600, a: 0.004, d: 0.22, v: 0.09 });
+      N(E, t, o, { lp: 420, lpPts: [[0.15, 520], [1, 220], [4.2, 80]], pts: [[0.03, 0.38], [0.35, 0.5], [0.8, 0.34], [1.4, 0.46], [2.4, 0.2], [4.2, 0.0001]] });
+      T(E, t + 0.02, o, { f: 52, f2: 30, glide: 2.5, pts: [[0.1, 0.15], [1.6, 0.09], [3.8, 0.0001]] });
+    },
     landfall: function (E, t, o) {
       N(E, t, o, { lp: 150, lpPts: [[2, 600], [4.5, 120]], pts: [[2, 0.48], [3, 0.4], [4.5, 0.0001]] });
       T(E, t, o, { f: 55, pts: [[1.8, 0.18], [3.5, 0.13], [4.5, 0.0001]] });
@@ -3252,7 +3259,7 @@ var HH = window.HH = window.HH || {};
     alert: function (E, t, o) { MAR(E, t, o, 220, 0.26, 0.7); MAR(E, t + 0.32, o, 164.8, 0.26, 0.9); }
   };
   var GAP = { click: 30, hammer: 80, build: 150, cash: 60, glass: 120, gust: 600, debrisWarn: 300, flood: 900,
-    thunder: 1800, landfall: 3000, alert: 700, vanLeave: 1500, vanBack: 1500, notify: 120, guest: 90, sandbag: 90,
+    thunder: 1800, thunderClose: 900, landfall: 3000, alert: 700, vanLeave: 1500, vanBack: 1500, notify: 120, guest: 90, sandbag: 90,
     hit: 70, success: 500, fail: 500, levelup: 500, boardDone: 150, doorDone: 150, pickup: 60, hire: 120, buy: 80 };
 
   // ---------- music ----------
@@ -8929,6 +8936,285 @@ var HH = window.HH = window.HH || {};
 })();
 
 ;
+/* ==== stormfx.js ==== */
+/* Hurricane Hotel — storm arrival FX (presentation only; never touches the storm's outcome).
+   Foreground wind-slanted rain on a 2D overlay, lightning flashes and close bolts, thunder cracks,
+   decaying camera shake (arrival, landfall and big strikes only) and Xbox controller rumble. */
+var HH = window.HH = window.HH || {};
+(function () {
+  'use strict';
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+
+  var reduced = false;
+  try { reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { /* */ }
+
+  var FX = { t: 0, trauma: 0, shake: 0, flash: 0, level: 0, burst: 0, sign: 0, bolt: null, boltT: 0, seq: [], storm: null, phase: '', lastQuip: '' };
+  var cv = null, ctx = null, CW = 0, CH = 0, DPR = 1, vign = null, drops = [];
+
+  var QUIP_ARRIVE = [
+    'The neon sign now reads "HURRICANE HOT L". Marketing calls it on-brand.',
+    'A guest asks if the ocean view comes with the ocean. It is on its way.',
+    'The beach umbrellas just checked out without paying.',
+    'Front desk reports the ice machine has never felt so useless.'
+  ];
+  var QUIP_LANDFALL = [
+    'The pool is now officially ocean-front.',
+    'A guest asks for late checkout. The storm says yes.',
+    'Housekeeping left a mint on every sandbag.',
+    'Valet parking is now valet floating.'
+  ];
+  function quip(list) {
+    var q = pick(list); if (q === FX.lastQuip) q = list[(list.indexOf(q) + 1) % list.length];
+    FX.lastQuip = q;
+    try { if (HH.UI && HH.UI.toast) HH.UI.toast(q, 'storm'); } catch (e) { /* */ }
+  }
+  function sfx(n, o) { try { if (HH.Audio && HH.Audio.sfx) HH.Audio.sfx(n, o); } catch (e) { /* */ } }
+
+  // ---- controller rumble: every connected pad (both players), always guarded ----
+  function rumble(strong, ms, weak) {
+    var pads;
+    try { pads = navigator.getGamepads ? navigator.getGamepads() : null; } catch (e) { pads = null; }
+    if (!pads) return 0;
+    var n = 0;
+    for (var i = 0; i < pads.length; i++) {
+      var g = pads[i]; if (!g || !g.connected) continue;
+      try {
+        var a = g.vibrationActuator;
+        if (a && a.playEffect) {
+          var r = a.playEffect('dual-rumble', { startDelay: 0, duration: Math.round(ms || 200),
+            strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak == null ? strong * 0.7 : weak, 0, 1) });
+          if (r && r.catch) r.catch(function () {});
+          n++;
+        }
+      } catch (e) { /* */ }
+    }
+    return n;
+  }
+  function rumblePlayer(pi, strong, ms) {
+    try { if (HH.Input && HH.Input.rumble) HH.Input.rumble(pi | 0, strong, ms); } catch (e) { /* */ }
+  }
+
+  // ---- 2D overlay (sits between the 3D canvas and the HUD; never takes input) ----
+  function ensureCanvas() {
+    if (cv) return !!ctx;
+    if (!document.body) return false;
+    cv = document.createElement('canvas'); cv.id = 'hh-stormfx'; cv.setAttribute('aria-hidden', 'true');
+    cv.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;z-index:1;pointer-events:none;display:none';
+    var w = document.getElementById('hh-world');
+    if (w && w.parentNode) w.parentNode.insertBefore(cv, w.nextSibling); else document.body.appendChild(cv);
+    try { ctx = cv.getContext('2d'); } catch (e) { ctx = null; }
+    return !!ctx;
+  }
+  function resize() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5), w = Math.max(1, window.innerWidth | 0), h = Math.max(1, window.innerHeight | 0);
+    if (w === CW && h === CH && dpr === DPR) return;
+    CW = w; CH = h; DPR = dpr; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    vign = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.32, w / 2, h / 2, Math.hypot(w, h) * 0.6);
+    vign.addColorStop(0, 'rgba(4,10,16,0)'); vign.addColorStop(1, 'rgba(4,10,16,1)');
+    drops = [];
+    var max = Math.round(clamp(w * h / 2400, 140, 620));
+    for (var i = 0; i < max; i++) drops.push(newDrop(true));
+  }
+  // layers: 0 far (thin, faint), 1 mid, 2 near (thicker, longer, faster)
+  function newDrop(any) {
+    var L = Math.random(), layer = L < 0.5 ? 0 : L < 0.85 ? 1 : 2;
+    return { x: rnd(-0.3, 1.3) * CW, y: any ? rnd(-0.1, 1) * CH : rnd(-80, -10), layer: layer,
+      spd: [900, 1250, 1700][layer] * rnd(0.85, 1.15), len: [16, 28, 48][layer] * rnd(0.8, 1.25) };
+  }
+
+  // jagged bolt from the sky to somewhere on the lower half, with a couple of forks
+  function makeBolt() {
+    var segs = [], x = rnd(0.18, 0.82) * CW, y = -10, endY = rnd(0.5, 0.72) * CH, step = CH / 14;
+    var main = [[x, y]];
+    while (y < endY) { y += step * rnd(0.6, 1.2); x += rnd(-0.6, 0.6) * step; main.push([x, Math.min(y, endY)]); }
+    segs.push({ w: 1, pts: main });
+    for (var k = 0; k < 3; k++) {
+      var at = main[1 + Math.floor(Math.random() * (main.length - 2))], bx = at[0], by = at[1], br = [[bx, by]], dir = Math.random() < 0.5 ? -1 : 1;
+      for (var j = 0; j < 4; j++) { bx += dir * rnd(0.2, 0.9) * step; by += step * rnd(0.4, 0.9); br.push([bx, by]); }
+      segs.push({ w: 0.5, pts: br });
+    }
+    return segs;
+  }
+
+  // ---- the strike: flash (overlay + 3D scene light), optional close bolt, shake, rumble, thunder ----
+  function strike(o) {
+    o = o || {};
+    var s = clamp(o.strength == null ? 1 : o.strength, 0, 1);
+    FX.flash = Math.max(FX.flash, s);
+    var st = FX.storm; if (st && typeof st.flash === 'number') st.flash = Math.max(st.flash, 0.55 + 0.45 * s); // lights the 3D sky + drops its bolt
+    if (o.bolt) { FX.bolt = makeBolt(); FX.boltT = 0.3; }
+    if (o.shake) FX.trauma = clamp(FX.trauma + o.shake, 0, 1);
+    if (o.rumble) { rumble(o.rumble, 260, o.rumble * 0.5); }
+    if (o.thunder) at(o.delay == null ? 0.12 : o.delay, function () {
+      sfx('thunderClose', { vol: o.thunder });
+      if (o.rumble) rumble(o.rumble * 0.75, 650, o.rumble * 0.9);
+    });
+  }
+  function at(dt, fn) { FX.seq.push({ at: FX.t + dt, fn: fn }); }
+
+  function arrival() {
+    FX.burst = 0.6; FX.seq = [];
+    at(0.2, function () { sfx('thunder', { vol: 0.7 }); rumble(0.25, 500, 0.35); FX.burst = Math.max(FX.burst, 0.8); });
+    at(0.85, function () { strike({ strength: 1, bolt: true, shake: 0.7, rumble: 0.85, thunder: 0.9, delay: 0.15 }); FX.burst = 1; });
+    at(1.0, function () { FX.flash = Math.max(FX.flash, 0.7); if (FX.storm) FX.storm.flash = Math.max(FX.storm.flash || 0, 0.8); });
+    at(1.15, function () { FX.sign = 3.2; });
+    at(1.8, function () { quip(QUIP_ARRIVE); });
+  }
+  function landfall() {
+    FX.seq = []; FX.burst = 1; FX.trauma = clamp(FX.trauma + 0.8, 0, 1);
+    rumble(0.6, 900, 0.8);
+    at(1.85, function () { strike({ strength: 1, bolt: true, shake: 0.75, rumble: 1, thunder: 1, delay: 0.1 }); });
+    at(2.02, function () { FX.flash = Math.max(FX.flash, 0.75); if (FX.storm) FX.storm.flash = Math.max(FX.storm.flash || 0, 0.8); FX.sign = 2.5; });
+    at(3.3, function () { quip(QUIP_LANDFALL); });
+    at(5.6, function () { strike({ strength: 0.85, bolt: true, shake: 0.4, rumble: 0.6, thunder: 0.75, delay: 0.35 }); });
+  }
+
+  // storm events: return true when FX played the sound itself (caller skips its default)
+  function onEvent(e, st) {
+    if (!e) return false;
+    if (st && st !== FX.storm) begin(st);
+    var land = st && (st.phase === 'landfall');
+    if (e.type === 'landfall') { landfall(); return false; }
+    if (e.type === 'lightning') {
+      var s = e.strength || 0.6;
+      if (s >= 0.9) strike({ strength: s, bolt: s >= 0.95, shake: land ? 0.45 : 0.38 });
+      else FX.flash = Math.max(FX.flash, s * 0.45);
+      return false;
+    }
+    if (e.type === 'thunder') {
+      var v = e.vol || 0.5;
+      if (v >= 0.75) { sfx('thunderClose', { vol: Math.min(1, v) }); rumble(0.35 + 0.45 * (v - 0.75) / 0.15, 520, 0.6); return true; }
+      return false;
+    }
+    if (e.type === 'hit' && e.p != null) { rumblePlayer(e.p, 0.7, 220); return false; }
+    return false;
+  }
+
+  function begin(st) {
+    FX.storm = st; FX.phase = st ? st.phase : ''; FX.seq = []; FX.trauma = 0; FX.flash = 0; FX.bolt = null; FX.boltT = 0; FX.sign = 0;
+    if (st) arrival();
+  }
+
+  // ---- per frame: called by main after the sim step, before the world renders ----
+  function update(dt, st, world, paused) {
+    dt = clamp(dt || 0, 0, 0.1);
+    if (st && st !== FX.storm) begin(st);
+    if (!st && FX.storm && FX.level <= 0.01) { FX.storm = null; FX.seq = []; }
+    if (!paused) {
+      FX.t += dt;
+      for (var i = FX.seq.length - 1; i >= 0; i--) { var q = FX.seq[i]; if (FX.t >= q.at) { FX.seq.splice(i, 1); try { q.fn(); } catch (e) { /* */ } } }
+      FX.trauma = Math.max(0, FX.trauma - dt * 1.15);
+      FX.shake = reduced ? 0 : FX.trauma * FX.trauma;
+      FX.flash = Math.max(0, FX.flash - dt * 5.5);
+      FX.boltT = Math.max(0, FX.boltT - dt);
+      FX.burst = Math.max(0, FX.burst - dt * 0.28);
+      FX.sign = Math.max(0, FX.sign - dt);
+    } else { FX.shake = 0; FX.flash = 0; FX.boltT = 0; }
+    FX.level += ((st ? 1 : 0) - FX.level) * Math.min(1, dt * (st ? 2.5 : 4));
+    if (!st) { FX.shake = 0; FX.trauma = 0; }
+    draw(dt, st || FX.storm, world, paused);
+  }
+
+  function draw(dt, st, world, paused) {
+    if (!ensureCanvas()) return;
+    if (FX.level < 0.01 || !st) { if (cv.style.display !== 'none') { cv.style.display = 'none'; } return; }
+    if (cv.style.display === 'none') cv.style.display = 'block';
+    resize();
+    var c = ctx, land = st.phase === 'landfall' || st.phase === 'done';
+    // rain amount: the storm's own rain, heavier at landfall, plus the arrival "wall of water"
+    // (the sim's rain saturates early for big storms, so the overlay builds with the prep clock and peaks at landfall)
+    var peak = land ? 1 : st.phase === 'prep' ? Math.pow(clamp(st.progress || 0, 0, 1), 1.2) : 0;
+    var gust0 = (st.wind && st.wind.gust) || 0;
+    var rain = clamp((st.rain || 0) * (0.45 + 0.55 * peak) + gust0 * 0.15 + FX.burst * 0.55, 0, 1) * FX.level;
+    var gust = (st.wind && st.wind.gust) || 0, mph = (st.wind && st.wind.mph) || 60;
+    // wind across the screen: storm wind projected on the camera's right vector
+    var side = -0.6;
+    try {
+      var cam = world && world.camera;
+      if (cam && cam.quaternion && window.THREE && st.wind) {
+        var r = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+        side = clamp(st.wind.dirX * r.x + st.wind.dirZ * r.z, -1, 1);
+        if (Math.abs(side) < 0.5) side = side < 0 ? -0.5 : 0.5;
+      }
+    } catch (e) { /* */ }
+    var slant = side * clamp(0.3 + mph / 190 + gust * 0.35, 0.3, 1.05);
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    c.clearRect(0, 0, CW, CH);
+    // storm vignette, deeper at landfall
+    var vg = (0.12 + (land ? 0.16 : 0.08 * ((st.progress) || 0))) * FX.level;
+    if (vg > 0.01) { c.globalAlpha = vg; c.fillStyle = vign; c.fillRect(0, 0, CW, CH); }
+    // rain streaks, one path per layer
+    var nAct = Math.round(drops.length * clamp(rain, 0, 1)), lit = 1 + FX.flash * 1.4;
+    var alpha = [0.2, 0.3, 0.4], width = [1, 1.4, 2];
+    var mdt = paused ? 0 : dt;
+    for (var L = 0; L < 3; L++) {
+      c.beginPath();
+      for (var i = 0; i < nAct; i++) {
+        var d = drops[i]; if (d.layer !== L) continue;
+        var vy = d.spd * (1 + gust * 0.25), vx = vy * slant;
+        d.y += vy * mdt; d.x += vx * mdt;
+        if (d.y > CH + 40 || d.x < -CW * 0.35 || d.x > CW * 1.35) { var nd = newDrop(false); d.x = nd.x; d.y = nd.y; d.spd = nd.spd; d.len = nd.len; }
+        var k = d.len / Math.sqrt(1 + slant * slant);
+        c.moveTo(d.x, d.y); c.lineTo(d.x - slant * k, d.y - k);
+      }
+      c.globalAlpha = clamp(alpha[L] * lit * (0.7 + 0.3 * FX.level), 0, 0.6);
+      c.strokeStyle = 'rgb(205,218,232)'; c.lineWidth = width[L]; c.lineCap = 'round';
+      c.stroke();
+    }
+    // close bolt (flickers on, off, on)
+    if (FX.bolt && FX.boltT > 0) {
+      var on = FX.boltT > 0.2 || (FX.boltT > 0.08 && FX.boltT < 0.15);
+      if (on) {
+        c.lineJoin = 'round'; c.lineCap = 'round';
+        var passes = [[16, 'rgba(150,175,255,1)', 0.14], [7, 'rgba(190,205,255,1)', 0.35], [3, 'rgba(255,255,255,1)', 0.95]];
+        for (var p = 0; p < passes.length; p++) {
+          for (var sI = 0; sI < FX.bolt.length; sI++) {
+            var sg = FX.bolt[sI], pts = sg.pts;
+            c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+            for (var j = 1; j < pts.length; j++) c.lineTo(pts[j][0], pts[j][1]);
+            c.globalAlpha = passes[p][2] * (sg.w < 1 ? 0.7 : 1); c.strokeStyle = passes[p][1]; c.lineWidth = passes[p][0] * sg.w; c.stroke();
+          }
+        }
+      }
+    }
+    // flash: bright but brief; softer when the player prefers reduced motion
+    if (FX.flash > 0.01) { c.globalAlpha = FX.flash * (reduced ? 0.15 : 0.3) * FX.level; c.fillStyle = 'rgb(222,230,255)'; c.fillRect(0, 0, CW, CH); }
+    c.globalAlpha = 1;
+  }
+
+  // ---- hooks into the 3D world: camera shake after the camera is placed; sign flicker after lighting ----
+  var _r = null, _u = null;
+  function applyShake(w) {
+    if (w.mode !== 'storm' || !(FX.shake > 0.0004) || !w.camera || !window.THREE) return;
+    var cam = w.camera, d = (w.cam && w.cam.dist) || 40, amp = FX.shake * clamp(d * 0.032, 0.15, 3), t = FX.t;
+    if (!_r) { _r = new THREE.Vector3(); _u = new THREE.Vector3(); }
+    _r.set(1, 0, 0).applyQuaternion(cam.quaternion); _u.set(0, 1, 0).applyQuaternion(cam.quaternion);
+    var ox = amp * (Math.sin(t * 31.0) + 0.6 * Math.sin(t * 53.7 + 1.3)) / 1.6;
+    var oy = amp * 0.8 * (Math.sin(t * 37.1 + 0.7) + 0.5 * Math.sin(t * 61.3 + 2.1)) / 1.5;
+    cam.position.addScaledVector(_r, ox).addScaledVector(_u, oy);
+    cam.rotateZ(FX.shake * 0.012 * Math.sin(t * 27.3));
+  }
+  function applySign(w) {
+    if (!(FX.sign > 0) || w.mode !== 'storm') return;
+    var hr = w.hotelRes; if (!hr || !hr.sign) return;
+    var t = FX.t * 9, on = Math.sin(t) + Math.sin(t * 2.7 + 1) > 0.4;
+    hr.sign.emissiveIntensity = on ? hr.sign.emissiveIntensity * 1.6 + 0.4 : 0.02;
+  }
+  function hookWorld() {
+    var Wd = HH.World; if (!Wd || !Wd.prototype || Wd.prototype._hhStormFx) return;
+    var P = Wd.prototype, uc = P._updateCamera, ue = P._updateEnv;
+    P._hhStormFx = true;
+    if (typeof uc === 'function') P._updateCamera = function (dt) { uc.call(this, dt); try { applyShake(this); } catch (e) { /* */ } };
+    if (typeof ue === 'function') P._updateEnv = function (dt) { ue.call(this, dt); try { applySign(this); } catch (e) { /* */ } };
+  }
+  hookWorld();
+
+  HH.StormFX = { update: update, onEvent: onEvent, begin: begin, strike: strike, rumble: rumble, state: FX, _applyShake: applyShake, _applySign: applySign };
+})();
+
+;
 /* ==== main.js ==== */
 /* Hurricane Hotel — main loop and state machine (lead). */
 var HH = window.HH = window.HH || {};
@@ -9264,6 +9550,7 @@ var HH = window.HH = window.HH || {};
     for (var i = 0; i < ev.length; i++) {
       var e = ev[i]; tutEvent(e);
       if (e.type === 'achievement') { onAchievement(e); continue; }
+      if (HH.StormFX && safe(function () { return HH.StormFX.onEvent(e, G.storm); })) continue; // FX played its own (closer) thunder
       var n = ST_SFX[e.type]; if (!n) continue;
       var pan = 0; if (e.x != null && G.storm.lot) pan = Math.max(-1, Math.min(1, (e.x - G.storm.lot.x) / 60));
       sfx(n, { pan: pan });
@@ -9351,6 +9638,7 @@ var HH = window.HH = window.HH || {};
     } else if (G.state === 'title') {
       safe(function () { A().ambience && A().ambience({ surf: 0.6, wind: 0.15, rain: 0, crowd: 0.15 }); });
     }
+    safe(function () { if (HH.StormFX) HH.StormFX.update(dt, G.state === 'storm' ? G.storm : null, G.world, !!G.paused); });
     safe(function () { HH.UI.update(G.sim, G.state === 'storm' || G.state === 'stormReport' ? G.storm : null); });
     safe(function () { G.world.render(dt); });
     if (!loaded) { loaded = true; var L = document.getElementById('hh-loading'); if (L) { L.style.opacity = '0'; setTimeout(function () { L.style.display = 'none'; }, 700); } }

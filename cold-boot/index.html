@@ -18,9 +18,9 @@
   --bg:#020803;--g:#33ff66;--dim:#1a9e44;--faint:#0d4a22;--bright:#b8ffcc;--amber:#ffb000;--red:#ff4d4d;
   --ink:#021a08;
   --font:"VT323","IBM Plex Mono",Menlo,Consolas,"DejaVu Sans Mono","Courier New",monospace;
-  --glow:0 0 2px rgba(51,255,102,.85),0 0 9px rgba(51,255,102,.35);
-  --glowA:0 0 2px rgba(255,176,0,.85),0 0 9px rgba(255,176,0,.35);
-  --glowR:0 0 2px rgba(255,77,77,.9),0 0 10px rgba(255,77,77,.4);
+  --glow:0 0 1px rgba(190,255,210,.5),0 0 4px rgba(51,255,102,.62),0 0 13px rgba(51,255,102,.26);
+  --glowA:0 0 1px rgba(255,230,170,.5),0 0 4px rgba(255,176,0,.62),0 0 13px rgba(255,176,0,.26);
+  --glowR:0 0 1px rgba(255,200,200,.5),0 0 4px rgba(255,77,77,.66),0 0 14px rgba(255,77,77,.3);
   --sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px);
   --sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);
   --pad:10px;
@@ -35,11 +35,38 @@ body{font-family:var(--font);color:var(--g);text-shadow:var(--glow);line-height:
 body.mapdim #map{opacity:.32}
 body.mapoff #map{opacity:0}
 #ui{position:fixed;inset:0;z-index:2}
-#crt{position:fixed;inset:0;pointer-events:none;z-index:60;
-  background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.2) 3px,rgba(0,0,0,.2) 3px),
-  radial-gradient(ellipse at center,rgba(0,0,0,0) 60%,rgba(0,0,0,.55) 100%)}
-#crt:after{content:"";position:absolute;inset:0;background:rgba(51,255,102,.018);animation:flk 7s infinite steps(1)}
-@keyframes flk{0%,100%{opacity:1}47%{opacity:.4}48%{opacity:1}83%{opacity:.7}84%{opacity:1}}
+/* ---------- CRT tube: scanlines, phosphor tint, glass glare, curved edges, gentle flicker, roll bar, power-on ---------- */
+#crt{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden;
+  background:
+    radial-gradient(90% 70% at 18% 8%,rgba(210,255,225,.05) 0,rgba(210,255,225,0) 45%),
+    repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.24) 2px,rgba(0,0,0,.24) 3px),
+    radial-gradient(ellipse at center,rgba(0,0,0,0) 62%,rgba(0,0,0,.34) 90%,rgba(0,0,0,.6) 100%),
+    linear-gradient(rgba(40,255,110,.022),rgba(40,255,110,.022))}
+#crt:before{content:"";position:absolute;inset:0;border-radius:clamp(12px,2.6vmin,26px);
+  box-shadow:0 0 0 60px #000,inset 0 0 clamp(18px,4.5vmin,48px) rgba(0,0,0,.42),inset 0 0 3px 1px rgba(0,0,0,.85)}
+#crt:after{content:"";position:absolute;inset:0;background:#000;opacity:0;animation:crtflk 9s linear infinite}
+@keyframes crtflk{0%,100%{opacity:0}31%{opacity:0}32%{opacity:.045}33.5%{opacity:0}62%{opacity:0}62.6%{opacity:.03}63.4%{opacity:.008}64.2%{opacity:.035}65.5%{opacity:0}88%{opacity:0}89%{opacity:.025}90.5%{opacity:0}}
+#crt .roll{position:absolute;left:0;right:0;top:0;height:26vh;pointer-events:none;
+  background:linear-gradient(to bottom,rgba(150,255,190,0),rgba(150,255,190,.032) 55%,rgba(150,255,190,.012) 80%,rgba(150,255,190,0));
+  transform:translate3d(0,-30vh,0);animation:crtroll 12s linear infinite;will-change:transform}
+@keyframes crtroll{from{transform:translate3d(0,-30vh,0)}to{transform:translate3d(0,130vh,0)}}
+#crton{position:fixed;inset:0;pointer-events:none;z-index:61;display:none}
+#crton:before{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:#e4ffec;
+  box-shadow:0 0 10px 2px rgba(150,255,190,.85),0 0 36px 8px rgba(51,255,102,.4);transform:scaleX(0);opacity:0}
+html.crt-pwr #crton{display:block}
+html.crt-pwr #crton:before{animation:crtOnLine 1s ease-out forwards}
+html.crt-pwr #map,html.crt-pwr #ui{animation:crtOnPic 1s cubic-bezier(.25,.8,.3,1) both;transform-origin:50% 50%}
+@keyframes crtOnLine{0%{transform:scaleX(0);opacity:1}17%{transform:scaleX(1);opacity:1}28%{transform:scale(1,3);opacity:.85}44%{transform:scale(1,24);opacity:0}100%{transform:scale(1,24);opacity:0}}
+@keyframes crtOnPic{0%{transform:scale(0,.004);filter:brightness(3)}17%{transform:scale(1,.004);filter:brightness(3)}40%{transform:scale(1,1.015);filter:brightness(1.9)}50%{transform:scale(1,1);filter:brightness(1.5)}100%{transform:none;filter:brightness(1)}}
+#crton.ref{display:block;animation:crtRefBg .42s ease-out forwards}
+#crton.ref:before{top:0;height:16vh;margin:0;opacity:1;transform:translate3d(0,-16vh,0);box-shadow:none;
+  background:linear-gradient(to bottom,rgba(184,255,204,0),rgba(184,255,204,.08) 85%,rgba(220,255,230,.16));animation:crtSweep .42s linear forwards}
+@keyframes crtRefBg{0%{background:rgba(184,255,204,.06)}100%{background:rgba(184,255,204,0)}}
+@keyframes crtSweep{from{transform:translate3d(0,-16vh,0)}to{transform:translate3d(0,100vh,0)}}
+.room .mscr{animation:mflk 5s linear infinite}
+@keyframes mflk{0%,100%{opacity:1}46%{opacity:1}47%{opacity:.7}48.5%{opacity:1}}
+@media (prefers-reduced-motion:reduce){#crt:after,#crt .roll,.room .mscr{animation:none}#crt .roll{display:none}
+  html.crt-pwr #crton,#crton.ref{display:none}html.crt-pwr #map,html.crt-pwr #ui{animation:none}}
 button{font:inherit;color:inherit;letter-spacing:inherit}
 b{font-weight:normal;color:var(--bright)}
 .hidden{display:none!important}
@@ -415,8 +442,9 @@ h1,h2,h3{margin:0;font-weight:normal}
 <body>
 <canvas id="map"></canvas>
 <div id="ui"></div>
-<div id="crt"></div>
-<script>window.CB_BUILD="v2 story 2026-11-15T20:29";
+<div id="crt"><i class="roll"></i></div>
+<div id="crton"></div>
+<script>window.CB_BUILD="v2 story 2026-12-10 crt";
 /* ==== config.js ==== */
 // COLD BOOT — shared constants (lead). Everyone reads, nobody mutates.
 window.CB = window.CB || {};
@@ -4517,6 +4545,13 @@ window.CB = window.CB || {};
 
   // ---------------- screens ----------------
   var SCREENS = {};
+  // CRT redraw sweep when the computer switches screens (overlay only; CSS #crton.ref in page.html)
+  function crtRefresh() {
+    var c = document.getElementById('crton');
+    if (!c || document.documentElement.classList.contains('crt-pwr')) return;
+    c.classList.remove('ref'); void c.offsetWidth; c.classList.add('ref');
+    clearTimeout(crtRefresh.t); crtRefresh.t = setTimeout(function () { c.classList.remove('ref'); }, 480);
+  }
   function go(name, arg) {
     closeAllOverlays();
     if (scr && scr.destroy) try { scr.destroy(); } catch (e) { if (window.console) console.error(e); }
@@ -4526,8 +4561,10 @@ window.CB = window.CB || {};
     var s = SCREENS[name](arg || {});
     s.name = name;
     scr = s;
+    var prevScreen = UI.state.screen;
     UI.state.screen = name;
     root.appendChild(s.el);
+    if (prevScreen !== 'none' && prevScreen !== name) crtRefresh();
     setMapMode(s.map || 'attract');
     layout();
     var f = typeof s.focus === 'function' ? s.focus() : s.focus;
@@ -4593,7 +4630,9 @@ window.CB = window.CB || {};
   var ROOM_SVG = '<svg viewBox="0 0 320 220" fill="none" stroke="#33ff66" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<defs><filter id="gw" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
     '<radialGradient id="sg" cx="50%" cy="50%" r="65%"><stop offset="0" stop-color="#33ff66" stop-opacity=".42"/><stop offset="1" stop-color="#33ff66" stop-opacity=".05"/></radialGradient>' +
-    '<radialGradient id="pool" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#33ff66" stop-opacity=".16"/><stop offset="1" stop-color="#33ff66" stop-opacity="0"/></radialGradient></defs>' +
+    '<radialGradient id="pool" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#33ff66" stop-opacity=".16"/><stop offset="1" stop-color="#33ff66" stop-opacity="0"/></radialGradient>' +
+    '<pattern id="scl" width="4" height="1.6" patternUnits="userSpaceOnUse"><rect width="4" height=".6" fill="#000" fill-opacity=".4" stroke="none"/></pattern>' +
+    '<radialGradient id="mgl" cx="30%" cy="22%" r="70%"><stop offset="0" stop-color="#e4ffec" stop-opacity=".16"/><stop offset=".45" stop-color="#e4ffec" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient></defs>' +
     '<g filter="url(#gw)">' +
     '<path d="M0 168 H320" stroke="#0d4a22"/>' +
     '<ellipse cx="226" cy="150" rx="90" ry="44" fill="url(#pool)" stroke="none"/>' +
@@ -4626,7 +4665,10 @@ window.CB = window.CB || {};
     '<path d="M8 168 V138 M8 150 H122 V168 M8 168 H122 M14 150 V142 H46 V150" stroke="#1a9e44"/><path d="M8 200 V168 M122 200 V168" stroke="#0d4a22"/>' +
     // lamp
     '<path d="M296 150 V122 M286 122 H306 L300 108 H292 Z" stroke="#1a9e44"/>' +
-    '</g></svg>';
+    '</g>' +
+    // little monitor's own CRT: scanlines + curved-glass glare, gentle flicker
+    '<g class="mscr" stroke="none"><rect x="200" y="89" width="54" height="42" rx="4" fill="url(#scl)"/><rect x="200" y="89" width="54" height="42" rx="4" fill="url(#mgl)"/></g>' +
+    '</svg>';
 
   SCREENS.intro = function () {
     var f = frameScr('intro', 'PARMA, OHIO &nbsp;//&nbsp; NOV 2 1983', '11:47 PM');
@@ -5806,7 +5848,15 @@ window.CB = window.CB || {};
     errSeen[k] = true;
     if (window.console) console.error('[COLD BOOT ' + where + ']', e);
   }
+  // CRT power-on: dot -> line -> picture (CSS in page.html; skipped for reduced motion)
+  function powerOn() {
+    var de = document.documentElement;
+    try { if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) {}
+    de.classList.add('crt-pwr');
+    setTimeout(function () { de.classList.remove('crt-pwr'); }, 1150);
+  }
   function boot() {
+    try { powerOn(); } catch (e) { report('crt', e); }
     try { if (CB.Input) CB.Input.init(); } catch (e) { report('input.init', e); }
     try { CB.UI.init(document.getElementById('ui'), document.getElementById('map')); } catch (e) { report('ui.init', e); }
     var last = (window.performance && performance.now()) || Date.now();
@@ -5831,5 +5881,38 @@ window.CB = window.CB || {};
 })();
 </script>
 <script src="/recent.js" async></script>
+
+<!-- vgfs:start (full-screen button, added 2026-12-10) -->
+<style id="vgfs-css">#vgfs-btn{position:fixed;z-index:2147483000;width:38px;height:38px;padding:0;margin:0;border-radius:10px;border:1px solid rgba(255,255,255,.4);background:rgba(10,12,20,.5);color:#fff;cursor:pointer;opacity:.8;transition:opacity .5s;display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;touch-action:manipulation;box-shadow:0 2px 8px rgba(0,0,0,.35)}#vgfs-btn svg{width:22px;height:22px;pointer-events:none}#vgfs-btn.vgfs-idle{opacity:.2}#vgfs-btn:hover,#vgfs-btn:focus-visible{opacity:1;outline:2px solid #7cf}#vgfs-btn.vgfs-tr{top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right))}#vgfs-btn.vgfs-tl{top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left))}#vgfs-btn.vgfs-br{bottom:max(8px,env(safe-area-inset-bottom));right:max(8px,env(safe-area-inset-right))}#vgfs-btn.vgfs-bl{bottom:max(8px,env(safe-area-inset-bottom));left:max(8px,env(safe-area-inset-left))}#vgfs-tip{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147483001;max-width:min(92vw,520px);padding:10px 16px;border-radius:12px;background:rgba(10,12,20,.88);color:#fff;font:600 15px/1.35 system-ui,-apple-system,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .35s}#vgfs-tip.vgfs-on{opacity:1}</style>
+<script id="vgfs-js" data-pos="bl" data-key="1" data-pad="1">(function(){if(window.__vgfs)return;window.__vgfs=1;var d=document,de=d.documentElement,s=d.currentScript||d.getElementById('vgfs-js'),o=(s&&s.dataset)||{},pos=o.pos||'tr',useKey=o.key!=='0',usePad=o.pad!=='0',off=+o.off||0;
+var EN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',EX='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+function fsEl(){return d.fullscreenElement||d.webkitFullscreenElement||null}
+function req(){return de.requestFullscreen||de.webkitRequestFullscreen}
+function standalone(){try{return navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches}catch(e){return false}}
+var tipEl,tipT;function tip(m){if(!tipEl){tipEl=d.createElement('div');tipEl.id='vgfs-tip';(d.body||de).appendChild(tipEl)}tipEl.textContent=m;tipEl.classList.add('vgfs-on');clearTimeout(tipT);tipT=setTimeout(function(){tipEl.classList.remove('vgfs-on')},3800)}
+var b=d.createElement('button');b.id='vgfs-btn';b.type='button';b.className='vgfs-'+pos;b.setAttribute('aria-label','Full screen');b.title='Full screen'+(useKey?' (F)':'');
+function icon(){var f=!!fsEl();b.innerHTML=f?EX:EN;b.setAttribute('aria-label',f?'Exit full screen':'Full screen')}
+function toggle(fromPad){var r=req();if(fsEl()){var x=d.exitFullscreen||d.webkitExitFullscreen;try{x&&x.call(d)}catch(e){}return}
+if(!r){if(!standalone())tip('For full screen on iPhone, tap Share, then “Add to Home Screen”, and play from the new icon.');return}
+var hint=function(){tip(fromPad?'Press F, or tap the ⛶ button, to go full screen':'Full screen isn’t available here')};
+try{var p=r===de.requestFullscreen?r.call(de,{navigationUI:'hide'}):r.call(de);if(p&&p.then)p.then(function(){try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(function(){})}catch(e){}},hint);else if(fromPad)setTimeout(function(){if(!fsEl())hint()},300)}catch(e){hint()}}
+var last=0;function act(e){e.preventDefault();e.stopPropagation();var t=Date.now();if(t-last<400)return;last=t;toggle(false)}
+b.addEventListener('pointerup',act);b.addEventListener('click',act);
+['pointerdown','mousedown','touchstart','touchend','mouseup'].forEach(function(n){b.addEventListener(n,function(e){e.stopPropagation()},{passive:true})});
+function onFs(){icon();setTimeout(function(){try{window.dispatchEvent(new Event('resize'))}catch(e){}},80)}
+d.addEventListener('fullscreenchange',onFs);d.addEventListener('webkitfullscreenchange',onFs);
+var idleT;function wake(){b.classList.remove('vgfs-idle');clearTimeout(idleT);idleT=setTimeout(function(){b.classList.add('vgfs-idle')},3500)}
+['mousemove','pointerdown','touchstart','keydown'].forEach(function(n){window.addEventListener(n,wake,{passive:true,capture:true})});
+function typing(t){return t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))}
+if(useKey)window.addEventListener('keydown',function(e){if((e.key==='f'||e.key==='F')&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!typing(e.target)){toggle(false)}},true);
+if(usePad&&navigator.getGamepads){var prev={},polling=false;function poll(){var pads=navigator.getGamepads()||[],any=false;for(var i=0;i<pads.length;i++){var g=pads[i];if(!g)continue;any=true;var v=g.buttons[8]&&g.buttons[8].pressed;if(v&&!prev[i])toggle(true);prev[i]=v}if(any)requestAnimationFrame(poll);else polling=false}
+window.addEventListener('gamepadconnected',function(){if(!polling){polling=true;requestAnimationFrame(poll)}})}
+function place(){var vv=window.visualViewport;if(!vv){if(off)b.style[pos.charAt(1)==='l'?'left':'right']=(8+off)+'px';return}var wide=window.innerWidth-vv.width>2||window.innerHeight-vv.height>2;if(!wide){b.style.left=b.style.top=b.style.right=b.style.bottom='';if(off)b.style[pos.charAt(1)==='l'?'left':'right']='calc(max(8px, env(safe-area-inset-'+(pos.charAt(1)==='l'?'left':'right')+')) + '+off+'px)';return}var L=pos.charAt(1)==='l',T=pos.charAt(0)==='t';b.style.right=b.style.bottom='auto';b.style.left=(vv.offsetLeft+(L?8+off:vv.width-46-off))+'px';b.style.top=(vv.offsetTop+(T?8:vv.height-46))+'px'}
+if(window.visualViewport){visualViewport.addEventListener('resize',place);visualViewport.addEventListener('scroll',place)}window.addEventListener('resize',place);
+function mount(){if(!b.isConnected&&d.body){d.body.appendChild(b);icon();wake();place()}}
+if(d.body)mount();else d.addEventListener('DOMContentLoaded',mount);setInterval(mount,2000);
+})();</script>
+<!-- vgfs:end -->
+
 </body>
 </html>
