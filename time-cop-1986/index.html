@@ -157,10 +157,10 @@ function sched() {
   AU.intensity = AU.want; AU.tempo = AU.want === 2 ? 148 : AU.want === 1 ? 124 : 96;
   while (AU.next < AC.currentTime + 0.14) { musicStep(AU.step, AU.next); AU.step++; AU.steps++; AU.next += 60 / AU.tempo / 4; }
 }
-function setMusic(level, wave) { AU.want = level; if (wave) AU.wave = wave; }
+function setMusic(level, wave) { if (G.demo) return; AU.want = level; if (wave) AU.wave = wave; }
 const SFXN = (n) => { AU.sfx++; };
 function sfx(k, a) {
-  if (!AC || AC.state !== 'running' || SET.mute) return; const t = AC.currentTime + 0.001; AU.sfx++;
+  if (!AC || AC.state !== 'running' || SET.mute || G.demo) return; const t = AC.currentTime + 0.001; AU.sfx++;
   if (k === 'laser') { if (t - AU.lastLaser < 0.05) return; AU.lastLaser = t; const hi = a === 1; tone('square', hi ? 1100 : 880, t, 0.09, 0.07, sfxBus, { to: hi ? 1700 : 1320, lp: 5000 }); }
   else if (k === 'hit') { tone('square', 300, t, 0.05, 0.06, sfxBus, { to: 160 }); }
   else if (k === 'boom') { if (t - AU.lastBoom < 0.03) return; AU.lastBoom = t; noise(t, 0.3, 0.38, sfxBus, { type: 'lowpass', f: 2600, fTo: 120 }); tone('sine', 190, t, 0.3, 0.6, sfxBus, { to: 38 }); tone('sawtooth', 130, t, 0.22, 0.18, sfxBus, { to: 45, lp: 900 }); }
@@ -245,43 +245,49 @@ function buildSprites() {
 const mkPad = () => ({ on: false, b: {}, prev: {}, hit: {}, rep: {}, x: 0, y: 0, rt: 0, ref: null, id: '' });
 const IN = {
   keys: {}, pressed: {}, taps: [], touch: false, lastTouchAt: 0, last: 'kb',
-  ptrs: new Map(), dragId: null, dx: 0, dy: 0, bombId: null, bombHit: false, pauseHit: false, bombHeldAt: 0,
-  mouse: { x: 0, y: 0, moved: 0 }, pads: [mkPad(), mkPad()], typed: [],
+  ptrs: new Map(), dragIds: [null, null], dx: [0, 0], dy: [0, 0], bombId: null, bombHit: false, bombId2: null, bombHit2: false, pauseHit: false, bombHeldAt: 0,
+  mouse: { x: 0, y: 0, moved: 0, left: false, right: false }, pads: [mkPad(), mkPad()], typed: [],
 };
 const PADMAP = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, Back: 8, Start: 9, LS: 10, RS: 11, Up: 12, Down: 13, Left: 14, Right: 15 };
 function toLogical(e) { return { x: e.clientX * DPR / K, y: e.clientY * DPR / K }; }
 function touchButtons() {
-  const f = pf(); return { bomb: { x: f.r - 62, y: f.b - 70, r: 58 }, pause: { x: f.r - 22, y: f.t + 116, r: 30 } };
+  const f = pf(); return { bomb: { x: f.r - 62, y: f.b - 70, r: 58 }, bomb2: { x: f.l + 62, y: f.b - 70, r: 58 }, pause: { x: f.r - 22, y: f.t + 116, r: 30 } };
 }
 function inputInit() {
   addEventListener('keydown', e => {
     const c = e.code; if (!IN.keys[c]) IN.pressed[c] = true; IN.keys[c] = true; IN.last = 'kb'; IN.touch = false;
     if (e.key && e.key.length === 1) IN.typed.push(e.key); if (c === 'Backspace') IN.typed.push('\b');
     if (/^(Arrow|Space|Tab|Backspace|Enter)/.test(c)) e.preventDefault();
+    if (c === 'KeyF' && G.scene !== 'initials') toggleFullscreen();
     audioInit(); onFirstGesture();
   }, { passive: false });
   addEventListener('keyup', e => { IN.keys[e.code] = false; });
-  addEventListener('blur', () => { IN.keys = {}; IN.ptrs.clear(); IN.dragId = null; IN.bombId = null; });
+  addEventListener('blur', () => { IN.keys = {}; IN.ptrs.clear(); IN.dragIds = [null, null]; IN.bombId = null; IN.bombId2 = null; IN.mouse.left = false; IN.mouse.right = false; });
   cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('pointerdown', e => {
     e.preventDefault(); audioInit(); onFirstGesture(); try { cv.setPointerCapture(e.pointerId); } catch (er) {}
     const p = toLogical(e), touch = e.pointerType === 'touch' || e.pointerType === 'pen';
     if (touch) { IN.touch = true; IN.last = 'touch'; IN.lastTouchAt = performance.now(); }
-    else if (performance.now() - IN.lastTouchAt < 700) return; else { IN.last = 'mouse'; IN.mouse.x = p.x; IN.mouse.y = p.y; }
+    else if (performance.now() - IN.lastTouchAt < 700) return; else { IN.last = 'mouse'; IN.touch = false; IN.mouse.x = p.x; IN.mouse.y = p.y; }
     IN.ptrs.set(e.pointerId, { x: p.x, y: p.y, touch });
     if (G.scene === 'play' && touch) {
       const tb = touchButtons();
       if (dist(p.x, p.y, tb.bomb.x, tb.bomb.y) < tb.bomb.r + 14) { IN.bombHit = true; IN.bombId = e.pointerId; return; }
+      if (G.players.length > 1 && dist(p.x, p.y, tb.bomb2.x, tb.bomb2.y) < tb.bomb2.r + 14) { IN.bombHit2 = true; IN.bombId2 = e.pointerId; return; }
       if (dist(p.x, p.y, tb.pause.x, tb.pause.y) < tb.pause.r + 12) { IN.pauseHit = true; return; }
-      if (IN.dragId === null) IN.dragId = e.pointerId;
+      const pi = (G.players.length > 1 && p.x >= W / 2) ? 1 : 0;   // shared touch: left half = P1, right half = P2
+      if (IN.dragIds[pi] === null) IN.dragIds[pi] = e.pointerId;
+    } else if (G.scene === 'play' && !touch) {
+      if (e.button === 0) IN.mouse.left = true;
+      else if (e.button === 2) { IN.mouse.right = true; IN.bombHit = true; }
     } else IN.taps.push({ x: p.x, y: p.y, touch });
   }, { passive: false });
   cv.addEventListener('pointermove', e => {
     const p = toLogical(e), pt = IN.ptrs.get(e.pointerId), touch = e.pointerType === 'touch' || e.pointerType === 'pen';
-    if (!touch && performance.now() - IN.lastTouchAt > 700) { IN.mouse.x = p.x; IN.mouse.y = p.y; IN.mouse.moved = performance.now(); }
-    if (pt) { if (e.pointerId === IN.dragId) { IN.dx += p.x - pt.x; IN.dy += p.y - pt.y; } pt.x = p.x; pt.y = p.y; }
+    if (!touch && performance.now() - IN.lastTouchAt > 700) { IN.mouse.x = p.x; IN.mouse.y = p.y; IN.mouse.moved = performance.now(); IN.last = 'mouse'; }
+    if (pt) { for (let i = 0; i < 2; i++) if (e.pointerId === IN.dragIds[i]) { IN.dx[i] += p.x - pt.x; IN.dy[i] += p.y - pt.y; } pt.x = p.x; pt.y = p.y; }
   });
-  const up = e => { IN.ptrs.delete(e.pointerId); if (e.pointerId === IN.dragId) IN.dragId = null; if (e.pointerId === IN.bombId) IN.bombId = null; };
+  const up = e => { IN.ptrs.delete(e.pointerId); for (let i = 0; i < 2; i++) if (e.pointerId === IN.dragIds[i]) IN.dragIds[i] = null; if (e.pointerId === IN.bombId) IN.bombId = null; if (e.pointerId === IN.bombId2) IN.bombId2 = null; if (e.pointerType === 'mouse') { if (e.button === 0) IN.mouse.left = false; if (e.button === 2) IN.mouse.right = false; } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   addEventListener('gamepadconnected', () => {});          // Safari exposes pads only once a listener exists
   document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
@@ -338,26 +344,30 @@ function ctrlFor(idx) {
     if (IN.touch) { c.fire = true; c.bomb = c.bomb || IN.bombHit; c.pause = c.pause || IN.pauseHit; c.src = 'touch'; }
   } else {
     const p = IN.pads[1]; if (p.on) { c.mx = p.x; c.my = p.y; c.fire = !!(p.b.A || p.rt > 0.3); c.bomb = !!(p.hit.X || p.hit.B || p.hit.LB || p.hit.RB); c.pause = !!p.hit.Start; c.src = 'pad'; }
+    if (IN.touch && G.players.length > 1) { c.fire = true; c.bomb = c.bomb || IN.bombHit2; c.src = 'touch'; }   // shared touch: P2 auto-fires like P1
   }
   return c;
 }
-function inputEndFrame() { IN.pressed = {}; IN.taps = []; IN.typed = []; IN.dx = 0; IN.dy = 0; IN.bombHit = false; IN.pauseHit = false; }
+function inputEndFrame() { IN.pressed = {}; IN.taps = []; IN.typed = []; IN.dx = [0, 0]; IN.dy = [0, 0]; IN.bombHit = false; IN.bombHit2 = false; IN.pauseHit = false; }
 // ===== game: state, waves, enemies, bosses, AI wingman + rival, collisions =====
 const G = {
-  scene: 'tapstart', sceneT: 0, t: 0, speed: 1, god: false, auto: false, stars: [], shake: 0, flash: 0, freeze: 0,
+  scene: 'tapstart', sceneT: 0, t: 0, speed: 1, god: false, auto: false, demo: false, stars: [], shake: 0, flash: 0, freeze: 0,
   mode: 'normal', wave: 1, players: [], enemies: [], pb: [], eb: [], pu: [], parts: [], fl: [], hz: [], boss: null, friend: null, rivals: [],
   score: 0, rivalScore: 0, kills: 0, rivalKills: 0, combo: { n: 0, t: 0, mult: 1 }, ph: 'fight', phT: 0, banner: null, warn: 0, fx: 0, fy: 0, nextLife: 15000,
   continued: false, won: false, rivalSpawned: 0, friendKills: 0, endT: 0, lastRun: null, newHi: -1, msg: null, dropMul: 1,
 };
 const MI = () => MODE_INFO[G.mode];
 const MESSAGES = ['INSERT FLOPPY DISK 2', 'DAD WAS RIGHT: COMPUTERS ARE THE FUTURE', 'BASIC PROGRAM COMPILED BY SHEER WILLPOWER', 'TYPING CLASS BONUS',
-  'TIME PARADOX DETECTED: MALL ARCADE CLOSED', 'PRESS PLAY ON TAPE, THEN WAIT FOREVER', 'MODEM HANDSHAKE SOUNDS LIKE A ROBOT SNEEZE', 'CARTRIDGE BLOWN ON THREE TIMES FOR LUCK'];
+  'TIME PARADOX DETECTED: MALL ARCADE CLOSED', 'PRESS PLAY ON TAPE, THEN WAIT FOREVER', 'MODEM HANDSHAKE SOUNDS LIKE A ROBOT SNEEZE', 'CARTRIDGE BLOWN ON THREE TIMES FOR LUCK',
+  'THE CAPE FEAR RIVER FLOWS BACKWARDS TODAY', 'PARKING AT THE MALL: STILL FREE', 'THE USS NORTH CAROLINA IS NOT A SPACESHIP. PROBABLY.'];
+const PLACES = ['RIVERFRONT', 'CAPE FEAR', 'INDEPENDENCE MALL', 'USS NORTH CAROLINA', 'DOWNTOWN WILMINGTON', 'WRIGHTSVILLE BEACH', 'AIRLIE GARDENS', 'CAROLINA BEACH', 'FRONT STREET', 'THE COTTON EXCHANGE', 'GREENFIELD LAKE', 'FORT FISHER', 'KURE BEACH', 'SOUTHPORT', 'THE RIVERWALK', 'ORTON PLANTATION', 'BALD HEAD ISLAND', 'OAK ISLAND', 'MONKEY JUNCTION', 'THE CORRUPTED ARCADE CABINET'];
+const placeFor = w => PLACES[(w - 1) % PLACES.length];
 
 function seedStars() {
   G.stars = []; const n = 170;
   for (let i = 0; i < n; i++) G.stars.push({ x: Math.random(), y: Math.random() * 0.62, z: Math.random(), c: choose(['#ffffff', COL.cy, COL.pk, COL.ye]) });
 }
-function setScene(s) { G.scene = s; G.sceneT = 0; _overItems = null; _endItems = null; _pauseItems = null; if (typeof UI !== 'undefined') UI.focus = 0; }
+function setScene(s) { G.scene = s; G.sceneT = 0; _overItems = null; _endItems = null; _pauseItems = null; if (typeof UI !== 'undefined') UI.focus = 0; if (s === 'title' && !G.demo) startDemo(); }
 
 // ---------- players ----------
 function playerZone() { const f = pf(); return { l: f.l, r: f.r, t: Math.max(H * 0.60, f.t + 330), b: f.b - 34 }; }
@@ -366,9 +376,11 @@ function makePlayer(i) {
   return { i, x: i === 0 ? W / 2 - (G.players.length ? 70 : 0) : W / 2 + 70, y: z.b, lives: m.lives, bombs: m.bombs, alive: true, out: false, inv: 2.2, resp: 0, dbl: 0, turbo: 0, cd: 0, kills: 0, bombCd: 0, ai: null, f: 0 };
 }
 function startRun(modeName) {
+  G.demo = false; G.auto = false;   // a real run always ends the attract demo
   G.mode = modeName || SET.mode; G.wave = G.mode === 'endless' ? FINAL_WAVE + 1 : 1; G.continued = G.mode === 'endless';
   G.players = [makePlayer(0)];
-  if (SET.players === 2 && IN.pads[1].on) { G.players.push(makePlayer(1)); }
+  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  if (SET.players === 2 && (IN.pads[1].on || coarse)) { G.players.push(makePlayer(1)); }
   if (G.mode === 'endless') for (const p of G.players) p.dbl = 9999;     // endless picks up where the finale left off: veteran ship
   G.enemies = []; G.pb = []; G.eb = []; G.pu = []; G.parts = []; G.fl = []; G.hz = []; G.boss = null; G.rivals = []; G.won = false; G.endT = 0;
   G.score = 0; G.rivalScore = 0; G.friendKills = 0; G.kills = 0; G.rivalKills = 0; G.combo = { n: 0, t: 0, mult: 1 }; G.nextLife = 15000; G.rivalSpawned = 0;
@@ -376,6 +388,18 @@ function startRun(modeName) {
   setScene('play'); beginWave();
 }
 function makeFriend() { const z = playerZone(); return { x: W / 2 + 120, y: z.b, stun: 0, cd: 0, f: 0, off: 110, side: 1, name: 'PIXEL' }; }
+// ===== attract / demo mode: the title screen plays itself behind the menu =====
+function startDemo() {
+  const sp = SET.players; SET.players = 1;   // demo is always single-player
+  startRun('normal');   // clears G.demo / G.auto first
+  SET.players = sp;
+  G.demo = true; G.auto = true;
+  G.scene = 'title'; G.sceneT = 0; if (typeof UI !== 'undefined') UI.focus = 0;   // direct set: setScene('title') would re-enter here
+}
+function demoTick(dt) {
+  if (G.ph === 'dead' || G.ph === 'ending') { startDemo(); return; }   // never let the demo reach game-over / ending / a saved score
+  updatePlay(dt);
+}
 function addPlayer2() {
   if (G.players.length >= 2 || G.scene !== 'play') return; const p = makePlayer(1); p.inv = 2.5; G.players.push(p);
   G.fl.push({ text: 'PLAYER 2 JOINS', x: W / 2, y: H * 0.55, vy: -20, life: 1.6, ml: 1.6, col: COL.pk, size: 24 }); sfx('life');
@@ -391,8 +415,11 @@ function beginWave() {
   if (w % 5 === 0) { spawnBoss(); G.ph = 'warn'; G.warn = 3.0; setMusic(2, w); sfx('warn'); G.shake = 0.3; }
   else {
     G.ph = 'fight'; const f = pf(), cw = f.r - f.l;
-    const rows = clamp(2 + Math.floor(w / 2), 3, 5), maxC = clamp(Math.floor((cw - 40) / 84), 6, 11);
-    const cols = clamp(6 + Math.floor(w * 0.5), 7, maxC), gap = Math.min(88, (cw - 100) / (cols - 1)), left = W / 2 - gap * (cols - 1) / 2;
+    const maxC = clamp(Math.floor((cw - 40) / 84), 6, 11);
+    let rows, cols;
+    if (w === 1) { rows = 2; cols = 6; } else if (w === 2 || w === 3) { rows = 3; cols = Math.min(7, maxC); }
+    else { rows = clamp(2 + Math.floor(w / 2), 3, 5); cols = clamp(6 + Math.floor(w * 0.5), 7, maxC); }
+    const gap = Math.min(88, (cw - 100) / (cols - 1)), left = W / 2 - gap * (cols - 1) / 2;
     const hpb = Math.max(0, Math.floor((w - 20) / 6));
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const roll = (r + c + w) % 4; let type;
@@ -401,7 +428,7 @@ function beginWave() {
     }
     if (SET.rivals) spawnRival();
   }
-  G.banner = { text: 'WAVE ' + w, sub: w % 5 === 0 ? 'BOSS: CORRUPTED ARCADE CABINET' : choose(MESSAGES), t: 2.4, ml: 2.4, col: COL.cy };
+  G.banner = { text: 'WAVE ' + w, sub: w % 5 === 0 ? 'BOSS: CORRUPTED ARCADE CABINET' : placeFor(w), t: 2.4, ml: 2.4, col: COL.cy };
 }
 const ENEMY = {
   floppy:   { hp: 1, score: 100, r: 24, fire: [6, 12] },
@@ -501,16 +528,23 @@ function updatePlayers(dt) {
       bomb = pl.danger > 5200 && p.bombs > 0 && p.bombCd <= 0;
     } else {
       c = ctrlFor(p.i); mx = c.mx; my = c.my; fire = c.fire; bomb = c.bomb;
-      if (p.i === 0 && IN.touch && (IN.dx || IN.dy)) { p.x += IN.dx * 1.15; p.y += IN.dy * 1.15; IN.dx = 0; IN.dy = 0; }   // consumed once per frame, even if the frame is split into sub-steps
+      if (IN.touch && (IN.dx[p.i] || IN.dy[p.i])) { p.x += IN.dx[p.i] * 1.15; p.y += IN.dy[p.i] * 1.15; IN.dx[p.i] = 0; IN.dy[p.i] = 0; }   // consumed once per frame, even if the frame is split into sub-steps
+      if (p.i === 0 && IN.last === 'mouse' && !IN.touch) {   // mouse flight: steer toward the cursor; keyboard still wins on its axis
+        const mmx = clamp((IN.mouse.x - p.x) / 48, -1, 1), mmy = clamp((IN.mouse.y - p.y) / 48, -1, 1);
+        if (Math.abs(mmx) > Math.abs(mx)) mx = mmx;
+        if (Math.abs(mmy) > Math.abs(my)) my = mmy;
+        if (IN.mouse.left) fire = true;
+        if (IN.bombHit) bomb = true;
+      }
       if (c.pause) { UI.pause(); }
     }
     const sp = (p.turbo > 0 ? 470 : 350); p.x += mx * sp * dt; p.y += my * sp * 0.8 * dt; p.x = clamp(p.x, z.l, z.r); p.y = clamp(p.y, z.t, z.b);
     if (fire && G.ph !== 'bossdie' && p.cd <= 0) { firePlayer(p); p.cd = p.turbo > 0 ? 0.13 : 0.19; }
     if (bomb && p.bombs > 0 && p.bombCd <= 0 && G.ph !== 'bossdie') { p.bombs--; p.bombCd = 0.6; doBomb(p); }
   }
-  // drop-in player 2 on a second controller
+  // drop-in player 2 on a second controller (never during the attract demo)
   const p2 = IN.pads[1];
-  if (G.players.length < 2 && p2.on && (p2.hit.A || p2.hit.Start || p2.hit.X)) addPlayer2();
+  if (!G.demo && G.players.length < 2 && p2.on && (p2.hit.A || p2.hit.Start || p2.hit.X)) addPlayer2();
 }
 function firePlayer(p) {
   const src = p.i ? 'p2' : 'p1', y = p.y - 26;
@@ -880,9 +914,13 @@ function drawTouchUI() {
   cx.globalAlpha = 0.55; cx.lineWidth = 3;
   cx.fillStyle = 'rgba(255,230,109,0.16)'; cx.strokeStyle = COL.ye; cx.beginPath(); cx.arc(tb.bomb.x, tb.bomb.y, tb.bomb.r, 0, TAU); cx.fill(); cx.stroke();
   const p = G.players[0]; T('BOMB', tb.bomb.x, tb.bomb.y - 8, 20, COL.ye, 'center'); T('x' + (p ? p.bombs : 0), tb.bomb.x, tb.bomb.y + 16, 16, '#fff', 'center');
+  if (G.players.length > 1) {
+    cx.fillStyle = 'rgba(255,61,242,0.16)'; cx.strokeStyle = COL.pk; cx.beginPath(); cx.arc(tb.bomb2.x, tb.bomb2.y, tb.bomb2.r, 0, TAU); cx.fill(); cx.stroke();
+    const p2 = G.players[1]; T('BOMB', tb.bomb2.x, tb.bomb2.y - 8, 20, COL.pk, 'center'); T('x' + (p2 ? p2.bombs : 0), tb.bomb2.x, tb.bomb2.y + 16, 16, '#fff', 'center');
+  }
   cx.fillStyle = 'rgba(53,248,255,0.12)'; cx.strokeStyle = COL.cy; cx.beginPath(); cx.arc(tb.pause.x, tb.pause.y, tb.pause.r, 0, TAU); cx.fill(); cx.stroke();
   cx.fillStyle = COL.cy; cx.fillRect(tb.pause.x - 8, tb.pause.y - 10, 5, 20); cx.fillRect(tb.pause.x + 3, tb.pause.y - 10, 5, 20); cx.globalAlpha = 1;
-  if (G.sceneT < 9) { cx.globalAlpha = clamp(1.4 - G.sceneT / 9, 0, 1); T('DRAG ANYWHERE TO MOVE  -  AUTO-FIRE ON', W / 2, H - Math.max(SAFE.b, 0) - 36, 17, '#fff', 'center', COL.cy); cx.globalAlpha = 1; }
+  if (G.sceneT < 9) { cx.globalAlpha = clamp(1.4 - G.sceneT / 9, 0, 1); T(G.players.length > 1 ? 'P1 DRAG LEFT - P2 DRAG RIGHT - AUTO-FIRE ON' : 'DRAG ANYWHERE TO MOVE  -  AUTO-FIRE ON', W / 2, H - Math.max(SAFE.b, 0) - 36, 17, '#fff', 'center', COL.cy); cx.globalAlpha = 1; }
 }
 function drawBanner() {
   const b = G.banner; if (!b || G.ph === 'warn') return; const k = b.t / b.ml, a = clamp(Math.min(k * 3, (1 - k) * 6 + 0.01, 1), 0, 1), s = 1 + (1 - clamp((1 - k) * 5, 0, 1)) * 0.5;
@@ -910,6 +948,14 @@ function renderPlay() {
   for (const p of G.players) if (!p.alive && p.out) { T('P' + (p.i + 1) + ' OUT', p.x || W / 2, H - 70, 18, COL.red, 'center'); }
   if (G.ph === 'dead') { cx.fillStyle = 'rgba(0,0,0,' + clamp(G.phT * 0.4, 0, 0.7) + ')'; cx.fillRect(0, 0, W, H); }
   if (G.flash > 0) { cx.fillStyle = 'rgba(255,255,255,' + clamp(G.flash, 0, 0.9) + ')'; cx.fillRect(0, 0, W, H); }
+}
+// ===== fullscreen: optional, best-effort (Safari uses the webkit prefix) =====
+function isFullscreen() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function toggleFullscreen() {
+  try {
+    if (isFullscreen()) { if (document.exitFullscreen) document.exitFullscreen(); else if (document.webkitExitFullscreen) document.webkitExitFullscreen(); }
+    else { const el = document.documentElement; if (el.requestFullscreen) el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); }
+  } catch (e) {}
 }
 // ===== UI: C64 boot, title/menu, how-to, scores, initials, pause, game over, ending =====
 const UI = { focus: 0, hit: [], init: ['A', 'A', 'A'], pos: 0, tab: 'normal', hi: -1, items: [], bootT: 0, loadBeepT: 0, from: 'title' };
@@ -944,27 +990,31 @@ function titleItems() {
   return [
     { t: () => 'START GAME', a: () => { audioInit(); startRun(); } },
     { t: () => 'MODE   ' + MODE_INFO[SET.mode].label, opt: 1, a: d => { SET.mode = cyc(MODES, SET.mode, d); saveSet(); } },
-    { t: () => 'PLAYERS   ' + (SET.players === 2 ? '2  (2 CONTROLLERS)' : '1'), opt: 1, a: d => { SET.players = SET.players === 2 ? 1 : 2; SET.playersChosen = true; saveSet(); } },
+    { t: () => 'PLAYERS   ' + (SET.players === 2 ? '2  (PAD 2 OR SHARED TOUCH)' : '1'), opt: 1, a: d => { SET.players = SET.players === 2 ? 1 : 2; SET.playersChosen = true; saveSet(); } },
     { t: () => 'AI WINGMAN   ' + (SET.friend ? 'ON' : 'OFF'), opt: 1, a: d => { SET.friend = !SET.friend; saveSet(); } },
     { t: () => 'AI RIVAL COP   ' + (SET.rivals ? 'ON' : 'OFF'), opt: 1, a: d => { SET.rivals = !SET.rivals; saveSet(); } },
     { t: () => 'HIGH SCORES', a: () => { UI.tab = SET.mode; UI.hi = -1; UI.from = 'title'; setScene('scores'); } },
     { t: () => 'HOW TO PLAY', a: () => { UI.from = 'title'; setScene('howto'); } },
     { t: () => 'SOUND   ' + (SET.mute ? 'OFF' : 'ON'), opt: 1, a: d => { setMute(!SET.mute); } },
+    { t: () => 'FULL SCREEN   ' + (isFullscreen() ? 'ON' : 'OFF'), opt: 1, a: () => toggleFullscreen() },
   ];
 }
 let _titleItems = null; const tItems = () => _titleItems || (_titleItems = titleItems());
 function updateTitle(dt) {
-  G.t += dt; G.sceneT += dt; tItems();
+  if (G.demo) demoTick(dt);   // attract mode runs behind the menu; updatePlay advances G.t / G.sceneT itself
+  else { G.t += dt; G.sceneT += dt; }
+  tItems();
   if (IN.pads[1].on && !SET.playersChosen && SET.players !== 2) { SET.players = 2; saveSet(); }
   menuUpdate(_titleItems);
 }
 function renderTitle() {
-  drawBackdrop(G.t, G.t * 0.6);
+  if (G.demo) { drawBackdrop(G.t, G.t); drawWorld(); cx.fillStyle = 'rgba(5,4,13,0.55)'; cx.fillRect(0, 0, W, H); }
+  else drawBackdrop(G.t, G.t * 0.6);
   const f = pf(), cxm = W / 2, t = G.t;
   cx.save(); cx.translate(cxm, f.t + 78); const sc = 1 + Math.sin(t * 2) * 0.012; cx.scale(sc, sc);
   TS('TIME COP', 0, 0, 96, COL.ye, COL.pk); TS('1986', 0, 68, 60, COL.cy, '#122dff'); cx.restore();
-  T('A COMMODORE KID OPENED THE WRONG PORTAL', cxm, f.t + 184, 19, COL.gr, 'center', COL.gr);
-  T('NEON TIME CRUISER READY', cxm, f.t + 210, 17, COL.or, 'center');
+  T('A COMMODORE KID OPENED THE WRONG PORTAL AT INDEPENDENCE MALL', cxm, f.t + 184, 19, COL.gr, 'center', COL.gr);
+  T(MESSAGES[Math.floor(G.t / 4) % MESSAGES.length], cxm, f.t + 210, 17, COL.or, 'center');
   const y0 = f.t + 254, rh = 37;
   // sprite parade either side of the menu
   const lx = Math.max(f.l + 70, cxm - MENU_W / 2 - 110), rx = Math.min(f.r - 70, cxm + MENU_W / 2 + 110);
@@ -974,15 +1024,16 @@ function renderTitle() {
   ['floppy', 'cassette', 'crt', 'wraith'].forEach((e, i) => { if (i < 3 || true) spr(e + (Math.floor(t * 3 + i) & 1), rx + (i % 2 ? 30 : -30), y0 + 40 + i * 62 + Math.sin(t * 2 + i) * 6, 1.0); });
   if (SET.rivals) { spr('rv' + (Math.floor(t * 12) & 1), rx, y0 + 40 + 4 * 62 + bob, 1.0); T('NULL-COP', rx + 40, y0 + 40 + 4 * 62, 12, COL.red, 'left'); }
   menuDraw(tItems(), cxm, y0, rh, MENU_W);
-  T(MODE_INFO[SET.mode].desc, cxm, y0 + 8 * rh + 8, 13, COL.ye, 'center');
-  const best = topScore(); T('HIGH SCORE ' + pad6(best), cxm, y0 + 8 * rh + 30, 15, COL.cy, 'center');
+  T(MODE_INFO[SET.mode].desc, cxm, y0 + tItems().length * rh + 8, 13, COL.ye, 'center');
+  const best = topScore(); T('HIGH SCORE ' + pad6(best), cxm, y0 + tItems().length * rh + 30, 15, COL.cy, 'center');
   T(IN.touch ? 'TAP A ROW' : 'ARROWS + ENTER   |   XBOX: STICK + A   |   IPAD: TAP', cxm, H - Math.max(SAFE.b, 0) - 22, 12, '#9aa', 'center');
   const np = IN.pads.filter(p => p.on).length; if (np) T('CONTROLLERS: ' + np + (np > 1 ? '  (CO-OP READY)' : ''), f.r, f.t + 8, 13, COL.gr, 'right');
 }
 // ---- how to play
 const HOWTO = [
   ['MOVE', 'ARROWS / WASD  -  STICK / D-PAD  -  DRAG ON IPAD'], ['FIRE', 'SPACE  -  A OR RT  -  AUTO-FIRE ON IPAD'], ['BOMB', 'B / SHIFT  -  X OR B  -  BOMB BUTTON ON IPAD'],
-  ['PAUSE', 'P / ESC  -  START'], ['2 PLAYERS', 'PLUG IN A 2ND XBOX PAD. PLAYER 2 JOINS WITH A.'], ['', ''],
+  ['MOUSE', 'MOVE TO STEER - HOLD CLICK TO FIRE - RIGHT-CLICK BOMB'],
+  ['PAUSE', 'P / ESC  -  START'], ['FULLSCREEN', 'F'], ['2 PLAYERS', '2ND XBOX PAD, OR SHARE THE IPAD: LEFT = P1, RIGHT = P2.'], ['', ''],
   ['CORRUPTED FLOPPY', 'ZIGZAGS, DROPS SHOTS'], ['CASSETTE DRONE', 'DIVES AT YOUR CRUISER'], ['CRT GHOST', 'TOUGH, AIMS AT YOU'], ['MODEM WRAITH', 'FAST, FIRES A SPREAD'], ['', ''],
   ['BASIC BOOST', 'DOUBLE / TRIPLE SHOT'], ['TURBO FLOPPY', 'FASTER SHIP AND FIRE'], ['SYS 64738', '+1 BOMB: CLEARS THE SCREEN'], ['', ''],
   ['PIXEL (AI WINGMAN)', 'FLIES WITH YOU. CAN BE STUNNED.'], ['NULL-COP (AI RIVAL)', 'STEALS KILLS. SHOOT IT FOR BONUS.'], ['EVERY 5 WAVES', 'CORRUPTED ARCADE CABINET. WAVE 20 IS THE FINAL BOSS.'],
@@ -1041,7 +1092,7 @@ function renderInitials() {
 let _pauseItems = null; const pItems = () => _pauseItems || (_pauseItems = pauseItems());
 function pauseItems() {
   return [{ t: () => 'RESUME', a: () => { setScene('play'); } }, { t: () => 'RESTART', a: () => { startRun(G.mode); } },
-    { t: () => 'SOUND   ' + (SET.mute ? 'OFF' : 'ON'), opt: 1, a: () => setMute(!SET.mute) }, { t: () => 'HOW TO PLAY', a: () => { UI.from = 'pause'; setScene('howto'); } },
+    { t: () => 'SOUND   ' + (SET.mute ? 'OFF' : 'ON'), opt: 1, a: () => setMute(!SET.mute) }, { t: () => 'FULL SCREEN   ' + (isFullscreen() ? 'ON' : 'OFF'), opt: 1, a: () => toggleFullscreen() }, { t: () => 'HOW TO PLAY', a: () => { UI.from = 'pause'; setScene('howto'); } },
     { t: () => 'QUIT TO TITLE', a: () => { bumpLegacy(G.score); setMusic(0); setScene('title'); } }];
 }
 function updatePause(dt) {
@@ -1053,7 +1104,7 @@ function updatePause(dt) {
 function renderPause() {
   renderPlay(); cx.fillStyle = 'rgba(0,0,0,0.62)'; cx.fillRect(0, 0, W, H);
   TS('PAUSED', W / 2, H * 0.24, 66, COL.ye, COL.cy); menuDraw(pItems(), W / 2, H * 0.4, 46, 400);
-  T('P OR START TO RESUME   -   R TO REBOOT TIMELINE', W / 2, H * 0.4 + 5 * 46 + 12, 14, COL.pk, 'center');
+  T('P OR START TO RESUME   -   R TO REBOOT TIMELINE', W / 2, H * 0.4 + pItems().length * 46 + 12, 14, COL.pk, 'center');
 }
 // ---- game over
 let _overItems = null;
@@ -1079,7 +1130,7 @@ function renderOver() {
 }
 // ---- ending
 let _endItems = null;
-const CREDITS = ['THE CORRUPTED ARCADE CABINET POWERS DOWN.', 'THE TEMPORAL RIFT SEALS WITH A SOFT BEEP.', '', 'THE MALL ARCADE REOPENS. IT IS 1986 AGAIN.', 'DAD WAS RIGHT: COMPUTERS ARE THE FUTURE.', '', 'A COMMODORE KID GOES HOME WITH A HIGH SCORE.', 'AND A VERY STRANGE STORY.'];
+const CREDITS = ['THE CORRUPTED ARCADE CABINET POWERS DOWN.', 'THE TEMPORAL RIFT SEALS WITH A SOFT BEEP.', '', 'THE INDEPENDENCE MALL ARCADE REOPENS. IT IS 1986 AGAIN.', 'DAD WAS RIGHT: COMPUTERS ARE THE FUTURE.', '', 'A COMMODORE KID GOES HOME WITH A HIGH SCORE.', 'AND A VERY STRANGE STORY.'];
 function updateEnding(dt) {
   G.t += dt; G.sceneT += dt; if (G.sceneT < 0.1) _endItems = null;
   if (!_endItems) {
@@ -1190,7 +1241,7 @@ window.__TC = {
   view() { return { W, H, K, DPR, cw: cv.width, ch: cv.height, safe: SAFE, pf: pf(), css: [cv.style.width, cv.style.height] }; },
   info() { return { scene: G.scene, mode: G.mode, wave: G.wave, ph: G.ph, score: Math.floor(G.score), rivalScore: Math.floor(G.rivalScore), enemies: G.enemies.length, eb: G.eb.length, pb: G.pb.length, boss: G.boss ? { hp: G.boss.hp, max: G.boss.maxHp, phase: G.boss.phase, state: G.boss.state, final: G.boss.final, tier: G.boss.tier } : null,
     players: G.players.map(p => ({ i: p.i, x: Math.round(p.x), y: Math.round(p.y), lives: p.lives, bombs: p.bombs, alive: p.alive, out: p.out, kills: p.kills, dbl: p.dbl, turbo: p.turbo })), friend: G.friend ? { x: Math.round(G.friend.x), y: Math.round(G.friend.y), stun: G.friend.stun } : null,
-    rivals: G.rivals.length, rivalKills: G.rivalKills, kills: G.kills, friendKills: G.friendKills, continued: G.continued, won: G.won, combo: G.combo.mult, particles: G.parts.length, lastRun: G.lastRun }; },
+    rivals: G.rivals.length, rivalKills: G.rivalKills, kills: G.kills, friendKills: G.friendKills, continued: G.continued, won: G.won, demo: G.demo, auto: G.auto, combo: G.combo.mult, particles: G.parts.length, lastRun: G.lastRun }; },
   start(mode, o) { o = o || {}; if (o.friend !== undefined) SET.friend = o.friend; if (o.rivals !== undefined) SET.rivals = o.rivals; if (o.players !== undefined) SET.players = o.players; if (G.scene === 'tapstart') onFirstGesture(); startRun(mode); },
   set(o) { Object.assign(SET, o); saveSet(); }, auto(b) { G.auto = !!b; }, god(b) { G.god = !!b; }, speed(n) { G.speed = n; },
   wave(n) { G.wave = n; beginWave(); }, goScene(s) { setScene(s); },
