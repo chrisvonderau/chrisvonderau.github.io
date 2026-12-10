@@ -971,7 +971,7 @@ function menuUpdate(items) {
   else if (it.opt && NAV.right()) { it.a(1); sfx('blip'); }
   else if (NAV.ok()) { it.a(1); sfx('select'); }
   if (performance.now() - IN.mouse.moved < 60) for (const h of UI.hit) if (inRect(IN.mouse, h)) { UI.focus = h.i; }
-  for (const tp of IN.taps) for (const h of UI.hit) if (inRect(tp, h)) { UI.focus = h.i; const t = items[h.i]; t.a(t.opt && tp.x < h.x + h.w * 0.3 ? -1 : 1); sfx('select'); break; }
+  for (const tp of IN.taps) for (const h of UI.hit) if (inRect(tp, h)) { UI.focus = h.i; const t = items[h.i]; t.a(t.opt && tp.x < h.x + h.w * 0.3 ? -1 : 1, tp.touch); sfx('select'); break; }
   IN.taps = [];
 }
 function menuDraw(items, cxm, y0, rowH, w) {
@@ -986,9 +986,17 @@ function menuDraw(items, cxm, y0, rowH, w) {
   });
 }
 const cyc = (arr, v, d) => arr[(arr.indexOf(v) + d + arr.length * 4) % arr.length];
+function sharedTouchAvailable() {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+}
+function needsPlayerTwo() { return SET.players === 2 && !IN.pads[1].on; }
+function startFromTitle(viaTouch) {
+  if (needsPlayerTwo() && !(viaTouch && sharedTouchAvailable())) return;
+  audioInit(); startRun();
+}
 function titleItems() {
   return [
-    { t: () => 'START GAME', a: () => { audioInit(); startRun(); } },
+    { t: () => needsPlayerTwo() && !sharedTouchAvailable() ? 'CONNECT PLAYER 2' : 'START GAME', a: (_, viaTouch) => startFromTitle(viaTouch) },
     { t: () => 'MODE   ' + MODE_INFO[SET.mode].label, opt: 1, a: d => { SET.mode = cyc(MODES, SET.mode, d); saveSet(); } },
     { t: () => 'PLAYERS   ' + (SET.players === 2 ? '2  (PAD 2 OR SHARED TOUCH)' : '1'), opt: 1, a: d => { SET.players = SET.players === 2 ? 1 : 2; SET.playersChosen = true; saveSet(); } },
     { t: () => 'AI WINGMAN   ' + (SET.friend ? 'ON' : 'OFF'), opt: 1, a: d => { SET.friend = !SET.friend; saveSet(); } },
@@ -1024,7 +1032,8 @@ function renderTitle() {
   ['floppy', 'cassette', 'crt', 'wraith'].forEach((e, i) => { if (i < 3 || true) spr(e + (Math.floor(t * 3 + i) & 1), rx + (i % 2 ? 30 : -30), y0 + 40 + i * 62 + Math.sin(t * 2 + i) * 6, 1.0); });
   if (SET.rivals) { spr('rv' + (Math.floor(t * 12) & 1), rx, y0 + 40 + 4 * 62 + bob, 1.0); T('NULL-COP', rx + 40, y0 + 40 + 4 * 62, 12, COL.red, 'left'); }
   menuDraw(tItems(), cxm, y0, rh, MENU_W);
-  T(MODE_INFO[SET.mode].desc, cxm, y0 + tItems().length * rh + 8, 13, COL.ye, 'center');
+  const readyHint = needsPlayerTwo() ? (sharedTouchAvailable() ? 'CONNECT PLAYER 2 OR TAP START FOR SHARED TOUCH' : 'TURN ON PLAYER 2’S CONTROLLER AND PRESS A TO WAKE IT') : MODE_INFO[SET.mode].desc;
+  T(readyHint, cxm, y0 + tItems().length * rh + 8, 13, COL.ye, 'center');
   const best = topScore(); T('HIGH SCORE ' + pad6(best), cxm, y0 + tItems().length * rh + 30, 15, COL.cy, 'center');
   T(IN.touch ? 'TAP A ROW' : 'ARROWS + ENTER   |   XBOX: STICK + A   |   IPAD: TAP', cxm, H - Math.max(SAFE.b, 0) - 22, 12, '#9aa', 'center');
   const np = IN.pads.filter(p => p.on).length; if (np) T('CONTROLLERS: ' + np + (np > 1 ? '  (CO-OP READY)' : ''), f.r, f.t + 8, 13, COL.gr, 'right');
