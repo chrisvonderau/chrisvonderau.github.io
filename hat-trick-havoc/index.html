@@ -4246,7 +4246,37 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{KB[e.code]=false;});
 addEventListener('blur',()=>{for(const k in KB)KB[k]=false;});
 const anyKey=a=>a.some(k=>KB[k]);
-function padState(i){const gps=navigator.getGamepads?navigator.getGamepads():[];return gps[i]||null;}
+function padState(i){if(PADX.ghost.has(+i))return null;const gps=navigator.getGamepads?navigator.getGamepads():[];return gps[i]||null;}
+/* 4.1.9: some Macs list one Xbox controller twice. The copy mirrors every press, so it used to grab
+   Player 2's slot and lock the second controller out. Spot mirrored copies and ignore them. */
+const PADX={ghost:new Set(),pair:{},prev:{},joinAt:{}};
+function padBits(gp){return gp.buttons.map(b=>b&&(b.pressed||b.value>0.5)?1:0);}
+function padSig(gp){return padBits(gp).join('')+'|'+Array.from(gp.axes).slice(0,4).join(',');}
+function padLive(i){const gps=navigator.getGamepads?navigator.getGamepads():[];return [...gps].map((g,k)=>g&&g.connected!==false&&!PADX.ghost.has(k)?k:-1).filter(k=>k>=0);}
+function ghostTick(){
+  const gps=navigator.getGamepads?navigator.getGamepads():[];
+  for(const g of [...PADX.ghost])if(!gps[g])PADX.ghost.delete(g);
+  const live=[],sig={},edge={},moved={};
+  for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp||gp.connected===false||PADX.ghost.has(i))continue;live.push(i);
+    const bits=padBits(gp),pv=PADX.prev[i]||bits;PADX.prev[i]=bits;
+    edge[i]=bits.some((v,k)=>v&&!pv[k]);moved[i]=Array.from(gp.axes).slice(0,4).some(a=>Math.abs(a)>0.25);sig[i]=padSig(gp);}
+  for(let a=0;a<live.length;a++)for(let b=a+1;b<live.length;b++){
+    const i=live[a],j=live[b],k=i+'-'+j;
+    if(!(edge[i]||edge[j]||moved[i]||moved[j]))continue;
+    const A=gps[i].axes,B=gps[j].axes,same=Math.abs((A[0]||0)-(B[0]||0))<0.02&&Math.abs((A[1]||0)-(B[1]||0))<0.02;
+    if((edge[i]&&edge[j])||(moved[i]&&moved[j]&&same&&edge[i]===edge[j]))PADX.pair[k]=(PADX.pair[k]||0)+1;
+    else if(edge[i]!==edge[j]||moved[i]!==moved[j]||!same)PADX.pair[k]=0;
+    if(PADX.pair[k]>=3){const keep=[i,j].find(x=>PL.some(p=>p.pad===x)||UI.xboxLobby?.pads[0]===x)??i,drop=keep===i?j:i;dropGhostPad(drop,keep);}
+  }
+}
+function dropGhostPad(g,keep){
+  PADX.ghost.add(g);
+  const L=UI.xboxLobby;
+  if(L){const s=L.pads.indexOf(g);if(s>=0){L.pads[s]=null;L.locked[s]=false;}
+    paintXboxLobby();toast('🎮 Found a doubled controller and fixed it. Player 2: press A.');}
+  const m=UI.match?.xboxPads;if(m){const s=m.indexOf(g);if(s>=0)m[s]=null;}
+  for(const p of PL)if(p.pad===g)p.pad=null;
+}
 /* 4.1.1: Y shoot (hold = slap), X pass, A deke/check, B speed burst (turbo, also RB/triggers) */
 const PADMAP={shoot:[3],pass:[2],deke:[0],back:[],turbo:[1,5,7,6],pause:[9,8],goalie:[10],line:[4]}; 
 function padRead(gp){
@@ -4263,7 +4293,7 @@ function bindTwoPads(gps){
   for(const p of PL){
     if(p.pad!=null&&(!gps[p.pad]||gps[p.pad].connected===false))p.pad=null;
   }
-  const free=Array.from(gps).map((gp,i)=>gp&&gp.connected!==false&&!PL.some(p=>p.pad===i)?i:-1).filter(i=>i>=0);
+  const free=Array.from(gps).map((gp,i)=>gp&&gp.connected!==false&&!PADX.ghost.has(i)&&!PL.some(p=>p.pad===i)?i:-1).filter(i=>i>=0);
   for(const p of PL){
     if(p.pad!=null||!free.length)continue;
     p.pad=free.shift();
@@ -4273,7 +4303,7 @@ function bindTwoPads(gps){
 function scanPads(onJoin,preferP2,explicitTwo=false){
   const gps=navigator.getGamepads?navigator.getGamepads():[];
   if(explicitTwo)bindTwoPads(gps);
-  for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp||gp.connected===false)continue;
+  for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp||gp.connected===false||PADX.ghost.has(i))continue;
     const any=padAnyPressed(gp); const was=padPrevAny[i]; padPrevAny[i]=any;
     if(PL[0].pad===i||PL[1].pad===i)continue;
     if(any&&!was){
@@ -10146,11 +10176,12 @@ function syncShowSkipLabel(){
 }
 function menuPadTick(dt){
   const gps=navigator.getGamepads?navigator.getGamepads():[];
-  for(const i of Object.keys(MP.prev))if(!gps[i]){delete MP.prev[i];delete MP.rep[i];}
-  for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp||gp.connected===false)continue;
+  ghostTick();
+  for(const i of Object.keys(MP.prev))if(!gps[i]||PADX.ghost.has(+i)){delete MP.prev[i];delete MP.rep[i];}
+  for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp||gp.connected===false||PADX.ghost.has(i))continue;
     const bt=k=>{const b=gp.buttons[k];return !!(b&&(b.pressed||b.value>0.5));};
-    const ax=gp.axes[0]||0,ay=gp.axes[1]||0;
-    const st={up:bt(12)||ay<-0.6,down:bt(13)||ay>0.6,left:bt(14)||ax<-0.6,right:bt(15)||ax>0.6,ok:bt(0),back:bt(1),start:bt(9),replay:bt(3)};
+    const ax=gp.axes[0]||0,ay=gp.axes[1]||0,h=hatDir(gp),lob=!!UI.xboxLobby;
+    const st={up:bt(12)||ay<-0.55||h.u,down:bt(13)||ay>0.55||h.d,left:bt(14)||ax<-0.55||h.l||(lob&&bt(4)),right:bt(15)||ax>0.55||h.r||(lob&&bt(5)),ok:bt(0),back:bt(1),start:bt(9),replay:bt(3)};
     const pv=MP.prev[i]||((UI.show?.kind==='trophy'||G?.rp?.playing?.ret.kind==='goal')?st:{}); MP.prev[i]=st; MP.rep[i]=MP.rep[i]||{};
     for(const k in st){
       const edge=st[k]&&!pv[k];
@@ -10159,6 +10190,9 @@ function menuPadTick(dt){
     }
   }
 }
+/* 4.1.9: controllers that report a non-standard layout put the d-pad on a hat axis */
+function hatDir(gp){const o={u:0,d:0,l:0,r:0};if(gp.mapping==='standard'||gp.axes.length<10)return o;const v=gp.axes[9];if(!(Math.abs(v)<=1.01))return o;
+  const d=Math.round((v+1)/(2/7))%8;o.u=d===7||d<=1;o.r=d>=1&&d<=3;o.d=d>=3&&d<=5;o.l=d>=5&&d<=7;return o;}
 function padCmd(k,i){
   const assigned=PL.some(p=>p.on&&p.pad===i&&G?.humans.includes(p.id));
   if((UI.show?.kind==='trophy'||G?.rp?.playing?.ret.kind==='goal')&&!assigned)return;
@@ -10197,7 +10231,7 @@ function title(focus){
   if(!G||G.mode!=='attract')startAttract();
   mixAttract(true);
   const S=loadSeason();
-  screen({logo:true,html:`<div class="ver">v4.1.8 · EPIC 3D</div>`,items:[
+  screen({logo:true,html:`<div class="ver">v4.1.9 · EPIC 3D</div>`,items:[
     {l:'🎮 Two Xbox Players',cls:'primary',act:openXboxLobby},
     {l:'⚡ Quick Game',act:()=>startExhibition(UI.exh||defaultExh(),true)},
     {l:'🏆 Season',v:()=>S?(S.phase==='done'?'Results':'Continue'):'New',act:()=>S?seasonHub():newSeasonSetup()},
@@ -10232,7 +10266,7 @@ function xboxControlsCard(){
     <div style="text-align:left;color:#f2f8ff;font-size:13px;line-height:1.35"><b>Xbox controls</b><br>Left stick: skate and aim · Y: shoot<br>X: pass · A: juke/check · B: speed burst<br><small>A also skips replays and the championship ceremony.</small></div>
   </section>`;
 }
-function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];
+function padHint(){const gps=navigator.getGamepads?[...navigator.getGamepads()].filter((g,k)=>g&&!PADX.ghost.has(k)):[];
   if(gps.length)return '🎮 '+gps.length+' controller'+(gps.length>1?'s':'')+' connected. A selects, B goes back.';
   return isTouch?'Plug in or pair a controller any time. Touch controls appear in game.':'Keyboard: arrows or WASD to move, Enter to pick. Xbox controllers work too.';}
 
@@ -10246,7 +10280,7 @@ function startAttract(){
 
 /* ---------- exhibition ---------- */
 function defaultExh(){return {home:SET.lastHome??0,away:SET.lastAway??1,pl:'1',diff:SET.diff,plen:SET.plen};}
-function xboxPadPresent(i){const p=i!=null?padState(i):null;return !!(p&&p.connected!==false);}
+function xboxPadPresent(i){const p=i!=null&&!PADX.ghost.has(+i)?padState(i):null;return !!(p&&p.connected!==false);}
 function xboxReady(a){return a[0]!==a[1]&&a.every(xboxPadPresent);}
 function xboxLobbyReady(L){return xboxReady(L.pads)&&L.locked.every(Boolean);}
 function openXboxLobby(){
@@ -10263,7 +10297,7 @@ function paintXboxLobby(){
     return `<div style="padding:11px;border:2px solid ${locked?'#77f4b7':joined?'#8edbff':'#65829e'};border-radius:10px;min-width:0"><b>${label}</b><br><span style="color:#f4f9ff">${t.em} ${esc(teamFull(t))}</span><br><small style="color:${locked?'#77f4b7':'#c5d9ea'}">${locked?'✓ Ready':joined?'◀ / ▶ Change team · A Ready':'Press A on your controller'}</small></div>`;
   };
   screen({title:'2 Xbox Controllers · Head-to-Head',
-    html:`<div class="tag">Join, choose your teams, and play.</div><div aria-live="polite" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px auto;max-width:520px">${card(0,'Player 1')}${card(1,'Player 2')}</div>${xboxControlsCard()}`,
+    html:`<div class="tag">Join, choose your teams, and play.</div><div aria-live="polite" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px auto;max-width:520px">${card(0,'Player 1')}${card(1,'Player 2')}</div><div id="padSeen" class="tag" style="margin:2px auto 6px">${padSeenText()}</div>${xboxControlsCard()}`,
     items:[...(ready?[{l:'🏒 Drop the puck!',cls:'primary',act:startXboxMatch}]:[]),
       {l:'← Back',cls:'small',act:closeXboxLobby}],
     hint:ready?'Both teams are locked. Either controller: A to drop the puck.':'On each controller: A to join, left or right to pick a team, A to lock it. B unlocks.',
@@ -10274,7 +10308,11 @@ function xboxLobbyInput(k,i){
   const slot=L.pads.indexOf(i);
   if(slot<0){
     const free=L.pads.indexOf(null);
-    if(k==='ok'&&free>=0){L.pads[free]=i;SFX.menu();paintXboxLobby();}
+    if((k==='ok'||k==='start')&&free>=0){
+      const now=performance.now();
+      const twin=L.pads.find(x=>x!=null&&now-(PADX.joinAt[x]||0)<60);
+      if(twin!=null)return;
+      L.pads[free]=i;PADX.joinAt[i]=now;SFX.menu();paintXboxLobby();}
     return;
   }
   if(k==='ok'){
@@ -10291,8 +10329,11 @@ function xboxLobbyInput(k,i){
   }else return;
   SFX.menu();paintXboxLobby();
 }
+function padSeenText(){const n=padLive().length;
+  return n>=2?'🎮🎮 '+n+' controllers seen.':n===1?'🎮 Only 1 controller seen. Press A on the other one. If nothing happens, switch it off and on, and make sure it is paired to this device.':'No controllers seen yet. Press A on each controller.';}
 function watchXboxLobby(){
   const L=UI.xboxLobby;if(!L)return;
+  {const e=$('padSeen'),t=padSeenText();if(e&&e.textContent!==t)e.textContent=t;}
   let changed=false;
   for(let i=0;i<2;i++)if(L.pads[i]!=null&&!xboxPadPresent(L.pads[i])){L.pads[i]=null;L.locked[i]=false;changed=true;}
   if(changed)paintXboxLobby();
@@ -10344,7 +10385,7 @@ function exhibitionSetup(headToHead=false){
 }
 function twoHint(pl){
   if(pl==='1')return 'A friend can join mid-game by pressing A on a second controller.';
-  const pads=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean).length:0;
+  const pads=navigator.getGamepads?[...navigator.getGamepads()].filter((g,k)=>g&&!PADX.ghost.has(k)).length:0;
   const who=pl==='vs'?'P1 attacks ↑ · P2 attacks ↓. Aim with the left stick; center it to aim at the opposing net.':'Co-op: both play on the same team against the computer.';
   if(pads>=2)return who+' Two controllers found. 🎮🎮';
   if(pads===1)return who+' Only one controller is visible. Press a button on the second controller to wake it. Keyboard also works: arrows to skate, Enter to shoot.';
@@ -10373,7 +10414,7 @@ function startMatch(m){
   setTimeout(()=>{if(G&&G.mode===m.mode)say('start',{arena:G.arena,h:G.teams[0].name,a:G.teams[1].name},2);},900);
   if(m.rival!=null)setTimeout(()=>{if(G&&G.mode===m.mode&&G.state!=='over'){const us=G.teams[m.userSide||0];say('rival',{r:TEAMS[m.rival].name,t:us.name},3);toast('🔥 RIVALRY GAME · double coins');}},6200);
   showTouch(isTouch&&PL[0].pad==null);
-  const pads=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean).length:0;
+  const pads=navigator.getGamepads?[...navigator.getGamepads()].filter((g,k)=>g&&!PADX.ghost.has(k)).length:0;
   if(!two&&pads>=2)setTimeout(()=>toast('Player 2: press A on your controller to join'),2600);
 }
 function syncInput(){PL.forEach(p=>pollPlayer(p,0));PL.forEach(p=>BTN.forEach(b=>{p.b[b].p=false;}));}
