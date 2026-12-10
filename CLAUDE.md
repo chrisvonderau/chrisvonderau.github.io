@@ -1,0 +1,35 @@
+# Vonderau Games hub — how this repo works
+
+The home page (`index.html`) is built in the browser from **`games.js`**, one entry per game.
+Don't hand-edit game cards in `index.html`; edit `games.js`.
+
+## Standing rule: an updated game jumps to the front of New
+
+Every time a game is added or updated (here or in its own repo), set that game's
+`updated` field in `games.js` to the current time in UTC (`2026-12-10T19:20:54Z` style)
+and push this repo. The page sorts by `updated`, so the game moves to #1 in
+**New & Updated**, the scrolling ticker and the featured hero.
+
+- New holds the 25 most recently updated games, newest first (Vault games never appear there).
+- A brand-new game: add an entry with `slug`, `name`, `href`, `cat`, `updated`, `blurb`,
+  `tags` (search words), `cover` (image path) and `emblem` (one emoji).
+- `href`: `slug/` for a game folder in this repo, `https://chrisvonderau.github.io/<repo>/`
+  for a game in its own repo.
+
+## Categories (`cat`)
+
+`action`, `shooters`, `adventure`, `racing`, `puzzles`, `strategy`, `party`,
+`family` (Emmy's games and study tools such as Docket Dojo), and `vault`.
+
+`vault` = older or experimental games kept playable but shown only in the collapsed
+**The Vault** section at the bottom. A vault entry also has `home` (its old category)
+and `why` (one short line shown on the card). To bring a game back, change its `cat`.
+Nothing is ever deleted from the hub by moving it to the Vault.
+
+## Other files
+
+- `pad.js` — Xbox controller navigation for the hub (D-pad/stick move, A play, B back,
+  X random game, Y search, LB/RB jump rows, Start plays the featured game).
+- `covers/` — cover photos; `covers/art/<slug>.svg` — drawn covers for games without a photo.
+- `covers/hub-og.jpg` — link preview image for the hub.
+- `recent.js` (in each game) records plays for the hub's "Jump back in" row (localStorage `vg-recent-v1`).
