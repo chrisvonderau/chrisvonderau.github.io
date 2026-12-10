@@ -4255,6 +4255,7 @@ function padSig(gp){return padBits(gp).join('')+'|'+Array.from(gp.axes).slice(0,
 function padLive(i){const gps=navigator.getGamepads?navigator.getGamepads():[];return [...gps].map((g,k)=>g&&g.connected!==false&&!PADX.ghost.has(k)?k:-1).filter(k=>k>=0);}
 function ghostTick(){
   const gps=navigator.getGamepads?navigator.getGamepads():[];
+  if(!UI.xboxLobby){for(let i=0;i<gps.length;i++)if(gps[i])PADX.prev[i]=padBits(gps[i]);return;} /* 4.1.10: only while joining; never during a match */
   for(const g of [...PADX.ghost])if(!gps[g])PADX.ghost.delete(g);
   const live=[],sig={},edge={},moved={};
   for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp||gp.connected===false||PADX.ghost.has(i))continue;live.push(i);
@@ -4263,9 +4264,8 @@ function ghostTick(){
   for(let a=0;a<live.length;a++)for(let b=a+1;b<live.length;b++){
     const i=live[a],j=live[b],k=i+'-'+j;
     if(!(edge[i]||edge[j]||moved[i]||moved[j]))continue;
-    const A=gps[i].axes,B=gps[j].axes,same=Math.abs((A[0]||0)-(B[0]||0))<0.02&&Math.abs((A[1]||0)-(B[1]||0))<0.02;
-    if((edge[i]&&edge[j])||(moved[i]&&moved[j]&&same&&edge[i]===edge[j]))PADX.pair[k]=(PADX.pair[k]||0)+1;
-    else if(edge[i]!==edge[j]||moved[i]!==moved[j]||!same)PADX.pair[k]=0;
+    if(!(edge[i]||edge[j]))continue;
+    if(edge[i]&&edge[j])PADX.pair[k]=(PADX.pair[k]||0)+1;else PADX.pair[k]=0;
     if(PADX.pair[k]>=3){const keep=[i,j].find(x=>PL.some(p=>p.pad===x)||UI.xboxLobby?.pads[0]===x)??i,drop=keep===i?j:i;dropGhostPad(drop,keep);}
   }
 }
@@ -4274,8 +4274,6 @@ function dropGhostPad(g,keep){
   const L=UI.xboxLobby;
   if(L){const s=L.pads.indexOf(g);if(s>=0){L.pads[s]=null;L.locked[s]=false;}
     paintXboxLobby();toast('🎮 Found a doubled controller and fixed it. Player 2: press A.');}
-  const m=UI.match?.xboxPads;if(m){const s=m.indexOf(g);if(s>=0)m[s]=null;}
-  for(const p of PL)if(p.pad===g)p.pad=null;
 }
 /* 4.1.1: Y shoot (hold = slap), X pass, A deke/check, B speed burst (turbo, also RB/triggers) */
 const PADMAP={shoot:[3],pass:[2],deke:[0],back:[],turbo:[1,5,7,6],pause:[9,8],goalie:[10],line:[4]}; 
@@ -10231,7 +10229,7 @@ function title(focus){
   if(!G||G.mode!=='attract')startAttract();
   mixAttract(true);
   const S=loadSeason();
-  screen({logo:true,html:`<div class="ver">v4.1.9 · EPIC 3D</div>`,items:[
+  screen({logo:true,html:`<div class="ver">v4.1.10 · EPIC 3D</div>`,items:[
     {l:'🎮 Two Xbox Players',cls:'primary',act:openXboxLobby},
     {l:'⚡ Quick Game',act:()=>startExhibition(UI.exh||defaultExh(),true)},
     {l:'🏆 Season',v:()=>S?(S.phase==='done'?'Results':'Continue'):'New',act:()=>S?seasonHub():newSeasonSetup()},
@@ -10348,6 +10346,17 @@ function startXboxMatch(){
 }
 function watchXboxMatch(){
   const p=UI.match?.xboxPads;if(!p)return;
+  /* 4.1.10: a controller that blinks out or comes back under a new number is picked up again by itself */
+  const gps=navigator.getGamepads?navigator.getGamepads():[];
+  for(let i=0;i<2;i++){
+    if(xboxPadPresent(p[i]))continue;
+    const other=p[1-i],og=xboxPadPresent(other)?gps[other]:null;
+    const cand=[...gps].map((g,k)=>g&&g.connected!==false&&!PADX.ghost.has(k)&&k!==other&&!p.includes(k)?k:-1).filter(k=>k>=0);
+    if(!cand.length)continue;
+    const busy=k=>{const g=gps[k];return padAnyPressed(g)||Array.from(g.axes).slice(0,2).some(a=>Math.abs(a)>0.3);};
+    const pick=cand.find(k=>busy(k)&&!(og&&padSig(gps[k])===padSig(og)))??(cand.length===1&&!og?cand[0]:null);
+    if(pick!=null)p[i]=pick;
+  }
   for(let i=0;i<2;i++){
     const next=xboxPadPresent(p[i])?p[i]:null;
     if(PL[i].pad===next)continue;
