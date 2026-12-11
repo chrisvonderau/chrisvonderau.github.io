@@ -27,6 +27,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Ro
 .dim{background:radial-gradient(ellipse at center,rgba(4,10,22,.55),rgba(2,6,14,.86))}
 .panel{background:linear-gradient(160deg,rgba(22,44,78,.88),rgba(8,18,36,.94));border:1px solid rgba(140,200,255,.28);border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.12);padding:22px 24px;max-width:min(560px,96vw);width:100%;max-height:100%;overflow:auto;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .panel.wide{max-width:min(860px,98vw)}
+.jcards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px auto 10px;max-width:640px}.jcards.one{grid-template-columns:1fr;max-width:360px}.jcard{border:2px solid rgba(140,200,255,.35);border-radius:14px;padding:10px 8px;text-align:center;background:rgba(0,0,0,.18);min-width:0}.jcard.lk{border-color:#77f4b7;box-shadow:0 0 14px rgba(119,244,183,.35)}.jwho{font-weight:800;color:#f4f9ff;font-size:15px}.jrow{display:flex;align-items:center;justify-content:center;gap:6px;margin:4px 0}.jarr{font:inherit;font-size:22px;width:48px;height:48px;border-radius:50%;border:1px solid rgba(140,200,255,.45);background:rgba(20,40,70,.8);color:#fff;cursor:pointer;flex:none}.jarr:active{transform:scale(.92)}.jbig{background:none;border:0;padding:0;cursor:pointer;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45));transition:transform .12s}.jbig:active{transform:scale(.95)}.jname{font-weight:800;font-size:18px;color:#fff}.jtag{font-size:13px;color:#c5d9ea;min-height:1.3em}.jst{color:#77f4b7;display:block;min-height:1.2em}.jdots{display:grid;grid-template-columns:repeat(7,15px);justify-content:center;gap:6px 7px;margin:8px auto 4px}.jcards.one .jdots{grid-template-columns:repeat(14,15px);gap:6px}.jdot{width:15px;height:15px;border-radius:50%;border:2px solid rgba(255,255,255,.35);cursor:pointer;display:inline-block}.jdot.on{border-color:#fff;transform:scale(1.3);box-shadow:0 0 8px #fff}.jdot.off{opacity:.2;cursor:not-allowed}.jvs{display:flex;align-items:center;justify-content:center;gap:8px;color:#c5d9ea;font-size:14px}@media (max-width:520px){.jcards{grid-template-columns:1fr 1fr;gap:6px}.jcard{padding:6px 4px}.jcard svg{width:84px;height:76px}.jarr{width:36px;height:36px;font-size:16px}.jdots{gap:5px 5px}.jcards.one .jdots{grid-template-columns:repeat(7,15px)}.jname{font-size:14px}.jtag{font-size:11px}}@media (max-height:520px){.jcard svg{width:78px;height:70px}.jtag{display:none}.jdots,.jcards.one .jdots{margin:3px auto;grid-template-columns:repeat(14,12px);gap:5px}.jdot{width:12px;height:12px}}
+
 h1.logo{margin:0 0 4px;text-align:center;font-weight:900;font-style:italic;letter-spacing:.02em;line-height:.92;font-size:clamp(40px,9vw,86px);background:linear-gradient(180deg,#ffffff 0%,#bfe6ff 45%,#58b7ff 55%,#e8f6ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #0a2a55) drop-shadow(0 0 18px rgba(90,180,255,.55));text-transform:uppercase}
 h1.logo span{display:block;font-size:.52em;letter-spacing:.32em;background:linear-gradient(180deg,#ffe28a,#ff9d2e);-webkit-background-clip:text;background-clip:text}
 .tag{text-align:center;color:#9fc6ea;font-size:15px;margin:2px 0 16px}
@@ -4852,7 +4854,7 @@ const VERSUS_KITS=[
   {kit:'pink',c1:'#ff199c',c2:'#a4055e',c3:'#fff4fb',shell:'#f42192'}
 ];
 function gameTeam(team,side,o){
-  if(o.versus!==true)return team;
+  if(o.versus!==true||o.kits)return team;
   return {...team,...VERSUS_KITS[side===(o.userSide||0)?0:1]};
 }
 function newGame(o){
@@ -4862,6 +4864,7 @@ function newGame(o){
      humans:o.humans||[],fight:null,pending:null,fx:{pops:[],parts:[],slams:[],hats:[],gear:[],e3:[]},shake:0,heat:[0,0],fire:[0,0],slowT:0,ckLast:0,ck:null,goalLight:0,ot:false,po:!!o.playoff, 
      sgame:o.sgame||null,lastSay:0,colorT:20,chantT:12,dropT:9,ref:{x:RK.CX,y:RK.CY,vx:0,vy:0,show:1,down:0,dan:0,fx:-1,fy:0},
      goals:[],evt:[],nextShow:o.shows||null,showsDone:0,goalieFreezeT:0,firstFace:true,lastShotT:-9,awayFans:0.15,lines:[{cur:1,t:STAM_SHIFT,queued:false},{cur:1,t:STAM_SHIFT,queued:false}],st3:{att:[0,0],fo:[0,0],fire:[0,0],chg:[0,0],big:[0,0]},foOpen:false,lcCD:[0,0]}; 
+  if(o.kits)G.teams=kitTeams(G.teams,o.kits); /* 4.3 jerseys */
   G.clock=G.plen*60;
   /* 4.0 */
   G.pond=!!o.pond; G.iceWear=G.pond?new Float32Array(32*75):null; G.iceWearDirty=G.pond;
@@ -10879,6 +10882,7 @@ addEventListener('keydown',e=>{
     if(e.code==='Enter'){e.preventDefault();skipGoal();return;}
   }
   if(UI.show&&['Enter','Space','Escape','NumpadEnter'].includes(e.code)){e.preventDefault();if(!e.repeat)skipShow();return;}
+  if(UI.jersey&&UI.def){e.preventDefault();jerseyKey(e);return;}
   if(!UI.def||e.repeat&&!/Arrow|Key[WASD]/.test(e.code))return;
   const c=e.code;
   if(c==='ArrowUp'||c==='KeyW')menuNav('up');else if(c==='ArrowDown'||c==='KeyS')menuNav('down');
@@ -10899,7 +10903,7 @@ function menuPadTick(dt){
   for(const i of Object.keys(MP.prev))if(!gps[i]||PADX.ghost.has(+i)){delete MP.prev[i];delete MP.rep[i];}
   for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp||gp.connected===false||PADX.ghost.has(i))continue;
     const bt=k=>{const b=gp.buttons[k];return !!(b&&(b.pressed||b.value>0.5));};
-    const ax=gp.axes[0]||0,ay=gp.axes[1]||0,h=hatDir(gp),lob=!!UI.xboxLobby;
+    const ax=gp.axes[0]||0,ay=gp.axes[1]||0,h=hatDir(gp),lob=!!(UI.xboxLobby||UI.jersey);
     const st={up:bt(12)||ay<-0.55||h.u,down:bt(13)||ay>0.55||h.d,left:bt(14)||ax<-0.55||h.l||(lob&&bt(4)),right:bt(15)||ax>0.55||h.r||(lob&&bt(5)),ok:bt(0),back:bt(1),start:bt(9),replay:bt(3)};
     const pv=MP.prev[i]||((UI.show?.kind==='trophy'||G?.rp?.playing?.ret.kind==='goal')?st:{}); MP.prev[i]=st; MP.rep[i]=MP.rep[i]||{};
     for(const k in st){
@@ -10920,6 +10924,7 @@ function padCmd(k,i){
     xboxLobbyInput(k,i);
     return;
   }
+  if(UI.jersey&&UI.def){jerseyInput(k,i);return;}
   if(k==='ok'&&UI.match?.xboxPads&&UI.inGame&&!assigned&&G?.state!=='over'){
     claimMissingXboxPad(i);return;
   }
@@ -10950,7 +10955,7 @@ function title(focus){
   if(!G||G.mode!=='attract')startAttract();
   mixAttract(true);
   const S=loadSeason();
-  screen({logo:true,html:`<div class="ver">v4.2 · EPIC 3D</div>`,items:[
+  screen({logo:true,html:`<div class="ver">v4.3 · EPIC 3D</div>`,items:[
     {l:'🎮 Two Xbox Players',cls:'primary',act:openXboxLobby},
     {l:'⚡ Quick Game',act:()=>startExhibition(UI.exh||defaultExh(),true)},
     {l:'🏆 Season',v:()=>S?(S.phase==='done'?'Results':'Continue'):'New',act:()=>S?seasonHub():newSeasonSetup()},
@@ -11022,7 +11027,7 @@ function paintXboxLobby(){
     html:`<div class="tag">Join, choose your teams, and play.</div><div aria-live="polite" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px auto;max-width:520px">${card(0,'Player 1')}${card(1,'Player 2')}</div><div id="padSeen" class="tag" style="margin:2px auto 6px">${padSeenText()}</div>${xboxControlsCard()}`,
     items:[...(ready?[{l:'🏒 Drop the puck!',cls:'primary',act:startXboxMatch}]:[]),
       {l:'← Back',cls:'small',act:closeXboxLobby}],
-    hint:ready?'Both teams are locked. Either controller: A to drop the puck.':'On each controller: A to join, left or right to pick a team, A to lock it. B unlocks.',
+    hint:ready?'Both teams are locked. Either controller: A to drop the puck.':'On each controller: A to join, left or right to pick a team, A to lock it. B unlocks. Jerseys come next.',
     back:closeXboxLobby});
 }
 function xboxLobbyInput(k,i){
@@ -11131,7 +11136,152 @@ function startExhibition(o,quick){
 }
 
 /* ---------- starting a real game ---------- */
+/* 4.3: jersey colors. Each human picks a jersey before the puck drops. */
+const JERSEYS=[
+ {id:'team',n:'Team Colors',tag:'The classic look.'},
+ {id:'red',n:'Fire Engine Red',c1:'#d0142c',c2:'#1d1d24',c3:'#ffffff',tag:'Matches the penalty box. Convenient.'},
+ {id:'blue',n:'Royal Blue',c1:'#1f4fd6',c2:'#0d1b3e',c3:'#ffffff',tag:'Very regal. Still can’t skate backward.'},
+ {id:'night',kit:'night',n:'Midnight Menace',c1:'#171823',c2:'#780d36',c3:'#f4edf6',shell:'#22222d',tag:'Scary. Also slimming.'},
+ {id:'pink',kit:'pink',n:'Hot Pink Havoc',c1:'#ff199c',c2:'#a4055e',c3:'#fff4fb',shell:'#f42192',tag:'Real players wear pink.'},
+ {id:'green',n:'Kelly Green',c1:'#18a34a',c2:'#0b3d1f',c3:'#ffffff',tag:'Lucky. Allegedly.'},
+ {id:'gold',n:'Mustard Gold',c1:'#ffc21a',c2:'#1a1a1a',c3:'#141414',tag:'Pairs well with a hot dog.'},
+ {id:'orange',n:'Traffic Cone Orange',c1:'#ff6a13',c2:'#13294b',c3:'#ffffff',tag:'The ref will definitely see you.'},
+ {id:'purple',n:'Grape Soda',c1:'#6b2fb3',c2:'#24123f',c3:'#ffd23f',tag:'Fizzy. Fearless.'},
+ {id:'white',n:'Snowbank White',c1:'#f4f7fb',c2:'#1f4fd6',c3:'#c8102e',tag:'Bold choice on a white rink.'},
+ {id:'teal',n:'Sharkbite Teal',c1:'#13a5b0',c2:'#0b2545',c3:'#ffffff',tag:'Smells faintly of bait.'},
+ {id:'sky',n:'Carolina Sky',c1:'#5ec8ff',c2:'#0f3a5e',c3:'#ffffff',tag:'Sunny, with a chance of goals.'},
+ {id:'maroon',n:'Old-School Maroon',c1:'#7a1f2b',c2:'#e9dcc0',c3:'#ffffff',tag:'Grandpa’s favorite sweater.'},
+ {id:'lime',n:'Lime Zinger',c1:'#b6f000',c2:'#1c3a0f',c3:'#111111',tag:'Visible from space.'}
+];
+const JCLASH=140;
+function jcd(a,b){const f=x=>{x=String(x||'#000').replace('#','');if(x.length===3)x=x.split('').map(c=>c+c).join('');return [0,2,4].map(i=>parseInt(x.slice(i,i+2),16)||0);};const A=f(a),B=f(b);return Math.abs(A[0]-B[0])+Math.abs(A[1]-B[1])+Math.abs(A[2]-B[2]);}
+function jerseyIdx(id){const k=JERSEYS.findIndex(j=>j.id===id);return k<0?0:k;}
+function wearJersey(team,id){const J=JERSEYS[jerseyIdx(id)];
+  if(J.id==='team')return {...team,kit:undefined,shell:undefined,jersey:'team'};
+  return {...team,kit:J.kit,c1:J.c1,c2:J.c2,c3:J.c3,shell:J.shell,jersey:J.id};}
+function awayJersey(team,avoid){
+  const w='#f4f7fb',d='#1b1f2a',acc=jcd(team.c1,w)<120?team.c2:team.c1;
+  const opts=[team,{...team,kit:undefined,c1:w,c2:acc,c3:jcd(team.c2,w)<120?'#1b1f2a':team.c2,shell:acc,jersey:'away'},{...team,kit:undefined,c1:d,c2:acc,c3:'#ffffff',shell:acc,jersey:'dark'}];
+  let best=opts[0],bd=-1;for(const o of opts){const v=jcd(o.c1,avoid.c1);if(v>=JCLASH)return o;if(v>bd){bd=v;best=o;}}return best;}
+function kitTeams(teams,kits){
+  const out=teams.slice(),hum=[];
+  for(const k of kits){if(k.side!==0&&k.side!==1)continue;out[k.side]=wearJersey(teams[k.side],k.id);hum.push(k.side);}
+  if(hum.length===1){const h=hum[0],c=1-h;if(jcd(out[c].c1,out[h].c1)<JCLASH)out[c]=awayJersey(out[c],out[h]);}
+  else if(hum.length===2&&jcd(out[0].c1,out[1].c1)<JCLASH)out[1]=awayJersey(teams[1],out[0]);
+  return out;}
+function jerseySvg(t,num,big){
+  const c1=t.c1,c2=t.c2,c3=t.c3,w=big?132:58,h=big?120:53;
+  return `<svg viewBox="0 0 120 110" width="${w}" height="${h}" aria-hidden="true"><defs><linearGradient id="jg${num}${big?1:0}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient></defs>`+
+   `<path d="M38 6 L50 12 Q60 17 70 12 L82 6 L112 24 L104 54 L92 50 L92 104 L28 104 L28 50 L16 54 L8 24 Z" fill="${c1}" stroke="rgba(0,0,0,.45)" stroke-width="2"/>`+
+   `<path d="M12 36 L108 36 L106 44 L14 44 Z" fill="${c2}" opacity=".95"/><path d="M28 84 L92 84 L92 94 L28 94 Z" fill="${c2}"/><path d="M28 88 L92 88" stroke="${c3}" stroke-width="2"/><path d="M13 40 L107 40" stroke="${c3}" stroke-width="1.6"/>`+
+   `<path d="M50 12 Q60 22 70 12" fill="none" stroke="${c2}" stroke-width="5"/>`+
+   `<text x="60" y="73" text-anchor="middle" font-family="Impact,Arial Black,sans-serif" font-size="30" fill="${c3}" stroke="${c2}" stroke-width="1.4">${num}</text>`+
+   `<path d="M38 6 L50 12 Q60 17 70 12 L82 6 L112 24 L104 54 L92 50 L92 104 L28 104 L28 50 L16 54 L8 24 Z" fill="url(#jg${num}${big?1:0})"/></svg>`;}
+function jerseyCards(m){
+  const us=m.userSide||0,two=m.pl==='vs'||m.pl==='coop';
+  if(m.pl==='vs')return [{side:us,who:[0]},{side:1-us,who:[1]}];
+  return [{side:us,who:two?[0,1]:[0]}];}
+function jerseyTeam(m,side){return side===0?(m.homeTeam||TEAMS[m.home]):(m.awayTeam||TEAMS[m.away]);}
+function jerseyLook(J,ci){const c=J.cards[ci];return wearJersey(jerseyTeam(J.m,c.side),JERSEYS[c.j].id);}
+function jerseyOk(J,ci,j){if(J.cards.length<2)return true;const o=J.cards[1-ci];
+  const a=wearJersey(jerseyTeam(J.m,J.cards[ci].side),JERSEYS[j].id),b=jerseyLook(J,1-ci);return jcd(a.c1,b.c1)>=JCLASH;}
+function jerseyStep(J,ci,dir){const c=J.cards[ci];let j=c.j;
+  for(let n=0;n<JERSEYS.length;n++){j=(j+dir+JERSEYS.length)%JERSEYS.length;if(jerseyOk(J,ci,j)){c.j=j;return true;}}return false;}
+function openJersey(m){
+  const key=m.pl==='vs'?'vs':'solo',saved=(SET.jersey&&SET.jersey[key])||(key==='vs'?['night','pink']:['team','team']);
+  const J={m,key,cards:jerseyCards(m).map(c=>({...c,j:jerseyIdx(saved[c.who[0]])})),locked:[]};
+  J.locked=J.cards.map(()=>false);
+  if(J.cards.length===2&&!jerseyOk(J,1,J.cards[1].j))jerseyStep(J,1,1);
+  UI.jersey=J;
+  const one=J.cards.length===1,coop=m.pl==='coop';
+  screen({title:'👕 Pick your jersey',wide:!one,
+    html:`<div class="tag">${one?(coop?'One jersey for the whole team.':'Click through the colors. That’s it.'):'Each player clicks through the colors. That’s it.'}</div><div id="jcards" class="jcards${one?' one':''}"></div>`,
+    items:[{l:'🏒 Drop the puck!',cls:'primary',act:jerseyGo},{l:'← Back',cls:'small',act:jerseyBack}],
+    hint:jerseyHint(J),back:jerseyBack});
+  paintJersey();
+}
+function jerseyHint(J){const pad=padLive().length>0;
+  if(J.cards.length===1)return pad?'🎮 Left or right (or LB / RB) to change · A to play':'◀ ▶ or tap the jersey to change · Enter to play';
+  return pad?'🎮 Each controller: left or right to change, A when you like it. Game starts when both are ready.':'Player 1: A / D · Player 2: ← / → · Enter to play';}
+function jerseyWhoLabel(J,c){
+  if(c.who.length===2)return `${esc(pnameNice(0))} &amp; ${esc(pnameNice(1))}`;
+  return `Player ${c.who[0]+1} · ${esc(pnameNice(c.who[0]))}`;}
+function paintJersey(){
+  const J=UI.jersey,el=$('jcards');if(!J||!el)return;
+  let h='';
+  J.cards.forEach((c,ci)=>{const t=jerseyLook(J,ci),JJ=JERSEYS[c.j],lk=J.locked[ci];
+    const dots=JERSEYS.map((x,k)=>{const col=k===0?jerseyTeam(J.m,c.side).c1:x.c1;const ok=k===c.j||jerseyOk(J,ci,k);
+      return `<i class="jdot${k===c.j?' on':''}${ok?'':' off'}" style="background:${col}" data-c="${ci}" data-k="${k}"></i>`;}).join('');
+    h+=`<div class="jcard${lk?' lk':''}"><div class="jwho">${jerseyWhoLabel(J,c)}</div>`+
+      `<div class="jrow"><button class="jarr" data-c="${ci}" data-d="-1" aria-label="Previous color">◀</button>`+
+      `<button class="jbig" data-c="${ci}" data-d="1" aria-label="Next color">${jerseySvg(t,c.who[0]+1,true)}</button>`+
+      `<button class="jarr" data-c="${ci}" data-d="1" aria-label="Next color">▶</button></div>`+
+      `<div class="jname">${esc(JJ.id==='team'?JJ.n+' · '+jerseyTeam(J.m,c.side).name:JJ.n)}</div><div class="jtag">${esc(JJ.tag)}</div>`+
+      `<div class="jdots">${dots}</div><small class="jst">${lk?'✓ Ready':J.cards.length===2?'A when you like it':''}</small></div>`;});
+  if(J.cards.length===1){const c=J.cards[0],ot=kitTeams([jerseyTeam(J.m,0),jerseyTeam(J.m,1)],[{side:c.side,id:JERSEYS[c.j].id}])[1-c.side];
+    h+=`<div class="jvs">vs ${jerseySvg(ot,'',false)} <span>${esc(ot.em+' '+ot.name)}</span></div>`;}
+  el.innerHTML=h;
+  el.querySelectorAll('.jarr,.jbig').forEach(b=>b.addEventListener('click',()=>{auInit();jerseyChange(+b.dataset.c,+b.dataset.d);}));
+  el.querySelectorAll('.jdot').forEach(b=>b.addEventListener('click',()=>{auInit();const ci=+b.dataset.c,k=+b.dataset.k,J=UI.jersey;
+    if(!J||J.locked[ci]||!(k===J.cards[ci].j||jerseyOk(J,ci,k)))return;J.cards[ci].j=k;SFX.menu();paintJersey();}));
+}
+function jerseyChange(ci,dir,pad){
+  const J=UI.jersey;if(!J||!J.cards[ci]||J.locked[ci])return;
+  if(jerseyStep(J,ci,dir)){SFX.menu();if(pad!=null&&SET.rumble)padPulse(pad,0.15,0.35,60);paintJersey();}
+}
+function padPulse(i,s,w,ms){const gp=padState(i);if(!gp)return;try{const a=gp.vibrationActuator;
+  if(a&&a.playEffect)a.playEffect('dual-rumble',{startDelay:0,duration:ms,weakMagnitude:w,strongMagnitude:s}).catch(()=>{});
+  else if(gp.hapticActuators&&gp.hapticActuators[0])gp.hapticActuators[0].pulse(s,ms);}catch(e){}}
+function jerseyPadPlayer(J,i){
+  if(J.cards.length===1)return 0;
+  if(J.m.xboxPads){const s=J.m.xboxPads.indexOf(i);return s;}
+  const live=padLive();
+  let k=PL.findIndex((p,n)=>n<2&&p.pad===i);if(k>=0)return k;
+  k=[0,1].find(n=>PL[n].pad==null||!live.includes(PL[n].pad));
+  if(k==null)return -1;
+  PL[k].pad=i;toast('🎮 Controller ready: '+pnameNice(k));return k;}
+function jerseyInput(k,i){
+  const J=UI.jersey;if(!J)return;
+  if(k==='up'||k==='down'){menuNav(k);return;}
+  const pl=jerseyPadPlayer(J,i);if(pl<0)return;
+  const ci=J.cards.findIndex(c=>c.who.includes(pl));if(ci<0)return;
+  if(k==='left'||k==='right'){jerseyChange(ci,k==='left'?-1:1,i);return;}
+  if(k==='start'){jerseyGo();return;}
+  if(k==='ok'){
+    const it=curItem();if(it&&it.act===jerseyBack){SFX.back();jerseyBack();return;}
+    if(J.cards.length===1){jerseyGo();return;}
+    if(!J.locked[ci]){J.locked[ci]=true;SFX.menu();padPulse(i,0.4,0.6,90);}
+    if(J.locked.every(Boolean)){jerseyGo();return;}
+    paintJersey();return;}
+  if(k==='back'){if(J.locked[ci]){J.locked[ci]=false;SFX.back();paintJersey();}else{SFX.back();jerseyBack();}}
+}
+function jerseyKey(e){
+  const J=UI.jersey,c=e.code;if(!J)return false;
+  const ci1=J.cards.findIndex(x=>x.who.includes(0)),ci2=J.cards.length===2?J.cards.findIndex(x=>x.who.includes(1)):ci1;
+  if(c==='KeyA'||c==='KeyD'){jerseyChange(ci1,c==='KeyA'?-1:1);return true;}
+  if(c==='ArrowLeft'||c==='ArrowRight'){jerseyChange(ci2,c==='ArrowLeft'?-1:1);return true;}
+  if(e.repeat)return true;
+  if(c==='ArrowUp'||c==='KeyW')menuNav('up');else if(c==='ArrowDown'||c==='KeyS')menuNav('down');
+  else if(c==='Enter'||c==='Space'||c==='NumpadEnter')menuNav('ok');
+  else if(c==='Escape'||c==='Backspace')menuNav('back');
+  return true;}
+function jerseyGo(){
+  const J=UI.jersey;if(!J)return;
+  const saved=((SET.jersey&&SET.jersey[J.key])||[]).slice();
+  J.cards.forEach(c=>c.who.forEach(w=>{saved[w]=JERSEYS[c.j].id;}));
+  SET.jersey={...(SET.jersey||{}),[J.key]:saved};saveSet();
+  const m={...J.m,kits:J.cards.map(c=>({side:c.side,id:JERSEYS[c.j].id}))};
+  UI.jersey=null;startMatchNow(m);}
+function jerseyBack(){
+  const J=UI.jersey;UI.jersey=null;hideScreen();
+  const mode=J&&J.m.mode;
+  if(J&&J.m.xboxPads){openXboxLobby();return;}
+  if(mode==='season')seasonHub();else if(mode==='franchise')franchiseHub();else title();}
 function startMatch(m){
+  if(m.kits||m.practice||m.noJersey){startMatchNow(m);return;}
+  openJersey(m);}
+
+function startMatchNow(m){
   UI.match=m; hideScreen(); UI.inGame=true; UI.paused=false; UI.show=null;
   const two=m.pl==='vs'||m.pl==='coop';
   PL[0].on=true; PL[0].side=m.userSide||0; PL[0].kb=two?0:2;
@@ -11139,7 +11289,7 @@ function startMatch(m){
   if(m.xboxPads){for(let i=0;i<2;i++){PL[i].pad=m.xboxPads[i];PL[i].kb=-1;}}
   else if(two&&navigator.getGamepads)bindTwoPads(navigator.getGamepads());
   const prevTwo=SET.twoMode; if(two)SET.twoMode=m.pl;
-  newGame({mode:m.mode,home:m.home,away:m.away,homeTeam:m.homeTeam||null,awayTeam:m.awayTeam||null,rival:m.rival??null,pond:!!m.pond,humans:two?[0,1]:[0],versus:m.pl==='vs',userSide:m.userSide,diff:m.diff,plen:m.plen,playoff:!!m.playoff,sgame:m.sgame||null,shows:(m.practice||m.pond)?0:SET.shows,quick:!!m.quick});
+  newGame({kits:m.kits||null,mode:m.mode,home:m.home,away:m.away,homeTeam:m.homeTeam||null,awayTeam:m.awayTeam||null,rival:m.rival??null,pond:!!m.pond,humans:two?[0,1]:[0],versus:m.pl==='vs',userSide:m.userSide,diff:m.diff,plen:m.plen,playoff:!!m.playoff,sgame:m.sgame||null,shows:(m.practice||m.pond)?0:SET.shows,quick:!!m.quick});
   if(m.practice){G.practice={g:0,a:0,best:0,run:0};G.introBanner='PRACTICE RINK';startShootout();}
   SET.twoMode=prevTwo;
   G.introBanner=m.pond?'❄️ POND HOCKEY · '+G.teams[1].abbr+' vs '+G.teams[0].abbr:G.teams[1].abbr+' @ '+G.teams[0].abbr;
@@ -12892,10 +13042,10 @@ resize();
 splash();
 /* 4.0 test hooks: #play (exhibition, 1P Rookie) · #pond · #franchise · #attract (default) */
 {const hh=location.hash||'';
- if(/[#&]play\b/.test(hh)){UI.started=true;setTimeout(()=>startMatch({mode:'exh',home:0,away:1,pl:'1',diff:0,plen:SET.plen,userSide:0}),300);}
- else if(/[#&]pond\b/.test(hh)){UI.started=true;setTimeout(()=>startMatch({mode:'pond',pond:true,home:0,away:7,pl:'1',diff:0,plen:3,userSide:0}),300);}
+ if(/[#&]play\b/.test(hh)){UI.started=true;setTimeout(()=>startMatch({mode:'exh',home:0,away:1,pl:'1',diff:0,plen:SET.plen,userSide:0,noJersey:true}),300);}
+ else if(/[#&]pond\b/.test(hh)){UI.started=true;setTimeout(()=>startMatch({mode:'pond',pond:true,home:0,away:7,pl:'1',diff:0,plen:3,userSide:0,noJersey:true}),300);}
  else if(/[#&]franchise\b/.test(hh)){UI.started=true;setTimeout(franchiseMenu,300);}}
-if(/[#&]trophy\b/.test(location.hash)){UI.started=true;setTimeout(()=>{startMatch({mode:'exh',home:0,away:1,pl:'1',diff:0,plen:SET.plen,userSide:0});setTimeout(()=>{if(!G)return;G.score=[4,2];G.goals=G.goals||[];const c=G.sk.find(s=>s.side===0&&!s.isG);if(c){c.goals=2;c.ast=1;}G._champ=1;G.clock=0;endGame();},2600);},300);}
+if(/[#&]trophy\b/.test(location.hash)){UI.started=true;setTimeout(()=>{startMatch({mode:'exh',home:0,away:1,pl:'1',diff:0,plen:SET.plen,userSide:0,noJersey:true});setTimeout(()=>{if(!G)return;G.score=[4,2];G.goals=G.goals||[];const c=G.sk.find(s=>s.side===0&&!s.isG);if(c){c.goals=2;c.ast=1;}G._champ=1;G.clock=0;endGame();},2600);},300);}
 if(/[#&]showtest/.test(location.hash)){UI.started=true;setTimeout(()=>{startExhibition(defaultExh());setTimeout(()=>{G.period=1;UI.showtest=1;startIntermission(1);},2500);},300);}
 startAttract();
 requestAnimationFrame(frame);
