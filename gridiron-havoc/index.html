@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gridiron Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Gridiron Havoc 1.6</title>
+<title>Gridiron Havoc 1.8</title>
 <meta name="description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
 <meta property="og:title" content="Gridiron Havoc">
 <meta property="og:description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
@@ -193,7 +193,7 @@ window.__ghErr=function(msg){try{let d=document.getElementById('ghErr');if(!d){d
 window.addEventListener('error',e=>window.__ghErr((e.message||'error')+' @line '+(e.lineno||'?')));
 
 /* ============================================================================
-   GRIDIRON HAVOC 1.0 — 100% Self-Contained Offline 3D Arcade Football
+   GRIDIRON HAVOC 1.8 — 100% Self-Contained Offline 3D Arcade Football
    Built in the exact DNA of Hat Trick Havoc 4.4:
    - Zero external CDNs/fonts/assets; inline WebGL2 3D engine + 2D Broadcast HUD
    - 7v7 Arcade Football, Quick 4-Play Playbook, Icon Passing, Signature Moves
@@ -283,7 +283,7 @@ const DIFFNOTE=['Easy passing windows. Beat the whole season, no sweat.','A fair
 
 /* ---------- SETTINGS, TROPHIES & SEASON SAVE ---------- */
 const SKEY='gh_settings_v2', TKEY='gh_trophies_v1', SSAVE='gh_season_v1';
-const SET=Object.assign({music:6,diff:0,qlen:3,pens:1,voice:0,vol:8,rumble:1,twoMode:'coop',cam:'broadcast',p1name:'CHRIS',p2name:'SUSAN'},(()=>{try{return JSON.parse(STORE.getItem(SKEY))||{}}catch(e){return{}}})());
+const SET=Object.assign({music:6,diff:0,qlen:2,pens:1,voice:0,vol:8,rumble:1,twoMode:'coop',cam:'broadcast',p1name:'CHRIS',p2name:'SUSAN',replay:'big'},(()=>{try{return JSON.parse(STORE.getItem(SKEY))||{}}catch(e){return{}}})());
 const TROPHIES=(()=>{try{return JSON.parse(STORE.getItem(TKEY))||{}}catch(e){return{}}})();
 function saveSet(){try{STORE.setItem(SKEY,JSON.stringify(SET))}catch(e){}}
 function unlockTrophy(k,label){
@@ -1044,10 +1044,33 @@ function setCtrl(pl,p){
 }
 
 function humanSides(){const o=[];for(const i of G.humans){const pl=PL[i];if(pl&&pl.on&&!o.includes(pl.side))o.push(pl.side);}return o;}
+function situationalPlay(isOff){
+  const toGo=Math.abs(G.firstDown-G.los);
+  const gap=G.score[G.poss]-G.score[1-G.poss];
+  const late=G.quarter>=4&&G.clock<=60;
+  const goal=100-ydFromOwn(G.poss,G.los);
+  let ids;
+  if(isOff){
+    if(G.patPending||goal<=4)ids=['dive','slants','sweep','screen'];
+    else if(late&&gap<0&&G.clock<=15)ids=goal>25?['hail','bomb']:['corner','pa'];
+    else if(late&&gap<0)ids=['bomb','corner','pa','slants'];
+    else if(late&&gap>0)ids=['dive','sweep','dive','screen'];
+    else if(G.down>=3&&toGo<=3)ids=['dive','dive','sweep','slants'];
+    else if(G.down>=3&&toGo>=8)ids=['bomb','pa','corner','slants'];
+    else ids=['slants','sweep','screen','dive','pa','corner'];
+  }else{
+    if(G.patPending||goal<=4||(G.down>=3&&toGo<=3))ids=['stuff','stuff','blitz','cover2'];
+    else if(late&&gap<0&&goal>15)ids=['prevent','c3','c3','cover2'];
+    else if((late&&gap>0)||(G.down>=3&&toGo>=8))ids=['c3','cover2','robber','blitz'];
+    else ids=['cover2','c3','robber','stuff','blitz','spy'];
+  }
+  const list=isOff?OFF_PLAYS:DEF_PLAYS,id=pick(ids);
+  return list.find(p=>p.id===id)||list[0];
+}
 function enterPlayCall(){
   if(G.mode!=='attract'&&G.clock<=0&&!G.patPending){endQuarter();return;}
   G.state='playcall';G.playCallT=8;G.picked={};G.page={};G.flip={};
-  G.offPlay=pick(OFF_PLAYS);G.defPlay=pick(DEF_PLAYS);
+  G.offPlay=situationalPlay(true);G.defPlay=situationalPlay(false);
   G.koLive=false;G.intLive=false;
   lineUpFormation();
   const hs=G.mode==='attract'?[]:humanSides();
@@ -1056,7 +1079,8 @@ function enterPlayCall(){
     if(G.patPending){if(Math.random()<0.88){aiKick('pat');return;}}
     else if(G.down===4){
       const ydToGo=100-ydFromOwn(G.poss,G.los),toGo=Math.abs(G.firstDown-G.los);
-      const late=G.quarter>=4&&G.score[G.poss]<G.score[1-G.poss];
+      const gap=G.score[G.poss]-G.score[1-G.poss];
+      const late=G.quarter>=4&&G.clock<=60&&gap<0&&(gap< -3||ydToGo>33);
       if(!(late||toGo<=1.5)){if(ydToGo<=33){aiKick('fg');return;}if(ydToGo>40){G.state='whistle';G.st=0.6;G.nextFn=doPunt;return;}}
     }
   }
@@ -1104,7 +1128,7 @@ function showPlaybook(){
   $('pbTitle').textContent=G.patPending?'EXTRA POINT / 2-PT CONVERSION':(hs.length>1?'VERSUS PLAY CALL':(humanOff?'OFFENSE PLAYBOOK':'DEFENSE PLAYBOOK'))+' · '+downStr();
   grid.className='pb-sides'+(hs.length>1?' two':'');
   grid.innerHTML=hs.map(sd=>{const who=G.humans.filter(i=>PL[i].side===sd).map(i=>pname(i)).join(' + ');
-    return `<div class="pb-side${G.picked[sd]?' done':''}"><div class="pb-lab">${G.picked[sd]?'✓ ':''}${who} · ${sd===G.poss?'OFFENSE':'DEFENSE'}${G.picked[sd]?' — LOCKED IN':''}</div><div class="pb-grid">${cardsFor(sd)}</div></div>`;}).join('');
+    return `<div class="pb-side${G.picked[sd]?' done':''}"><div class="pb-lab">${G.picked[sd]?'✓ ':''}${who} · ${sd===G.poss?'OFFENSE':'DEFENSE'}${G.picked[sd]?' — LOCKED IN':''}</div>${hs.length>1&&G.picked[sd]?'<div class="hint" role="status">Ready. Play concealed.</div>':`<div class="pb-grid">${cardsFor(sd)}</div>`}</div>`;}).join('');
   ext.innerHTML='';
   if(humanOff&&!G.picked[G.poss]){
     if(G.patPending){
@@ -1131,7 +1155,7 @@ function finishPlayCall(){
   lineUpFormation();
   G.state='presnap';G.st=1.0;G.setCalled=false;
   const hs=humanSides();
-  pop(G.los,0,hs.includes(G.poss)||!hs.length?G.offPlay.name:G.defPlay.name,'#ffd66b',1.0);
+  pop(G.los,0,hs.length>1?'CALLS LOCKED':hs.includes(G.poss)||!hs.length?G.offPlay.name:G.defPlay.name,'#ffd66b',1.0);
 }
 
 function snapBall(){
@@ -1231,15 +1255,19 @@ function kickoffTo(recv){
   B.vx=(rx-kx)/T;B.vz=rz/T;B.vy=0.5*18*T;B.ft=0;B.T=T;G.koX=rx;G.koZ=rz;
   G.ref={x:-d*20,z:-20,vx:0,vz:0,down:0};
   assignHumans();
-  for(const i of G.humans){const pl=PL[i];if(pl&&pl.on&&pl.side===recv)setCtrl(pl,ret);}
+  const returnSeat=G.humans.find(i=>PL[i]?.on&&PL[i].side===recv);
+  if(returnSeat!==undefined)setCtrl(PL[returnSeat],ret);
   G.koLive=true;G.intLive=false;G.state='live';G.playTimer=0;
   hidePlaybook();SFX.kick();cheer(0.5);
   pop(kx,0,'KICKOFF!','#ffd66b',1.3);
 }
 
 /* ---------- PASSING, SIGNATURE MOVES, SUPER PLAYS & TACKLING ---------- */
+function canPass(qb){
+  return !!qb&&G.state==='live'&&qb===G.ball.owner&&!G.ball.inAir&&qb.side===G.poss&&qb.pos==='QB'&&!G.offPlay.isRun&&!qb.scram&&!G.koLive&&!G.intLive&&(qb.x-G.los)*adir(qb.side)<=0;
+}
 function throwPass(qb,icon,holdTime){
-  const B=G.ball;if(B.owner!==qb||B.inAir)return;
+  const B=G.ball;if(!canPass(qb))return;
   const rec=G.onField.find(p=>p.side===qb.side&&p.icon===icon);
   if(!rec)return;
   const bullet=holdTime>0.18;
@@ -1249,7 +1277,7 @@ function throwPass(qb,icon,holdTime){
   const flight=clamp(dist/spd,0.28,1.35);
   const leadX=clamp(rec.x+rec.vx*flight*0.85,-58,58);
   const leadZ=clamp(rec.z+rec.vz*flight*0.85,-25,25);
-  B.owner=null;B.inAir=true;B.target=rec;B.thrower=qb;B.super=sup;B.trail=[];B.ft=0;B.T=flight;B.deflect=false;
+  B.owner=null;B.inAir=true;B.target=rec;B.thrower=qb;B.super=sup;B.fastPass=bullet||sup;B.trail=[];B.ft=0;B.T=flight;B.deflect=false;
   B.x=qb.x;B.y=1.8;B.z=qb.z;
   B.vx=(leadX-B.x)/flight;B.vz=(leadZ-B.z)/flight;
   B.vy=9*flight-0.3/flight+(bullet||sup?0:1.2);
@@ -1264,7 +1292,7 @@ function pumpFake(qb){
   if(qb.human>=0)rumbleP(qb.human,0.15,0.2,60);
 }
 function throwAway(qb){
-  const B=G.ball;if(B.owner!==qb)return;
+  const B=G.ball;if(!canPass(qb))return;
   const sideZ=qb.z>=0?29:-29,d=adir(qb.side);
   B.owner=null;B.inAir=true;B.target=null;B.thrower=qb;B.super=false;B.trail=[];B.deflect=true;B.ft=0;B.T=0.8;
   B.x=qb.x;B.y=1.8;B.z=qb.z;B.vx=d*8;B.vz=(sideZ-qb.z)/0.8;B.vy=9;
@@ -1350,7 +1378,7 @@ function startFumble(car,def){
   const B=G.ball;
   B.owner=null;B.inAir=true;B.loose=true;B.looseT=0;B.thrower=null;B.target=null;B.super=false;B.T=0;B.ft=0;B.deflect=false;
   B.x=car.x;B.z=car.z;B.y=1.3;B.vx=(def.vx||0)*0.6+rnd(-5,5);B.vz=(def.vz||0)*0.6+rnd(-5,5);B.vy=rnd(5,8);
-  G.fumbleBy=car.side;
+  G.fumbleBy=car.side;B.fumbleX=car.x;
   pop(car.x,car.z,'🏈 FUMBLE!','#ffb13a',1.6);say('fumble',{},3);groan();SFX.mud();
   hitStop(0.14,0.7);G.shake=Math.max(G.shake,9);rumbleAll(0.9,0.8,300);
 }
@@ -1368,7 +1396,31 @@ function recoverFumble(p){
   if(p.human<0)for(const i of G.humans){const pl=PL[i];if(pl&&pl.on&&pl.side===p.side){setCtrl(pl,p);break;}}
 }
 
-function endPlayAt(xPos,wasSack=false,runoff=7){
+function looseBallBoundary(x0,z0,x1,z1){
+  const crossing=(a,b,edge)=>Math.abs(a)>=edge?0:Math.abs(b)>=edge?(Math.sign(b)*edge-a)/(b-a):Infinity;
+  const t=Math.min(crossing(x0,x1,60),crossing(z0,z1,26.1));
+  return t<Infinity?{x:lerp(x0,x1,t),z:lerp(z0,z1,t)}:null;
+}
+function fumbleOut(ball,spot){
+  const side=G.fumbleBy,d=adir(side),ahead=spot.x*d;
+  Object.assign(ball,{x:spot.x,z:spot.z,loose:false,inAir:false});
+  G.poss=side;SFX.whistle();
+  if(G.patPending){endPlayAt(G.los,false,0,false);return;}
+  if(ahead>=50){
+    const recv=1-side,nextX=-adir(recv)*30; // Receiving team's own 20-yard line.
+    pop(spot.x,spot.z,'FUMBLE — TOUCHBACK','#9fe3ff',1.35);
+    G.koLive=G.intLive=false;
+    G.state='whistle';G.st=1.4;G.nextFn=()=>turnoverAt(nextX);return;
+  }
+  if(ahead<=-50){
+    G.koLive=G.intLive=false;
+    endPlayAt(spot.x,false,0,false);return;
+  }
+  const deadX=d*Math.min(ball.fumbleX*d,ahead);
+  pop(spot.x,spot.z,'FUMBLE OUT OF BOUNDS','#9fe3ff',1.1);
+  endPlayAt(deadX,false,0,false);
+}
+function endPlayAt(xPos,wasSack=false,runoff=7,allowGag=true){
   const d=adir(G.poss);
   if(G.koLive||G.intLive){
     G.koLive=G.intLive=false;
@@ -1385,6 +1437,11 @@ function endPlayAt(xPos,wasSack=false,runoff=7){
   if(gained>=8)heatGain(G.poss,0.22);
   if(gained>=15)G.sig[G.poss]=Math.min(1,G.sig[G.poss]+0.25);
 
+  if(G.patPending){
+    G.patPending=false;pop(xPos,0,'2-PT FAILED!','#ff7b6b',1.4);
+    G.state='whistle';G.st=1.4;G.nextFn=()=>kickoffTo(1-G.poss);return;
+  }
+
   // Safety check
   if((G.poss===0&&xPos<=-50)||(G.poss===1&&xPos>=50)){
     G.score[1-G.poss]+=2;SFX.horn();
@@ -1393,7 +1450,7 @@ function endPlayAt(xPos,wasSack=false,runoff=7){
   }
 
   // Optional funny penalty (rare, disabled in Mud Bowl)
-  if(SET.pens&&!G.mud&&G.mode!=='attract'&&Math.random()<0.055&&!G.patPending){
+  if(allowGag&&SET.pens&&!G.mud&&G.mode!=='attract'&&Math.random()<0.055&&!G.patPending){
     const penName=pick(['Excessive Celebration','Illegal Staring','Unnecessary Taunting','Emotional Holding','Aggravated Showboating']);
     const onOff=Math.random()<0.5;
     SFX.flag();say('pen',{n:penName,t:G.teams[onOff?G.poss:1-G.poss].name},2);
@@ -1401,12 +1458,9 @@ function endPlayAt(xPos,wasSack=false,runoff=7){
     xPos=clamp(xPos+(onOff?-5:5)*d,-48,48);
   }
 
-  if(G.patPending){
-    G.patPending=false;pop(xPos,0,'2-PT FAILED!','#ff7b6b',1.4);
-    G.state='whistle';G.st=1.4;G.nextFn=()=>kickoffTo(1-G.poss);return;
-  }
 
-  G.los=clamp(xPos,-48,48);
+
+  G.los=allowGag?clamp(xPos,-48,48):xPos;
   const gotFirst=(G.poss===0&&G.los>=G.firstDown)||(G.poss===1&&G.los<=G.firstDown);
   if(gotFirst){
     G.down=1;G.firstDown=clamp(G.los+d*10,-50,50);
@@ -1433,13 +1487,16 @@ function creditYards(g){
 function scoreTD(side,scorer){
   if(G.state!=='live')return;
   if(!G.koLive&&!G.intLive)creditYards((targetEZ(side)-G.los)*adir(side));
-  if(G.curPasser&&G.curPasser!==scorer)G.curPasser.ptd=(G.curPasser.ptd||0)+1;
+  if(!G.patPending&&G.curPasser&&G.curPasser!==scorer)G.curPasser.ptd=(G.curPasser.ptd||0)+1;
+  const isTry=G.patPending;
+  const margin=G.score[side]-G.score[1-side];
+  const big=!isTry&&(G.koLive||G.intLive||G.breakaway||Math.abs(targetEZ(side)-G.los)>=25||(G.quarter>=4&&G.clock<=60&&margin<=0&&margin>=-6));
   G.koLive=G.intLive=false;
-  const pts=G.patPending?2:6;
+  const pts=isTry?2:6;
   G.score[side]+=pts;
-  if(scorer)scorer.tds++;
-  G.stats.tds[side]++;
-  if(G.stats.tds[side]>=3&&side===PL[0].side)unlockTrophy('td3','3 Touchdowns in a Game (Hairballs Unlocked!)');
+  if(!isTry&&scorer)scorer.tds++;
+  if(!isTry)G.stats.tds[side]++;
+  if(!isTry&&G.stats.tds[side]>=3&&side===PL[0].side)unlockTrophy('td3','3 Touchdowns in a Game (Hairballs Unlocked!)');
   SFX.horn();cheer(1.2);G.shake=10;G.slowT=0.65;hitStop(0.16,0.8);
   heatGain(side,0.45);G.sig[side]=Math.min(1,G.sig[side]+0.3);
   pop(targetEZ(side),0,G.patPending?'2-PT CONVERSION GOOD!':'TOUCHDOWN!','#ffd23f',2.1);
@@ -1450,10 +1507,10 @@ function scoreTD(side,scorer){
   G.scoreBeat={label,side,name:nm(scorer),pts,x:scorer?.x??targetEZ(side),z:scorer?.z??0};
   if(G.mode!=='attract'){
     rpRecord(0,true);
-    G.rp.pending={label:label+' — '+nm(scorer),frames:G.rp.buf.slice(-118),beat:G.scoreBeat};
+    G.rp.pending={label:label+' — '+nm(scorer),frames:G.rp.buf.slice(-118),beat:G.scoreBeat,auto:pts===6&&(SET.replay==='all'||(SET.replay!=='manual'&&big))};
     showScoreBeat(G.scoreBeat);
   }
-  G.state='td';G.st=2.15;
+  G.state='td';G.st=1.35;
   if(G.patPending){
     G.patPending=false;G.nextFn=()=>kickoffTo(1-side);
   }else if(G.mode==='drill'){
@@ -1550,6 +1607,47 @@ $('rpSpeed').onclick=()=>{if(G&&G.rp.playing){G.rp.playing.speed=G.rp.playing.sp
 $('rpScrub').oninput=e=>{if(G&&G.rp.playing)G.rp.playing.idx=+e.target.value;};
 
 /* ---------- AI & PLAYER STEP ---------- */
+function carrierBoundary(x0,z0,x1,z1,side){
+  const d=adir(side), a=x0*d,b=x1*d;
+  const goal=a>=50?0:b>=50?(50-a)/(b-a):Infinity;
+  const out=Math.abs(z0)>=26.1?0:Math.abs(z1)>=26.1?(Math.sign(z1)*26.1-z0)/(z1-z0):Infinity;
+  return goal<out?{td:true,t:goal}:out<Infinity?{td:false,t:out}:null;
+}
+function passCandidate(players,B,poss,kickoff,rating){
+  let best=null,quality=Infinity;
+  for(const p of players){
+    if(p.down>0||p===B.thrower||/^OL/.test(p.pos)||Math.abs(p.z)>=26.1)continue;
+    const own=p.side===poss, jump=!own&&p.jump>0;
+    if(kickoff&&!own)continue;
+    const rate=rating(p.side,own?'off':'def');
+    const reach=own?(kickoff?3.2:2.35*(1+rate*0.05)):(jump?2.6:1.65)*(1+rate*0.04);
+    const dist=hyp(p.x-B.x,p.z-B.z);
+    if(dist>=reach)continue;
+    // Distance, plus leverage from timing the jump and reaching the ball first.
+    const q=dist-(jump ? .55:0)-(own&&p===B.target ? .15:0)-rate*.04;
+    if(q<quality||(q===quality&&p.id<best?.id)){best=p;quality=q;}
+  }
+  return best;
+}
+function earlySwatter(players,ball,from,dt,side){
+  if(!ball.fastPass||ball.deflect)return null;
+  const dx=ball.x-from.x,dz=ball.z-from.z,span=dx*dx+dz*dz;
+  if(span<1e-8)return null;
+  let best=null,bestDist=Infinity;
+  for(const p of players){
+    if(p.side===side||p.human<0||p.down>0||!(p.jump>0)||Math.abs(p.z)>=26.1)continue;
+    const t=clamp(((p.x-from.x)*dx+(p.z-from.z)*dz)/span,0,1);
+    const age=ball.ft-dt*(1-t),y=lerp(from.y,ball.y,t),z=lerp(from.z,ball.z,t);
+    if(age<0.12||age>=ball.T*.62||y<0.6||y>3.1||Math.abs(z)>=26.1)continue;
+    const dist=hyp(p.x-lerp(from.x,ball.x,t),p.z-z);
+    if(dist<1.35&&dist<bestDist){best=p;bestDist=dist;}
+  }
+  return best;
+}
+function swatPass(ball,p){
+  ball.deflect=true;ball.vx=-ball.vx*.25+rnd(-3,3);ball.vz*=.25;ball.vy=4;ball.T=0;
+  pop(p.x,p.z,'SWATTED!','#9fe3ff',1);SFX.catch_();rumbleP(p.human,0.3,0.3,80);
+}
 function stepLive(dt){
   G.playTimer+=dt;
   const B=G.ball,d=adir(G.poss);
@@ -1564,7 +1662,7 @@ function stepLive(dt){
   // Update human inputs
   for(const pi of G.humans){
     const pl=PL[pi],p=pl.ctrl;if(!p||!p.active||p.down>0)continue;
-    const isCar=B.owner===p,isQB=isCar&&p.pos==='QB'&&!G.offPlay.isRun&&!p.scram&&!G.koLive&&!G.intLive&&(p.x-G.los)*d<1.5;
+    const isCar=B.owner===p,isQB=canPass(p);
     p.turbo=pl.b.turbo.d&&p.tb>0.05;
     const fresh=k=>pl.b[k].r&&pl.b[k].rt<G.playTimer; // ignore the press that snapped the ball
 
@@ -1625,7 +1723,7 @@ function stepLive(dt){
     else 
     if(B.owner===p){
       // AI Ball Carrier or AI QB
-      if(p.pos==='QB'&&!G.offPlay.isRun&&!G.koLive&&!G.intLive&&G.playTimer<3.0&&(p.x-G.los)*d<1){
+      if(canPass(p)&&G.playTimer<3.0){
         // Drop back & scan open receiver
         tx=G.los-d*7;tz=p.z;
         if(G.playTimer>1.15){
@@ -1710,17 +1808,20 @@ function stepLive(dt){
     if(p.down>0){p.down-=dt;p.vx*=1-dt*4;p.vz*=1-dt*4;}
     if(p.dive>0)p.dive-=dt;if(p.juke>0)p.juke-=dt;if(p.spin>0)p.spin-=dt;if(p.jump>0)p.jump-=dt;if(p.shed>0)p.shed-=dt;if(p.shedCd>0)p.shedCd-=dt;
     if(p.turbo)p.tb=Math.max(0,p.tb-dt*0.4);else p.tb=Math.min(1,p.tb+dt*0.22);
+    const prevX=p.x,prevZ=p.z;
     p.x=clamp(p.x+p.vx*dt,-59,59);p.z=clamp(p.z+p.vz*dt,-26.5,26.5);
     const sp=hyp(p.vx,p.vz);
     if(sp>0.8){p.fx=p.vx/sp;p.fz=p.vz/sp;p.stride+=dt*(3+sp*0.75);}
     if(G.mud&&sp>5&&Math.random()<dt*2){addMud(p.x,p.z,0.06);if(mudAt(p.x,p.z)>0.55&&Math.random()<0.08){SFX.mud();burst(p.x,0.3,p.z,[0.38,0.24,0.12],4);}}
-    // Out of bounds check for ball carrier
-    if(B.owner===p&&Math.abs(p.z)>=26.1){
-      pop(p.x,p.z,'OUT OF BOUNDS','#9fe3ff',1.0);SFX.whistle();endPlayAt(p.x,false,0);return;
-    }
-    // Touchdown check!
-    if(B.owner===p&&((G.poss===0&&p.x>=50)||(G.poss===1&&p.x<=-50))){
-      scoreTD(G.poss,p);return;
+    if(B.owner===p){
+      if(p.pos==='QB'&&(p.x-G.los)*adir(p.side)>0)p.scram=true;
+      const bounds=carrierBoundary(prevX,prevZ,p.x,p.z,p.side);
+      if(bounds){
+        p.x=lerp(prevX,p.x,bounds.t);p.z=lerp(prevZ,p.z,bounds.t);
+        if(bounds.td)scoreTD(p.side,p);
+        else{pop(p.x,p.z,'OUT OF BOUNDS','#9fe3ff',1.0);SFX.whistle();endPlayAt(p.x,false,0);}
+        return;
+      }
     }
   }
 
@@ -1744,9 +1845,11 @@ function stepLive(dt){
   if(B.owner){
     B.x=B.owner.x+B.owner.fx*0.5;B.y=1.25;B.z=B.owner.z+B.owner.fz*0.5;B.trail=[];
   }else if(B.inAir&&B.loose){
+    const fromX=B.x,fromZ=B.z;
     B.looseT+=dt;B.x+=B.vx*dt;B.z+=B.vz*dt;B.y+=B.vy*dt;B.vy-=18*dt;
     if(B.y<=0.3){B.y=0.3;B.vy=Math.abs(B.vy)>2?-B.vy*0.45:0;B.vx*=0.72;B.vz*=0.72;}
-    if(Math.abs(B.z)>26.5||Math.abs(B.x)>58){B.loose=false;B.inAir=false;pop(B.x,B.z,'OUT OF BOUNDS','#9fe3ff',1);SFX.whistle();const sp=clamp(B.x,-48,48);G.fumbleBy===G.poss?endPlayAt(sp,false,0):endPlayAt(sp,false,0);return;}
+    const out=looseBallBoundary(fromX,fromZ,B.x,B.z);
+    if(out){fumbleOut(B,out);return;}
     if(B.y<1.4&&B.looseT>0.25){
       let best=null,bd=1.7;
       for(const p of G.onField){if(p.down>0)continue;const dd=hyp(p.x-B.x,p.z-B.z);if(dd<bd){bd=dd;best=p;}}
@@ -1754,15 +1857,17 @@ function stepLive(dt){
     }
     if(B.looseT>4.5){let best=null,bd=1e9;for(const p of G.onField){const dd=hyp(p.x-B.x,p.z-B.z);if(dd<bd){bd=dd;best=p;}}if(best){recoverFumble(best);return;}}
   }else if(B.inAir){
+    const origin={x:B.x,y:B.y,z:B.z};
     B.x+=B.vx*dt;B.z+=B.vz*dt;B.y+=B.vy*dt;B.vy-=18*dt;B.ft=(B.ft||0)+dt;
     B.trail.push([B.x,B.y,B.z]);if(B.trail.length>(B.super?18:9))B.trail.shift();
-    if(B.y<=2.6&&B.ft>(B.T||0)*0.62){
-      // Check Catch or Interception!
-      for(const p of G.onField){
-        if(p.down>0||p===B.thrower||/^(OL)/.test(p.pos))continue;
-        if(hyp(p.x-B.x,p.z-B.z)<(p.side===G.poss?(G.koLive?3.2:2.35*(1+tr(p.side,'off')*0.05)):(G.koLive?0:((p.jump||0)>0?2.6:1.65)*(1+tr(p.side,'def')*0.04)))){
+    if(!G.koLive){
+      const swatter=earlySwatter(G.onField,B,origin,dt,G.poss);
+      if(swatter){swatPass(B,swatter);return;}
+    }
+    if(!B.deflect&&B.y>0.3&&Math.abs(B.z)<26.1&&B.y<=2.6&&B.vy<=0&&B.ft>(B.T||0)*0.62){
+      const p=passCandidate(G.onField,B,G.poss,G.koLive,tr);
+      if(p){
           if(p.side===G.poss){
-            if(B.deflect)continue;
             // CAUGHT!
             B.owner=p;B.inAir=false;B.super=false;p.rec++;SFX.catch_();hitStop(0.045,0.25);if(!G.koLive)G.curPasser=B.thrower;
             const gain=(p.x-G.los)*d;
@@ -1775,13 +1880,11 @@ function stepLive(dt){
             if(p.human<0)for(const i of G.humans){const pl=PL[i];if(pl&&pl.on&&pl.side===p.side&&(!pl.ctrl||pl.ctrl.pos==='QB'||G.koLive)){setCtrl(pl,p);break;}}
             if(p.human>=0)rumbleP(p.human,0.2,0.3,70);
             return;
-          }else if(B.deflect){continue;}
-          else if(Math.random()>(B.super?0.1:[0.13,0.2,0.28,0.36][G.diff]*(G.humans.some(i=>PL[i].side===p.side)?1.15:1)*(1+tr(p.side,'def')*0.12)*((p.jump||0)>0&&p.human>=0?1.9:1))){
+          }else if(Math.random()>(B.super?0.1:[0.13,0.2,0.28,0.36][G.diff]*(G.humans.some(i=>PL[i].side===p.side)?1.15:1)*(1+tr(p.side,'def')*0.12)*((p.jump||0)>0&&p.human>=0?1.9:1))){
             // Pass broken up!
             B.deflect=true;B.vx=-B.vx*0.25+rnd(-3,3);B.vz*=0.25;B.vy=4;B.T=0;
             pop(p.x,p.z,pick(['BROKEN UP!','SWATTED!','NOT IN MY HOUSE!']),'#9fe3ff',1.0);SFX.catch_();
             if(p.human>=0)rumbleP(p.human,0.3,0.3,80);
-            break;
           }else{
             // INTERCEPTED!
             B.owner=p;B.inAir=false;B.super=false;p.ints++;G.stats.ints[p.side]++;
@@ -1795,7 +1898,6 @@ function stepLive(dt){
             if(p.human<0)for(const i of G.humans){const pl=PL[i];if(pl&&pl.on&&pl.side===p.side){setCtrl(pl,p);break;}}
             return;
           }
-        }
       }
     }
     if(B.y<=0.3||Math.abs(B.x)>59.5||Math.abs(B.z)>26.8){
@@ -1862,7 +1964,7 @@ function stepGame(dt){
     const r=G.rp.playing;
     r.age+=dt;
     if(!r.paused){r.idx+=dt*REPLAY_HZ*r.speed;if(r.idx>=r.frames.length){stopReplay();return;}$('rpScrub').value=Math.min(r.frames.length-1,Math.floor(r.idx));}
-    if(r.age>0.35&&G.humans.some(i=>PL[i].b.a.p||PL[i].b.pause.p))stopReplay();
+    if(r.age>0.15&&G.humans.some(i=>PL[i].b.a.p||PL[i].b.pause.p))stopReplay();
     else if(G.humans.some(i=>PL[i].b.y.p))$('rpAngle').onclick();
     return;
   }
@@ -1892,7 +1994,7 @@ function stepGame(dt){
     }
     if(G.state==='playcall'&&G.playCallT<=0){
       const hs=humanSides();
-      for(const sd of hs)if(!G.picked[sd]){G.picked[sd]=1;if(sd===G.poss)G.offPlay=pick(OFF_PLAYS);else G.defPlay=pick(DEF_PLAYS);}
+      for(const sd of hs)if(!G.picked[sd]){G.picked[sd]=1;if(sd===G.poss)G.offPlay=situationalPlay(true);else G.defPlay=situationalPlay(false);}
       finishPlayCall();
     }
     return;
@@ -1929,7 +2031,7 @@ function stepGame(dt){
     if(G.state==='half'){if(G.st<10.5&&G.humans.some(i=>PL[i].b.a.p))G.st=0;}
     if(G.st<=0){
       if(G.state==='td'){
-        if(G.rp.pending){G.rp.lastClip=G.rp.pending;G.rp.pending=null;startReplay(true);return;}
+        if(G.rp.pending){G.rp.lastClip=G.rp.pending;G.rp.pending=null;if(G.rp.lastClip.auto){startReplay(true);return;}}
         G.scoreBeat=null;$('scoreMoment').hidden=true;
       }
       if(G.nextFn){const fn=G.nextFn;G.nextFn=null;fn();}
@@ -2283,7 +2385,7 @@ function render2DHUD(){
     cx.lineWidth=3;cx.strokeStyle=col;cx.beginPath();cx.ellipse(f.x,f.y,r,r*0.42,0,a1-(a1-a0)*clamp(p.tb,0,1),a1);cx.stroke();cx.restore();
   }
   // Receiver Icon Passing Badges (X / Y / B) over receivers when QB has ball
-  if(G.state==='live'&&G.ball.owner&&G.ball.owner.pos==='QB'&&!G.offPlay.isRun&&!G.ball.owner.scram&&!G.koLive&&!G.intLive&&(G.ball.owner.x-G.los)*adir(G.poss)<1.5){
+  if(canPass(G.ball.owner)){
     const colMap={X:'#3b82f6',Y:'#f2c230',B:'#e2433b',A:'#4cbb17'};
     for(const p of G.onField){
       if(p.side===G.poss&&p.icon){
@@ -2407,16 +2509,19 @@ function hideScr(){$('scr').classList.remove('on');}
 function showMainMenu(){
   UI.inGame=false;UI.paused=false;UI.xboxLobby=null;UI.xboxMatch=null;$('padHold').hidden=true;$('scoreMoment').hidden=true;$('rpBar').classList.remove('on');hidePlaybook();$('pauseBtn').classList.remove('on');$('touch').classList.remove('on');
   if(!G||G.mode!=='attract'){newGame({mode:'attract',home:0,away:8,humans:[]});}
-  const hasSeason=!!STORE.getItem(SSAVE);
+  const savedSeason=loadSeason();
   showScr(`
     <div class="panel">
       <h1 class="logo">GRIDIRON<span>HAVOC</span></h1>
-      <div class="ver">VERSION 1.6 · 7v7 3D ARCADE FOOTBALL</div>
+      <div class="ver">VERSION 1.8 · 7v7 3D ARCADE FOOTBALL</div>
       <div class="tag">10 Carolina Joke Teams · Xbox 1–2P Co-Op &amp; Versus · Smart AI Teammates</div>
       <div class="mlist">
-        <button class="mi primary" onclick="openXbox()"><span>🎮 Two Xbox Players</span><span class="v">HEAD-TO-HEAD</span></button>
-        <button class="mi" onclick="showExhMenu()"><span>🏈 Exhibition / Quick Game</span><span class="v">SOLO / CO-OP</span></button>
-        <button class="mi" onclick="showSeasonMenu()"><span>🏆 Season &amp; Playoffs</span><span class="v">${hasSeason?'CONTINUE':'NEW'}</span></button>
+        <div class="row">
+          <button class="mi primary" onclick="openXbox('vs')">🎮 Head-to-Head</button>
+          <button class="mi primary" onclick="openXbox('coop')">🤝 Co-Op vs. CPU</button>
+        </div>
+        <button class="mi" onclick="showExhMenu()"><span>🏈 Exhibition / Quick Game</span><span class="v">QUICK PLAY</span></button>
+        <button class="mi" onclick="showSeasonMenu()"><span>🏆 Season &amp; Playoffs</span><span class="v">${seasonCanPlay(savedSeason)?'CONTINUE':savedSeason?'RESULTS':'NEW'}</span></button>
         <button class="mi mud" onclick="startMudBowl()"><span>🌧️ Backyard Mud Bowl</span><span class="v">GRANDPA'S YARD</span></button>
         <button class="mi" onclick="startDrill()"><span>⏱️ 2-Minute Drill (Practice)</span><span class="v">OFFENSE</span></button>
         <div class="row">
@@ -2509,7 +2614,20 @@ function startDrill(){
 }
 
 /* ---------- SEASON & PLAYOFFS ---------- */
-function loadSeason(){try{return JSON.parse(STORE.getItem(SSAVE));}catch(e){return null;}}
+function loadSeason(){
+  try{
+    const s=JSON.parse(STORE.getItem(SSAVE));
+    if(!s||!TEAMS[s.my]||!Array.isArray(s.sched)||!Array.isArray(s.teams))return null;
+    if(s.champ)s.phase='complete';
+    if(s.phase==='reg'&&!TEAMS[s.sched[s.week]]){s.phase='complete';s.result='REGULAR SEASON COMPLETE';}
+    if(['semi','final'].includes(s.phase)&&!TEAMS[s.poOpp]){s.phase='complete';s.result='SEASON COMPLETE';}
+    if(!['reg','semi','final','complete'].includes(s.phase))return null;
+    return s;
+  }catch(e){return null;}
+}
+function closeSeason(s,result){s.phase='complete';s.result=result;s.poOpp=null;}
+function seasonCanPlay(s){return !!s&&!s.champ&&['reg','semi','final'].includes(s.phase);}
+function resetSeason(){try{STORE.removeItem(SSAVE);}catch(e){}showSeasonPicker();}
 function saveSeason(s){try{STORE.setItem(SSAVE,JSON.stringify(s));}catch(e){}}
 function createSeason(teamIdx){
   const ids=TEAMS.slice(0,10).map(t=>t.i);if(!ids.includes(teamIdx))ids[9]=teamIdx;
@@ -2544,6 +2662,7 @@ function showSeasonMenu(){
   const myT=TEAMS[s.my];
   let nextTxt='';
   if(s.champ)nextTxt='🏆 SEASON CHAMPIONS!';
+  else if(s.phase==='complete')nextTxt=s.result||'SEASON COMPLETE';
   else if(s.phase==='reg')nextTxt='Week '+(s.week+1)+' vs '+teamFull(TEAMS[s.sched[s.week]]);
   else if(s.phase==='semi')nextTxt='SEMIFINAL vs '+teamFull(TEAMS[s.poOpp]);
   else if(s.phase==='final')nextTxt='🏆 HAVOC BOWL vs '+teamFull(TEAMS[s.poOpp]);
@@ -2555,17 +2674,17 @@ function showSeasonMenu(){
         ${sorted.map((r,idx)=>{const t=TEAMS[r.i];return `<tr class="${r.i===s.my?'me':''} ${idx===4?'cut':''}"><td>${idx+1}</td><td><span class="chip" style="background:${t.c1}"></span>${t.em} ${teamFull(t)}</td><td>${r.w}</td><td>${r.l}</td><td>${r.pf-r.pa}</td></tr>`;}).join('')}
       </table>
       ${seasonLeadersHTML(s)}
-      <div class="hint">Top 4 teams make the Playoffs! Next: <b>${nextTxt}</b></div>
+      <div class="hint">${seasonCanPlay(s)?'Top 4 teams make the Playoffs! Next: ':''}<b>${nextTxt}</b></div>
       <div class="row" style="margin-top:10px">
         <button class="mi small" onclick="SFX.back();showMainMenu()">← Back</button>
-        <button class="mi small" onclick="STORE.removeItem(SSAVE);showSeasonPicker()">New Season / Change Team</button>
-        ${s.champ?'':`<button class="mi primary" onclick="playSeasonGame()">🏈 PLAY NEXT GAME</button>`}
+        <button class="mi small" onclick="resetSeason()">New Season / Change Team</button>
+        ${seasonCanPlay(s)?`<button class="mi primary" onclick="playSeasonGame()">🏈 PLAY NEXT GAME</button>`:''}
       </div>
     </div>
   `);
 }
 function playSeasonGame(){
-  const s=loadSeason();if(!s||s.champ)return;UI.last=playSeasonGame;
+  const s=loadSeason();if(!seasonCanPlay(s))return;UI.last=playSeasonGame;
   const opp=s.phase==='reg'?s.sched[s.week]:s.poOpp;
   auInit();unlockSpeech();SFX.whistle();
   PL[0].on=true;PL[0].side=0;PL[1].on=false;
@@ -2574,7 +2693,7 @@ function playSeasonGame(){
   newGame({mode:'season',home:s.my,away:opp,humans:[0],diff:SET.diff,qlen:SET.qlen,sgame:s});
 }
 function finishSeasonGame(winSide){
-  const s=loadSeason();if(!s)return showPostGame();
+  const s=loadSeason();if(!seasonCanPlay(s))return showPostGame();
   const won=winSide===0;
   if(!s.teams.find(x=>x.i===s.my))s.teams.push({i:s.my,w:0,l:0,pf:0,pa:0});
   s.lead=s.lead||{};
@@ -2593,14 +2712,14 @@ function finishSeasonGame(winSide){
       const sorted=[...s.teams].sort((a,b)=>b.w-a.w||(b.pf-b.pa)-(a.pf-a.pa));
       const rank=sorted.findIndex(x=>x.i===s.my);
       if(rank<4){s.phase='semi';s.poOpp=sorted[rank===0?3:rank===1?2:rank===2?1:0].i;}
-      else{toast('Missed the Playoffs — Season Complete!');STORE.removeItem(SSAVE);}
+      else{closeSeason(s,'MISSED THE PLAYOFFS');toast('Missed the Playoffs — Season Complete!');}
     }
   }else if(s.phase==='semi'){
     if(won){s.phase='final';const srt=[...s.teams].sort((a,b)=>b.w-a.w||(b.pf-b.pa)-(a.pf-a.pa)).slice(0,4).filter(x=>x.i!==s.my&&x.i!==s.poOpp);s.poOpp=(srt[0]||s.teams.find(x=>x.i!==s.my&&x.i!==s.poOpp)).i;}
-    else{toast('Eliminated in Semifinals!');STORE.removeItem(SSAVE);}
+    else{closeSeason(s,'ELIMINATED IN THE SEMIFINALS');toast('Eliminated in Semifinals!');}
   }else if(s.phase==='final'){
-    if(won){s.champ=true;unlockTrophy('champ','Havoc Bowl Champion (Off-Season Santas Unlocked!)');}
-    else{toast('Lost the Havoc Bowl!');STORE.removeItem(SSAVE);}
+    if(won){s.champ=true;closeSeason(s,'HAVOC BOWL CHAMPIONS');unlockTrophy('champ','Havoc Bowl Champion (Off-Season Santas Unlocked!)');}
+    else{closeSeason(s,'HAVOC BOWL RUNNER-UP');toast('Lost the Havoc Bowl!');}
   }
   saveSeason(s);showPostGame();
 }
@@ -2638,6 +2757,7 @@ function showSettings(){
         <button class="mi" onclick="SET.cam=SET.cam==='broadcast'?'classic':'broadcast';saveSet();SFX.menu();showSettings()"><span>Camera Angle</span><span class="v">${SET.cam.toUpperCase()}</span></button>
         <button class="mi" onclick="SET.vol=(SET.vol+2)%12;auVol();saveSet();SFX.menu();showSettings()"><span>Master Volume</span><span class="v">${SET.vol}/10</span></button>
         <button class="mi" onclick="SET.music=(SET.music+2)%12;saveSet();SFX.menu();showSettings()"><span>Music Volume</span><span class="v">${SET.music}/10</span></button>
+        <button class="mi" onclick="SET.replay=({big:'all',all:'manual',manual:'big'}[SET.replay]||'big');saveSet();SFX.menu();showSettings()"><span>Automatic Touchdown Replays</span><span class="v">${{big:'BIG PLAYS',all:'ALL TDs',manual:'MANUAL'}[SET.replay]||'BIG PLAYS'}</span></button>
         <button class="mi" onclick="SET.voice=SET.voice?0:1;saveSet();SFX.menu();showSettings()"><span>Spoken Announcer (robot voice)</span><span class="v">${SET.voice?'ON':'OFF'}</span></button>
         <button class="mi" onclick="SET.pens=SET.pens?0:1;saveSet();SFX.menu();showSettings()"><span>Satirical Penalties</span><span class="v">${SET.pens?'ON':'OFF'}</span></button>
         <button class="mi" onclick="SET.rumble=SET.rumble?0:1;saveSet();SFX.menu();showSettings()"><span>Xbox Rumble</span><span class="v">${SET.rumble?'ON':'OFF'}</span></button>
@@ -2673,7 +2793,7 @@ function showControls(){
       <h2>🎮 XBOX CONTROLLER &amp; KEYBOARD CONTROLS</h2>
       <div class="ctrl">
         <b>Playbook</b><span>Xbox X / Y / A / B pick (Keys 1–8 / Click) · Stick ◀ ▶ = next page of plays · LB / C = Flip play · A / Space = Snap · 4th Down: RB / F = Field Goal or PAT, LT·RT / Shift = Punt</span>
-        <b>Versus</b><span>Each player picks their own play on their own controller — picks lock in hidden</span>
+        <b>Versus</b><span>Use your own controller. Both playbooks are visible; each side shows only Ready after locking in.</span>
         <b>Icon Passing (QB)</b><span>QB auto-drops back · X / Y / B / A over each receiver (A = running back) · Tap = Lob · Hold = Bullet · LB = Tuck &amp; Run · Tap RB = Pump Fake · Hold RB = Throw Away</span>
         <b>Ball Carrier</b><span>Left Stick / WASD Run · LT/RT / Shift Turbo · A / Space Juke · RB / F Spin · B / E Dive</span>
         <b>Defense</b><span>A / Space Dive Tackle · X / Q Jump &amp; Swat (time it at the gold ring for a pick!) — or next to a runner, Strip / Punch-Out (miss and you stumble) · RB / F Swim / Bull Rush past a blocker · B / E Switch · LT/RT / Shift Turbo</span>
@@ -2723,22 +2843,23 @@ function xboxInput(gp){
     up:down(12)||ax[1]<-.55,down:down(13)||ax[1]>.55};
 }
 function escX(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function openXbox(){
+function openXbox(mode='vs'){
   UI.inGame=false;UI.paused=false;UI.xboxMatch=null;
   PL.forEach(p=>{p.pad=null;p.b=mkBtns();});
   $('rpBar').classList.remove('on');$('scoreMoment').hidden=true;$('padHold').hidden=true;
-  UI.xboxLobby={seats:[],sig:'',teams:[UI.exh.home,UI.exh.away],jerseys:[UI.exh.jh,UI.exh.ja],ready:[false,false]};
+  UI.xboxLobby={mode,seats:[],sig:'',teams:[UI.exh.home,UI.exh.away],jerseys:[UI.exh.jh,UI.exh.ja],ready:[false,false]};
   UI.xboxLobby.seats=[null,null];
   paintXbox();
 }
 function paintXbox(){
   const L=UI.xboxLobby;if(!L)return;
   const both=L.ready.every(Boolean)&&L.seats.every(x=>x!=null);
+  const coop=L.mode==='coop';
   const cards=L.teams.map((id,i)=>{
-    const t=TEAMS[id],join=L.seats[i]!=null,col=L.jerseys[i]||t.c1;
-    return `<section class="xbox-seat" style="--seat:${PL[i].col}"><strong>P${i+1} · ${i===0?'HOME':'AWAY'}</strong><output>${!join?'Press A to join':L.ready[i]?'✓ READY':'← / → Team · LB / RB Jersey'}</output><div>${t.em} ${escX(teamFull(t))}</div><div class="hint"><span class="sw" style="background:${col}"></span> Jersey</div>${join&&!L.ready[i]?`<button aria-label="Previous team for P${i+1}" onclick="xboxPick(${i},'left')">◀</button><button aria-label="Next team for P${i+1}" onclick="xboxPick(${i},'right')">▶</button><button onclick="xboxPick(${i},'rb')">Jersey</button><button onclick="xboxPick(${i},'a')">Ready</button>`:''}</section>`;
+    const t=TEAMS[coop?L.teams[0]:id],join=L.seats[i]!=null,col=L.jerseys[coop?0:i]||t.c1;
+    return `<section class="xbox-seat" style="--seat:${PL[i].col}"><strong>P${i+1} · ${coop?pname(i)+' · HOME':i===0?'HOME':'AWAY'}</strong><output>${!join?'Press A to join':L.ready[i]?'✓ READY':coop?(i===0?'← / → Team · LB / RB Jersey':'Press A to ready'):'← / → Team · LB / RB Jersey'}</output><div>${t.em} ${escX(teamFull(t))}</div><div class="hint"><span class="sw" style="background:${col}"></span> Jersey</div>${join&&!L.ready[i]&&(!coop||i===0)?`<button aria-label="Previous team for P${i+1}" onclick="xboxPick(${i},'left')">◀</button><button aria-label="Next team for P${i+1}" onclick="xboxPick(${i},'right')">▶</button><button onclick="xboxPick(${i},'rb')">Jersey</button><button onclick="xboxPick(${i},'a')">Ready</button>`:join&&!L.ready[i]?`<button onclick="xboxPick(${i},'a')">Ready</button>`:''}</section>`;
   }).join('');
-  showScr(`<div class="panel wide"><h2>Two Xbox Players · Head-to-Head</h2><div class="hint">Player 1: press A first. Then Player 2 presses A. Choose your team on your own controller.</div><div class="xbox-pair">${cards}</div><div class="ctrl"><b>Left stick</b><span>Move the player with the gold (P1) or cyan (P2) marker</span><b>X / Y / A / B</b><span>Pick a play. Your pick stays hidden.</span><b>X / Y / B / A</b><span>Pass to that receiver (A = running back). Tap to lob, hold for a bullet.</span><b>A / B</b><span>Juke / dive with the ball. Tackle / switch on defense.</span><b>Stick ◀ ▶ / LB</b><span>More plays / flip the play while calling.</span><b>QB: LB / RB</b><span>Tuck and run / tap pump fake, hold throw away.</span><b>Defense: X / RB</b><span>Jump and swat, or strip a runner / pass-rush move.</span><b>Triggers</b><span>Turbo. Press Menu to pause.</span></div><div class="row">${both?'<button class="mi primary" onclick="launchXbox()">Kickoff · Press A</button>':''}<button class="mi small" onclick="showMainMenu()">← Back</button></div><div class="hint" id="xboxSeen">${L.sig||'Wake each controller with A.'} · B un-readies your team.</div></div>`);
+  showScr(`<div class="panel wide"><h2>${coop?'Two Xbox Players · Co-Op vs. CPU':'Two Xbox Players · Head-to-Head'}</h2><div class="hint">Player 1: press A first. Then Player 2 presses A. ${coop?'You share the home team. P1 selects it; P2 presses A to ready. CPU: '+escX(teamFull(TEAMS[L.teams[1]]))+'.':'Each player chooses a team on their own controller.'}</div><div class="xbox-pair">${cards}</div><div class="ctrl"><b>Left stick</b><span>Move the player with the gold (P1) or cyan (P2) marker</span><b>X / Y / A / B</b><span>${coop?'Either player can call a play for the shared team.':'Pick a play. Only your ready status is shown after selection.'}</span><b>X / Y / B / A</b><span>Pass to that receiver (A = running back). Tap to lob, hold for a bullet.</span><b>A / B</b><span>Juke / dive with the ball. Tackle / switch on defense.</span><b>Stick ◀ ▶ / LB</b><span>More plays / flip the play while calling.</span><b>QB: LB / RB</b><span>Tuck and run / tap pump fake, hold throw away.</span><b>Defense: X / RB</b><span>Jump and swat, or strip a runner / pass-rush move.</span><b>Triggers</b><span>Turbo. Press Menu to pause.</span></div><div class="row">${both?'<button class="mi primary" onclick="launchXbox()">Kickoff · Press A</button>':''}<button class="mi small" onclick="showMainMenu()">← Back</button></div><div class="hint" id="xboxSeen">${L.sig||'Wake each controller with A.'} · B un-readies your team.</div></div>`);
 }
 function xboxPick(i,key){
   const L=UI.xboxLobby;if(!L||L.seats[i]==null)return;
@@ -2748,10 +2869,10 @@ function xboxPick(i,key){
     L.ready[i]=true;
   }else if(key==='b'){
     if(L.ready[i])L.ready[i]=false;else L.seats[i]=null;
-  }else if(!L.ready[i]&&(key==='left'||key==='right')){
+  }else if((L.mode!=='coop'||i===0)&&!L.ready[i]&&(key==='left'||key==='right')){
     const teams=TEAMS.filter(teamUnlocked).map(t=>t.i).filter(id=>id!==L.teams[other]);
     const j=teams.indexOf(L.teams[i]);L.teams[i]=teams[(j+(key==='left'?-1:1)+teams.length)%teams.length];L.jerseys[i]=null;
-  }else if(!L.ready[i]&&(key==='lb'||key==='rb')){
+  }else if((L.mode!=='coop'||i===0)&&!L.ready[i]&&(key==='lb'||key==='rb')){
     const t=TEAMS[L.teams[i]],list=[null,...JERSEYS.filter(c=>c.toLowerCase()!==t.c1.toLowerCase())];
     L.jerseys[i]=list[(list.indexOf(L.jerseys[i])+(key==='lb'?-1:1)+list.length)%list.length];
   }else return;
@@ -2760,14 +2881,14 @@ function xboxPick(i,key){
 function launchXbox(){
   const L=UI.xboxLobby;
   if(!L||!L.ready.every(Boolean)||L.seats.some(x=>x==null||!padStateLobby(x)))return;
-  const [home,away]=L.teams,[jh,ja]=L.jerseys;
+  const {mode}=L;const [home,away]=L.teams,[jh,ja]=L.jerseys;
   UI.xboxMatch={seats:L.seats.slice(),neutral:[true,true],waiting:true};
   UI.xboxLobby=null;
-  PL.forEach((p,i)=>{p.on=true;p.side=i;p.pad=UI.xboxMatch.seats[i];p.b=mkBtns();});
+  PL.forEach((p,i)=>{p.on=true;p.side=mode==='coop'?0:i;p.pad=UI.xboxMatch.seats[i];p.b=mkBtns();});
   UI.inGame=true;UI.paused=false;hideScr();$('pauseBtn').classList.add('on');$('touch').classList.remove('on');
   auInit();unlockSpeech();SFX.whistle();
   newGame({mode:'exh',home,away,humans:[0,1],diff:SET.diff,qlen:SET.qlen,mud:false,jh,ja});
-  UI.last=openXbox;
+  UI.last=()=>openXbox(mode);
 }
 function padStateLobby(i){
   if(i==null)return null;
