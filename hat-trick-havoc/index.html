@@ -4573,7 +4573,7 @@ const anyKey=a=>a.some(k=>KB[k]);
 function padState(i){if(PADX.ghost.has(+i))return null;const gps=navigator.getGamepads?navigator.getGamepads():[];return gps[i]||null;}
 /* 4.1.9: some Macs list one Xbox controller twice. The copy mirrors every press, so it used to grab
    Player 2's slot and lock the second controller out. Spot mirrored copies and ignore them. */
-const PADX={ghost:new Set(),pair:{},prev:{},joinAt:{}};
+const PADX={ghost:new Set(),pair:{},prev:{},joinAt:{},used:new Set()};
 function padBits(gp){return gp.buttons.map(b=>b&&(b.pressed||b.value>0.5)?1:0);}
 function padSig(gp){return padBits(gp).join('')+'|'+Array.from(gp.axes).slice(0,4).join(',');}
 function padLive(i){const gps=navigator.getGamepads?navigator.getGamepads():[];return [...gps].map((g,k)=>g&&g.connected!==false&&!PADX.ghost.has(k)?k:-1).filter(k=>k>=0);}
@@ -4637,6 +4637,21 @@ function scanPads(onJoin,preferP2,explicitTwo=false){
   for(const p of PL){if(p.pad!=null&&!gps[p.pad]){toast('Controller '+(p.id+1)+' disconnected');p.pad=null;}}
 }
 addEventListener('gamepaddisconnected',()=>{});
+/* 4.4.1: one player game: the controller you actually pick up drives Player 1, whatever number the Mac gave it,
+   even if the game was started with the keyboard or trackpad, and even if that controller was Player 2 last game.
+   Once Player 1's controller has been used, any other controller drops in as Player 2 as before. */
+function soloPadTick(){
+  if(!UI.inGame||!G||G.mode==='attract'||UI.match?.xboxPads||G.humans.length!==1)return;
+  const gps=navigator.getGamepads?navigator.getGamepads():[],cur=PL[0].pad;
+  if(cur!=null&&gps[cur]&&gps[cur].connected!==false&&!PADX.ghost.has(cur)&&PADX.used.has(cur))return;
+  for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp||gp.connected===false||PADX.ghost.has(i))continue;
+    const h=hatDir(gp),act=padAnyPressed(gp)||Math.abs(gp.axes[0]||0)>0.5||Math.abs(gp.axes[1]||0)>0.5||h.u||h.d||h.l||h.r;
+    if(!act)continue;
+    PADX.used.add(i);padPrevAny[i]=padAnyPressed(gp);
+    if(i===cur)return;
+    if(PL[1].pad===i)PL[1].pad=null;
+    PL[0].pad=i;toast('🎮 Controller ready: '+pnameNice(0));rumbleP(0,0.4,0.4,160);return;}
+}
 function pollPlayer(p,dt){
   let x=0,y=0; const raw={};
   BTN.forEach(b=>raw[b]=false);
@@ -11447,7 +11462,7 @@ function title(focus){
   if(!G||G.mode!=='attract')startAttract();
   mixAttract(true);
   const S=loadSeason();
-  screen({logo:true,html:`<div class="ver">v4.4 · EPIC 3D</div>`,items:[
+  screen({logo:true,html:`<div class="ver">v4.4.1 · EPIC 3D</div>`,items:[
     {l:'🎮 Two Xbox Players',cls:'primary',act:openXboxLobby},
     {l:'⚡ Quick Game',act:()=>startExhibition(UI.exh||defaultExh(),true)},
     {l:'🏆 Season',v:()=>S?(S.phase==='done'?'Results':'Continue'):'New',act:()=>S?seasonHub():newSeasonSetup()},
@@ -11774,6 +11789,7 @@ function startMatch(m){
   openJersey(m);}
 
 function startMatchNow(m){
+  PADX.used=new Set();
   UI.match=m; hideScreen(); UI.inGame=true; UI.paused=false; UI.show=null;
   const two=m.pl==='vs'||m.pl==='coop';
   PL[0].on=true; PL[0].side=m.userSide||0; PL[0].kb=two?0:2;
@@ -13491,6 +13507,7 @@ function frame(t){
   menuPadTick(dt);
   emit('frame',dt);
   const kbP1=UI.inGame&&G&&G.mode!=='attract'&&PL[0].pad==null&&(performance.now()-UI.lastKbT<30000||TOUCH.on);
+  soloPadTick();
   if(!UI.xboxLobby&&!(UI.inGame&&UI.match?.xboxPads))scanPads(pi=>{if(UI.inGame&&G&&G.mode!=='attract'&&!UI.paused&&!G.humans.includes(1)){if(humanJoin(1)){PL[0].kb=0;PL[1].kb=1;}}},kbP1,UI.inGame&&G?.mode!=='attract'&&(UI.match?.pl==='vs'||UI.match?.pl==='coop'));
   if(touchShown&&PL[0].pad!=null)showTouch(false);
   if(G){
