@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Pin Havoc — 3D Ten-Pin Bowling</title>
+<title>Pin Havoc v1.1 — 3D Ten-Pin Bowling</title>
 <style>
 :root {
   --bg: #0a0e17;
@@ -204,6 +204,8 @@ html, body {
   background: var(--danger); color: #fff; font-weight: 900; font-size: 0.8rem; letter-spacing: 0.12em;
   padding: 4px 10px; border-radius: 6px; display: none;
 }
+#replay-tag .skip-hint { display: block; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.04em; opacity: 0.85; margin-top: 2px; }
+.hand-tag { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 4px; font-size: 0.68em; font-weight: 900; background: var(--accent2); color: #fff; vertical-align: middle; }
 #challenge-hud {
   position: absolute; top: calc(106px + var(--safe-top)); right: calc(14px + var(--safe-right));
   background: rgba(10,15,28,0.88); border: 1px solid var(--accent); border-radius: 10px;
@@ -465,7 +467,7 @@ input[type="text"] {
       <div class="sb-roster" id="hud-roster"></div>
     </div>
 
-    <div id="replay-tag">● SLOW-MO REPLAY</div>
+    <div id="replay-tag">● SLOW-MO REPLAY<span class="skip-hint">Tap or press A to skip</span></div>
     <div id="challenge-hud"></div>
     <div id="announcer-box"></div>
     <div id="banner">STRIKE!</div>
@@ -568,10 +570,10 @@ const SHIRTS = [
 ];
 
 const DIFFICULTIES = {
-  Easy:   { oilLen:11.5, oilSlip:0.22, hookMult:0.85, pocketAssist:0.038, aiBoost:-0.12, foulChance:0.0, meterSpeed:0.95, oilName:'Easy House (38ft)' },
-  Medium: { oilLen:12.2, oilSlip:0.16, hookMult:1.00, pocketAssist:0.012, aiBoost: 0.00, foulChance:0.15, meterSpeed:1.25, oilName:'League Shot (40ft)' },
-  Hard:   { oilLen:13.2, oilSlip:0.11, hookMult:1.15, pocketAssist:0.000, aiBoost: 0.10, foulChance:0.35, meterSpeed:1.55, oilName:'Sport Shark (43ft)' },
-  Pro:    { oilLen:14.0, oilSlip:0.08, hookMult:1.25, pocketAssist:0.000, aiBoost: 0.18, foulChance:0.50, meterSpeed:1.85, oilName:'Pro Flat (46ft)' }
+  Easy:   { oilLen:11.5, oilSlip:0.22, hookMult:0.85, pocketAssist:0.038, aiBoost:-0.12, foulChance:0.0, foulSpeed:0, meterSpeed:0.95, oilName:'Easy House (38ft)' },
+  Medium: { oilLen:12.2, oilSlip:0.16, hookMult:1.00, pocketAssist:0.012, aiBoost: 0.00, foulChance:0.15, foulSpeed:10.3, meterSpeed:1.25, oilName:'League Shot (40ft)' },
+  Hard:   { oilLen:13.2, oilSlip:0.11, hookMult:1.15, pocketAssist:0.000, aiBoost: 0.10, foulChance:0.35, foulSpeed:10.15, meterSpeed:1.55, oilName:'Sport Shark (43ft)' },
+  Pro:    { oilLen:14.0, oilSlip:0.08, hookMult:1.25, pocketAssist:0.000, aiBoost: 0.18, foulChance:0.50, foulSpeed:10.0, meterSpeed:1.85, oilName:'Pro Flat (46ft)' }
 };
 
 const AI_ROSTER = [
@@ -579,7 +581,7 @@ const AI_ROSTER = [
   { name:'Tina Two-Hands',         style:'Two-Hander', skill:0.55, ball:1, shirt:'#db2777', quip:'Double hands, double trouble!' },
   { name:'Slick Rickie',           style:'Big Hooker', skill:0.64, ball:2, shirt:'#d97706', quip:'Watch that backend snap!' },
   { name:'Grandma Bertha',         style:'Straight',   skill:0.70, ball:0, shirt:'#7c3aed', quip:'Been bowling since 1962, sweetie.' },
-  { name:'DJ Spin Doctor',         style:'Big Hooker', skill:0.76, ball:4, shirt:'#06b6d4', quip:'Feel the cosmic revs!' },
+  { name:'DJ Spin Doctor',         style:'Big Hooker', skill:0.76, ball:4, shirt:'#06b6d4', quip:'Feel the cosmic revs!', hand:'L' },
   { name:'Crusher Kowalski',       style:'Two-Hander', skill:0.82, ball:3, shirt:'#dc2626', quip:'Pins fear the thunder!' },
   { name:'Velvet Vanessa',         style:'Big Hooker', skill:0.88, ball:5, shirt:'#eab308', quip:'Smooth as maple silk.' },
   { name:'Viktor "The Machine"',   style:'Two-Hander', skill:0.94, ball:6, shirt:'#1e293b', quip:'Calculating optimal pocket entry.' }
@@ -773,7 +775,7 @@ class BowlingScorer {
         }
       } else if (r.length === 3) {
         const prev = r[1].pins;
-        const needSpare = (r[0].pins === 10 && prev < 10);
+        const needSpare = (r[0].pins === 10 && prev < 10 && !r[1].foul);
         if (isFoul) f.symbols.push('F');
         else if (needSpare && prev + p === 10) f.symbols.push('/');
         else if (p === 10) f.symbols.push('X');
@@ -784,13 +786,23 @@ class BowlingScorer {
     }
     this.computeTotals();
   }
-  needsFullReset() {
-    if (this.finished) return true;
+  // True when the next ball is a strike chance (first ball of a frame, or a fresh 10th-frame rack earned by a strike/spare)
+  isStrikeChance() {
+    if (this.finished) return false;
     if (this.curFrame < 9) return this.ballInFrame === 0;
     const r = this.frames[9].rolls;
     if (r.length === 0) return true;
     if (r.length === 1) return r[0].pins === 10;
-    if (r.length === 2) return (r[0].pins === 10 && r[1].pins === 10) || (r[0].pins < 10 && r[0].pins + r[1].pins === 10);
+    return r[1].foul || (r[0].pins === 10 && r[1].pins === 10) || (r[0].pins < 10 && r[0].pins + r[1].pins === 10);
+  }
+  needsFullReset() {
+    if (this.finished) return true;
+    // A foul delivery's pinfall doesn't count, so the full rack is respotted for the next ball
+    if (this.curFrame < 9) { const fr = this.frames[this.curFrame].rolls; return this.ballInFrame === 0 || (fr.length === 1 && fr[0].foul); }
+    const r = this.frames[9].rolls;
+    if (r.length === 0) return true;
+    if (r.length === 1) return r[0].pins === 10 || r[0].foul;
+    if (r.length === 2) return r[1].foul || (r[0].pins === 10 && r[1].pins === 10) || (r[0].pins < 10 && r[0].pins + r[1].pins === 10);
     return true;
   }
   computeTotals() {
@@ -862,6 +874,9 @@ function runScoringSelfTests() {
 }
 runScoringSelfTests();
 
+// USBC split: head pin down and a pin down between standing pins, or directly ahead of two
+// side-by-side standing pins (5-6, 4-5). Sleepers (2-8, 3-9) are not splits. This x-gap test was
+// checked against that rule for all 1,024 possible leaves and agrees on every one.
 function isSplitLeave(standingIds) {
   if (standingIds.length < 2 || standingIds.includes(1)) return false;
   const xs = standingIds.map(id => PIN_LAYOUT[id - 1].x).sort((a,b) => a - b);
@@ -1650,14 +1665,15 @@ const AudioEngine = {
     } catch(e) {}
   },
   startMusic() {
+    // Lookahead scheduler: a short timer queues every 0.24 s step that falls inside the
+    // next ~0.12 s at its exact audio-clock time, so the beat never drifts with timer jitter.
     if (this.musicTimer) clearInterval(this.musicTimer);
+    const STEP = 0.24, AHEAD = 0.12;
     const classicBass = [110, 110, 146.8, 130.8, 110, 110, 164.8, 146.8];
     const classicLead = [440, 0, 523.2, 587.3, 659.2, 0, 587.3, 523.2];
     const cosmicBass  = [82.4, 98, 110, 82.4, 123.5, 110, 98, 73.4];
     const cosmicLead  = [329.6, 392, 0, 493.9, 587.3, 493.9, 392, 440];
-    this.musicTimer = setInterval(() => {
-      if (!this.started || !this.ctx || this.ctx.state !== 'running' || Storage.data.settings.musicVol <= 0.01) return;
-      const t = this.ctx.currentTime;
+    const playStep = (t) => {
       const step = this.musicStep % 8;
       this.musicStep++;
       const bass = this.cosmic ? cosmicBass[step] : classicBass[step];
@@ -1679,7 +1695,21 @@ const AudioEngine = {
         lo.connect(lg); lg.connect(this.musicGain);
         lo.start(t); lo.stop(t + 0.21);
       }
-    }, 240);
+    };
+    this.nextNoteTime = 0;
+    this.musicTimer = setInterval(() => {
+      if (!this.started || !this.ctx || this.ctx.state !== 'running' || Storage.data.settings.musicVol <= 0.01) {
+        this.nextNoteTime = 0; // muted / suspended: restart cleanly on the clock when sound returns
+        return;
+      }
+      const now = this.ctx.currentTime;
+      // First run, or we fell far behind (tab was hidden): resync instead of bursting old notes
+      if (!this.nextNoteTime || this.nextNoteTime < now - STEP) this.nextNoteTime = now + 0.03;
+      while (this.nextNoteTime < now + AHEAD) {
+        try { playStep(Math.max(now, this.nextNoteTime)); } catch(e) {}
+        this.nextNoteTime += STEP;
+      }
+    }, 25);
   },
   speak(category, customText) {
     let line = customText;
@@ -1781,7 +1811,7 @@ class BowlingPhysics {
     b.rev = revRate; // positive = hook left (right-hander), negative = hook right
     b.mass = (ballDef.weight || 14) * 0.4536;
     b.hookFactor = ballDef.hook || 1.0;
-    b.active = true; b.inGutter = false; b.inPit = false; b.hitPin = false;
+    b.active = true; b.inGutter = false; b.inPit = false; b.hitPin = false; b.hitObstacle = false;
     this.settleTimer = 0;
     this.impactTime = 0;
     // Standing pins start each roll at rest
@@ -2123,6 +2153,7 @@ class BowlingPhysics {
           b.z = this.obstacle.z + nz * (BALL_R + this.obstacle.r);
           b.vx = nx * 2.5;
           b.vz *= 0.2;
+          b.hitObstacle = true;
           if (this.onPinImpact) this.onPinImpact(0.8);
         }
       }
@@ -2745,13 +2776,14 @@ class SceneManager {
     const v = this._hv || (this._hv = { r: new THREE.Vector3(), l: new THREE.Vector3(), e: new THREE.Vector3(), off: new THREE.Vector3(), relT: 0, was: false });
     if (held) {
       this.bowler.updateMatrixWorld(true);
-      u.handR.getWorldPosition(v.r);
-      u.elbowR.getWorldPosition(v.e);
+      const lefty = !!this.leftHanded;   // ball rides in the bowling hand
+      (lefty ? u.handL : u.handR).getWorldPosition(v.r);
+      (lefty ? u.elbowL : u.elbowR).getWorldPosition(v.e);
       // grip: hanging off the fingers along the forearm, blended to a two-handed cradle while standing
       v.e.subVectors(v.r, v.e).normalize();
       const cradle = a.state === 'idle' ? 1 : (a.state === 'approach' ? Math.max(0, 1 - a.t / 0.25) : 0);
       const hang = v.r.clone().addScaledVector(v.e, BALL_R * 0.95);
-      u.handL.getWorldPosition(v.l);
+      (lefty ? u.handR : u.handL).getWorldPosition(v.l);
       const cr = v.r.clone().add(v.l).multiplyScalar(0.5); cr.y += BALL_R * 0.85; cr.z -= 0.02;
       bm.position.copy(hang.lerp(cr, cradle));
       bm.position.y = Math.max(BALL_R, bm.position.y);
@@ -3117,12 +3149,21 @@ class SceneManager {
       nb.celebrating = 2.4;
     }
   }
+  // Write points into a preallocated buffer (no per-frame GPU buffer churn on iOS)
+  _fillLine(line, pts, cap) {
+    let g = line.geometry, a = g.getAttribute('position');
+    if (!a || a.count < cap) {
+      g.dispose(); g = new THREE.BufferGeometry();
+      a = new THREE.BufferAttribute(new Float32Array(cap * 3), 3); a.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('position', a); line.geometry = g; line.frustumCulled = false;
+    }
+    const n = Math.min(pts.length, cap);
+    for (let i = 0; i < n; i++) a.setXYZ(i, pts[i].x, pts[i].y, pts[i].z);
+    a.needsUpdate = true; g.setDrawRange(0, n);
+  }
   updateAimLine(pts, visible) {
     this.aimLine.visible = visible;
-    if (visible && pts.length > 1) {
-      this.aimLine.geometry.dispose();
-      this.aimLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
-    }
+    if (visible && pts.length > 1) this._fillLine(this.aimLine, pts, 80);
   }
   update(dt, physics, state, replayMode) {
     // Sync ball & pins
@@ -3138,11 +3179,10 @@ class SceneManager {
 
     // Cosmic ball trail
     if (this.cosmic && physics.ball.active && !physics.ball.inPit) {
-      this.trailPts.push(new THREE.Vector3(physics.ball.x, 0.04, physics.ball.z));
-      if (this.trailPts.length > 28) this.trailPts.shift();
+      const tp = this.trailPts.length >= 28 ? this.trailPts.shift() : new THREE.Vector3();
+      this.trailPts.push(tp.set(physics.ball.x, 0.04, physics.ball.z));
       this.trailLine.visible = true;
-      this.trailLine.geometry.dispose();
-      this.trailLine.geometry = new THREE.BufferGeometry().setFromPoints(this.trailPts);
+      this._fillLine(this.trailLine, this.trailPts, 28);
     } else if (!physics.ball.active) {
       this.trailPts = [];
       this.trailLine.visible = false;
@@ -3234,7 +3274,7 @@ class SceneManager {
     const seg = (v, s, e) => cl((v - s) / (e - s), 0, 1);
     const sm = (v) => v * v * (3 - 2 * v);
     const mix = (x, y, k) => x + (y - x) * k;
-    const HAND_DX = 0.19;               // right hand sits this far right of the body centre
+    const HAND_DX = 0.19 * (this.leftHanded ? -1 : 1);   // bowling hand sits this far right (lefty: left) of the body centre
     const APPROACH_T = 1.25;            // 4-step approach; release fires when we flip to 'follow'
     const phys = this._phys;
     if (a._seen !== a) { a._seen = a; a.lean = 0; }   // game code swaps in a fresh object per state
@@ -3242,7 +3282,7 @@ class SceneManager {
     ch.rotation.set(0, 0, 0);
     if (a.state === 'idle') {
       // Ready stance cradling the ball, breathing; gets fidgety if you dawdle
-      ch.position.set(a.startX - HAND_DX + 0.08, 0, 2.45);
+      ch.position.set(a.startX - HAND_DX + 0.08 * Math.sign(HAND_DX), 0, 2.45);
       const br = Math.sin(t * 2.1);
       const bored = t > 7 ? sm(seg(t, 7, 7.6)) : 0;
       p = { lThigh: 0.05, rThigh: -0.05, lKnee: -0.12, rKnee: -0.1, spineX: -0.08 + br * 0.012, breathe: br * 0.012,
@@ -3284,7 +3324,7 @@ class SceneManager {
       const rec = sm(seg(t, 1.0, 1.7));
       const up = 1 - Math.pow(1 - seg(t, 0, 0.38), 3);
       let leanT = 0;
-      if (phys && phys.ball.active && !phys.ball.inPit && phys.ball.z > -LANE_LEN + 1) leanT = cl((0.07 - phys.ball.x) * 1.8, -0.38, 0.38);
+      if (phys && phys.ball.active && !phys.ball.inPit && phys.ball.z > -LANE_LEN + 1) leanT = cl((0.07 - phys.ball.x * Math.sign(HAND_DX)) * 1.8, -0.38, 0.38);
       a.lean += (leanT * rec - a.lean) * Math.min(1, dt * 4);
       const wob = rec * Math.sin(t * 7) * 0.12;
       p = { lThigh: mix(0.95, 0.12, rec), lKnee: mix(-1.05, -0.18, rec), rThigh: mix(-0.62, -0.1, rec), rKnee: mix(-0.05, -0.12, rec), rThighZ: mix(-0.3, 0, rec),
@@ -3340,7 +3380,19 @@ class SceneManager {
     } else {
       p = {};
     }
+    if (this.leftHanded) { p = this._mirrorPose(p); ch.rotation.y = -ch.rotation.y; }
     this._applyPose(ch, p);
+  }
+  // Left-handed bowler: swap left/right limbs and flip the sideways (y/z) rotations
+  _mirrorPose(p) {
+    const n = v => (v === undefined ? undefined : -v);
+    const q = Object.assign({}, p);
+    [['Thigh', 0], ['Knee', 0], ['Foot', 0], ['Elbow', 0], ['ArmX', 0], ['ThighZ', 1], ['ArmY', 1], ['ArmZ', 1]].forEach(([k, flip]) => {
+      const l = p['l' + k], r = p['r' + k];
+      q['l' + k] = flip ? n(r) : r; q['r' + k] = flip ? n(l) : l;
+    });
+    ['hipX', 'hipYaw', 'hipRoll', 'spineY', 'spineZ', 'headY', 'headZ'].forEach(k => { q[k] = n(p[k]); });
+    return q;
   }
   updateCamera(dt, physics, state, replayMode) {
     const cam = this.camera;
@@ -3482,6 +3534,8 @@ const Input = {
     const cv = document.getElementById('game-canvas');
     const onStart = (x, y) => {
       AudioEngine.unlock();
+      if (app.state === 'replay') { app.skipReplay(); return; }
+      if (app.inputGuardActive()) return;
       if (app.state !== 'aiming' || !app.humanCanAct()) return;
       if (app.getThrowStyle() === 'Meters') {
         app.advanceMeter();
@@ -3510,7 +3564,7 @@ const Input = {
         }
         const speed = Math.max(5.5, Math.min(10.8, (dy / dt) * 0.0085));
         const aimDelta = (dx / window.innerWidth) * 0.22;
-        const rev = Math.max(-450, Math.min(450, (curve * 260) - (dx * 0.45)));
+        const rev = Math.max(-450, Math.min(450, (curve * 260) - (dx * 0.45))) * app.handSign();
         app.executeThrow({ speed, aimOffset: aimDelta, rev });
       }
     };
@@ -3605,6 +3659,15 @@ const Input = {
     if (this.navCooldown > 0) this.navCooldown -= dt;
     const app = this.app;
 
+    // Replay skip: A on any pad that belongs to a human bowler in this match
+    if (app.state === 'replay' && app.activeScreen === 'hud') {
+      for (let s = 0; s < 2; s++) {
+        const p = this.getPad(s);
+        if (p && this.pressed(p, 0) && app.padIsHuman(s)) { app.skipReplay(); return; }
+      }
+    }
+    if (app.inputGuardActive()) return; // swallow presses right after a skip
+
     // Menu navigation: either player's controller
     if (app.activeScreen !== 'hud') {
       for (let slot = 0; slot < 2; slot++) {
@@ -3690,7 +3753,7 @@ const Input = {
           const swingTime = Math.max(0.06, (performance.now() - sw.startT) / 1000);
           const avgDrift = sw.driftSum / sw.driftCount;
           const speed = Math.max(6.2, Math.min(10.6, 6.2 + (0.32 / swingTime) * 1.45 + sw.maxBack * 1.2));
-          const rev = Math.max(-440, Math.min(440, -avgDrift * 420));
+          const rev = Math.max(-440, Math.min(440, -avgDrift * 420)) * app.handSign();
           const aimOffset = avgDrift * 0.045;
           this.resetSwing();
           app.executeThrow({ speed, aimOffset, rev });
@@ -3923,7 +3986,7 @@ const GameApp = {
     document.getElementById('btn-action').onclick = () => {
       if (this.state !== 'aiming' || !this.humanCanAct()) return;
       if (this.getThrowStyle() === 'Meters') this.advanceMeter();
-      else this.executeThrow({ speed: 8.6, aimOffset: 0, rev: 185 });
+      else this.executeThrow({ speed: 8.6, aimOffset: 0, rev: 185 * this.handSign() });
     };
   },
 
@@ -3969,6 +4032,9 @@ const GameApp = {
       if (e.code === 'Enter' || e.code === 'Escape') e.target.blur();
       return;
     }
+    const skipKey = e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter';
+    if (skipKey && this.activeScreen === 'hud' && this.state === 'replay') { e.preventDefault(); this.skipReplay(); return; }
+    if (skipKey && this.inputGuardActive()) { e.preventDefault(); return; }
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (this.activeScreen === 'hud') { this.togglePause(); return; }
       if (this.activeScreen === 'pause') { this.resumeFromPause(); return; }
@@ -3987,7 +4053,7 @@ const GameApp = {
     if (e.code === 'KeyE') this.cycleBall(1);
     if (e.code === 'Space' && this.state === 'aiming' && this.humanCanAct()) {
       if (this.getThrowStyle() === 'Meters') this.advanceMeter();
-      else this.executeThrow({ speed: 8.8, aimOffset: 0, rev: 195 });
+      else this.executeThrow({ speed: 8.8, aimOffset: 0, rev: 195 * this.handSign() });
     }
   },
 
@@ -4106,6 +4172,7 @@ const GameApp = {
         <div class="row"><label>Name</label><input type="text" maxlength="24" value="${escHtml(sl.name)}" data-sl="${i}" data-f="name"></div>
         <div class="row"><label>Ball</label><button class="btn sm" data-sl="${i}" data-f="ball">${escHtml(ball.name)} (${ball.weight}lb)</button></div>
         <div class="row"><label>Shirt</label><button class="btn sm" style="border-left:10px solid ${shirt.color}" data-sl="${i}" data-f="shirt">${escHtml(shirt.name)}</button></div>
+        ${!sl.isAI ? `<div class="row"><label>Hand</label><button class="btn sm" data-sl="${i}" data-f="hand">${this.slotHand(i) === 'L' ? 'Left' : 'Right'}</button></div>` : ''}
         ${!sl.isAI ? `<div class="row"><label>Controller</label>${padCtl}</div>` :
           `<div class="row"><label>CPU Pro</label><button class="btn sm" data-sl="${i}" data-f="ai">${aiDef.style} (${Math.round(aiDef.skill*100)}%)</button></div>`}
       `;
@@ -4124,6 +4191,11 @@ const GameApp = {
           }
         } else if (f === 'ball') sl.ballIdx = (sl.ballIdx + 1) % unlockedBalls.length;
         else if (f === 'shirt') sl.shirtIdx = (sl.shirtIdx + 1) % unlockedShirts.length;
+        else if (f === 'hand') {
+          const hs = this.slotHands();
+          hs[i] = hs[i] === 'L' ? 'R' : 'L';
+          Storage.save();
+        }
         else if (f === 'pad') {
           const wasDefault = /^Player \d$/.test(sl.name);
           sl.padIndex = sl.padIndex === 0 ? 1 : 0;
@@ -4231,6 +4303,7 @@ const GameApp = {
         ballIdx: BALLS.indexOf(unlockedBalls[sl.ballIdx % unlockedBalls.length]),
         shirt: unlockedShirts[sl.shirtIdx % unlockedShirts.length].color,
         ai: sl.isAI ? aiDef : null,
+        hand: sl.isAI ? (aiDef.hand || 'R') : this.slotHand(i),
         scorer: new BowlingScorer()
       });
     });
@@ -4356,6 +4429,22 @@ const GameApp = {
     if (b.soloPad) return Input.isPadReady(0) ? 0 : (Input.isPadReady(1) ? 1 : 0);
     return b.padIndex;
   },
+  // Bowling hand per setup slot, kept with the saved settings ('R' / 'L')
+  slotHands() {
+    const st = Storage.data.settings;
+    if (!Array.isArray(st.hands)) st.hands = ['R', 'R', 'R', 'R'];
+    return st.hands;
+  },
+  slotHand(i) { return this.slotHands()[i] === 'L' ? 'L' : 'R'; },
+  handOf(b) {
+    if (!b) return 'R';
+    if (b.hand) return b.hand;
+    if (b.isAI) return (b.ai && b.ai.hand) || 'R';
+    return this.slotHand(0); // career / challenge / practice: Player 1's hand
+  },
+  handSign(b) { return this.handOf(b || this.getCurrentBowler()) === 'L' ? -1 : 1; },
+  padIsHuman(slot) { return this.bowlers.some(b => !b.isAI && this.padSlotFor(b) === slot); },
+  inputGuardActive() { return performance.now() < (this.inputGuardUntil || 0); },
   rumbleCurrent(strong, weak, dur) {
     if (this.state !== 'rolling' && this.state !== 'settling') return; // no rumble from title attract loop or replays
     const b = this.getCurrentBowler();
@@ -4398,9 +4487,11 @@ const GameApp = {
       this.physics.pins.forEach(p => { if (p.fallen) p.removed = true; else { p.vx=p.vy=p.vz=p.wx=p.wy=p.wz=0; p.quat.identity(); p.y=0; } });
     }
 
-    this.aimX = 0.14;
-    // Default line: a medium-speed straight ball that finds the 1-3 pocket
-    this.aimAngle = this.solveAim(this.aimX, 0.065, 8.6, 0, BALLS[b.ballIdx] || BALLS[0]);
+    const hs = this.handSign(b);
+    this.sceneMgr.leftHanded = hs < 0;
+    this.aimX = 0.14 * hs;
+    // Default line: a medium-speed straight ball that finds the pocket (1-3 righty, 1-2 lefty)
+    this.aimAngle = this.solveAim(this.aimX, 0.065 * hs, 8.6, 0, BALLS[b.ballIdx] || BALLS[0]);
     this.physics.placeBall(this.aimX, 0.25);
     this.sceneMgr.bowlerAnim = { state:'idle', t:0, startX: this.aimX };
     this.meter = { stage:0, t:0, aim:0, power:0.82, spin:0 };
@@ -4469,7 +4560,7 @@ const GameApp = {
       this.meter.stage = 2;
     } else {
       const speed = 6.2 + this.meter.power * 4.2;
-      const rev = -this.meter.spin * 360;
+      const rev = -this.meter.spin * 360 * this.handSign();
       const aimOffset = this.meter.aim * 0.045;
       this.executeThrow({ speed, aimOffset, rev });
     }
@@ -4496,14 +4587,15 @@ const GameApp = {
     const skill = Math.max(0.25, Math.min(0.97, ai.skill + this.oil.aiBoost));
     const standing = this.physics.getStandingIds();
     // Aim for pocket if headpin stands, else aim at first standing pin
-    let targetX = 0.088;
+    const hs = this.handSign(b);
+    let targetX = 0.088 * hs;
     if (!standing.includes(1) && standing.length > 0) {
       targetX = PIN_LAYOUT[standing[0] - 1].x;
     }
     const err = (1 - skill) * 0.14 * (Math.random() * 2 - 1);
-    let rev = ai.style === 'Straight' ? 40 : (ai.style === 'Two-Hander' ? 320 : 250);
+    let rev = (ai.style === 'Straight' ? 40 : (ai.style === 'Two-Hander' ? 320 : 250)) * hs;
     const speed = ai.style === 'Two-Hander' ? 9.1 : 8.4;
-    this.aimX = Math.max(-0.36, Math.min(0.36, targetX + (rev > 100 ? 0.14 : 0)));
+    this.aimX = Math.max(-0.36, Math.min(0.36, targetX + (Math.abs(rev) > 100 ? 0.14 * hs : 0)));
     this.aimAngle = this.solveAim(this.aimX, targetX + err, speed, rev, BALLS[b.ballIdx] || BALLS[0]);
     this.sceneMgr.bowlerAnim.startX = this.aimX;
     this.executeThrow({ speed, aimOffset: 0, rev });
@@ -4515,7 +4607,9 @@ const GameApp = {
     const ballDef = BALLS[b.ballIdx] || BALLS[0];
     this.pendingThrow = { speed, aimAngle: this.aimAngle + aimOffset, rev, ballDef };
     // Rare foul check on Hard/Pro if extreme off-line push
-    this.pendingFoul = Storage.data.settings.foulRule && !b.isAI && Math.abs(aimOffset) > 0.042 && Math.random() < this.oil.foulChance;
+    // Foul = over-powered delivery that slides past the line. Easy never fouls; harder oil fouls sooner.
+    this.pendingFoul = Storage.data.settings.foulRule && !b.isAI && this.matchType !== 'challenge' && this.matchType !== 'practice'
+      && this.oil.foulSpeed > 0 && speed >= this.oil.foulSpeed;
     this.state = 'approach';
     this.sceneMgr.bowlerAnim = { state:'approach', t:0, startX: this.aimX };
     this.updateThrowWidgetMode();
@@ -4530,6 +4624,7 @@ const GameApp = {
     this.pinsBeforeRoll = this.physics.getStandingIds().length;
     if (!b.isAI) Input.rumble(this.padSlotFor(b), 0.25, 0.18, 90);
     if (this.pendingFoul) {
+      this.foulEndT = 1.1;  // the ball is pulled back almost at once: no long walk to zero
       this.banner('FOUL!', '#ef4444');
       AudioEngine.speak('foul');
     }
@@ -4554,7 +4649,7 @@ const GameApp = {
       return;
     }
 
-    const wasBall1 = b.scorer.needsFullReset();
+    const wasBall1 = b.scorer.isStrikeChance();
     const isSplit = wasBall1 && !isFoul && isSplitLeave(standing);
     const wasSplitBefore = !wasBall1 && b.scorer.frames[b.scorer.curFrame].split;
 
@@ -4644,7 +4739,8 @@ const GameApp = {
       else { this.banner('MISSED ZONE', '#f97316'); }
       ch.round++;
     } else if (cid === 'trick') {
-      if (knocked >= 7) { ch.score++; this.banner('TRICK SHOT!', '#fbbf24'); AudioEngine.playCrowd('cheer'); }
+      if (this.physics.ball.hitObstacle) { this.banner('HIT THE CONE! NO POINT', '#ef4444'); AudioEngine.playCrowd('groan'); }
+      else if (knocked >= 7) { ch.score++; this.banner('TRICK SHOT!', '#fbbf24'); AudioEngine.playCrowd('cheer'); }
       else { this.banner(`${knocked} PINS (NEED 7)`, '#ef4444'); }
       ch.round++;
     } else if (cid === 'blitz') {
@@ -4664,6 +4760,32 @@ const GameApp = {
     this.state = 'replay';
     this.replay = { active:true, frames: this.recording.slice(-90), idx:0, onDone };
     document.getElementById('replay-tag').style.display = 'block';
+  },
+  // Ends the replay (naturally or skipped); onDone runs exactly once
+  endReplay() {
+    document.getElementById('replay-tag').style.display = 'none';
+    this.replay.active = false;
+    const cb = this.replay.onDone;
+    this.replay.onDone = null;
+    if (cb) cb();
+  },
+  skipReplay() {
+    if (this.state !== 'replay' || !this.replay.active) return;
+    this.inputGuardUntil = performance.now() + 450; // the skip press must not also lock the meter / throw
+    Input.resetSwing();
+    Input.touch.active = false;
+    // Jump to the settled final frame so the next rack starts from the true result
+    const f = this.replay.frames[this.replay.frames.length - 1];
+    this.replay.idx = this.replay.frames.length; // tick stays parked at the end while the sweep runs
+    if (f) {
+      this.physics.ball.x = f.bx; this.physics.ball.y = f.by; this.physics.ball.z = f.bz;
+      this.physics.ball.quat.copy(f.bq);
+      for (let i = 0; i < 10; i++) {
+        const p = this.physics.pins[i], fp = f.pins[i];
+        p.x = fp.x; p.y = fp.y; p.z = fp.z; p.quat.copy(fp.q); p.removed = fp.r;
+      }
+    }
+    this.endReplay();
   },
 
   showMatchResults() {
@@ -4742,6 +4864,7 @@ const GameApp = {
     if (!b) return;
     const multiHuman = this.bowlers.filter(x => !x.isAI).length > 1;
     document.getElementById('hud-bowler').textContent = b.name + (b.isAI ? ' (CPU)' : (multiHuman ? ` · Pad ${this.padSlotFor(b) + 1}` : '')) + (b.team ? ` · ${b.team}` : '');
+    if (this.handOf(b) === 'L') { const hb = document.getElementById('hud-bowler'); hb.innerHTML = escHtml(hb.textContent) + '<span class="hand-tag" title="Left-handed">L</span>'; }
     document.getElementById('hud-match-info').textContent =
       `Frame ${Math.min(10, b.scorer.curFrame + 1)} · Ball ${b.scorer.ballInFrame + 1} · ${this.matchDiff}`;
     const ballDef = BALLS[b.ballIdx] || BALLS[0];
@@ -4765,7 +4888,7 @@ const GameApp = {
 
     // Roster chips
     let roster = this.bowlers.map((x, i) =>
-      `<span class="sb-pchip ${i === this.curBowlerIdx ? 'active' : ''}">${escHtml(x.name)}${x.team ? ' (' + x.team.slice(-1) + ')' : ''}: ${x.scorer.getScore()}</span>`
+      `<span class="sb-pchip ${i === this.curBowlerIdx ? 'active' : ''}">${escHtml(x.name)}${this.handOf(x) === 'L' ? '<span class="hand-tag">L</span>' : ''}${x.team ? ' (' + x.team.slice(-1) + ')' : ''}: ${x.scorer.getScore()}</span>`
     ).join('');
     if (this.matchTeams) {
       const t = this.teamTotals();
@@ -4872,14 +4995,18 @@ const GameApp = {
           this.meter.spin = osc;
           document.getElementById('m-stage').textContent = '3. LOCK SPIN / HOOK (A / Space)';
           document.getElementById('m-spin-cursor').style.left = (50 + osc * 46) + '%';
-          document.getElementById('m-spin-val').textContent = Math.round(-osc * 360) + ' rpm';
+          document.getElementById('m-spin-val').textContent = Math.round(-osc * 360 * this.handSign()) + ' rpm';
         }
       }
       // Show aiming trajectory curve
       const showGuide = Storage.data.settings.guide && !b.isAI;
       if (showGuide) {
-        const previewRev = this.getThrowStyle() === 'Meters' ? (-this.meter.spin * 360 || 160) : 160;
-        const pts = this.physics.predictTrajectory(this.aimX, this.aimAngle, 8.6, previewRev, ballDef, this.oil);
+        // Straight medium ball until the spin stage, then the spin under the cursor (matches solveAim's default line)
+        const isMeter = this.getThrowStyle() === 'Meters';
+        const previewRev = isMeter && this.meter.stage === 2 ? -this.meter.spin * 360 * this.handSign() : 0;
+        const previewSpd = isMeter && this.meter.stage === 2 ? 6.2 + this.meter.power * 4.2 : 8.6;
+        const previewAng = this.aimAngle + (isMeter && this.meter.stage >= 1 ? this.meter.aim * 0.045 : 0);
+        const pts = this.physics.predictTrajectory(this.aimX, previewAng, previewSpd, previewRev, ballDef, this.oil);
         this.sceneMgr.updateAimLine(pts, true);
       } else {
         this.sceneMgr.updateAimLine([], false);
@@ -4900,19 +5027,25 @@ const GameApp = {
       });
       if (this.recording.length > 150) this.recording.shift();
 
-      if (this.physics.isSettled()) {
+      if (this.pendingFoul && this.foulEndT != null) {
+        this.foulEndT -= dt;
+        if (this.foulEndT <= 0 && !this.physics.ball.hitPin) {
+          this.foulEndT = null;
+          const bb = this.physics.ball; bb.active = false; bb.inPit = true; bb.y = -2;
+          this.state = 'settling';
+          this.finishRoll();
+        }
+      }
+      if (this.state === 'rolling' && this.physics.isSettled()) {
         this.state = 'settling';
+        this.foulEndT = null;
         this.finishRoll();
       }
     } else if (this.state === 'replay') {
       this.replay.idx += dt * 24; // ~0.4x slow motion
       const fi = Math.floor(this.replay.idx);
       if (fi >= this.replay.frames.length) {
-        document.getElementById('replay-tag').style.display = 'none';
-        this.replay.active = false;
-        const cb = this.replay.onDone;
-        this.replay.onDone = null;
-        if (cb) cb();
+        this.endReplay();
       } else {
         const f = this.replay.frames[fi];
         this.physics.ball.x = f.bx; this.physics.ball.y = f.by; this.physics.ball.z = f.bz;
@@ -4933,6 +5066,5 @@ GameApp.init();
 if (/[?&]debug\b/.test(location.search)) window.__pinHavoc = { GameApp, Input }; // test hook (only with ?debug)
 })();
 </script>
-<script src="/recent.js" async></script>
 </body>
 </html>
