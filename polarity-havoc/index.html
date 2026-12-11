@@ -1,0 +1,1560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Polarity Havoc — Foundry Playtest 1.3</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#070d18;color:#eef6ff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;touch-action:none}
+#gl{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block;z-index:0}
+#hud2d{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block;z-index:1;pointer-events:none}
+#ui{position:fixed;inset:0;z-index:10;pointer-events:none;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:flex;flex-direction:column;justify-content:space-between}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:auto;flex-wrap:wrap}
+.pill{background:rgba(10,20,38,.88);border:1px solid rgba(120,205,255,.3);border-radius:999px;padding:6px 13px;font-size:12.5px;font-weight:800;display:inline-flex;align-items:center;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.pill b{color:#ffd24c}
+.btn{appearance:none;border:1px solid rgba(140,215,255,.32);background:linear-gradient(180deg,rgba(24,56,92,.9),rgba(12,28,50,.94));color:#eef8ff;font:800 13px inherit;padding:8px 14px;border-radius:11px;cursor:pointer;pointer-events:auto;transition:transform .08s,border-color .14s}
+.btn:hover,.btn.focus{border-color:#ffd24c;transform:scale(1.02);box-shadow:0 0 0 2px rgba(255,210,76,.32)}
+.btn.pri{background:linear-gradient(180deg,#ffca4b,#e06d10);color:#1b0c00;border-color:#ffe7a8}
+.btn.sm{padding:6px 10px;font-size:12px}
+.screen{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(8,18,34,.56),rgba(3,7,15,.92));padding:18px;pointer-events:auto}
+.screen.on{display:flex}
+.panel{background:linear-gradient(165deg,rgba(15,34,60,.95),rgba(7,16,30,.98));border:1px solid rgba(125,205,255,.32);border-radius:20px;padding:20px 22px;width:min(820px,96vw);max-height:90vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.7)}
+h1{font-size:clamp(32px,6.5vw,60px);font-weight:900;font-style:italic;text-align:center;letter-spacing:.04em;background:linear-gradient(180deg,#fff 0%,#9be7ff 48%,#38bdf8 55%,#ffd24c 100%);-webkit-background-clip:text;background-clip:text;color:transparent;margin-bottom:4px}
+.sub{text-align:center;color:#9cc5e4;font-size:13.5px;margin-bottom:14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:10px 0}
+.card{background:rgba(255,255,255,.04);border:1px solid rgba(140,210,255,.2);border-radius:13px;padding:11px}
+.card h3{font-size:14px;color:#ffd24c;margin-bottom:6px;display:flex;justify-content:space-between}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:6px 0}
+.lvl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:7px;margin-top:10px}
+.lvl-btn{text-align:left;padding:8px 10px;border-radius:10px;font-size:11.5px;line-height:1.3}
+.lvl-btn.bonus{border-color:#f59e0b;background:linear-gradient(180deg,rgba(92,50,12,.85),rgba(48,24,6,.9))}
+#toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:35;background:rgba(10,30,54,.95);border:1px solid #5eead4;border-radius:999px;padding:7px 16px;font-size:13px;font-weight:800;opacity:0;transition:opacity .22s;pointer-events:none}
+#toast.on{opacity:1}
+#testBadge{font-size:11.5px;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,.18);border:1px solid #34d399;color:#a7f3d0;font-weight:800}
+#touchLayer{position:fixed;inset:0;z-index:12;display:none;pointer-events:none}
+#touchLayer.on{display:block}
+.tzone{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;border:2px solid rgba(255,255,255,.28);background:rgba(255,255,255,.06);pointer-events:auto}
+.tknob{position:absolute;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.75);left:41px;top:41px;pointer-events:none}
+.tcluster{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:7px;flex-wrap:wrap;width:154px;pointer-events:auto}
+.tact{width:68px;height:50px;border-radius:13px;border:1.5px solid rgba(255,255,255,.45);font:900 11px inherit;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer}
+ 
+.panel h1{font-style:normal;letter-spacing:.075em}
+.hero{text-align:center}.edition{color:#77e8ea;font-size:.72rem;letter-spacing:.25em;font-weight:900;margin-bottom:8px}
+.hero .sub{max-width:470px;margin:12px auto 20px;line-height:1.5}
+.actions{display:grid;grid-template-columns:1.25fr 1fr;gap:9px}
+.actions .btn{min-height:50px;font-size:14px;font-weight:800}
+.screen .panel{background:linear-gradient(150deg,rgba(13,31,46,.98),rgba(5,13,24,.97));border-color:#35616e}
+.staging{display:grid;gap:10px;margin-top:14px}.stage-note{font-size:13px;color:#bfe2ea;line-height:1.5}
+.seats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.seat{padding:12px;border:1px solid #529bac;border-radius:10px;background:#132b3b}
+.seat:first-child{border-color:#e96d6a}.seat b{display:block;margin-bottom:4px}
+#unlockCard{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:14;pointer-events:none;text-align:center;border:1px solid #89f2c4;border-radius:14px;background:#091e28ed;padding:12px 22px;font-size:clamp(17px,3vw,30px);font-weight:900;letter-spacing:.1em;color:#a8ffd9;box-shadow:0 8px 34px #001c24}
+#unlockCard[hidden],#lobbyBody[hidden],#pauseBody[hidden],#homeBody[hidden],#labBody[hidden],#resultBody[hidden]{display:none}
+#warning{color:#ffdf91;font-size:.85rem;text-align:center;margin-top:12px}
+.btn:focus-visible,.btn.focus{outline:2px solid #ffdc88;outline-offset:2px}.fine{color:#97bbd6;font-size:12px}
+#ui .topbar{margin-bottom:8px}#hudHint{max-width:min(710px,96vw);line-height:1.35}
+@media(max-width:560px){.actions{grid-template-columns:1fr}.screen{padding:10px}.panel{padding:15px}.topbar .pill{font-size:11px}.tzone{transform:scale(.75)}.tcluster{transform:scale(.78)}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="hud2d"></canvas>
+
+<div id="ui">
+  <div class="topbar">
+    <div class="pill"><span id="hudStage">W1-3 · Heavy Span</span> · <b id="hudRule">Pure Co-Op</b> · <span id="hudStatus">Plates: 0/2</span></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn sm" id="btnRespawn" title="Recall Loose Props, Keep Earned Vault (Back/Select)">♻️ Props</button>
+      <button class="btn sm" id="btnReset" title="Restart Level (R)">↺ Retry</button>
+      <button class="btn sm" id="btnTouch">📱 Touch: Off</button>
+      <button class="btn sm" id="btnFS">⛶ Full</button>
+      <button class="btn sm" id="btnMenu">☰ Menu</button>
+    </div>
+  </div>
+  <div class="topbar" style="justify-content:center">
+    <div class="pill" id="hudHint">Tether BOTH opposite ends of the heavy girder (E / X) to haul & rotate it across both heavy plates!</div>
+  </div>
+</div>
+
+<div id="touchLayer">
+  <div class="tzone" id="tz0" style="left:16px"><div class="tknob" id="tk0"></div></div>
+  <div class="tcluster" id="tc0" style="left:158px">
+    <div class="tact" data-p="0" data-b="pol" style="background:rgba(59,130,246,.75)">POLARITY</div>
+    <div class="tact" data-p="0" data-b="teth" style="background:rgba(16,185,129,.75)">TETHER</div>
+    <div class="tact" data-p="0" data-b="dash" style="background:rgba(245,158,11,.75)">DASH</div>
+    <div class="tact" data-p="0" data-b="ping" style="background:rgba(168,85,247,.75)">AI HOLD</div>
+  </div>
+  <div class="tzone" id="tz1" style="right:16px;display:none"><div class="tknob" id="tk1"></div></div>
+  <div class="tcluster" id="tc1" style="right:158px;display:none">
+    <div class="tact" data-p="1" data-b="pol" style="background:rgba(6,182,212,.75)">P2 POL</div>
+    <div class="tact" data-p="1" data-b="teth" style="background:rgba(16,185,129,.75)">P2 TETH</div>
+    <div class="tact" data-p="1" data-b="dash" style="background:rgba(245,158,11,.75)">P2 DASH</div>
+    <div class="tact" data-p="1" data-b="ping" style="background:rgba(168,85,247,.75)">P2 AI</div>
+  </div>
+</div>
+
+<div id="unlockCard" hidden>VAULT UNLOCKED</div>
+<div class="screen on" id="menuScr">
+ <div class="panel">
+  <div class="hero">
+   <div class="edition">FOUNDRY EDITION · 1.3 PLAYTEST</div>
+   <h1>POLARITY HAVOC</h1>
+  </div>
+  <div id="homeBody">
+   <div class="hero"><p class="sub">Two salvage bots. One locked vault. Pull, tether and haul your way through the foundry.</p></div>
+   <div class="actions">
+    <button type="button" class="btn pri" id="btnCoop">Two Xbox Players</button>
+    <button type="button" class="btn" id="btnSolo">Solo + AI</button>
+    <button type="button" class="btn" id="btnLocal">Local Co-Op · Keyboard / Touch</button>
+    <button type="button" class="btn" id="btnLab">Room Select &amp; Settings</button>
+   </div>
+   <p class="fine" style="text-align:center;margin-top:15px">Xbox: D-pad / stick to move · A select · B back</p>
+  </div>
+  <div id="lobbyBody" hidden class="staging">
+   <p class="stage-note" id="lobbyHint"></p>
+   <div class="seats"><div class="seat"><b>P1 · VOLT</b><span id="seat0"></span></div><div class="seat"><b>P2 · FLUX</b><span id="seat1"></span></div></div>
+   <p class="fine">Left stick move · A polarity · X tether · B dash · RB AI hold · Menu pause</p>
+   <button type="button" class="btn pri" id="btnLaunch" disabled>Start Foundry</button>
+   <button type="button" class="btn" id="btnLobbyBack">Back to Main Menu</button>
+  </div>
+  <div id="pauseBody" hidden class="staging">
+   <p class="stage-note">Paused · Left stick move · A polarity · X tether · B dash · RB AI hold</p>
+   <button class="btn pri" id="btnResume">Resume</button>
+   <button class="btn" id="btnRetryPause">Restart Room · Reset All</button>
+   <button class="btn" id="btnRoomsPause">Change Room</button>
+   <button class="btn" id="btnPropsPause">Recall Props · Keep Vault</button>
+   <button class="btn" id="btnPauseVideo">Graphics: Auto</button>
+   <button class="btn" id="btnPauseHome">Main Menu</button>
+  </div>
+  <div id="resultBody" hidden class="staging">
+   <p class="stage-note" id="resultText"></p>
+   <button class="btn pri" id="btnNext">Next Room</button>
+   <button class="btn" id="btnReplayRoom">Replay Room</button>
+   <button class="btn" id="btnResultHome">Main Menu</button>
+  </div>
+  <div id="labBody" hidden class="staging">
+   <p class="stage-note" id="roomInfo">Rooms 1–4 are always Pure Co-Op. Later rooms and party rules are experimental.</p>
+   <div class="actions"><button class="btn pri" id="btnPlayW13">Quick Play · Heavy Span</button><button class="btn" id="btnLabBack">Back</button></div>
+   <details><summary>Rules and settings</summary>
+      <div class="row"><span>Rules</span><button class="btn sm" id="optRule">Pure Co-Op</button></div>
+      <div class="row"><span>Players</span><button class="btn sm" id="optBots">Solo + AI</button></div>
+      <div class="row"><span>Touch</span><button class="btn sm" id="optTouch">Off</button></div>
+      <div class="row"><span>Audio</span><button class="btn sm" id="optAudio">On</button></div>
+   </details>
+   <div class="lvl-grid" id="lvlGrid"></div>
+   <span id="testBadge" hidden></span>
+  </div>
+  <div id="warning" role="status" hidden></div>
+ </div>
+</div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const hyp=Math.hypot;
+const lerp=(a,b,t)=>a+(b-a)*t;
+function normAngle(a){while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a;}
+
+let toastT=0;
+function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),2500);}
+
+/* =========================================================================
+   1. PROCEDURAL WEB AUDIO SYNTHESIZER (LOOKAHEAD CLOCK)
+   ========================================================================= */
+const SFX={
+  ctx:null,on:true,step:0,nextT:0,
+  unlock(){
+    if(!this.on)return;
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return;
+    if(!this.ctx){this.ctx=new AC();this.nextT=this.ctx.currentTime+0.05;}
+    if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});
+  },
+  tone(f,f2,dur,type='triangle',gain=0.12){
+    if(!this.on||!this.ctx||this.ctx.state!=='running')return;
+    const t=this.ctx.currentTime,o=this.ctx.createOscillator(),g=this.ctx.createGain();
+    o.type=type;o.frequency.setValueAtTime(f,t);
+    if(f2)o.frequency.exponentialRampToValueAtTime(Math.max(30,f2),t+dur);
+    g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(0.0008,t+dur);
+    o.connect(g);g.connect(this.ctx.destination);o.start(t);o.stop(t+dur+0.02);
+  },
+  tether(on){this.tone(on?320:480,on?640:210,0.11,'sine',0.11);},
+  polarity(p){this.tone(p===1?420:p===-1?260:340,p===1?680:p===-1?160:340,0.12,'triangle',0.12);},
+  unlockVault(){[55,110,220,329.63].forEach((f,i)=>this.tone(f,f*1.5,.28+i*.055,i<2?'triangle':'sine',.055));},
+  plate(){this.tone(523.25,783.99,0.16,'triangle',0.14);},
+  win(){[523.25,659.25,783.99,1046.5].forEach((f,i)=>setTimeout(()=>this.tone(f,f*1.01,0.22,'triangle',0.14),i*70));},
+  tickMusic(){
+    if(!this.on||!this.ctx||this.ctx.state!=='running')return;
+    const bass=[110,110,130.8,146.8,110,164.8,146.8,130.8];
+    while(this.nextT<this.ctx.currentTime+0.12){
+      const f=bass[this.step%8];
+      const o=this.ctx.createOscillator(),g=this.ctx.createGain();
+      o.type='triangle';o.frequency.setValueAtTime(f,this.nextT);
+      g.gain.setValueAtTime(0.035,this.nextT);g.gain.exponentialRampToValueAtTime(0.0008,this.nextT+0.2);
+      o.connect(g);g.connect(this.ctx.destination);o.start(this.nextT);o.stop(this.nextT+0.21);
+      this.nextT+=0.24;this.step++;
+    }
+  }
+};
+
+/* =========================================================================
+   2. ZERO-DEPENDENCY WEBGL 3D ENGINE
+   ========================================================================= */
+const M4={
+  persp(fov,asp,n,f){const t=1/Math.tan(fov/2),o=new Float32Array(16);o[0]=t/asp;o[5]=t;o[10]=(f+n)/(n-f);o[11]=-1;o[14]=2*f*n/(n-f);return o;},
+  look(e,c,u){
+    let zx=e[0]-c[0],zy=e[1]-c[1],zz=e[2]-c[2],l=hyp(zx,zy,zz)||1;zx/=l;zy/=l;zz/=l;
+    let xx=u[1]*zz-u[2]*zy,xy=u[2]*zx-u[0]*zz,xz=u[0]*zy-u[1]*zx;l=hyp(xx,xy,xz)||1;xx/=l;xy/=l;xz/=l;
+    const yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx,o=new Float32Array(16);
+    o[0]=xx;o[1]=yx;o[2]=zx;o[4]=xy;o[5]=yy;o[6]=zy;o[8]=xz;o[9]=yz;o[10]=zz;
+    o[12]=-(xx*e[0]+xy*e[1]+xz*e[2]);o[13]=-(yx*e[0]+yy*e[1]+yz*e[2]);o[14]=-(zx*e[0]+zy*e[1]+zz*e[2]);o[15]=1;return o;
+  },
+  mul(a,b){const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++)o[j*4+i]=a[i]*b[j*4]+a[4+i]*b[j*4+1]+a[8+i]*b[j*4+2]+a[12+i]*b[j*4+3];return o;},
+  trs(x,y,z,ry,sx,sy,sz){
+    const c=Math.cos(ry),s=Math.sin(ry),o=new Float32Array(16);
+    o[0]=c*sx;o[2]=-s*sx;o[5]=sy;o[8]=s*sz;o[10]=c*sz;o[12]=x;o[13]=y;o[14]=z;o[15]=1;return o;
+  }
+};
+
+class Renderer3D{
+  constructor(cv){
+    this.cv=cv;
+    const gl=this.gl=cv.getContext('webgl2',{antialias:true})||cv.getContext('webgl',{antialias:true});
+    if(!gl)throw Error('WebGL is unavailable');
+    const vs=`attribute vec3 aP,aN;uniform mat4 uVP,uM;varying vec3 vN,vW;
+      void main(){vec4 w=uM*vec4(aP,1.0);vW=w.xyz;vN=mat3(uM)*aN;gl_Position=uVP*w;}`;
+    const fs=`precision mediump float;varying vec3 vN,vW;uniform vec3 uC,uE,uEye;uniform float uA;
+      void main(){vec3 n=normalize(vN),l=normalize(vec3(0.45,0.85,0.35)),v=normalize(uEye-vW);
+      float d=max(dot(n,l),0.0),sp=pow(max(dot(n,normalize(l+v)),0.0),28.0)*0.35;
+      vec3 hemi=mix(vec3(0.14,0.18,0.28),vec3(0.52,0.64,0.8),n.y*0.5+0.5);
+      vec3 col=uC*(hemi*0.6+d*0.82)+vec3(sp)+uE;gl_FragColor=vec4(col,uA);}`;
+    const sh=(t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x;};
+    const p=this.prog=gl.createProgram();
+    gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
+    this.loc={aP:gl.getAttribLocation(p,'aP'),aN:gl.getAttribLocation(p,'aN'),uVP:gl.getUniformLocation(p,'uVP'),uM:gl.getUniformLocation(p,'uM'),uC:gl.getUniformLocation(p,'uC'),uE:gl.getUniformLocation(p,'uE'),uEye:gl.getUniformLocation(p,'uEye'),uA:gl.getUniformLocation(p,'uA')};
+    this.meshes={};this.buildMeshes();
+    gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  }
+  upload(name,P,N,I){
+    const gl=this.gl,mk=(a,t)=>{const b=gl.createBuffer();gl.bindBuffer(t,b);gl.bufferData(t,a,gl.STATIC_DRAW);return b;};
+    this.meshes[name]={p:mk(new Float32Array(P),gl.ARRAY_BUFFER),n:mk(new Float32Array(N),gl.ARRAY_BUFFER),i:mk(new Uint16Array(I),gl.ELEMENT_ARRAY_BUFFER),c:I.length};
+  }
+  buildMeshes(){
+    const P=[],N=[],I=[];
+    [[[0,0,1],[1,0,0],[0,1,0]],[[0,0,-1],[-1,0,0],[0,1,0]],[[1,0,0],[0,0,-1],[0,1,0]],[[-1,0,0],[0,0,1],[0,1,0]],[[0,1,0],[1,0,0],[0,0,-1]],[[0,-1,0],[1,0,0],[0,0,1]]].forEach(([nz,nx,ny],f)=>{
+      const b=f*4;[[-0.5,-0.5],[0.5,-0.5],[0.5,0.5],[-0.5,0.5]].forEach(([sx,sy])=>{
+        P.push(nz[0]*.5+nx[0]*sx+ny[0]*sy,nz[1]*.5+nx[1]*sx+ny[1]*sy,nz[2]*.5+nx[2]*sx+ny[2]*sy);N.push(...nz);
+      });I.push(b,b+1,b+2,b,b+2,b+3);
+    });
+    this.upload('box',P,N,I);
+    const CP=[],CN=[],CI=[],seg=18;
+    for(let y=0;y<=1;y++)for(let s=0;s<=seg;s++){const a=s/seg*Math.PI*2,cx=Math.cos(a),cz=Math.sin(a);CP.push(cx*.5,y-.5,cz*.5);CN.push(cx,0.2,cz);}
+    for(let s=0;s<seg;s++){const a=s,b=s+seg+1;CI.push(a,b,a+1,a+1,b,b+1);}
+    const topC=CP.length/3;CP.push(0,.5,0);CN.push(0,1,0);
+    for(let s=0;s<=seg;s++){const a=s/seg*Math.PI*2;CP.push(Math.cos(a)*.5,.5,Math.sin(a)*.5);CN.push(0,1,0);}
+    for(let s=0;s<seg;s++)CI.push(topC,topC+1+s+1,topC+1+s);
+    this.upload('cyl',CP,CN,CI);
+    const SP=[],SN=[],SI=[],rx=14,ry=10;
+    for(let y=0;y<=ry;y++){const ph=y/ry*Math.PI;for(let x=0;x<=rx;x++){const th=x/rx*Math.PI*2,nx=Math.sin(ph)*Math.cos(th),ny=Math.cos(ph),nz=Math.sin(ph)*Math.sin(th);SP.push(nx*.5,ny*.5,nz*.5);SN.push(nx,ny,nz);}}
+    for(let y=0;y<ry;y++)for(let x=0;x<rx;x++){const a=y*(rx+1)+x,b=a+rx+1;SI.push(a,a+1,b,b,a+1,b+1);}
+    this.upload('sphere',SP,SN,SI);
+  }
+  begin(eye,tgt){
+    const gl=this.gl,dpr=Math.min(APP.low?1:2,window.devicePixelRatio||1),w=Math.floor(innerWidth*dpr),h=Math.floor(innerHeight*dpr);
+    if(this.cv.width!==w||this.cv.height!==h){this.cv.width=w;this.cv.height=h;gl.viewport(0,0,w,h);}
+    gl.clearColor(0.019,0.034,0.057,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    this.vp=M4.mul(M4.persp(44*Math.PI/180,w/Math.max(1,h),0.5,140),M4.look(eye,tgt,[0,1,0]));
+    gl.uniformMatrix4fv(this.loc.uVP,false,this.vp);gl.uniform3fv(this.loc.uEye,eye);
+  }
+  project(x,y,z){
+    const m=this.vp;if(!m)return null;
+    const cx=m[0]*x+m[4]*y+m[8]*z+m[12],cy=m[1]*x+m[5]*y+m[9]*z+m[13],cw=m[3]*x+m[7]*y+m[11]*z+m[15];
+    if(cw<=0.1)return null;
+    return {x:(cx/cw*.5+.5)*innerWidth,y:(-cy/cw*.5+.5)*innerHeight};
+  }
+  draw(kind,x,y,z,sx,sy,sz,ry,col,em=[0,0,0],alpha=1){
+    const gl=this.gl,m=this.meshes[kind];
+    gl.uniformMatrix4fv(this.loc.uM,false,M4.trs(x,y,z,ry,sx,sy,sz));
+    gl.uniform3fv(this.loc.uC,col);gl.uniform3fv(this.loc.uE,em);gl.uniform1f(this.loc.uA,alpha);
+    gl.bindBuffer(gl.ARRAY_BUFFER,m.p);gl.enableVertexAttribArray(this.loc.aP);gl.vertexAttribPointer(this.loc.aP,3,gl.FLOAT,false,0,0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,m.n);gl.enableVertexAttribArray(this.loc.aN);gl.vertexAttribPointer(this.loc.aN,3,gl.FLOAT,false,0,0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.i);gl.drawElements(gl.TRIANGLES,m.c,gl.UNSIGNED_SHORT,0);
+  }
+}
+
+/* =========================================================================
+   3. 20 CAMPAIGN LEVELS + 4 BONUS ROUNDS (WITH EXACT W1-3 SPECIFICATION)
+   ========================================================================= */
+const BOT_COLORS=[[0.95,0.26,0.32],[0.15,0.82,0.96],[0.98,0.78,0.22],[0.22,0.9,0.52]];
+const RULESETS=['Pure Co-Op','Crown Scramble','Circuit Claim'];
+
+function buildStageDef(idx){
+  // idx 0..23: 4 Worlds x (5 Puzzles + 1 Bonus)
+  const world=Math.floor(idx/6)+1,slot=(idx%6)+1;
+  const isBonus=(slot===6);
+  const code=isBonus?`B${world}`:`W${world}-${slot}`;
+
+  // EXACT W1-3 SPECIFICATION ("Heavy Span")
+  if(code==='W1-3'){
+    return {
+      idx,code,name:'Heavy Span',world,isBonus:false,
+      bounds:{x:8.2,z:5.0},
+      hint:'Tether BOTH opposite ends of the girder (E / X) and place it N-S across (3, -2.2) & (3, +2.2)!',
+      spawns:[[-5.5,-1.6],[-5.5,1.6],[-6.4,-0.6],[-6.4,0.6]],
+      plates:[
+        {x:3.0,z:-2.2,r:1.25,heavy:true,lit:false,owner:-1},
+        {x:3.0,z: 2.2,r:1.25,heavy:true,lit:false,owner:-1}
+      ],
+      girders:[
+        // halfL = 2.4 -> total length 4.8; when centered at (3,0) rot PI/2, ends sit at (3,-2.4) & (3,+2.4), 0.20 inside both r=1.25 plates!
+        {x:-2.2,z:0.0,rot:0,halfL:2.4,halfW:0.36}
+      ],
+      crates:[],prisms:[],lasers:[],Socket:null,coins:[],
+      ice:false,vault:{x:6.8,z:0,r:1.15,open:false}
+    };
+  }
+
+  if(isBonus){
+    const names=['Coin Magnet · Foundry','Coin Magnet · Optics','Coin Magnet · Ice','Coin Magnet · Reactor'];
+    const coins=[];
+    for(let i=0;i<14;i++){const a=i/14*Math.PI*2;coins.push({x:Math.cos(a)*4.2,z:Math.sin(a)*2.8,taken:false});}
+    return {
+      idx,code,name:names[world-1],world,isBonus:true,timer:60,
+      bounds:{x:8.0,z:4.8},
+      hint:`60s BONUS ROUND: ${names[world-1]}! Use Attract/Repel pulses to score!`,
+      spawns:[[-4,-1.8],[-4,1.8],[4,-1.8],[4,1.8]],
+      plates:[],girders:[],crates:[],prisms:[],lasers:[],
+      coins,ice:world===3,vault:{x:0,z:0,r:1.2,open:true}
+    };
+  }
+
+  // Procedural progressive puzzle rooms across Worlds 1..4
+  const pNum=(world-1)*5+slot; // 1..20
+  const ice=(world===3);
+  const base={
+    idx,code,name:`Sector ${code}`,world,isBonus:false,
+    bounds:{x:8.2,z:5.0},ice,
+    spawns:[[-6.0,-1.8],[-6.0,1.8],[-6.8,-0.6],[-6.8,0.6]],
+    plates:[],girders:[],crates:[],prisms:[],lasers:[],coins:[],
+    vault:{x:6.8,z:0,r:1.15,open:false},
+    hint:''
+  };
+
+  if(code==='W1-1'){
+    base.name='First Contact';
+    base.hint='Put the blue crate on the gold socket. A switches + Pull, − Push and Neutral. A bot alone cannot fill the socket.';
+    base.plates=[{x:1.5,z:0,r:1.2,crateOnly:true}];
+    base.crates=[{x:-2.3,z:0,r:0.55}];
+  }else if(code==='W1-2'){
+    base.name='Tether Handoff';
+    base.hint='X grabs the marked target. Tow the crate to the gold socket, then X releases it. Your partner can hold the blue pad.';
+    base.plates=[{x:2.5,z:-2.05,r:1.2,crateOnly:true},{x:2.5,z:2.05,r:1.2,heavy:false}];
+    base.crates=[{x:-1.5,z:-2.05,r:0.55}];
+  }else if(code==='W1-4'){
+    base.name='Prism Run';
+    base.hint='Tether the long mirror arm and walk it toward the gold floor mark. Stay tethered while your partner crosses to the receiver pad.';
+    base.relay={gateX:3.25};
+    base.spawns=[[1.8,2.55],[2.0,-2.5],[-6.8,-0.6],[-6.8,0.6]];
+    base.plates=[{x:5.0,z:2.55,r:.98,runner:true}];
+    base.girders=[{x:0,z:0,rot:.82,halfL:2.1,halfW:.23,pivot:true}];
+    base.lasers=[{x:-7.12,z:0,dx:1,dz:0,rx:5.65,rz:-3.35,hit:false}];
+  }else if(pNum%4===0){
+    // Heavy girder + crate combo rooms (W1-4, W2-3, W3-2, W4-1, W4-5)
+    base.name=world>=3?'Cryo Girder Bridge':'Twin Span Lock';
+    base.hint='Two-end tether the heavy girder across the heavy twin plates AND lock the auxiliary pad!';
+    const gx=2.6+(world*0.2);
+    base.plates=[
+      {x:gx,z:-2.2,r:1.25,heavy:true},
+      {x:gx,z: 2.2,r:1.25,heavy:true},
+      {x:-0.4,z:world%2?2.8:-2.8,r:1.1,heavy:false}
+    ];
+    base.girders=[{x:-2.6,z:0,rot:0,halfL:2.4,halfW:0.36}];
+    base.crates=[{x:-3.2,z:world%2?2.4:-2.4,r:0.55}];
+  }else if(world>=2 && pNum%3===0){
+    // Laser Prism rooms
+    base.name='Prism Relay';
+    base.hint='Tether & slide the Mirror Prism into the laser beam to deflect it into the receiver crystal, plus hold the plate!';
+    base.lasers=[{x:-3.5,z:-3.6,dx:0,dz:1,rx:4.2,rz:0.0,hit:false}];
+    base.prisms=[{x:-1.2,z:1.5,r:0.62,deflect:[1,0]}];
+    base.plates=[{x:2.5,z:2.6,r:1.15,heavy:false}];
+    base.crates=[{x:-2.5,z:2.5,r:0.55}];
+  }else{
+    // Multi-plate & dual-girder escalations
+    const nCrates=Math.min(4,2+Math.floor(pNum/6));
+    base.name=ice?'Glacier Switchboard':`Flux Chamber ${pNum}`;
+    base.hint=ice?'Ice floor! Bank crates onto every glowing pressure plate to unlock the exit!':'Coordinate tethers & polarity pulses to cover all pressure plates!';
+    for(let i=0;i<nCrates;i++){
+      const zz=(i-(nCrates-1)/2)*2.1;
+      base.plates.push({x:2.8+(i%2)*1.4,z:zz,r:1.1,heavy:false});
+      base.crates.push({x:-2.2+(i%2)*0.8,z:zz*0.9,r:0.55});
+    }
+  }
+  return base;
+}
+
+/* =========================================================================
+   4. PHYSICS & PUZZLE SIMULATION ENGINE (HEADLESS-TESTABLE)
+   ========================================================================= */
+function createWorldState(stageIdx,botConfigs){
+  const def=buildStageDef(stageIdx);
+  const bots=botConfigs.map((cfg,i)=>({
+    id:i,isAI:cfg.isAI,pad:cfg.pad,kb:cfg.kb,
+    x:def.spawns[i][0],z:def.spawns[i][1],vx:0,vz:0,rot:0,
+    r:0.52,pol:0, // 0 neutral, 1 attract, -1 repel
+    tether:null,  // {kind:'girder'|'crate'|'prism'|'bot', idx:number, localEnd:number}
+    aiHold:false,dashCd:0,score:0,extracted:0,
+    col:BOT_COLORS[i%4]
+  }));
+  const girders=def.girders.map(g=>({
+    x:g.x,z:g.z,rot:g.rot,vx:0,vz:0,w:0,
+    halfL:g.halfL,halfW:g.halfW,
+    homeX:g.x,homeZ:g.z,homeRot:g.rot,
+    endMask:0,lifters:0,pivot:!!g.pivot,latched:false
+  }));
+  const crates=def.crates.map(c=>({x:c.x,z:c.z,vx:0,vz:0,r:c.r,homeX:c.x,homeZ:c.z}));
+  const prisms=def.prisms.map(p=>({x:p.x,z:p.z,vx:0,vz:0,r:p.r,deflect:p.deflect,homeX:p.x,homeZ:p.z}));
+  const plates=def.plates.map(p=>({x:p.x,z:p.z,r:p.r,heavy:!!p.heavy,crateOnly:!!p.crateOnly,runner:!!p.runner,lit:false,owner:-1}));
+  const lasers=def.lasers.map(l=>Object.assign({segs:[]},l));
+  const coins=def.coins.map(c=>Object.assign({},c));
+  return {
+    def,bots,girders,crates,prisms,plates,lasers,coins,
+    vault:Object.assign({},def.vault),
+    time:0,timer:def.timer||0,cleared:false,scrambleT:0,fx:[],unlockUntil:0
+  };
+}
+
+// Compute girder world endpoints and longitudinal unit vector
+function girderAxes(g){
+  const ux=Math.cos(g.rot),uz=Math.sin(g.rot);
+  return {
+    ux,uz,
+    ax:g.x-ux*g.halfL, az:g.z-uz*g.halfL, // End A (-1)
+    bx:g.x+ux*g.halfL, bz:g.z+uz*g.halfL  // End B (+1)
+  };
+}
+
+//Shortest distance from point (px,pz) to girder segment [A, B]
+function pointToGirderDist(px,pz,g){
+  const A=girderAxes(g);
+  const dx=px-g.x,dz=pz-g.z;
+  const s=clamp(dx*A.ux+dz*A.uz,-g.halfL,g.halfL);
+  const cx=g.x+A.ux*s,cz=g.z+A.uz*s;
+  return hyp(px-cx,pz-cz);
+}
+
+// Project a bot position onto girder axis to classify end occupancy: -1 (End A), +1 (End B), 0 (Middle)
+function classifyGirderEnd(px,pz,g){
+  const ux=Math.cos(g.rot),uz=Math.sin(g.rot);
+  const s=(px-g.x)*ux+(pz-g.z)*uz;
+  if(s < -0.35*g.halfL) return -1;
+  if(s >  0.35*g.halfL) return  1;
+  return 0;
+}
+
+function findTether(W,bot){
+  // A single tether reserves the pivot. The runner never accidentally grabs a teammate here.
+  if(W.def.relay){
+    const g=W.girders[0],a=girderAxes(g);
+    if(W.vault.open||W.bots.some(b=>b!==bot&&b.tether?.kind==='girder'))return null;
+    return hyp(bot.x-a.bx,bot.z-a.bz)<=2.6?{kind:'girder',idx:0,s:g.halfL}:null;
+  }
+  // Find nearest tetherable target within 2.6m
+  let best=null,bestD=2.65;
+  W.girders.forEach((g,idx)=>{
+    const A=girderAxes(g);
+    const dA=hyp(bot.x-A.ax,bot.z-A.az),dB=hyp(bot.x-A.bx,bot.z-A.bz),dM=pointToGirderDist(bot.x,bot.z,g);
+    const d=Math.min(dA,dB,dM);
+    if(d<bestD){
+      bestD=d;
+      // Snap local longitudinal scalar to actual end near bot
+      const ux=A.ux,uz=A.uz;
+      const rawS=clamp((bot.x-g.x)*ux+(bot.z-g.z)*uz,-g.halfL,g.halfL);
+      best={kind:'girder',idx,s:rawS};
+    }
+  });
+  W.crates.forEach((c,idx)=>{const d=hyp(bot.x-c.x,bot.z-c.z);if(d<bestD){bestD=d;best={kind:'crate',idx};}});
+  W.prisms.forEach((p,idx)=>{const d=hyp(bot.x-p.x,bot.z-p.z);if(d<bestD){bestD=d;best={kind:'prism',idx};}});
+  W.bots.forEach((o,idx)=>{if(o!==bot){const d=hyp(bot.x-o.x,bot.z-o.z);if(d<bestD){bestD=d;best={kind:'bot',idx};}}});
+  return best;
+}
+function tetherPoint(W,t){
+  if(t.kind==='girder'){const g=W.girders[t.idx],a=girderAxes(g);return {x:g.x+a.ux*t.s,z:g.z+a.uz*t.s};}
+  return ({crate:W.crates,prism:W.prisms,bot:W.bots})[t.kind]?.[t.idx]||null;
+}
+function toggleBotTether(W,bot){
+  if(bot.tether){bot.tether=null;SFX.tether(false);return false;}
+  const target=findTether(W,bot);
+  if(target){bot.tether=target;SFX.tether(true);return true;}
+  return false;
+}
+
+function evaluatePuzzleState(W,ruleset){
+  // 1. Evaluate Plates
+  let newlyLit=false;
+  for(const pl of W.plates){
+    const was=pl.lit;
+    let lit=false;
+    if(ruleset==='Circuit Claim'&&!W.vault.open)pl.owner=-1;
+    if(pl.runner){
+      const b=W.bots.find(b=>!b.tether&&hyp(b.x-pl.x,b.z-pl.z)<=pl.r);
+      lit=!!b;
+    }else if(pl.heavy){
+      // Heavy plates ONLY light from a heavy girder spanning within activation radius r (1.25)
+      for(const g of W.girders){
+        if(pointToGirderDist(pl.x,pl.z,g)<=pl.r){lit=true;break;}
+      }
+    }else{
+      for(const c of W.crates)if(hyp(c.x-pl.x,c.z-pl.z)<=pl.r){lit=true;break;}
+      if(!lit&&!pl.crateOnly)for(const b of W.bots)if(hyp(b.x-pl.x,b.z-pl.z)<=pl.r){lit=true;if(ruleset==='Circuit Claim')pl.owner=b.id;break;}
+      if(!lit&&!pl.crateOnly)for(const g of W.girders)if(pointToGirderDist(pl.x,pl.z,g)<=pl.r){lit=true;break;}
+    }
+    pl.lit=lit;
+    if(lit&&!was)newlyLit=true;
+  }
+  if(newlyLit)SFX.plate();
+
+  // 2. Evaluate Lasers (capped strictly at 8 segments to prevent infinite recursion)
+  for(const l of W.lasers){
+    l.hit=false;l.segs=[];
+    if(W.def.relay){
+      const g=W.girders[0],a=2*g.rot;
+      const dx=Math.cos(a),dz=Math.sin(a),t=l.rx*dx+l.rz*dz;
+      l.hit=g.lifters>0&&t>0&&Math.abs(l.rx*dz-l.rz*dx)<.72;
+      const reach=Math.min((W.def.bounds.x-.1)/Math.max(Math.abs(dx),1e-4),(W.def.bounds.z-.1)/Math.max(Math.abs(dz),1e-4));
+      l.segs.push([l.x,l.z,0,0],[0,0,l.hit?l.rx:dx*reach,l.hit?l.rz:dz*reach]);
+      continue;
+    }
+    let ox=l.x,oz=l.z,dx=l.dx,dz=l.dz;
+    for(let b=0;b<4;b++){
+      let bestT=18,hitPrism=null;
+      for(const pr of W.prisms){
+        const fx=pr.x-ox,fz=pr.z-oz,proj=fx*dx+fz*dz;
+        if(proj>0.2&&proj<bestT){
+          const perp=hyp(fx-dx*proj,fz-dz*proj);
+          if(perp<=pr.r+0.25){bestT=proj;hitPrism=pr;}
+        }
+      }
+      // Check receiver crystal hit along segment
+      const rfx=l.rx-ox,rfz=l.rz-oz,rProj=rfx*dx+rfz*dz;
+      if(rProj>0.1&&rProj<=bestT&&hyp(rfx-dx*rProj,rfz-dz*rProj)<=0.75){
+        l.segs.push([ox,oz,l.rx,l.rz]);l.hit=true;break;
+      }
+      const ex=ox+dx*bestT,ez=oz+dz*bestT;
+      l.segs.push([ox,oz,ex,ez]);
+      if(hitPrism){ox=hitPrism.x;oz=hitPrism.z;dx=hitPrism.deflect[0];dz=hitPrism.deflect[1];}
+      else break;
+    }
+  }
+
+  // 3. Vault Open Rule: ALL plates AND ALL lasers must be satisfied (1 lit plate NEVER opens a 2-plate room)
+  if(!W.def.isBonus){
+    const platesOk=W.plates.length===0 || W.plates.every(p=>p.lit);
+    const lasersOk=W.lasers.length===0 || W.lasers.every(l=>l.hit);
+    const wasOpen=W.vault.open;
+    W.vault.open=(platesOk&&lasersOk)||((ruleset==='Pure Co-Op'||ruleset==='Circuit Claim')&&wasOpen);
+    if(W.vault.open&&!wasOpen){
+      W.unlockUntil=W.time+1.6;if(SFX.unlockVault)SFX.unlockVault();
+      if(ruleset==='Circuit Claim'){
+        for(const p of W.plates)if(p.lit&&p.owner>=0)W.bots[p.owner].score+=50;
+      }
+    }
+  }else{
+    W.vault.open=true;
+  }
+}
+
+function stepAI(W,bot,inputs){
+  const inp=inputs[bot.id];
+  inp.mx=0;inp.mz=0;
+  if(bot.aiHold){
+    // Mag-boot anchor hold! Stay planted on nearest switch/spot
+    return;
+  }
+
+  if(W.def.relay&&!W.vault.open){
+    const p=W.plates[0],powered=W.lasers[0].hit;
+    const x=powered||bot.x>W.def.relay.gateX?p.x:1.95;
+    const z=powered||bot.x>W.def.relay.gateX?p.z:-2.55;
+    const dx=x-bot.x,dz=z-bot.z,d=hyp(dx,dz);
+    if(d>.22){inp.mx=dx/d;inp.mz=dz/d;}
+    return;
+  }
+  // Check if a heavy girder needs an opposite-end partner!
+  if(W.girders.length>0 && !W.vault.open){
+    const g=W.girders[0];
+    const A=girderAxes(g);
+    // Check if another bot is tethered to one end or near one end
+    let partnerEnd=0;
+    for(const other of W.bots){
+      if(other!==bot && other.tether && other.tether.kind==='girder' && other.tether.idx===0){
+        partnerEnd=classifyGirderEnd(g.x+A.ux*other.tether.s, g.z+A.uz*other.tether.s, g) || -1;
+        break;
+      }
+    }
+    // AI chooses opposite end from human/partner (default +1 End B if human takes -1 End A)
+    const wantEnd = partnerEnd!==0 ? -partnerEnd : 1;
+    const endX = wantEnd<0 ? A.ax : A.bx;
+    const endZ = wantEnd<0 ? A.az : A.bz;
+
+    const myEnd = (bot.tether && bot.tether.kind==='girder')
+      ? classifyGirderEnd(g.x+A.ux*bot.tether.s, g.z+A.uz*bot.tether.s, g)
+      : 0;
+
+    if(!bot.tether || bot.tether.kind!=='girder' || (partnerEnd!==0 && myEnd===partnerEnd)){
+      // Detach if accidentally on same end as human
+      if(bot.tether) bot.tether=null;
+      const standX = endX + A.ux*wantEnd*0.65;
+      const standZ = endZ + A.uz*wantEnd*0.65;
+      const dx=standX-bot.x, dz=standZ-bot.z, d=hyp(dx,dz);
+      if(d>0.45){inp.mx=dx/d;inp.mz=dz/d;}
+      if(hyp(endX-bot.x,endZ-bot.z)<1.65){
+        bot.tether={kind:'girder',idx:0,s:wantEnd*g.halfL*0.92};
+      }
+      return;
+    }else{
+      // Both ends or AI end tethered: haul girder toward heavy plates!
+      const heavyPlates=W.plates.filter(p=>p.heavy);
+      if(heavyPlates.length>=2){
+        // Assign AI's target plate based on wantEnd so the two lifters naturally rotate girder PI/2 onto p0 & p1!
+        const pA=heavyPlates[0], pB=heavyPlates[1];
+        // Pick assignment that minimizes crossing
+        const distSame=hyp(A.ax-pA.x,A.az-pA.z)+hyp(A.bx-pB.x,A.bz-pB.z);
+        const distFlip=hyp(A.ax-pB.x,A.az-pB.z)+hyp(A.bx-pA.x,A.bz-pA.z);
+        const tgtPlate = (wantEnd<0) ? (distSame<=distFlip?pA:pB) : (distSame<=distFlip?pB:pA);
+        // Pull slightly past plate along plate axis so girder end settles cleanly over plate center
+        const midX=(pA.x+pB.x)*0.5, midZ=(pA.z+pB.z)*0.5;
+        const outX=tgtPlate.x-midX, outZ=tgtPlate.z-midZ, outL=hyp(outX,outZ)||1;
+        const goalX=tgtPlate.x+(outX/outL)*0.85;
+        const goalZ=tgtPlate.z+(outZ/outL)*0.85;
+        const dx=goalX-bot.x,dz=goalZ-bot.z,d=hyp(dx,dz);
+        if(d>0.2){inp.mx=dx/d;inp.mz=dz/d;}
+        return;
+      }
+    }
+  }
+
+  // If vault is open, release tether and run to vault!
+  if(W.vault.open){
+    if(bot.tether) bot.tether=null;
+    const dx=W.vault.x-bot.x,dz=W.vault.z-bot.z,d=hyp(dx,dz)||1;
+    inp.mx=dx/d;inp.mz=dz/d;
+    return;
+  }
+
+  // Otherwise stand on an unlit non-heavy plate
+  const unlit=W.plates.find(p=>!p.heavy&&!p.crateOnly&&!p.lit);
+  if(unlit){
+    const dx=unlit.x-bot.x,dz=unlit.z-bot.z,d=hyp(dx,dz)||1;
+    if(d>0.35){inp.mx=dx/d;inp.mz=dz/d;}
+  }
+}
+
+function stepWorld(W,inputs,dt,ruleset='Pure Co-Op'){
+  W.time+=dt;
+  if(W.def.isBonus){
+    W.timer=Math.max(0,W.timer-dt);
+    if(W.timer<=0)W.cleared=true;
+  }
+
+  // AI decisions
+  for(const b of W.bots){if(b.isAI)stepAI(W,b,inputs);}
+
+  // Bot movement & magnetic polarity forces
+  const drag=W.def.ice?1.4:7.5;
+  const accel=W.def.ice?14:34;
+  for(const b of W.bots){
+    if(b.dashCd>0)b.dashCd-=dt;
+    const inp=inputs[b.id]||{mx:0,mz:0};
+    if(!b.aiHold){
+      b.vx+=inp.mx*accel*dt;
+      b.vz+=inp.mz*accel*dt;
+      if(hyp(inp.mx,inp.mz)>0.15)b.rot=Math.atan2(inp.mx,inp.mz);
+    }else{
+      b.vx*=0.5;b.vz*=0.5;
+    }
+    b.vx*=Math.exp(-drag*dt);
+    b.vz*=Math.exp(-drag*dt);
+  }
+
+  // Polarity field forces (clamped r >= 1.15 to prevent inverse-square rocket singularity)
+  for(const b of W.bots){
+    if(b.pol===0)continue;
+    for(const c of W.crates){
+      const dx=b.x-c.x,dz=b.z-c.z,r=hyp(dx,dz);
+      if(r<4.5&&r>0.01){
+        const reff=Math.max(1.15,r),f=(b.pol*18)/(reff*reff);
+        c.vx+=(dx/r)*f*dt;c.vz+=(dz/r)*f*dt;
+      }
+    }
+    for(const o of W.bots){
+      if(o===b)continue;
+      const dx=b.x-o.x,dz=b.z-o.z,r=hyp(dx,dz);
+      if(r<4.2&&r>0.01&&!o.aiHold){
+        const reff=Math.max(1.15,r),f=(b.pol*15)/(reff*reff);
+        o.vx+=(dx/r)*f*dt;o.vz+=(dz/r)*f*dt;
+      }
+    }
+  }
+
+  // Reset girder end occupancy masks — count DISTINCT occupied ends (bit 1 = End A, bit 2 = End B)
+  for(const g of W.girders){g.endMask=0;g.lifters=0;g.fx=0;g.fz=0;g.tau=0;}
+
+  // First pass: accumulate distinct girder end occupancy from attached bots
+  for(const b of W.bots){
+    const t=b.tether;if(!t)continue;
+    if(t.kind==='girder'){
+      const g=W.girders[t.idx];if(!g)continue;
+      const A=girderAxes(g);
+      const ax=g.x+A.ux*t.s, az=g.z+A.uz*t.s;
+      if(hyp(b.x-ax,b.z-az)>4.4){b.tether=null;continue;}
+      g.lifters++;
+      const endSign=classifyGirderEnd(ax,az,g);
+      if(endSign<0) g.endMask |= 1;
+      else if(endSign>0) g.endMask |= 2;
+    }
+  }
+
+  // Second pass: apply tether spring forces
+  for(const b of W.bots){
+    const t=b.tether;if(!t)continue;
+    if(t.kind==='girder'){
+      const g=W.girders[t.idx];if(!g)continue;
+      const A=girderAxes(g);
+      const ax=g.x+A.ux*t.s, az=g.z+A.uz*t.s;
+      const dx=b.x-ax, dz=b.z-az, dist=hyp(dx,dz)||0.001;
+      const rest=0.95;
+      const stretch=dist-rest;
+      if(stretch>0){
+        const kSpring=28.0;
+        const fx=(dx/dist)*stretch*kSpring, fz=(dz/dist)*stretch*kSpring;
+        g.fx+=fx; g.fz+=fz;
+        // 2D cross product r x F for torque around girder center
+        const rx=ax-g.x, rz=az-g.z;
+        g.tau += (rx*fz - rz*fx);
+        // Pull back on bot (heavier pullback if bot tries lifting solo or same-end!)
+        const bothDistinctEnds = (g.endMask === 3);
+        const pullBack = g.pivot ? 0.10 : bothDistinctEnds ? 0.32 : 0.88;
+        if(!b.aiHold){b.vx -= fx*pullBack*dt; b.vz -= fz*pullBack*dt;}
+      }
+    }else if(t.kind==='crate'||t.kind==='prism'){
+      const obj=(t.kind==='crate'?W.crates:W.prisms)[t.idx];
+      if(!obj){b.tether=null;continue;}
+      const dx=b.x-obj.x,dz=b.z-obj.z,d=hyp(dx,dz)||1;
+      if(d>4.2){b.tether=null;continue;}
+      if(d>1.05){
+        const f=(d-1.05)*22;
+        obj.vx+=(dx/d)*f*dt;obj.vz+=(dz/d)*f*dt;
+      }
+    }else if(t.kind==='bot'){
+      const o=W.bots[t.idx];
+      const dx=b.x-o.x,dz=b.z-o.z,d=hyp(dx,dz)||1;
+      if(d>5.5){b.tether=null;continue;}
+      if(d>1.6){
+        const f=(d-1.6)*20;
+        if(!o.aiHold){o.vx+=(dx/d)*f*dt;o.vz+=(dz/d)*f*dt;}
+        if(!b.aiHold){b.vx-=(dx/d)*f*dt;b.vz-=(dz/d)*f*dt;}
+      }
+    }
+  }
+
+  // Integrate heavy girders: ONLY endMask === 3 (both distinct ends occupied!) gets the two-lifter bonus!
+  for(const g of W.girders){
+    if(g.pivot){
+      const target=Math.atan2(W.lasers[0].rz,W.lasers[0].rx)/2;
+      if(!g.lifters){g.latched=false;g.w=0;if(!W.vault.open)g.rot+=clamp(g.homeRot-g.rot,-dt*.36,dt*.36);}
+      else if(g.latched||Math.abs(g.rot-target)<.055){g.latched=true;g.w=0;g.rot=target;}
+      else{
+        g.w=clamp((g.w+g.tau*.45*dt)*Math.exp(-7*dt),-1.15,1.15);
+        g.rot=clamp(g.rot+g.w*dt,-.85,1.15);
+      }
+      continue;
+    }
+    const twoDistinctEnds = (g.endMask === 3);
+    const invMass = twoDistinctEnds ? 0.62 : 0.025;   // Two bots on same end (endMask 1 or 2) get 0.025, NOT 0.62!
+    const invInertia = twoDistinctEnds ? 0.48 : 0.02;
+    const linDamp = twoDistinctEnds ? 3.2 : 16.0;
+    const angDamp = twoDistinctEnds ? 3.8 : 16.0;
+
+    g.vx = (g.vx + g.fx * invMass * dt) * Math.exp(-linDamp * dt);
+    g.vz = (g.vz + g.fz * invMass * dt) * Math.exp(-linDamp * dt);
+    g.w  = (g.w  + g.tau * invInertia * dt) * Math.exp(-angDamp * dt);
+
+    g.rot = normAngle(g.rot + g.w * dt);
+    const ux=Math.abs(Math.cos(g.rot)),uz=Math.abs(Math.sin(g.rot));
+    const limX=Math.max(0,W.def.bounds.x-ux*g.halfL-uz*g.halfW-.04);
+    const limZ=Math.max(0,W.def.bounds.z-uz*g.halfL-ux*g.halfW-.04);
+    const nx=g.x+g.vx*dt,nz=g.z+g.vz*dt;
+    g.x=clamp(nx,-limX,limX);g.z=clamp(nz,-limZ,limZ);
+    if(g.x!==nx&&Math.sign(g.vx)===Math.sign(nx))g.vx=0;
+    if(g.z!==nz&&Math.sign(g.vz)===Math.sign(nz))g.vz=0;
+  }
+
+  // Integrate crates & prisms
+  const objDrag=W.def.ice?0.7:5.5;
+  for(const list of [W.crates,W.prisms]){
+    for(const c of list){
+      c.vx*=Math.exp(-objDrag*dt);c.vz*=Math.exp(-objDrag*dt);
+      c.x=clamp(c.x+c.vx*dt,-W.def.bounds.x+0.7,W.def.bounds.x-0.7);
+      c.z=clamp(c.z+c.vz*dt,-W.def.bounds.z+0.7,W.def.bounds.z-0.7);
+    }
+  }
+
+  // Integrate bots & resolve circle collisions
+  const previousX=W.def.relay?W.bots.map(b=>b.x):null;
+  for(const b of W.bots){
+    b.x=clamp(b.x+b.vx*dt,-W.def.bounds.x+0.6,W.def.bounds.x-0.6);
+    b.z=clamp(b.z+b.vz*dt,-W.def.bounds.z+0.6,W.def.bounds.z-0.6);
+  }
+  for(let i=0;i<W.bots.length;i++){
+    for(let j=i+1;j<W.bots.length;j++){
+      const a=W.bots[i],b=W.bots[j],dx=b.x-a.x,dz=b.z-a.z,d=hyp(dx,dz),minD=a.r+b.r;
+      if(d<minD&&d>0.001){
+        const nx=dx/d,nz=dz/d,ov=(minD-d)*0.5;
+        if(!a.aiHold){a.x-=nx*ov;a.z-=nz*ov;}
+        if(!b.aiHold){b.x+=nx*ov;b.z+=nz*ov;}
+      }
+    }
+    for(const c of W.crates){
+      const a=W.bots[i],dx=c.x-a.x,dz=c.z-a.z,d=hyp(dx,dz),minD=a.r+c.r;
+      if(d<minD&&d>0.001){
+        const nx=dx/d,nz=dz/d,ov=minD-d;
+        c.x+=nx*ov*0.7;c.z+=nz*ov*0.7;a.x-=nx*ov*0.3;a.z-=nz*ov*0.3;
+        c.vx+=a.vx*0.35;c.vz+=a.vz*0.35;
+      }
+    }
+  }
+
+  if(W.def.relay&&!W.vault.open&&!W.lasers[0].hit){
+    const x=W.def.relay.gateX;
+    for(const b of W.bots){
+      const side=previousX[b.id]<x?-1:1,lim=x+side*.56;
+      if((b.x-lim)*side<0){b.x=lim;if(b.vx*side<0)b.vx=0;}
+    }
+  }
+  // Bonus coins
+  for(const coin of W.coins){
+    if(coin.taken)continue;
+    for(const b of W.bots){
+      const d=hyp(b.x-coin.x,b.z-coin.z);
+      if(b.pol===1&&d>0.001&&d<3.4){coin.x+=((b.x-coin.x)/d)*5.5*dt;coin.z+=((b.z-coin.z)/d)*5.5*dt;}
+      if(d<0.85){coin.taken=true;b.score+=10;SFX.plate();break;}
+    }
+  }
+  if(W.def.isBonus && W.coins.length>0 && W.coins.every(c=>c.taken))W.cleared=true;
+
+  // Evaluate puzzle plates, lasers & vault
+  evaluatePuzzleState(W,ruleset);
+
+  // Vault extraction check
+  if(!W.def.isBonus && W.vault.open){
+    if(ruleset==='Crown Scramble'){
+      // First bot in starts a 4s scramble countdown; rank order awards Gold/Silver
+      let anyIn=false;
+      for(const b of W.bots){
+        if(hyp(b.x-W.vault.x,b.z-W.vault.z)<=W.vault.r+0.35){
+          anyIn=true;
+          if(!b.extracted){
+            const rank=W.bots.filter(x=>x.extracted>0).length+1;
+            b.extracted=rank;b.score+=(rank===1?100:50);
+          }
+        }
+      }
+      if(anyIn){W.scrambleT+=dt;if(W.scrambleT>3.5 || W.bots.every(x=>x.extracted>0))W.cleared=true;}
+    }else{
+      // Pure Co-Op & Circuit Claim: all bots reach vault (or within 1.5m) while vault remains open
+      const allAtVault=W.bots.filter(b=>!b.isAI).every(b=>hyp(b.x-W.vault.x,b.z-W.vault.z)<=W.vault.r+0.45);
+      if(allAtVault)W.cleared=true;
+    }
+  }
+}
+
+/* =========================================================================
+   5. AUTOMATED W1-3 STARTUP VERIFICATION & HEADLESS PLAYTEST SUITE
+   ========================================================================= */
+function runW13SelfTests(){
+  const results=[];
+  const assert=(cond,label)=>{results.push({ok:!!cond,label});if(!cond)console.error('W1-3 TEST FAIL:',label);};
+
+  // TEST 1: Plate coordinates & radius
+  const W=createWorldState(2,[{isAI:false},{isAI:false}]); // idx 2 === W1-3
+  assert(W.def.code==='W1-3','Stage index 2 is W1-3');
+  assert(W.plates.length===2 && W.plates[0].x===3 && W.plates[0].z===-2.2 && W.plates[0].r===1.25,'Plate 0 at (3, -2.2) r=1.25');
+  assert(W.plates[1].x===3 && W.plates[1].z===2.2 && W.plates[1].r===1.25,'Plate 1 at (3, +2.2) r=1.25');
+
+  // TEST 2: Single lit plate NEVER opens vault
+  W.girders[0].x=3.0; W.girders[0].z=-2.2; W.girders[0].rot=0; // Horizontal over plate 0 only
+  evaluatePuzzleState(W,'Pure Co-Op');
+  assert(W.plates[0].lit===true && W.plates[1].lit===false,'Horizontal girder at (3,-2.2) lights only Plate 0');
+  assert(W.vault.open===false,'One lit plate NEVER opens the vault');
+
+  // TEST 3: Girder centered at (3, 0) rotated PI/2 lights BOTH plates and opens vault
+  W.girders[0].x=3.0; W.girders[0].z=0.0; W.girders[0].rot=Math.PI/2;
+  evaluatePuzzleState(W,'Pure Co-Op');
+  assert(W.plates[0].lit===true && W.plates[1].lit===true,'Girder at (3,0) rot PI/2 lights both plates');
+  assert(W.vault.open===true,'Both lit plates open the vault');
+
+  // TEST 4: Two bots on the SAME girder end do NOT get the two-lifter bonus
+  const Wsame=createWorldState(2,[{isAI:false},{isAI:false}]);
+  const gs=Wsame.girders[0]; // at (-2.2, 0), rot 0, End A at (-4.6, 0)
+  Wsame.bots[0].x=-4.6; Wsame.bots[0].z=-0.3; Wsame.bots[0].tether={kind:'girder',idx:0,s:-2.2};
+  Wsame.bots[1].x=-4.6; Wsame.bots[1].z= 0.3; Wsame.bots[1].tether={kind:'girder',idx:0,s:-2.0};
+  const startSameX=gs.x;
+  for(let f=0;f<90;f++){
+    stepWorld(Wsame,[{mx:1,mz:0},{mx:1,mz:0}],1/60);
+  }
+  const movedSame=Math.abs(gs.x-startSameX);
+  assert(gs.endMask===1,'Two bots on End A produce endMask===1 (not 3)');
+  assert(movedSame<0.45,`Same-end bots cannot haul heavy girder (moved ${movedSame.toFixed(2)}m)`);
+
+  // TEST 5: Full playthrough from ACTUAL starting positions in 2-Human Co-Op mode
+  const W2p=createWorldState(2,[{isAI:false},{isAI:false}]);
+  let cleared2p=false;
+  for(let f=0;f<60*14;f++){
+    const b0=W2p.bots[0],b1=W2p.bots[1],g=W2p.girders[0],A=girderAxes(g);
+    const inp=[{mx:0,mz:0},{mx:0,mz:0}];
+    if(!W2p.vault.open){
+      // P1 approaches End A (west/north), P2 approaches End B (east/south)
+      if(!b0.tether){
+        const dx=A.ax-b0.x,dz=A.az-b0.z,d=hyp(dx,dz)||1;
+        inp[0]={mx:dx/d,mz:dz/d};
+        if(d<1.4)toggleBotTether(W2p,b0);
+      }else{
+        // P1 hauls End A to Plate 0 (3.0, -3.0)
+        const dx=3.0-b0.x,dz=-3.05-b0.z,d=hyp(dx,dz)||1;
+        inp[0]={mx:dx/d,mz:dz/d};
+      }
+      if(!b1.tether){
+        const dx=A.bx-b1.x,dz=A.bz-b1.z,d=hyp(dx,dz)||1;
+        inp[1]={mx:dx/d,mz:dz/d};
+        if(d<1.4)toggleBotTether(W2p,b1);
+      }else{
+        // P2 hauls End B to Plate 1 (3.0, +3.0)
+        const dx=3.0-b1.x,dz=3.05-b1.z,d=hyp(dx,dz)||1;
+        inp[1]={mx:dx/d,mz:dz/d};
+      }
+    }else{
+      if(b0.tether)b0.tether=null;
+      if(b1.tether)b1.tether=null;
+      for(let i=0;i<2;i++){
+        const b=W2p.bots[i],dx=W2p.vault.x-b.x,dz=W2p.vault.z-b.z,d=hyp(dx,dz)||1;
+        inp[i]={mx:dx/d,mz:dz/d};
+      }
+    }
+    stepWorld(W2p,inp,1/60,'Pure Co-Op');
+    if(W2p.cleared){cleared2p=true;break;}
+  }
+  assert(cleared2p,'Full spawn-to-vault playthrough SUCCEEDED in 2-Human Co-Op');
+
+  // TEST 6: Full playthrough from ACTUAL starting positions in Solo (1 Human + 1 AI Companion)
+  const W1p=createWorldState(2,[{isAI:false},{isAI:true}]);
+  let cleared1p=false,aiHeldOpposite=false;
+  for(let f=0;f<60*16;f++){
+    const b0=W1p.bots[0],b1=W1p.bots[1],g=W1p.girders[0],A=girderAxes(g);
+    const inp=[{mx:0,mz:0},{mx:0,mz:0}];
+    if(!W1p.vault.open){
+      if(!b0.tether){
+        const dx=A.ax-b0.x,dz=A.az-b0.z,d=hyp(dx,dz)||1;
+        inp[0]={mx:dx/d,mz:dz/d};
+        if(d<1.4)toggleBotTether(W1p,b0);
+      }else{
+        const dx=3.0-b0.x,dz=-3.05-b0.z,d=hyp(dx,dz)||1;
+        inp[0]={mx:dx/d,mz:dz/d};
+      }
+    }else{
+      if(b0.tether)b0.tether=null;
+      const dx=W1p.vault.x-b0.x,dz=W1p.vault.z-b0.z,d=hyp(dx,dz)||1;
+      inp[0]={mx:dx/d,mz:dz/d};
+    }
+    stepWorld(W1p,inp,1/60,'Pure Co-Op');
+    if(g.endMask===3 && b1.tether && b1.tether.kind==='girder')aiHeldOpposite=true;
+    if(W1p.cleared){cleared1p=true;break;}
+  }
+  assert(aiHeldOpposite,'Solo AI companion automatically took and held the opposite girder end (endMask===3)');
+  assert(cleared1p,'Full spawn-to-vault playthrough SUCCEEDED in Solo + AI mode');
+
+  const allOk=results.every(r=>r.ok);
+  const badge=$('testBadge');
+  badge.textContent=allOk
+    ? `✓ W1-3 Verified (${results.length}/${results.length} Alignment, Distinct-End & Full Spawn-to-Vault Sim Tests Passed)`
+    : `⚠ Test Failure (${results.filter(r=>!r.ok).map(r=>r.label).join(', ')})`;
+  if(!allOk){badge.style.borderColor='#ef4444';badge.style.color='#fecaca';}
+  console.log('Polarity Havoc W1-3 Self-Tests:',results);
+}
+
+/* =========================================================================
+   6. INPUTS: XBOX GAMEPADS (WITH MAC GHOST-PAD FILTER), SPLIT-KB, IPAD 2P TOUCH
+   ========================================================================= */
+const KB={};
+
+const TOUCH_STATE=[{mx:0,mz:0},{mx:0,mz:0}];
+
+const APP={
+  stageIdx:0, low:false,
+  ruleIdx:0,
+  botPreset:0, // 0: 1H+1AI, 1: 2H, 2: 2H+1AI, 3: 2H+2AI
+  touchMode:0, // 0: Off, 1: 1P Touch, 2: iPad 2P Split-Touch
+  inMenu:true,
+  W:null,
+  cam:[0,14,11],tgt:[0,0,0]
+};
+
+function getBotConfigs(){
+  if(APP.botPreset===0)return [{isAI:false,kb:0,pad:0},{isAI:true,kb:-1,pad:-1}];
+  if(APP.botPreset===1)return [{isAI:false,kb:0,pad:0},{isAI:false,kb:1,pad:1}];
+  if(APP.botPreset===2)return [{isAI:false,kb:0,pad:0},{isAI:false,kb:1,pad:1},{isAI:true,kb:-1,pad:2}];
+  return [{isAI:false,kb:0,pad:0},{isAI:false,kb:1,pad:1},{isAI:true,kb:-1,pad:2},{isAI:true,kb:-1,pad:3}];
+}
+
+function loadStage(idx){
+  APP.stageIdx=(idx+24)%24;
+  APP.W=createWorldState(APP.stageIdx,getBotConfigs());
+  updateHUDText();
+}
+
+function respawnLooseProps(){
+  if(!APP.W)return;
+  for(const g of APP.W.girders){g.x=g.homeX;g.z=g.homeZ;g.rot=g.homeRot;g.vx=g.vz=g.w=0;g.latched=false;g.lifters=g.endMask=0;}
+  for(const c of APP.W.crates){c.x=c.homeX;c.z=c.homeZ;c.vx=c.vz=0;}
+  for(const p of APP.W.prisms){p.x=p.homeX;p.z=p.homeZ;p.vx=p.vz=0;}
+  for(const b of APP.W.bots)b.tether=null;
+  if(APP.W.def.relay){for(const b of APP.W.bots)if(!APP.W.vault.open){[b.x,b.z]=APP.W.def.spawns[b.id];b.vx=b.vz=0;}evaluatePuzzleState(APP.W,effectiveRule());}
+  toast('Props recalled. Earned vault unlock kept.');
+}
+
+function botAction(pIdx,act){
+  if(!APP.W)return;
+  const b=APP.W.bots[pIdx];if(!b||b.isAI)return;
+  SFX.unlock();
+  if(act==='pol'){
+    b.pol = b.pol===0 ? 1 : (b.pol===1 ? -1 : 0);
+    SFX.polarity(b.pol);APP.W.fx.push({x:b.x,z:b.z,pol:b.pol,t:APP.W.time});bumpPad(pIdx,.28);
+  }else if(act==='teth'){
+    toggleBotTether(APP.W,b);bumpPad(pIdx,.25);
+  }else if(act==='dash'){
+    if(b.tether)b.tether=null;
+    if(b.dashCd<=0){
+      b.vx+=Math.sin(b.rot)*11;b.vz+=Math.cos(b.rot)*11;b.dashCd=0.7;
+      SFX.tone(240,520,0.09,'sawtooth',0.09);
+    }
+  }else if(act==='ping'){
+    const ai=APP.W.bots.find(x=>x.isAI);
+    if(ai){
+      ai.aiHold=!ai.aiHold;
+      if(ai.aiHold)ai.tether=null;
+      toast(ai.aiHold?'⚓ AI Companion: Mag-Boot Anchor HOLD':'🤖 AI Companion: Assisting & Following');
+      SFX.tone(ai.aiHold?400:620,ai.aiHold?300:780,0.1,'triangle',0.11);
+    }
+  }
+}
+
+window.addEventListener('keydown',e=>{
+  SFX.unlock();
+  if(KB[e.code])return;
+  KB[e.code]=true;
+  if(e.code==='Escape'){if(menu==='play')menuScreen('pause');else if(menu==='pause')resume();else home();return;}
+  if(APP.inMenu||padMode)return;
+  if(e.code==='KeyR'){loadStage(APP.stageIdx);return;}
+  // P1 actions
+  if(e.code==='Space'){e.preventDefault();botAction(0,'pol');}
+  if(e.code==='KeyE')botAction(0,'teth');
+  if(e.code==='KeyQ')botAction(0,'dash');
+  if(e.code==='KeyF')botAction(0,'ping');
+  // P2 actions
+  if(e.code==='Enter'){e.preventDefault();botAction(1,'pol');}
+  if(e.code==='Slash')botAction(1,'teth');
+  if(e.code==='Period')botAction(1,'dash');
+  if(e.code==='ShiftRight')botAction(1,'ping');
+});
+window.addEventListener('keyup',e=>{KB[e.code]=false;});
+window.addEventListener('blur',()=>{Object.keys(KB).forEach(k=>KB[k]=false);TOUCH_STATE.forEach(t=>t.mx=t.mz=0);});
+
+// Multitouch identifier-locked iPad Split-Touch
+(function initTouch(){
+  const activeId=[null,null];
+  [0,1].forEach(idx=>{
+    const z=$('tz'+idx),k=$('tk'+idx);
+    z.addEventListener('touchstart',e=>{
+      e.preventDefault();SFX.unlock();
+      for(const t of e.changedTouches){if(activeId[idx]===null){activeId[idx]=t.identifier;updateStick(idx,t,z,k);}}
+    },{passive:false});
+    z.addEventListener('touchmove',e=>{
+      e.preventDefault();
+      for(const t of e.changedTouches){if(t.identifier===activeId[idx])updateStick(idx,t,z,k);}
+    },{passive:false});
+    const end=e=>{
+      for(const t of e.changedTouches){
+        if(t.identifier===activeId[idx]){activeId[idx]=null;TOUCH_STATE[idx].mx=TOUCH_STATE[idx].mz=0;k.style.left='41px';k.style.top='41px';}
+      }
+    };
+    z.addEventListener('touchend',end);z.addEventListener('touchcancel',end);
+  });
+  function updateStick(idx,t,z,k){
+    const r=z.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+    const dx=t.clientX-cx,dy=t.clientY-cy,d=Math.min(42,hyp(dx,dy)),a=Math.atan2(dy,dx);
+    TOUCH_STATE[idx].mx=Math.cos(a)*(d/42);TOUCH_STATE[idx].mz=Math.sin(a)*(d/42);
+    k.style.left=(41+Math.cos(a)*d)+'px';k.style.top=(41+Math.sin(a)*d)+'px';
+  }
+  document.querySelectorAll('.tact').forEach(el=>{
+    el.addEventListener('touchstart',e=>{e.preventDefault();botAction(+el.dataset.p,el.dataset.b);},{passive:false});
+    el.addEventListener('click',()=>botAction(+el.dataset.p,el.dataset.b));
+  });
+})();
+
+let lobbyTarget=0,lobbyBack='home',labReturn='home',labInput=0;
+const LAB_INPUTS=['Solo + AI','Two Xbox Pads','Local Keyboard / Touch'];
+function effectiveRule(index=APP.stageIdx){return index<4?'Pure Co-Op':RULESETS[APP.ruleIdx];}
+const PAD={seats:[null,null],ready:[false,false],old:new Map(),neutral:true,blocked:false};
+let focus=0,menu='home',padMode=false,padNotice='';
+function menuScreen(name){
+  menu=name; APP.inMenu=name!=='play';focus=0;
+  $('menuScr').classList.toggle('on',APP.inMenu);
+  for(const x of ['home','lobby','lab','pause','result'])$(x+'Body').hidden=name!==x;
+  $('touchLayer').classList.toggle('on',!APP.inMenu&&APP.touchMode>0);
+  if(padMode)$('touchLayer').classList.toggle('on',false);
+  if(name!=='play')focusMenu(0);
+}
+function focusMenu(delta){
+  const pane=$(menu+'Body');if(!pane)return [];
+  const items=[...pane.querySelectorAll('button')].filter(b=>!b.disabled&&(!b.closest('details')||b.closest('details').open));
+  if(items.length)focus=(focus+delta+items.length)%items.length;
+  items.forEach((b,i)=>b.classList.toggle('focus',i===focus));
+  if(delta)items[focus]?.scrollIntoView({block:'nearest'});
+  return items;
+}
+function beginRoom(idx,kind=null){
+  if(!R3)return;
+  if(kind!==null){padMode=kind==='xbox';APP.botPreset=kind==='solo'?0:1;}
+  SFX.unlock();loadStage(idx);PAD.neutral=padMode;PAD.blocked=false;
+  $('warning').hidden=true;menuScreen('play');
+}
+function startLobby(idx=0,back='home'){
+  lobbyTarget=idx;lobbyBack=back;
+  PAD.seats=[null,null];PAD.ready=[false,false];PAD.neutral=true;
+  APP.touchMode=0;menuScreen('lobby');paintLobby();
+}
+function paintLobby(){
+  const ready=PAD.ready.every(Boolean)&&PAD.seats.every(i=>i!==null);
+  for(let i=0;i<2;i++)$('seat'+i).textContent=PAD.seats[i]===null?'Press A to join':PAD.ready[i]?'Ready':'Joined · Release, then A to ready';
+  $('lobbyHint').textContent=(ready?'Both ready. Press A again to launch.':'Join one controller at a time. Each player presses A again to ready.')+' · '+buildStageDef(lobbyTarget).name;
+  $('btnLaunch').disabled=!ready;
+}
+const padBtn=(g,i)=>!!(g.buttons[i]?.pressed||g.buttons[i]?.value>.55);
+function samplePads(gps){
+  const readings=new Map();
+  for(const g of gps){
+    const x=g.axes[0]||0,z=g.axes[1]||0;
+    const keys=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16].map(i=>padBtn(g,i));
+    keys[12]||=z<-.58;keys[13]||=z>.58;keys[14]||=x<-.58;keys[15]||=x>.58;
+    const prior=PAD.old.get(g.index)||[];
+    readings.set(g.index,{g,x,z,edge:keys.map((k,i)=>k&&!prior[i]),held:keys.some(Boolean)||hyp(x,z)>.19,keys});
+  }
+  PAD.old=new Map([...readings].map(([i,q])=>[i,q.keys]));
+  return readings;
+}
+function chooseSeats(map,lobby){
+  for(let i=0;i<2;i++)if(PAD.seats[i]!==null&&!map.has(PAD.seats[i])){PAD.seats[i]=null;PAD.ready[i]=false;PAD.neutral=true;}
+  const vacant=PAD.seats.indexOf(null);
+  const offer=[...map.values()].filter(q=>q.edge[0]&&!PAD.seats.includes(q.g.index));
+  if(vacant>=0&&offer.length===1){PAD.seats[vacant]=offer[0].g.index;PAD.neutral=true;return true;}
+  if(!lobby&&vacant>=0)PAD.neutral=true;
+  return false;
+}
+function bumpPad(i,amount){
+  if(!padMode)return;
+  const gp=navigator.getGamepads?.()[PAD.seats[i]];
+  try{gp?.vibrationActuator?.playEffect('dual-rumble',{duration:110,startDelay:0,strongMagnitude:amount,weakMagnitude:amount*.65})?.catch(()=>{});}catch(e){}
+}
+function servicePads(){
+  const map=samplePads(Array.from(navigator.getGamepads?.()||[]).filter(g=>g&&g.connected!==false));
+  if(menu==='lobby'){
+    if(!chooseSeats(map,true)){
+      const joined=PAD.seats.map(i=>map.get(i));
+      const ctl=joined.findIndex(q=>q?.edge[0]);
+      if(ctl>=0){if(PAD.ready.every(Boolean)&&joined.every(Boolean)){beginRoom(lobbyTarget,'xbox');return null;}PAD.ready[ctl]=true;}
+      if([...map.values()].some(q=>q.edge[1])){menuScreen(lobbyBack);return null;}
+    }
+    paintLobby();return null;
+  }
+  if(padMode&&menu!=='home'){
+    chooseSeats(map,false);
+    const miss=PAD.seats.indexOf(null);
+    const active=PAD.seats.map(i=>map.get(i));
+    const waiting=miss>=0||(PAD.neutral&&active.some(q=>q?.held));
+    if(waiting){
+      if(menu==='play'&&miss>=0)menuScreen('pause');
+      const w=$('warning');w.hidden=false;w.textContent=miss>=0?`Controller P${miss+1} disconnected. Press A on its controller to rejoin.`:'Release all buttons and center both sticks.';
+      for(const id of ['btnResume','btnRetryPause','btnPropsPause','btnRoomsPause','btnNext','btnReplayRoom'])$(id).disabled=true;
+      PAD.blocked=true;return null;
+    }
+    if(PAD.blocked){
+      $('warning').hidden=true;
+      for(const id of ['btnResume','btnRetryPause','btnPropsPause','btnRoomsPause','btnNext','btnReplayRoom'])$(id).disabled=false;
+      focus=0;PAD.blocked=false;
+    }
+    PAD.neutral=false;
+  }
+  const users=(!padMode||menu==='home')?[...map.values()]:PAD.seats.map(i=>map.get(i)).filter(Boolean);
+  if(menu!=='play'){
+    if(menu==='lab'&&users.some(q=>q.edge[3])){const d=$('labBody').querySelector('details');d.open=!d.open;focus=0;focusMenu(0);return null;}
+    const ctl=users.find(q=>[0,1,9,12,13,14,15].some(k=>q.edge[k]));
+    if(ctl){
+      const e=ctl.edge;
+      if(e[1]){if(menu==='pause')resume();else if(menu==='lab')menuScreen(labReturn);else home();}
+      else if(e[0]||e[9])focusMenu(0)[focus]?.click();
+      else focusMenu(e[12]||e[14]?-1:1);
+    }
+    return null;
+  }
+  if(users.some(q=>q.edge[9])){menuScreen('pause');return null;}
+  return padMode?PAD.seats.map(i=>map.get(i)):users;
+}
+function pollInputs(pads){
+  const out=APP.W.bots.map(()=>({mx:0,mz:0}));
+  for(let i=0;i<out.length;i++){
+    const b=APP.W.bots[i];if(b.isAI)continue;
+    let x=0,z=0;
+    if(i<2){
+      const keys=i===0?['KeyD','KeyA','KeyS','KeyW']:['ArrowRight','ArrowLeft','ArrowDown','ArrowUp'];
+      x=Number(!!KB[keys[0]])-Number(!!KB[keys[1]]);
+      z=Number(!!KB[keys[2]])-Number(!!KB[keys[3]]);
+      if(TOUCH_STATE[i].mx||TOUCH_STATE[i].mz){x=TOUCH_STATE[i].mx;z=TOUCH_STATE[i].mz;}
+    }
+    const q=!padMode&&APP.botPreset===1?null:pads[i];
+    if(q){
+      if(hyp(q.x,q.z)>.18){x=q.x;z=q.z;}
+      const e=q.edge;
+      if(e[0])botAction(i,'pol');if(e[2])botAction(i,'teth');if(e[1])botAction(i,'dash');if(e[5])botAction(i,'ping');if(e[8])respawnLooseProps();
+    }
+    const n=Math.max(1,hyp(x,z));out[i]={mx:x/n,mz:z/n};
+  }
+  return out;
+}
+
+/* =========================================================================
+   7. 3D SCENE RENDERING + 2D OVERLAY HUD
+   ========================================================================= */
+let R3=null;try{R3=new Renderer3D($('gl'));}catch(e){console.warn(e);$('warning').hidden=false;$('warning').textContent='3D graphics could not start in this browser. Try enabling graphics acceleration or opening the HTML in another browser.';}
+const C2=$('hud2d'),ctx2=C2.getContext('2d');
+
+function renderWorld(){
+  const W=APP.W;if(!W||!R3)return;
+  // Shared Dynamic Auto-Zoom Arena Camera (bounded so players can never zoom to 4px)
+  let minX=-4,maxX=4,minZ=-3,maxZ=3;
+  for(const b of W.bots){minX=Math.min(minX,b.x);maxX=Math.max(maxX,b.x);minZ=Math.min(minZ,b.z);maxZ=Math.max(maxZ,b.z);}
+  minX=Math.min(minX,W.vault.x);maxX=Math.max(maxX,W.vault.x);
+  const cx=clamp((minX+maxX)*0.35,-2.2,2.2),cz=clamp((minZ+maxZ)*0.35,-1.5,1.5);
+  const shape=Math.max(.5,Math.min(1,innerWidth/Math.max(1,innerHeight)));
+  const span=clamp(Math.max((maxX-minX)/shape,(maxZ-minZ)*1.5),8,29);
+  const wantEye=[cx, 8.2+span*0.48, cz+7.2+span*0.42];
+  for(let i=0;i<3;i++){APP.cam[i]=lerp(APP.cam[i],wantEye[i],0.1);APP.tgt[i]=lerp(APP.tgt[i],[cx,0,cz][i],0.12);}
+
+  R3.begin(APP.cam,APP.tgt);
+
+  // Arena Floor & Rim
+  const bx=W.def.bounds.x,bz=W.def.bounds.z;
+  const floorCol=W.def.ice?[0.16,0.32,0.46]:[0.11,0.16,0.24];
+  R3.draw('box',0,-0.25,0,bx*2,0.5,bz*2,0,floorCol);
+  // Subtle grid strips
+  for(let x=-Math.floor(bx)+1;x<bx;x+=2)R3.draw('box',x,0.005,0,0.04,0.01,bz*2,0,[0.18,0.26,0.38]);
+  for(let z=-Math.floor(bz)+1;z<bz;z+=2)R3.draw('box',0,0.005,z,bx*2,0.01,0.04,0,[0.18,0.26,0.38]);
+  // Perimeter walls
+  R3.draw('box',0,0.35,-bz-0.2,bx*2+0.8,0.7,0.4,0,[0.2,0.28,0.4]);
+  R3.draw('box',0,0.35, bz+0.2,bx*2+0.8,0.7,0.4,0,[0.2,0.28,0.4]);
+  R3.draw('box',-bx-0.2,0.35,0,0.4,0.7,bz*2,0,[0.2,0.28,0.4]);
+  R3.draw('box', bx+0.2,0.35,0,0.4,0.7,bz*2,0,[0.2,0.28,0.4]);
+
+  // Brass edge lights make the room readable without washing out puzzle props.
+  if(!APP.low)for(let i=-3;i<=3;i++){
+    const x=i*2.12;
+    R3.draw('box',x,.73,-bz-.14,1.15,.045,.16,0,[.2,.68,.74],[.08,.25,.3]);
+    R3.draw('box',x,.73,bz+.14,1.15,.045,.16,0,[.5,.36,.18],[.22,.12,.02]);
+  }
+  W.fx=W.fx.filter(f=>W.time-f.t<.46);
+  for(const f of W.fx){
+    const a=(W.time-f.t)/.46,d=.6+a*3.9;
+    const col=f.pol<0?[1,.28,.23]:f.pol>0?[.22,.78,1]:[.7,.84,.87];
+    R3.draw('cyl',f.x,.025,f.z,d,.02,d,0,col,col,.24*(1-a));
+  }
+  if(W.def.relay){
+    const g=W.girders[0],a=Math.atan2(W.lasers[0].rz,W.lasers[0].rx)/2;
+    const amber=[1,.59,.17],mint=[.25,1,.73],steel=[.10,.16,.23];
+    const open=W.lasers[0].hit||W.vault.open,x=W.def.relay.gateX,col=open?mint:[1,.32,.22];
+    R3.draw('box',x,.018,0,.46,.03,bz*2,0,steel);
+    for(const z of [-bz+.25,bz-.25]){
+      R3.draw('box',x,.63,z,.48,1.2,.37,0,steel);
+      R3.draw('box',x,1.24,z,.38,.16,.3,0,col,col);
+    }
+    if(!open)for(let k=0;k<3;k++)R3.draw('box',x,.28+k*.36,0,.035,.035,bz*2-.46,0,col,col,.64);
+    const tx=Math.cos(a)*g.halfL,tz=Math.sin(a)*g.halfL;
+    R3.draw('cyl',tx,.024,tz,.94,.035,.94,0,amber,[.49,.18,.03],.85);
+    R3.draw('cyl',tx,.046,tz,.60,.045,.60,0,steel);
+    R3.draw('cyl',0,.10,0,.87,.16,.87,0,steel);
+    R3.draw('cyl',0,.70,0,.29,.35,.29,0,mint,[.04,.22,.16]);
+    R3.draw('box',-7.35,.44,0,.72,.73,.8,0,steel);
+    R3.draw('box',-7.0,.52,0,.1,.23,.32,0,[1,.27,.47],[.9,.18,.32]);
+    const p=W.plates[0],l=W.lasers[0];
+    R3.draw('box',l.rx,.026,(p.z+l.rz)/2,.065,.04,p.z-l.rz,0,col,[.13,.20,.14]);
+  }
+  // Pressure Plates (Heavy plates have double metallic bronze/emerald rings)
+  for(const p of W.plates){
+    const col=p.lit?[0.15,0.92,0.48]:(p.heavy||p.crateOnly?[0.92,0.55,0.14]:[0.25,0.62,0.95]);
+    const em=p.lit?[0.08,0.45,0.2]:[0.05,0.05,0.05];
+    R3.draw('cyl',p.x,0.04,p.z,p.r*2,0.08,p.r*2,0,[0.16,0.2,0.28]);
+    R3.draw('cyl',p.x,0.09,p.z,p.r*1.65,0.06,p.r*1.65,0,col,em);
+    if(p.heavy)R3.draw('box',p.x,0.13,p.z,p.r*1.1,0.04,0.24,0,[0.1,0.12,0.16]);
+  }
+
+  // Vault Door / Extraction Pod
+  const vc=W.vault.open?[0.2,0.95,0.55]:[0.88,0.24,0.28];
+  R3.draw('cyl',W.vault.x,0.08,W.vault.z,W.vault.r*2,0.16,W.vault.r*2,0,vc,W.vault.open?[0.1,0.45,0.25]:[0.25,0.03,0.05]);
+  if(!W.vault.open)R3.draw('cyl',W.vault.x,0.65,W.vault.z,W.vault.r*1.3,1.1,W.vault.r*1.3,W.time,[0.28,0.32,0.4],[0.15,0.02,0.02],0.85);
+
+  // Heavy Girders (with distinct-end indicator caps!)
+  for(const g of W.girders){
+    const both=(g.endMask===3);
+    const bodyCol=g.pivot?[.52,.74,.86]:both?[0.95,0.78,0.25]:[0.52,0.58,0.68];
+    // Note: R3.draw ry rotates local +X to (cos ry, 0, -sin ry), so pass -g.rot to match physics (cos rot, sin rot)!
+    R3.draw('box',g.x,0.34,g.z,g.halfL*2,0.52,g.halfW*2,-g.rot,bodyCol,both?[0.22,0.16,0.02]:[0,0,0]);
+    const A=girderAxes(g);
+    const endACol=(g.endMask&1)?[0.2,0.95,0.55]:[0.95,0.45,0.15];
+    const endBCol=(g.endMask&2)?[0.2,0.95,0.55]:[0.95,0.45,0.15];
+    if(!g.pivot)R3.draw('cyl',A.ax,0.42,A.az,0.78,0.66,0.78,0,endACol,(g.endMask&1)?[0.08,0.35,0.15]:[0,0,0]);
+    else R3.draw('box',g.x,.615,g.z,g.halfL*1.83,.06,.095,-g.rot,[.51,.91,1],[.18,.39,.49]);
+    R3.draw('cyl',A.bx,0.42,A.bz,0.78,0.66,0.78,0,endBCol,(g.endMask&2)?[0.08,0.35,0.15]:[0,0,0]);
+  }
+
+  // Crates, Prisms & Coins
+  for(const c of W.crates){
+    R3.draw('box',c.x,0.45,c.z,c.r*1.75,0.9,c.r*1.75,0,[0.35,0.68,0.95],[0.04,0.12,0.22]);
+  }
+  for(const pr of W.prisms){
+    R3.draw('cyl',pr.x,0.55,pr.z,pr.r*1.7,1.1,pr.r*1.7,Math.PI/4,[0.82,0.92,1.0],[0.15,0.28,0.4]);
+  }
+  for(const l of W.lasers){
+    R3.draw('sphere',l.rx,0.55,l.rz,0.75,0.75,0.75,0,l.hit?[0.2,1,0.5]:[1,0.2,0.4],l.hit?[0.1,0.5,0.2]:[0.4,0.05,0.1]);
+    for(const [x0,z0,x1,z1] of l.segs){
+      const mx=(x0+x1)/2,mz=(z0+z1)/2,len=hyp(x1-x0,z1-z0),ang=-Math.atan2(z1-z0,x1-x0);
+      const beam=l.hit&&W.def.relay?[.17,.97,.89]:[1,.25,.4];
+      const em=l.hit&&W.def.relay?[.11,.56,.48]:[.8,.1,.25];
+      R3.draw('box',mx,0.52,mz,len,.065,.065,ang,beam,em);
+      if(W.def.relay&&!APP.low)R3.draw('box',mx,0.52,mz,len,.18,.18,ang,beam,em,.22);
+    }
+  }
+  for(const c of W.coins){
+    if(!c.taken)R3.draw('cyl',c.x,0.45+Math.sin(W.time*4+c.x)*0.1,c.z,0.65,0.16,0.65,W.time*3,[1,0.82,0.2],[0.35,0.25,0]);
+  }
+
+  // Articulated 3D Salvage Bots & Active Flux Tethers
+  for(const b of W.bots){
+    const bob=Math.sin(W.time*9+b.id)*0.04*clamp(hyp(b.vx,b.vz),0,1);
+    // Drop shadow & polarity ring
+    if(b.pol!==0){
+      const pc=b.pol===1?[0.2,0.65,1]:[1,0.28,0.32];
+      R3.draw('cyl',b.x,0.03,b.z,1.7+Math.sin(W.time*8)*0.12,0.03,1.7+Math.sin(W.time*8)*0.12,0,pc,pc,0.55);
+    }
+    if(b.aiHold)R3.draw('cyl',b.x,0.06,b.z,1.5,0.08,1.5,0,[0.7,0.35,1],[0.3,0.1,0.5]);
+    // Torso, Head Dome, LED Visor & Magnet Pack
+    R3.draw('cyl',b.x,0.5+bob,b.z,0.86,0.78,0.86,b.rot,b.col);
+    if(!APP.low){
+      const st=Math.sin(W.time*12+b.id)*Math.min(.11,hyp(b.vx,b.vz)*.03);
+      for(const side of [-1,1]){
+        const lx=b.x+Math.cos(b.rot)*side*.42,lz=b.z-Math.sin(b.rot)*side*.42;
+        R3.draw('box',lx,0.2,lz,.22,.28,.56,b.rot,[.075,.13,.18]);
+        R3.draw('box',lx+Math.sin(b.rot)*st,.57+bob,lz+Math.cos(b.rot)*st,.23,.22,.39,b.rot,b.col,[.035,.07,.08]);
+      }
+    }
+    R3.draw('sphere',b.x,1.02+bob,b.z,0.74,0.68,0.74,b.rot,[0.88,0.93,0.98]);
+    const vx=b.x+Math.sin(b.rot)*0.31,vz=b.z+Math.cos(b.rot)*0.31;
+    R3.draw('box',vx,1.03+bob,vz,0.38,0.16,0.16,b.rot,[0.1,0.95,0.88],[0.1,0.6,0.55]);
+
+    // Flux Tether Beam
+    if(b.tether){
+      let tx=b.x,tz=b.z;
+      if(b.tether.kind==='girder'){const g=W.girders[b.tether.idx],A=girderAxes(g);tx=g.x+A.ux*b.tether.s;tz=g.z+A.uz*b.tether.s;}
+      else if(b.tether.kind==='crate'){const c=W.crates[b.tether.idx];tx=c.x;tz=c.z;}
+      else if(b.tether.kind==='prism'){const p=W.prisms[b.tether.idx];tx=p.x;tz=p.z;}
+      else if(b.tether.kind==='bot'){const o=W.bots[b.tether.idx];tx=o.x;tz=o.z;}
+      const mx=(b.x+tx)/2,mz=(b.z+tz)/2,len=hyp(tx-b.x,tz-b.z),ang=-Math.atan2(tz-b.z,tx-b.x);
+      R3.draw('box',mx,0.52,mz,len,0.11,0.11,ang,[0.25,0.98,0.78],[0.2,0.75,0.55]);
+    }
+  }
+
+  // 2D Overlay Labels
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  if(C2.width!==Math.floor(innerWidth*dpr)||C2.height!==Math.floor(innerHeight*dpr)){
+    C2.width=Math.floor(innerWidth*dpr);C2.height=Math.floor(innerHeight*dpr);
+    ctx2.setTransform(dpr,0,0,dpr,0,0);
+  }
+  ctx2.clearRect(0,0,innerWidth,innerHeight);
+  ctx2.font='800 11.5px -apple-system,sans-serif';ctx2.textAlign='center';
+
+  for(const b of W.bots){
+    const p=R3.project(b.x,1.58,b.z);if(!p)continue;
+    const polTxt=b.pol===1?'  + PULL':b.pol===-1?'  − PUSH':'  ○';
+    const lbl=(b.isAI?(b.aiHold?'⚓AI-HOLD':'🤖AI'):`P${b.id+1}`)+polTxt;
+    ctx2.fillStyle='rgba(6,14,28,.82)';
+    const w=ctx2.measureText(lbl).width+12;
+    ctx2.fillRect(p.x-w/2,p.y-10,w,18);
+    ctx2.fillStyle=b.isAI?'#ffe092':b.id===0?'#ffaaa4':'#94f8ff';ctx2.fillText(lbl,p.x,p.y+3);
+    if(!b.isAI&&!b.tether&&!APP.inMenu){
+      const target=findTether(W,b),t=target&&tetherPoint(W,target),q=t&&R3.project(t.x,.95,t.z);
+      if(q){
+        ctx2.strokeStyle=b.id===0?'#ffaba5':'#73f1ff';ctx2.lineWidth=1.4;
+        ctx2.setLineDash([3,4]);ctx2.beginPath();ctx2.moveTo(p.x,p.y+9);ctx2.lineTo(q.x,q.y);ctx2.stroke();ctx2.setLineDash([]);
+        ctx2.beginPath();ctx2.arc(q.x,q.y,10,0,Math.PI*2);ctx2.stroke();
+        const glyph=padMode?'X':APP.touchMode&&(b.id===0||APP.touchMode===2)?'TETH':b.id===0?'E':'/';
+        ctx2.fillText(glyph,q.x,q.y+4);
+      }
+    }
+  }
+
+  for(const g of W.girders){
+    const p=R3.project(g.x,1.05,g.z);if(!p)continue;
+    if(g.pivot){ctx2.fillStyle=g.latched?'#77ffee':'#ffdc8c';ctx2.fillText(g.latched?'MIRROR LOCKED · STAY TETHERED':'TETHER GOLD END · AIM AT FLOOR MARK',p.x,p.y);continue;}
+    const ends=((g.endMask&1)?1:0)+((g.endMask&2)?1:0);
+    const lbl=ends===2?'⚡ 2/2 ENDS LIFTED!':(g.lifters>0?`⚠ ${ends}/2 DISTINCT ENDS (TETHER OPPOSITE END!)`:'HEAVY GIRDER (2 ENDS)');
+    ctx2.fillStyle=ends===2?'#fde047':'#cbd5e1';
+    ctx2.fillText(lbl,p.x,p.y);
+  }
+}
+
+function updateHUDText(){
+  const W=APP.W;if(!W)return;
+  $('hudStage').textContent=`${W.def.code} · ${W.def.name}`;
+  $('hudRule').textContent=effectiveRule();
+  $('hudHint').textContent=padMode?W.def.hint:W.def.hint.replace(/\bA switches/g,'Space / POL switches').replace(/\bX grabs/g,'E / TETHER grabs').replace(/then X releases/g,'then E / TETHER releases');
+  if(W.def.code==='W1-3')$('hudHint').textContent='Tether both opposite ends ('+(padMode?'X':APP.touchMode?'TETH':'P1 E · P2 /')+'). Rotate the girder north–south across both heavy pads.';
+  if(W.def.relay&&!W.vault.open){
+    const ready=W.lasers[0].hit;
+    $('hudStatus').textContent=ready?'Beam aligned · Gate open':'Beam unaligned · Gate closed';
+    if(ready)$('hudHint').textContent='Stay tethered. Runner: cross the gate and step onto the blue receiver pad.';
+    else if(W.girders[0].lifters)$('hudHint').textContent='Walk the mirror arm toward the gold floor mark until the beam clicks into place.';
+    return;
+  }
+  if(W.def.isBonus){
+    $('hudStatus').textContent=`⏱ ${Math.ceil(W.timer)}s · Score: ${W.bots.map((b,i)=>`P${i+1}:${b.score}`).join(' ')}`;
+  }else{
+    const lit=W.plates.filter(p=>p.lit).length;
+    const humans=W.bots.filter(b=>!b.isAI), at=humans.filter(b=>hyp(b.x-W.vault.x,b.z-W.vault.z)<=W.vault.r+.45).length;
+    $('hudStatus').textContent=W.vault.open?`Vault open · Exit ${at}/${humans.length}`:`Plates: ${lit}/${W.plates.length} · Locked`;
+    if(W.vault.open&&effectiveRule()==='Pure Co-Op')$('hudHint').textContent='Head to the green vault. It stays open while both players regroup.';
+  }
+}
+
+/* =========================================================================
+   8. MENU WIRING, FULLSCREEN & MAIN LOOP
+   ========================================================================= */
+function resume(){if(!APP.W||!R3||PAD.blocked)return;SFX.unlock();PAD.neutral=padMode;menuScreen('play');}
+function home(){
+  padMode=false;PAD.seats=[null,null];PAD.blocked=false;
+  if(R3)$('warning').hidden=true;
+  for(const id of ['btnResume','btnRetryPause','btnPropsPause','btnRoomsPause','btnNext','btnReplayRoom'])$(id).disabled=false;
+  menuScreen('home');
+}
+function buildLevelGrid(){
+  const g=$('lvlGrid');
+  for(let i=0;i<24;i++){
+    const d=buildStageDef(i),btn=document.createElement('button');
+    btn.className='btn lvl-btn'+(d.isBonus?' bonus':'');
+    btn.innerHTML=`<b>${d.code}</b><br>${d.name}`;
+    btn.onclick=()=>selectRoom(i);
+    g.appendChild(btn);
+  }
+}
+$('btnCoop').onclick=()=>{APP.ruleIdx=0;startLobby();};
+$('btnSolo').onclick=()=>{APP.ruleIdx=0;if(navigator.maxTouchPoints>0)setTouch(1);beginRoom(0,'solo');};
+$('btnLocal').onclick=()=>{if(navigator.maxTouchPoints>0)setTouch(2);APP.ruleIdx=0;beginRoom(0,'local');};
+function roomMenu(from){
+  labReturn=from;
+  $('optBots').disabled=padMode;
+  $('optBots').textContent=padMode?'Two Xbox Pads · Seats Kept':LAB_INPUTS[labInput];
+  $('roomInfo').textContent=(padMode?'Xbox seats kept. ':'')+'Rooms 1–4 are always Pure Co-Op. Later rooms and party rules are experimental.';
+  menuScreen('lab');
+}
+function selectRoom(i){
+  if(PAD.blocked||!R3)return;
+  if(padMode){beginRoom(i);return;}
+  if(labInput===1){startLobby(i,'lab');return;}
+  if(navigator.maxTouchPoints>0)setTouch(labInput===2?2:1);
+  beginRoom(i,labInput===2?'local':'solo');
+}
+$('btnLab').onclick=()=>roomMenu('home');
+$('btnRoomsPause').onclick=()=>{if(!PAD.blocked)roomMenu('pause');};
+$('btnLobbyBack').onclick=()=>menuScreen(lobbyBack);$('btnLabBack').onclick=()=>menuScreen(labReturn);$('btnPauseHome').onclick=home;$('btnResultHome').onclick=home;
+$('btnLaunch').onclick=()=>{if(PAD.ready.every(Boolean)&&PAD.seats.every(i=>i!==null))beginRoom(lobbyTarget,'xbox');};
+$('btnResume').onclick=resume;
+$('btnRetryPause').onclick=()=>{if(!PAD.blocked)beginRoom(APP.stageIdx);};
+$('btnPropsPause').onclick=()=>{if(!PAD.blocked){respawnLooseProps();resume();}};
+$('btnPauseVideo').onclick=()=>{APP.low=!APP.low;$('btnPauseVideo').textContent=APP.low?'Graphics: Low':'Graphics: Auto';};
+$('btnReplayRoom').onclick=()=>beginRoom(APP.stageIdx);
+$('btnNext').onclick=()=>{if(!PAD.blocked)beginRoom(APP.stageIdx+1);};
+$('optRule').onclick=()=>{APP.ruleIdx=(APP.ruleIdx+1)%RULESETS.length;$('optRule').textContent=RULESETS[APP.ruleIdx];};
+$('optBots').onclick=()=>{if(!padMode){labInput=(labInput+1)%LAB_INPUTS.length;$('optBots').textContent=LAB_INPUTS[labInput];}};
+function cycleTouch(){setTouch((APP.touchMode+1)%3);}
+function setTouch(mode){
+  const labels=['Off','1P Touch','iPad 2P Split'];
+  APP.touchMode=mode;
+  $('optTouch').textContent=labels[APP.touchMode];
+  $('btnTouch').textContent='📱 Touch: '+labels[APP.touchMode];
+  $('touchLayer').classList.toggle('on',!APP.inMenu&&APP.touchMode>0);
+  $('tz1').style.display=$('tc1').style.display=APP.touchMode===2?'flex':'none';
+}
+$('optTouch').onclick=cycleTouch;$('btnTouch').onclick=cycleTouch;
+$('optAudio').onclick=()=>{SFX.on=!SFX.on;$('optAudio').textContent=SFX.on?'On':'Off';};
+$('btnPlayW13').onclick=()=>selectRoom(2);
+$('btnMenu').onclick=()=>{if(menu==='play')menuScreen('pause');else if(menu==='pause')resume();};
+$('btnReset').onclick=()=>{if(menu==='play')loadStage(APP.stageIdx);};
+$('btnRespawn').onclick=()=>{if(menu==='play')respawnLooseProps();};
+$('btnFS').onclick=()=>{
+  const d=document,el=d.documentElement;
+  try{
+    if(!(d.fullscreenElement||d.webkitFullscreenElement)){
+      if(el.requestFullscreen)el.requestFullscreen().catch(()=>toast('Fullscreen is not available here.'));
+      else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen();else toast('Fullscreen is not available here.');
+    }else if(d.exitFullscreen)d.exitFullscreen().catch(()=>{});
+    else if(d.webkitExitFullscreen)d.webkitExitFullscreen();
+  }catch(e){toast('Fullscreen is not available here.');}
+};
+buildLevelGrid();
+runW13SelfTests();
+loadStage(0);
+menuScreen('home');
+let lastT=performance.now(),accum=0;
+function roomResult(w,rule){
+  const time=w.def.code+' · '+w.def.name+' cleared in '+w.time.toFixed(1)+' s.';
+  if(!w.def.isBonus&&rule==='Pure Co-Op')return time;
+  const names=w.bots.map(b=>b.isAI?'AI':'P'+(b.id+1));
+  const high=Math.max(...w.bots.map(b=>b.score));
+  const leaders=w.bots.filter(b=>b.score===high);
+  const ranked=w.bots.length>1?(leaders.length>1?'Tie at '+high:names[leaders[0].id]+' wins')+' · ':'';
+  return time+' '+ranked+w.bots.map((b,i)=>names[i]+' '+b.score).join('  /  ');
+}
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt=Math.max(0,Math.min(.06,(now-lastT)/1000));lastT=now;
+  const pads=servicePads();
+  SFX.tickMusic();
+  if(pads&&menu==='play'&&APP.W){
+    const inp=pollInputs(pads);
+    accum+=dt;while(accum>=1/60&&!APP.W.cleared){stepWorld(APP.W,inp,1/60,effectiveRule());accum-=1/60;}
+    const w=APP.W;
+    $('unlockCard').hidden=!(w.unlockUntil>w.time&&!w.cleared);
+    updateHUDText();
+    if(w.cleared){
+      SFX.win();w.bots.forEach((_,i)=>bumpPad(i,.65));
+      $('resultText').textContent=roomResult(w,effectiveRule());
+      $('btnNext').textContent=APP.stageIdx===23?'Back to First Room':'Next Room';
+      menuScreen('result');accum=0;
+    }
+  }else{accum=0;$('unlockCard').hidden=true;}
+  renderWorld();
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
