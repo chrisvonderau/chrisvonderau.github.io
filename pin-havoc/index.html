@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Pin Havoc v1.1 — 3D Ten-Pin Bowling</title>
+<title>Pin Havoc v1.2 — 3D Ten-Pin Bowling</title>
 <style>
 :root {
   --bg: #0a0e17;
@@ -99,6 +99,7 @@ html, body {
   padding: 4px 10px; font-size: 0.72rem; font-weight: 700; color: var(--muted);
 }
 .pill.on { border-color: var(--success); color: #86efac; }
+body:has(#hud.active) .gp-badge { top: calc(122px + var(--safe-top)); } /* keep the pad pills off the scoreboard during play */
 
 /* HUD */
 #hud { position: absolute; inset: 0; display: none; pointer-events: none; }
@@ -150,6 +151,7 @@ html, body {
   border-radius: 10px; padding: 8px 11px; font-size: 0.75rem; font-weight: 700; cursor: pointer;
 }
 .tbtn:active { background: var(--accent); color: #000; }
+@media (max-width: 960px) { #hud-right { bottom: calc(22px + var(--safe-bottom) + var(--tw-h, 0px)); } }
 
 /* Throw Meters & Stick Widget */
 #throw-widget {
@@ -178,6 +180,19 @@ html, body {
   box-shadow: 0 0 10px var(--accent);
 }
 .throw-hint { font-size: 0.76rem; color: #e2e8f0; line-height: 1.35; }
+.throw-hint b { color: #fbbf24; }
+.stick-pad.teach { box-shadow: 0 0 0 2px rgba(251,191,36,0.6), 0 0 16px rgba(251,191,36,0.45); }
+.stick-pad.teach::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+  border-radius: 50%; border: 2px solid #fbbf24; animation: stickTeach 1.8s ease-in-out infinite;
+}
+@keyframes stickTeach {
+  0%, 12% { transform: translateY(0); opacity: .9; }
+  45% { transform: translateY(22px); opacity: 1; }
+  58% { transform: translateY(22px); opacity: 1; }
+  74% { transform: translateY(-24px); opacity: 1; }
+  100% { transform: translateY(-24px); opacity: 0; }
+}
 .pos-bar { display: flex; gap: 6px; margin-top: 6px; }
 .pos-bar .tbtn { flex: 1; text-align: center; padding: 6px; }
 
@@ -246,7 +261,7 @@ input[type="text"] {
 .controls-table th, .controls-table td { border-bottom: 1px solid rgba(255,255,255,0.1); padding: 6px 8px; text-align: left; }
 .controls-table th { color: var(--accent2); }
 .toast {
-  position: fixed; bottom: calc(20px + var(--safe-bottom)); left: 50%; transform: translateX(-50%);
+  position: fixed; top: calc(156px + var(--safe-top)); left: 50%; transform: translateX(-50%); max-width: 92vw; text-align: center;
   background: rgba(15,23,42,0.95); border: 1px solid var(--accent); color: #fff;
   padding: 8px 16px; border-radius: 999px; font-size: 0.82rem; font-weight: 700;
   z-index: 50; opacity: 0; transition: opacity 0.25s; pointer-events: none;
@@ -398,13 +413,13 @@ input[type="text"] {
           <table class="controls-table">
             <tr><th>Control</th><th>Action</th></tr>
             <tr><td>Left Stick / D-Pad</td><td>Move bowler left / right & menu nav</td></tr>
-            <tr><td>Right Stick (Aim)</td><td>Adjust aim angle</td></tr>
-            <tr><td>Right Stick (Swing)</td><td>Pull back to backswing, push forward to throw (drift = hook)</td></tr>
-            <tr><td>A Button</td><td>Lock Aim / Power / Spin (Meters) & Select</td></tr>
+            <tr><td>Right Stick: tilt left / right</td><td>Aim the arrow</td></tr>
+            <tr><td>Right Stick: pull DOWN, push UP</td><td>Wind up, then bowl. A faster push throws harder; pushing up a little off-center adds hook (Easy always throws straight)</td></tr>
+            <tr><td>A Button</td><td>Select (and locks the meters if you switch Throw Style to Meters in Settings)</td></tr>
             <tr><td>LB / RB</td><td>Cycle bowling ball</td></tr>
             <tr><td>Y / X</td><td>Cycle Camera / Toggle Aiming Guide</td></tr>
             <tr><td>Start / B</td><td>Pause Menu / Back</td></tr>
-            <tr><td>Two Pads</td><td>First pad to connect = Player 1, second = Player 2. In 2-human games only the bowler's own pad can throw; either pad works the menus.</td></tr>
+            <tr><td>Two Pads</td><td>In a one-player game, whichever controller you pick up bowls for Player 1. In 2-human games the first pad is Player 1 and the second is Player 2, and only the bowler's own pad can throw.</td></tr>
           </table>
         </div>
         <div class="sub-card">
@@ -413,7 +428,7 @@ input[type="text"] {
             <tr><th>Input</th><th>Action</th></tr>
             <tr><td>← / → or A / D</td><td>Move position left / right</td></tr>
             <tr><td>↑ / ↓ or W / S</td><td>Aim angle left / right</td></tr>
-            <tr><td>Space / Click</td><td>Lock Meters (Aim → Power → Spin) or Throw</td></tr>
+            <tr><td>Space / Click</td><td>Throw (or lock the meters in Meters style)</td></tr>
             <tr><td>Q / E</td><td>Change bowling ball</td></tr>
             <tr><td>C / G / P</td><td>Camera / Aim Guide / Pause</td></tr>
             <tr><td>Touch Swipe Up</td><td>Throw ball (swipe speed = power, curve = hook)</td></tr>
@@ -492,7 +507,7 @@ input[type="text"] {
       <div id="stick-ui" style="display:none;">
         <div class="stick-viz">
           <div class="stick-pad"><div id="stick-dot" class="stick-dot"></div></div>
-          <div class="throw-hint" id="stick-hint">Move: Left Stick / ←→<br>Pull Right Stick BACK, then push FORWARD to bowl! Or swipe UP on screen.</div>
+          <div class="throw-hint" id="stick-hint"><b>Left stick</b> slides you. Tilt the <b>right stick</b> left or right to aim, pull it <b>DOWN</b> to wind up, then <b>PUSH UP</b> to bowl.</div>
         </div>
       </div>
       <div class="pos-bar">
@@ -683,7 +698,7 @@ const Storage = {
   data: null,
   defaults() {
     return {
-      settings: { quality:'High', alley:'Classic', diff:'Easy', throwStyle:'Meters', guide:true, musicVol:0.45, sfxVol:0.8, voice:true, foulRule:true },
+      settings: { quality:'High', alley:'Classic', diff:'Easy', throwStyle:'Stick', guide:true, musicVol:0.45, sfxVol:0.8, voice:true, foulRule:true },
       highScore: 0,
       careerWon: [],
       challenges: {},
@@ -696,6 +711,8 @@ const Storage = {
       this.data = raw ? Object.assign(this.defaults(), JSON.parse(raw)) : this.defaults();
       this.data.settings = Object.assign(this.defaults().settings, this.data.settings || {});
       this.data.unlocks = Object.assign(this.defaults().unlocks, this.data.unlocks || {});
+      // v1.2: stick bowling becomes the default for every saved game (meters stay optional)
+      if (!this.data.ctlV12) { this.data.settings.throwStyle = 'Stick'; this.data.ctlV12 = true; }
     } catch(e) {
       this.data = this.defaults();
     }
@@ -2313,6 +2330,7 @@ class SceneManager {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      if (typeof GameApp !== 'undefined' && GameApp.fitHudRight) GameApp.fitHudRight();
     });
   }
   applyQuality(isHigh) {
@@ -3502,7 +3520,8 @@ const Input = {
   prev: {},       // gamepad.index -> button states from the previous frame
   keys: {},
   touch: { active:false, startX:0, startY:0, startT:0, points:[] },
-  stickSwing: { phase:'idle', maxBack:0, driftSum:0, driftCount:0, startT:0 },
+  stickSwing: { phase:'idle', maxBack:0, drift:0, driftN:0, startT:0, holdT:0 },
+  lastActive: null,
   navCooldown: 0,
   _pillSig: '',
   init(app) {
@@ -3584,6 +3603,19 @@ const Input = {
     return this.cur[p.gpIndex] || null;
   },
   isPadReady(slot) { return !!this.getPad(slot); },
+  // Pad for a one-human match: the last one touched, else Player 1's, else any connected pad
+  activePad() {
+    if (this.lastActive !== null && this.cur[this.lastActive]) return this.cur[this.lastActive];
+    return this.getPad(0) || this.getPad(1) || this.cur[Object.keys(this.cur)[0]] || null;
+  },
+  rumblePad(gp, strong = 0.5, weak = 0.3, duration = 140) {
+    try {
+      if (gp && gp.vibrationActuator && gp.vibrationActuator.playEffect) {
+        const r = gp.vibrationActuator.playEffect('dual-rumble', { startDelay:0, duration, weakMagnitude:weak, strongMagnitude:strong });
+        if (r && r.catch) r.catch(() => {});
+      }
+    } catch(e) {}
+  },
   scanPads() {
     let list = [];
     try { list = navigator.getGamepads ? navigator.getGamepads() : []; } catch(e) { list = []; }
@@ -3595,6 +3627,8 @@ const Input = {
     this.cur = cur;
     Object.keys(cur).forEach(k => {
       const gp = cur[k];
+      // Remember the controller that was touched last (one-player games follow it)
+      if (gp.buttons.some(b => b && b.pressed) || gp.axes.some(v => Math.abs(v || 0) > 0.5)) this.lastActive = gp.index;
       // First sighting this connection: seed button history so the wake-up press is not a phantom click
       if (!this.prev[gp.index]) this.prev[gp.index] = this.snap(gp);
       if (this.slotOfIndex(gp.index) >= 0) return; // already owned (returning pads keep their index)
@@ -3663,7 +3697,7 @@ const Input = {
     if (app.state === 'replay' && app.activeScreen === 'hud') {
       for (let s = 0; s < 2; s++) {
         const p = this.getPad(s);
-        if (p && this.pressed(p, 0) && app.padIsHuman(s)) { app.skipReplay(); return; }
+        if (p && this.pressed(p, 0) && (app.singleHuman() || app.padIsHuman(s))) { app.skipReplay(); return; }
       }
     }
     if (app.inputGuardActive()) return; // swallow presses right after a skip
@@ -3696,10 +3730,12 @@ const Input = {
       if (p && this.pressed(p, 9)) { app.togglePause(); return; }
     }
 
-    // Gameplay input: ONLY the current human bowler's own pad
+    // Gameplay input: the current human bowler's pad. With one human in the match,
+    // whichever controller was touched last drives them (so the pad you pick up always works).
     const curBowler = app.getCurrentBowler();
     if (!curBowler || curBowler.isAI) return;
-    const gp = this.getPad(app.padSlotFor(curBowler));
+    const gp = app.singleHuman() ? this.activePad() : this.getPad(app.padSlotFor(curBowler));
+    this.gpForTurn = gp;
 
     // Keyboard continuous movement
     if (app.state === 'aiming') {
@@ -3709,21 +3745,21 @@ const Input = {
       if (this.keys['ArrowDown'] || this.keys['KeyS'])  app.nudgeAim(0.22 * dt);
     }
 
-    if (!gp) return;
+    if (!gp) { if (this.stickSwing.phase !== 'idle') this.resetSwing(); return; }
     if (this.pressed(gp, 4)) app.cycleBall(-1); // LB
     if (this.pressed(gp, 5)) app.cycleBall(1);  // RB
     if (this.pressed(gp, 3)) app.cycleCamera(); // Y
     if (this.pressed(gp, 2)) app.toggleGuide(); // X
 
-    if (app.state !== 'aiming') return;
+    if (app.state !== 'aiming') { if (this.stickSwing.phase !== 'idle') this.resetSwing(); return; }
 
-    // Position via Left Stick / D-Pad
+    // Slide the bowler: Left Stick / D-Pad
     const ax0 = gp.axes[0] || 0, ax2 = gp.axes[2] || 0, ax3 = gp.axes[3] || 0;
-    const lx = Math.abs(ax0) > 0.15 ? ax0 : 0;
+    const lx = Math.abs(ax0) > 0.18 ? ax0 : 0;
     const dL = this.down(gp, 14) ? -1 : 0;
     const dR = this.down(gp, 15) ? 1 : 0;
     const moveX = lx || (dL + dR);
-    if (moveX) app.nudgePos(moveX * 0.78 * dt);
+    if (moveX) app.nudgePos(moveX * 0.7 * dt);
 
     const rx = Math.abs(ax2) > 0.12 ? ax2 : 0;
     const ry = Math.abs(ax3) > 0.12 ? ax3 : 0;
@@ -3731,46 +3767,78 @@ const Input = {
     if (app.getThrowStyle() === 'Meters') {
       if (rx) app.nudgeAim(rx * 0.25 * dt);
       if (this.pressed(gp, 0)) app.advanceMeter();
-    } else {
-      // Stick Swing throw
-      const dot = document.getElementById('stick-dot');
-      if (dot) { dot.style.left = (50 + rx * 38) + '%'; dot.style.top = (50 + ry * 38) + '%'; }
-      const sw = this.stickSwing;
-      if (sw.phase === 'idle') {
-        if (Math.abs(rx) > 0.14 && Math.abs(ry) < 0.3) app.nudgeAim(rx * 0.24 * dt);
-        if (ry > 0.42) {
-          sw.phase = 'backswing'; sw.maxBack = ry; sw.driftSum = 0; sw.driftCount = 0; sw.startT = performance.now();
-          document.getElementById('stick-hint').textContent = 'BACKSWING! Push Right Stick straight FORWARD to release!';
-        }
-      } else if (sw.phase === 'backswing') {
-        if (ry > sw.maxBack) sw.maxBack = ry;
-        if (ry < 0.15) {
-          sw.phase = 'forward'; sw.startT = performance.now(); sw.driftSum = rx; sw.driftCount = 1;
-        }
-      } else if (sw.phase === 'forward') {
-        sw.driftSum += rx; sw.driftCount++;
-        if (ry < -0.58) {
-          const swingTime = Math.max(0.06, (performance.now() - sw.startT) / 1000);
-          const avgDrift = sw.driftSum / sw.driftCount;
-          const speed = Math.max(6.2, Math.min(10.6, 6.2 + (0.32 / swingTime) * 1.45 + sw.maxBack * 1.2));
-          const rev = Math.max(-440, Math.min(440, -avgDrift * 420)) * app.handSign();
-          const aimOffset = avgDrift * 0.045;
-          this.resetSwing();
-          app.executeThrow({ speed, aimOffset, rev });
-        } else if (performance.now() - sw.startT > 900) {
-          this.resetSwing();
-        }
+      return;
+    }
+    this.updateSwing(dt, rx, ry);
+  },
+  // Stick bowling on the right stick: tilt left/right = aim, pull DOWN = wind up,
+  // push UP = bowl. A quicker push throws harder; pushing off-center adds hook.
+  updateSwing(dt, rx, ry) {
+    const app = this.app;
+    const sw = this.stickSwing;
+    const now = performance.now();
+    const dot = document.getElementById('stick-dot');
+    if (dot) { dot.style.left = (50 + rx * 38) + '%'; dot.style.top = (50 + ry * 38) + '%'; }
+    const easy = app.matchDiff === 'Easy';
+    if (sw.phase === 'idle') {
+      // Aim the arrow (only while the stick is not being pulled or pushed)
+      if (Math.abs(rx) > 0.18 && Math.abs(ry) < 0.4) app.nudgeAim(rx * Math.abs(rx) * 0.2 * dt);
+      if (ry > 0.45) {
+        sw.phase = 'backswing'; sw.maxBack = ry; sw.drift = 0; sw.driftN = 0; sw.startT = now; sw.holdT = now;
+        this.setStickHint(easy ? 'Wound up! Now <b>PUSH UP</b> to bowl.' : 'Wound up! <b>PUSH UP</b> to bowl. Push off to one side to hook it.');
+        app.sceneMgr.swingCue && app.sceneMgr.swingCue(1);
+      }
+    } else if (sw.phase === 'backswing') {
+      if (ry > sw.maxBack) sw.maxBack = ry;
+      if (ry >= sw.maxBack - 0.12) sw.holdT = now; // still held back: the push starts after this
+      sw.drift += rx; sw.driftN++;
+      if (ry < 0.3) { sw.phase = 'forward'; sw.startT = now; sw.minY = ry; }
+    } else if (sw.phase === 'forward') {
+      sw.drift += rx * 2; sw.driftN += 2; // the push itself counts most
+      if (ry > 0.45) { sw.phase = 'backswing'; return; } // pulled back again
+      if (ry < sw.minY) sw.minY = ry;
+      // throw at the top of the push, or as soon as a shorter push starts to spring back
+      if (ry < -0.55 || (sw.minY < -0.4 && ry > sw.minY + 0.2)) {
+        // time from leaving the wound-up spot to the top: ~0.12 s flick = full power, ~0.5 s push = gentle roll
+        const t = Math.max(0.016, (now - (sw.holdT || sw.startT)) / 1000);
+        const p = Math.max(0, Math.min(1, (0.5 - t) / 0.38));
+        const drift = sw.driftN ? sw.drift / sw.driftN : 0;
+        const d = Math.abs(drift) < 0.15 ? 0 : drift;
+        let speed = 6.6 + p * 3.15 + (sw.maxBack - 0.45) * 0.3;
+        let rev = Math.max(-420, Math.min(420, -d * 460)) * app.handSign();
+        let aimOffset = d * 0.02;
+        if (easy) { speed = 7.8 + p * 1.4; rev = 0; aimOffset = 0; } // straight and steady
+        else aimOffset += app.releaseWobble(p); // a real release is never perfect: harder lanes and harder flicks wobble more
+        speed = Math.max(6.4, Math.min(9.9, speed)); // a stick flick never fouls
+        this.resetSwing();
+        if (!Storage.data.stickTaught) { Storage.data.stickTaught = true; Storage.save(); app.updateStickTeach(); }
+        app.executeThrow({ speed, aimOffset, rev });
+      } else if (now - sw.startT > 650) {
+        // Stick sprang back to the middle without a push
+        this.resetSwing();
+        this.setStickHint('Almost! Pull the right stick <b>DOWN</b>, then <b>PUSH UP</b> in one smooth move.');
       }
     }
   },
-  resetSwing() {
-    this.stickSwing = { phase:'idle', maxBack:0, driftSum:0, driftCount:0, startT:0 };
+  swingPreviewRev() {
+    // Live hook preview while winding up off-center
+    const sw = this.stickSwing;
+    if (!sw || sw.phase === 'idle' || !sw.driftN || this.app.matchDiff === 'Easy') return 0;
+    const d = sw.drift / sw.driftN;
+    return Math.abs(d) < 0.15 ? 0 : Math.max(-420, Math.min(420, -d * 460)) * this.app.handSign();
+  },
+  setStickHint(html) {
     const hint = document.getElementById('stick-hint');
-    if (hint) hint.innerHTML = 'Move: Left Stick / ←→<br>Pull Right Stick BACK, then push FORWARD to bowl! Or swipe UP on screen.';
+    if (hint && hint.innerHTML !== html) { hint.innerHTML = html; if (typeof GameApp !== 'undefined' && GameApp.fitHudRight) GameApp.fitHudRight(); }
+  },
+  resetSwing() {
+    this.stickSwing = { phase:'idle', maxBack:0, drift:0, driftN:0, startT:0, holdT:0 };
+    this.setStickHint(STICK_HINT);
     const dot = document.getElementById('stick-dot');
     if (dot) { dot.style.left = '50%'; dot.style.top = '50%'; }
   }
 };
+const STICK_HINT = '<b>Left stick</b> slides you. Tilt the <b>right stick</b> left or right to aim, pull it <b>DOWN</b> to wind up, then <b>PUSH UP</b> to bowl.';
 
 /* ============================================================================
    8. MAIN GAME CONTROLLER, MODES, AI & UI
@@ -3905,7 +3973,6 @@ const GameApp = {
       const order = ['Easy','Medium','Hard','Pro'];
       const n = order[(order.indexOf(Storage.data.settings.diff) + 1) % order.length];
       Storage.data.settings.diff = n;
-      Storage.data.settings.throwStyle = n === 'Easy' ? 'Meters' : 'Stick';
       Storage.save(); this.renderSetup(true);
     };
     document.getElementById('btn-setup-throw').onclick = () => {
@@ -3961,7 +4028,6 @@ const GameApp = {
     document.getElementById('set-diff').onclick = () => {
       const o = ['Easy','Medium','Hard','Pro'];
       Storage.data.settings.diff = o[(o.indexOf(Storage.data.settings.diff) + 1) % 4];
-      Storage.data.settings.throwStyle = Storage.data.settings.diff === 'Easy' ? 'Meters' : 'Stick';
       Storage.save(); this.syncSettingsUI();
     };
     document.getElementById('set-throw').onclick = () => {
@@ -3986,7 +4052,7 @@ const GameApp = {
     document.getElementById('btn-action').onclick = () => {
       if (this.state !== 'aiming' || !this.humanCanAct()) return;
       if (this.getThrowStyle() === 'Meters') this.advanceMeter();
-      else this.executeThrow({ speed: 8.6, aimOffset: 0, rev: 185 * this.handSign() });
+      else this.executeThrow({ speed: 8.6, aimOffset: 0, rev: this.matchDiff === 'Easy' ? 0 : 185 * this.handSign() });
     };
   },
 
@@ -4053,7 +4119,7 @@ const GameApp = {
     if (e.code === 'KeyE') this.cycleBall(1);
     if (e.code === 'Space' && this.state === 'aiming' && this.humanCanAct()) {
       if (this.getThrowStyle() === 'Meters') this.advanceMeter();
-      else this.executeThrow({ speed: 8.8, aimOffset: 0, rev: 195 * this.handSign() });
+      else this.executeThrow({ speed: 8.8, aimOffset: 0, rev: this.matchDiff === 'Easy' ? 0 : 195 * this.handSign() });
     }
   },
 
@@ -4443,16 +4509,32 @@ const GameApp = {
     return this.slotHand(0); // career / challenge / practice: Player 1's hand
   },
   handSign(b) { return this.handOf(b || this.getCurrentBowler()) === 'L' ? -1 : 1; },
+  rumbleBowler(b, strong, weak, dur) {
+    if (this.singleHuman()) Input.rumblePad(Input.activePad(), strong, weak, dur);
+    else Input.rumble(this.padSlotFor(b), strong, weak, dur);
+  },
+  singleHuman() { return this.bowlers.filter(b => !b.isAI).length === 1; },
+  releaseWobble(power) {
+    const k = { Medium: 0.0045, Hard: 0.0065, Pro: 0.0085 }[this.matchDiff] || 0;
+    return k * (0.45 + 0.55 * power) * (Math.random() + Math.random() - 1);
+  },
+  updateStickTeach() {
+    const pad = document.querySelector('#stick-ui .stick-pad');
+    if (pad) pad.classList.toggle('teach', !Storage.data.stickTaught && this.getThrowStyle() === 'Stick');
+  },
   padIsHuman(slot) { return this.bowlers.some(b => !b.isAI && this.padSlotFor(b) === slot); },
   inputGuardActive() { return performance.now() < (this.inputGuardUntil || 0); },
   rumbleCurrent(strong, weak, dur) {
     if (this.state !== 'rolling' && this.state !== 'settling') return; // no rumble from title attract loop or replays
     const b = this.getCurrentBowler();
-    if (b && !b.isAI) Input.rumble(this.padSlotFor(b), strong, weak, dur);
+    if (b && !b.isAI) {
+      if (this.singleHuman()) Input.rumblePad(Input.activePad(), strong, weak, dur);
+      else Input.rumble(this.padSlotFor(b), strong, weak, dur);
+    }
   },
   getThrowStyle() {
     if (Storage.data.settings.throwStyle) return Storage.data.settings.throwStyle;
-    return this.matchDiff === 'Easy' ? 'Meters' : 'Stick';
+    return 'Stick';
   },
 
   setupTurn(fullPinReset) {
@@ -4512,12 +4594,21 @@ const GameApp = {
   updateThrowWidgetMode() {
     const b = this.getCurrentBowler();
     const w = document.getElementById('throw-widget');
-    if (!b || b.isAI || this.state !== 'aiming') { w.style.display = 'none'; return; }
+    if (!b || b.isAI || this.state !== 'aiming') { w.style.display = 'none'; this.fitHudRight(); return; }
     w.style.display = 'block';
     const isMeter = this.getThrowStyle() === 'Meters';
     document.getElementById('meter-ui').style.display = isMeter ? 'block' : 'none';
     document.getElementById('stick-ui').style.display = isMeter ? 'none' : 'block';
     document.getElementById('btn-action').textContent = isMeter ? 'LOCK (A)' : 'THROW';
+    this.updateStickTeach();
+    this.fitHudRight();
+  },
+
+  // On phones the Ball / Cam / Guide / Pause row sits just above the throw panel instead of on top of it
+  fitHudRight() {
+    const w = document.getElementById('throw-widget'), hud = document.getElementById('hud');
+    if (!w || !hud || !hud.style.setProperty) return;
+    hud.style.setProperty('--tw-h', (w.style.display === 'none' ? 0 : w.offsetHeight) + 'px');
   },
 
   nudgePos(dx) {
@@ -4622,7 +4713,7 @@ const GameApp = {
     this.physics.launchBall({ x: this.aimX, aimAngle: pt.aimAngle, speed: pt.speed, revRate: pt.rev, ballDef: pt.ballDef, oil: this.oil });
     this.state = 'rolling';
     this.pinsBeforeRoll = this.physics.getStandingIds().length;
-    if (!b.isAI) Input.rumble(this.padSlotFor(b), 0.25, 0.18, 90);
+    if (!b.isAI) this.rumbleBowler(b, 0.25, 0.18, 90);
     if (this.pendingFoul) {
       this.foulEndT = 1.1;  // the ball is pulled back almost at once: no long walk to zero
       this.banner('FOUL!', '#ef4444');
@@ -4668,7 +4759,7 @@ const GameApp = {
       this.sceneMgr.triggerStrikeShow();
       this.sceneMgr.bowlerAnim = { state:'celebrate', t:0, startX:this.aimX };
       AudioEngine.playCrowd('cheer');
-      if (!b.isAI) Input.rumble(this.padSlotFor(b), 0.9, 0.6, 260);
+      if (!b.isAI) this.rumbleBowler(b, 0.9, 0.6, 260);
       if (streak >= 8) AudioEngine.speak('perfectWatch');
       else if (streak >= 4) AudioEngine.speak('bagger');
       else if (streak === 3) AudioEngine.speak('turkey');
@@ -5003,7 +5094,7 @@ const GameApp = {
       if (showGuide) {
         // Straight medium ball until the spin stage, then the spin under the cursor (matches solveAim's default line)
         const isMeter = this.getThrowStyle() === 'Meters';
-        const previewRev = isMeter && this.meter.stage === 2 ? -this.meter.spin * 360 * this.handSign() : 0;
+        const previewRev = isMeter ? (this.meter.stage === 2 ? -this.meter.spin * 360 * this.handSign() : 0) : Input.swingPreviewRev();
         const previewSpd = isMeter && this.meter.stage === 2 ? 6.2 + this.meter.power * 4.2 : 8.6;
         const previewAng = this.aimAngle + (isMeter && this.meter.stage >= 1 ? this.meter.aim * 0.045 : 0);
         const pts = this.physics.predictTrajectory(this.aimX, previewAng, previewSpd, previewRev, ballDef, this.oil);
@@ -5063,7 +5154,7 @@ const GameApp = {
 };
 
 GameApp.init();
-if (/[?&]debug\b/.test(location.search)) window.__pinHavoc = { GameApp, Input }; // test hook (only with ?debug)
+if (/[?&]debug\b/.test(location.search)) window.__pinHavoc = { GameApp, Input, Storage }; // test hook (only with ?debug)
 })();
 </script>
 <script src="/recent.js" async></script>
