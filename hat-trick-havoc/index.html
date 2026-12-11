@@ -4219,25 +4219,36 @@ function playRiff(name,bpm){const d=organ(RIFFS[name],bpm||(name==='waltz'?170:1
 const VOICE={v:null,v2:null,ok:'speechSynthesis' in window,busy:0,prio:0,until:0,cur:null,color:null};
 /* 4.2: rank system voices: natural/neural/enhanced/premium/Siri first, en-US then en-GB; skip novelty voices */
 const VNOVEL=/^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Pipe Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Kathy|Deranged|Hysterical)\b/i;
+/* 4.4.2: real broadcaster first. Apple Premium / Enhanced / Siri-quality voices, then Alex, Daniel, Samantha and the
+   other good built-ins, then browser network voices. Novelty and compact voices are never used. */
 function voiceScore(v){
-  if(!v||!/^en/i.test(v.lang||''))return -999; const n=v.name||''; if(VNOVEL.test(n))return -500;
+  if(!v||!/^en/i.test(v.lang||''))return -999; const n=v.name||''; if(VNOVEL.test(n))return -500; if(/compact/i.test(n))return -300;
   let s=0;
   if(/^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/i.test(n))s-=40;
-  if(/premium/i.test(n))s+=60; else if(/enhanced/i.test(n))s+=50;
-  if(/natural|neural/i.test(n))s+=55;
-  if(/siri/i.test(n))s+=45;
-  if(/^Google US English/i.test(n))s+=38; else if(/^Google UK English Male/i.test(n))s+=34; else if(/^Google UK English/i.test(n))s+=30;
-  if(/^Microsoft .*Online/i.test(n))s+=30;
-  if(/^(Daniel|Alex|Aaron|Tom|Evan|Nathan|Arthur|Oliver|Samantha|Ava|Zoe|Allison|Susan)\b/i.test(n))s+=16;
+  if(/premium/i.test(n))s+=80; else if(/enhanced/i.test(n))s+=70;
+  if(/natural|neural/i.test(n))s+=60;
+  if(/siri/i.test(n))s+=55;
+  if(/^(Evan|Nathan|Tom|Aaron|Alex|Daniel|Arthur|Oliver|Lee|Jamie|Gordon)\b/i.test(n))s+=18;
+  else if(/^(Samantha|Ava|Zoe|Allison|Susan|Karen|Moira|Serena|Tessa|Fiona|Kate|Noelle|Joelle)\b/i.test(n))s+=12;
+  if(/^Google/i.test(n))s+=4;
+  if(/^Microsoft .*Online/i.test(n))s+=8;
   s+=/^en[-_]US/i.test(v.lang)?20:/^en[-_]GB/i.test(v.lang)?14:6;
   if(v.localService)s+=4;
   return s;
 }
-function pickVoice(){if(!VOICE.ok)return;let vs;try{vs=speechSynthesis.getVoices();}catch(e){return;}if(!vs||!vs.length)return;
-  const r=vs.map(v=>[voiceScore(v),v]).filter(x=>x[0]>-100).sort((a,b)=>b[0]-a[0]);
-  VOICE.v=r.length?r[0][1]:null; VOICE.v2=null;
-  if(VOICE.v){const base=s=>(s.name||'').split(/[\s(]/)[0].toLowerCase(),b0=base(VOICE.v);
-    for(let i=1;i<r.length;i++){const v=r[i][1];if(base(v)!==b0&&r[i][0]>=r[0][0]-45){VOICE.v2=v;break;}}}}
+function voiceList(){let vs=[];try{vs=speechSynthesis.getVoices()||[];}catch(e){}
+  return vs.map(v=>[voiceScore(v),v]).filter(x=>x[0]>-100).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);}
+function pickVoice(){if(!VOICE.ok)return;const r=voiceList();if(!r.length)return;
+  const want=SET.voiceName&&r.find(v=>v.name===SET.voiceName);
+  VOICE.v=want||r[0]; VOICE.v2=null;
+  const base=s=>(s.name||'').split(/[\s(]/)[0].toLowerCase(),b0=base(VOICE.v),s0=voiceScore(VOICE.v);
+  for(const v of r){if(v!==VOICE.v&&base(v)!==b0&&voiceScore(v)>=s0-45){VOICE.v2=v;break;}}}
+function voiceNice(v){return v?(v.name||'').replace(/\s*\((English|en)[^)]*\)/i,'').trim():'None';}
+function voiceIsTop(v){return !!v&&/premium|enhanced|natural|neural|siri/i.test(v.name||'');}
+function cycleVoice(d){const r=voiceList().slice(0,14),names=['auto',...r.map(v=>v.name)];
+  let k=names.indexOf(SET.voiceName||'auto');if(k<0)k=0;k=(k+(d<0?-1:1)+names.length)%names.length;
+  SET.voiceName=names[k]==='auto'?'':names[k];saveSet();pickVoice();
+  if(SET.voice)setTimeout(()=>speak(pick(['He shoots, he scores!','What a save! Unbelievable!','And the crowd goes wild!']),3,{ex:0.8}),80);}
 if(VOICE.ok){pickVoice();speechSynthesis.onvoiceschanged=pickVoice;}
 const VEMOJI=/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu;
 /* speak(text, prio, {ex: excitement 0..1, color: second voice}) — never queues: a busy higher/equal call wins, stale ones are cancelled */
@@ -4251,11 +4262,12 @@ function speak(text,prio=1,o){
     const u=new SpeechSynthesisUtterance(clean);
     const ex=o&&o.ex!=null?o.ex:prio>=3?0.85:prio>=2?0.5:prio>=1?0.25:0.1;
     const bang=Math.min(2,(clean.match(/!/g)||[]).length)*0.025;
-    let rate=1.06+0.16*ex+bang+rnd(-0.025,0.025), pitch=0.9+0.15*ex+rnd(-0.03,0.03), v=VOICE.v;
-    if(col){if(VOICE.v2){v=VOICE.v2;rate=0.97+rnd(-0.02,0.02);pitch=0.94;}else{rate=0.93;pitch=0.72;}}
-    else if(G&&G.pond){rate-=0.08;pitch-=0.08;}
+    /* 4.4.2: no pitch tricks (they made the Mac voices tinny and robotic); excitement comes from pace only */
+    let rate=1.0+0.12*ex+bang+rnd(-0.015,0.015), pitch=1, v=VOICE.v;
+    if(col){v=VOICE.v2||VOICE.v;rate=0.96+rnd(-0.015,0.015);}
+    else if(G&&G.pond)rate-=0.05;
     if(v){u.voice=v;u.lang=v.lang;}
-    u.rate=clamp(rate,0.8,1.35); u.pitch=clamp(pitch,0.5,1.4); u.volume=Math.min(1,SET.vol/8);
+    u.rate=clamp(rate,0.88,1.18); u.pitch=pitch; u.volume=Math.min(1,SET.vol/8);
     VOICE.prio=prio; VOICE.cur=u; VOICE.until=t+1.0+clean.length*0.07/u.rate;
     u.onend=u.onerror=()=>{if(VOICE.cur!==u)return;VOICE.cur=null;VOICE.prio=0;VOICE.until=0;colorNext();};
     ss.speak(u); return true;
@@ -11462,7 +11474,7 @@ function title(focus){
   if(!G||G.mode!=='attract')startAttract();
   mixAttract(true);
   const S=loadSeason();
-  screen({logo:true,html:`<div class="ver">v4.4.1 · EPIC 3D</div>`,items:[
+  screen({logo:true,html:`<div class="ver">v4.4.2 · EPIC 3D</div>`,items:[
     {l:'🎮 Two Xbox Players',cls:'primary',act:openXboxLobby},
     {l:'⚡ Quick Game',act:()=>startExhibition(UI.exh||defaultExh(),true)},
     {l:'🏆 Season',v:()=>S?(S.phase==='done'?'Results':'Continue'):'New',act:()=>S?seasonHub():newSeasonSetup()},
@@ -11837,7 +11849,8 @@ function settings(back){
     {l:'Period length',v:()=>SET.plen+' min',adj:d=>{const i=PLEN.indexOf(SET.plen);SET.plen=PLEN[clamp((i<0?3:i)+d,0,PLEN.length-1)];saveSet();}},
     {l:'Volume',v:()=>'🔊 '+SET.vol,adj:d=>{SET.vol=clamp(SET.vol+d,0,10);saveSet();auVol();SFX.pop();}},
     {l:'Music',v:()=>'🎵 '+(SET.music??6),adj:d=>{SET.music=clamp((SET.music??6)+d,0,10);saveSet();emit('musicVol');}},
-    {l:'Announcer voice',v:onoff('voice'),adj:tog('voice')},
+    {l:'Announcer',v:onoff('voice'),adj:d=>{tog('voice')();if(SET.voice)setTimeout(()=>speak('Welcome to Hat Trick Havoc!',3,{ex:0.6}),80);}},
+    {l:'Announcer voice',v:()=>esc((SET.voiceName?'':'Auto · ')+voiceNice(VOICE.v)),adj:d=>cycleVoice(d)},
     {l:'Coaching tips',v:onoff('tips'),adj:tog('tips')},
     {l:'Fights',v:onoff('fights'),adj:tog('fights')},
     {l:'Penalties',v:onoff('pens'),adj:tog('pens')},
@@ -11856,7 +11869,8 @@ function settings(back){
   const fs=canFS();
   if(fs)items.push({l:'⛶ Full screen',act:toggleFS});
   items.push({l:'← Done',cls:'primary',act:back});
-  screen({title:'Settings',items,back,hint:fs?'Fights and penalties can be turned off for a calmer game.':'On iPhone and iPad, tap Share → Add to Home Screen to play full screen.'});
+  const vh=VOICE.ok&&!voiceIsTop(VOICE.v)&&/Mac/i.test(navigator.platform||navigator.userAgent)?'For a richer announcer on a Mac: System Settings → Accessibility → Spoken Content → System Voice → Manage Voices, add an English Premium voice (Evan or Nathan), then reload.<br>':'';
+  screen({title:'Settings',items,back,hint:vh+(fs?'Fights and penalties can be turned off for a calmer game.':'On iPhone and iPad, tap Share → Add to Home Screen to play full screen.')});
 }
 const NAME_PRESETS=['CHRIS','SUSAN','PLAYER 1','PLAYER 2','THE COACH','GRANDPA','CAPTAIN','ROOKIE','THE CHAMP','MYSTERY GUEST'];
 function cleanName(v){return String(v||'').replace(/[<>&"]/g,'').trim().toUpperCase().slice(0,12);}
