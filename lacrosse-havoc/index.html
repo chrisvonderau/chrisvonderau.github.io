@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lacrosse Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Lacrosse Havoc 3.3 — Cape Fear Derby</title>
+<title>Lacrosse Havoc 3.4 — Cape Fear Derby</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#07131d;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -3954,6 +3954,9 @@ void main() {
 @media(max-width:800px){.top-util{top:auto!important;bottom:67px;right:8px}.top-util .ubtn{font-size:10px;padding:4px}.playguide{top:88px;font-size:11px}.logo{font-size:clamp(30px,7vw,52px)}}
 @media(max-height:520px){.screen .panel{padding:12px}.playguide{top:74px}.lobbycards{margin:8px 0}}
 </style>
+<style>
+.duo-guide{position:fixed;z-index:5;top:106px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none;gap:8px}.duo-guide[hidden]{display:none}.duo-guide div{font-weight:800;color:#e9fbff;background:#071321ee;border:1px solid #63f1c3;border-radius:8px;padding:7px 10px;max-width:49%;font-size:clamp(10px,1.35vw,14px);line-height:1.25}.duo-guide div+div{border-color:#ffd075;text-align:right}@media(max-height:520px){.duo-guide{top:80px}.duo-guide div{padding:4px 6px}} 
+</style>
 </head>
 <body>
 <canvas id="g3"></canvas>
@@ -4007,7 +4010,7 @@ void main() {
 <div class="screen dim on" id="scrTitle">
   <div class="panel">
     <h1 class="logo">LACROSSE<span>HAVOC</span></h1>
-    <div class="ver">3.3 • CAPE FEAR DERBY • 10v10 FIELD LACROSSE</div>
+    <div class="ver">3.4 • CAPE FEAR DERBY • 10v10 FIELD LACROSSE</div>
 
     <!-- Andrew "Wolfy" Standard Hero Card -->
     <div class="hero-banner">
@@ -4076,7 +4079,7 @@ void main() {
     <p class="tag" id="lobbyTip"></p>
     <div class="grid2"><button class="mi" onclick="startWithoutPads()">Keyboard / Touch Instead</button><button class="mi" onclick="backFromLobby()">Back</button></div>
   </div></div>
-  <div class="playguide" id="playGuide" role="status"></div>
+  <div class="playguide" id="playGuide" role="status"></div><div class="duo-guide" id="duoGuide" hidden><div id="duo1"></div><div id="duo2"></div></div>
 
 <!-- SEASON HUB (6 Weeks + Semifinal + Final) -->
 <div class="screen dim" id="scrSeason">
@@ -4619,7 +4622,7 @@ function initThreeEngine() {
 
   // Goals (Orange pipes + translucent netting)
   const pipeMat = new THREE.MeshStandardMaterial({ color: 0xff5a14, roughness: 0.3, metalness: 0.4 });
-  const netMat = new THREE.LineBasicMaterial({color:0xf0f6ff,transparent:true,opacity:.53,depthWrite:false});
+  const netMat = new THREE.LineBasicMaterial({color:0xf4fbff,transparent:true,opacity:.72,depthWrite:false});
   [-GOAL_X, GOAL_X].forEach(gx => {
     const d = gx > 0 ? 1 : -1;
     const gGrp = new THREE.Group();
@@ -4715,7 +4718,7 @@ function initThreeEngine() {
   scene.add(fanTorsoMesh); scene.add(fanHeadMesh);
 
   // Lacrosse Ball (Rim-lit at dusk!) + Trail Spheres
-  const ballMat = new THREE.MeshStandardMaterial({ color: 0xfefce8, emissive: 0x332200, emissiveIntensity: 0.4, roughness: 0.35 });
+  const ballMat = new THREE.MeshStandardMaterial({ color: 0xccff00, emissive: 0x415600, emissiveIntensity: 0.4, roughness: 0.35 });
   const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 14), ballMat);
   ballMesh.castShadow = true; scene.add(ballMesh);
 
@@ -4773,7 +4776,7 @@ function buildPlayerRig(p, teamObj) {
 
   // Ground indicator ring (P1/P2/Pick/Open)
   const ringMat = new THREE.MeshBasicMaterial({ color: 0x4ce08a, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.32, 36), ringMat);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1.44, 48), ringMat);
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; ring.visible = false; grp.add(ring);
 
   // Articulated Legs
@@ -4996,7 +4999,7 @@ function livePads(){return Array.from(navigator.getGamepads?.()||[]).filter(p=>p
 function held(p,i){return !!(p?.buttons[i]?.pressed||(p?.buttons[i]?.value||0)>.45);}
 function backFromLobby(){lobby.mode=null;lockedPads=false;showScreen('scrTitle');}
 function openLobby(mode){
-  lobby.mode=mode; lobby.slots=[null,null];lobby.ready=[false,false];lobby.swap=false;
+  lobby.mode=mode; lobby.slots=[null,null];lobby.ready=[false,false];lobby.swap=false;lobby.ambiguous=false;
   lobby.edge=new Map(livePads().map(p=>[p.index,held(p,0)]));
   lobby.nav=new Map(livePads().map(p=>[p.index,held(p,2)])); showScreen('scrLobby');paintLobby();
 }
@@ -5007,10 +5010,13 @@ function paintLobby(){
     const block=document.getElementById('lobbyP'+(i+1)), team=TEAMS[i===0?a:b];
     block.classList.toggle('locked',lobby.ready[i]);
     const color=team.sec;
-    const hint=lobby.slots[i]===null?'Press A to join':lobby.ready[i]?'READY • B to unlock':'Press A to ready';
-    block.innerHTML='<b>Player '+(i+1)+'</b><strong style="color:'+color+'">'+team.name+'</strong><small>'+hint+'</small>';
+    const hint=lobby.slots[i]===null?(i===1&&lobby.ambiguous?'Press A once on your controller':'Press A to join'):lobby.ready[i]?'READY • B to unlock':'Press A to ready';
+    const signature=team.name+'|'+hint;
+    if(block._signature!==signature){block._signature=signature;block.innerHTML='<b>Player '+(i+1)+'</b><strong style="color:'+color+'">'+team.name+'</strong><small>'+hint+'</small>';}
   }
-  document.getElementById('lobbyTip').textContent=lobby.mode==='vs'?'Either joined player can press X to swap teams before locking.':'Both of you play for the same team against the computer.';
+  const tip=document.getElementById('lobbyTip');
+  const line=lobby.ambiguous?'Player 2: press A by itself so we can tell the controllers apart.':lobby.mode==='vs'?'X swaps teams before either player is ready.':'Both players are on the same team.';
+  if(tip.textContent!==line)tip.textContent=line;
 }
 function launchLobby(){
   const mode=lobby.mode;
@@ -5021,45 +5027,45 @@ function launchLobby(){
 }
 function startWithoutPads(){ const m=lobby.mode;lobby.mode=null;lockedPads=false;SFX.unlock();setupMatch(m); }
 function syncTeamLabels(){document.getElementById('homeTeamBtn').textContent='HOME: '+TEAMS[G.homeIdx].name;document.getElementById('oppLabel').textContent=TEAMS[G.oppIdx].short;}
-/* 3.3: Mac Safari can show ONE Xbox controller as TWO gamepads (a "ghost"). Two pads are twins when they share an id and
-   every button and stick matches this frame. A twin that has never sent its own independent input is ignored, so the
-   second slot stays open for the real second controller. */
-const ghostPads=new Set(), padIndep=new Set();
-function padSig(p){let s='';for(let i=0;i<p.buttons.length;i++)s+=held(p,i)?'1':'0';for(const a of p.axes)s+=','+(Math.abs(a)<0.18?0:Math.round(a*10));return s;}
-function ghostScan(pads){
-  const busy=pads.filter(p=>padSig(p).replace(/[0,]/g,'').length>0);
-  for(const p of busy){
-    const twin=pads.find(q=>q!==p&&q.id===p.id&&padSig(q)===padSig(p));
-    if(!twin)padIndep.add(p.index);
+// Group a same-model mirrored A edge, not entire controllers. Once indexes
+// demonstrate different active states, equal presses are no longer ambiguous.
+const distinctPairs=new Set();
+const sameModel=(a,b)=>!!a.id&&a.id===b.id;
+const pairKey=(a,b)=>[Math.min(a.index,b.index),Math.max(a.index,b.index)].join(':');
+function padSig(p){return p.buttons.map((_,i)=>held(p,i)?1:0).join('')+'|'+p.axes.map(a=>Math.abs(a)<.18?0:Math.round(a*10)).join(',');}
+function observePadPairs(pads){
+  for(let i=0;i<pads.length;i++)for(let j=i+1;j<pads.length;j++){
+    const a=pads[i],b=pads[j];
+    if(sameModel(a,b)&&padSig(a)!==padSig(b))distinctPairs.add(pairKey(a,b));
   }
-  for(const p of busy){
-    if(padIndep.has(p.index))continue;
-    const twin=pads.find(q=>q!==p&&q.id===p.id&&padSig(q)===padSig(p));
-    if(twin&&(padIndep.has(twin.index)||lobby.slots.includes(twin.index)||twin.index<p.index)){
-      if(!ghostPads.has(p.index)){ghostPads.add(p.index);const t=document.getElementById('lobbyTip');if(t)t.textContent='Found a doubled controller and fixed it. Player 2: press A on your own controller.';}
-    }
-  }
-  for(const i of [...ghostPads])if(padIndep.has(i))ghostPads.delete(i);
 }
+function mirrored(a,b){return sameModel(a,b)&&!distinctPairs.has(pairKey(a,b))&&padSig(a)===padSig(b);}
 function lobbyPadTick(pads){
-  ghostScan(pads); pads=pads.filter(p=>!ghostPads.has(p.index));
-  for(let i=0;i<2;i++) if(lobby.slots[i]!==null&&!pads.some(p=>p.index===lobby.slots[i])){lobby.slots[i]=null;lobby.ready[i]=false;}
-  for(const p of pads){
-    const a=held(p,0), b=held(p,1), x=held(p,2), prev=lobby.edge.get(p.index), prevX=lobby.nav.get(p.index);
-    lobby.edge.set(p.index,a); lobby.nav.set(p.index,x);
+  observePadPairs(pads);
+  for(let i=0;i<2;i++)if(lobby.slots[i]!==null&&!pads.some(p=>p.index===lobby.slots[i])){lobby.slots[i]=null;lobby.ready[i]=false;}
+  const settled=pads.slice().sort((a,b)=>Number(lobby.slots.includes(b.index))-Number(lobby.slots.includes(a.index)));
+  const accepted=[];
+  for(const p of settled){
+    const a=held(p,0),b=held(p,1),x=held(p,2),prev=lobby.edge.get(p.index),prevX=lobby.nav.get(p.index);
+    lobby.edge.set(p.index,a);lobby.nav.set(p.index,x);
     const own=lobby.slots.indexOf(p.index);
     if(b&&own!==-1)lobby.ready[own]=false;
     if(x&&!prevX&&own!==-1&&lobby.mode==='vs'&&!lobby.ready.some(Boolean))lobby.swap=!lobby.swap;
-    if(a&&!prev&&!b){
-      if(own===-1){const free=lobby.slots.indexOf(null);if(free!==-1){lobby.slots[free]=p.index;lobby.ready[free]=false;}}
-      else lobby.ready[own]=true;
-    }
+    if(!a||prev||b)continue;
+    if(own===-1){
+      const free=lobby.slots.indexOf(null);
+      if(free===-1)continue;
+      if(accepted.some(q=>mirrored(p,q))||pads.some(q=>q!==p&&lobby.slots.includes(q.index)&&held(q,0)&&mirrored(p,q))){lobby.ambiguous=true;continue;}
+      lobby.slots[free]=p.index; lobby.ready[free]=false;lobby.ambiguous=false;
+    }else{lobby.ready[own]=true;}
+    accepted.push(p);
   }
-  if(lobby.ready.every(Boolean)) launchLobby();else paintLobby();
+  if(lobby.ready.every(Boolean))launchLobby();else paintLobby();
 }
 function pollFrontDoor(){
   const pads=livePads(), front=document.getElementById('scrTitle').classList.contains('on');
   if(lobby.mode){lobbyPadTick(pads);return;}
+  observePadPairs(pads);
   if(front&&pads.length){getInputFor(0);getInputFor(1);}
   for(const p of pads){
     const now=[0,1,9,12,13,14,15].map(i=>held(p,i)),old=edgeHistory.get(p.index)||[];
@@ -5084,7 +5090,8 @@ function pollFrontDoor(){
     }
   }
   if(disconnectedSlot!==-1){
-    const old=PAD_MAP[disconnectedSlot], any=pads.find(p=>p.index===old&&held(p,0))||pads.find(p=>!Object.values(PAD_MAP).includes(p.index)&&held(p,0));
+    const occupied=pads.filter(p=>Object.values(PAD_MAP).includes(p.index));
+    const any=pads.find(p=>!occupied.includes(p)&&held(p,0)&&!occupied.some(q=>mirrored(p,q)));
     if(any){
       PAD_MAP[disconnectedSlot]=any.index; disconnectedSlot=-1;
       document.getElementById('handoffBtn').style.display='none'; G.paused=false;showScreen(null);
@@ -5248,6 +5255,8 @@ document.querySelectorAll('.tbtn').forEach(btn => {
 window.addEventListener('gamepaddisconnected', e => {
   const idx = e.gamepad.index;
   edgeHistory.delete(idx);
+  for(const key of [...distinctPairs])if(key.split(':').map(Number).includes(idx))distinctPairs.delete(key);
+  lobby.edge.delete(idx);lobby.nav.delete(idx);
   let lostSlot = -1;
   if (PAD_MAP[0] === idx) { PAD_MAP[0] = null; lostSlot = 0; }
   else if (PAD_MAP[1] === idx) { PAD_MAP[1] = null; lostSlot = 1; }
@@ -5590,7 +5599,7 @@ function boundaryDecision(oldX,oldZ){
   const fx=Math.abs(b.x)>FIELD_W/2&&xDiff?(Math.sign(b.x)*FIELD_W/2-oldX)/xDiff:Infinity;
   const fz=Math.abs(b.z)>FIELD_H/2&&zDiff?(Math.sign(b.z)*FIELD_H/2-oldZ)/zDiff:Infinity;
   const f=Math.max(0,Math.min(1,fx,fz)),x=oldX+xDiff*f,z=oldZ+zDiff*f;
-  const eligible=G.players.filter(p=>p.inBox<=0);
+  const eligible=G.players.filter(p=>p.inBox<=0&&Math.abs(p.x)<FIELD_W/2&&Math.abs(p.z)<FIELD_H/2);
   const dd=p=>Math.hypot(x-p.x,z-p.z);
   let team=b.lastTeam<0?G.restartSide:1-b.lastTeam;
   if(b.isShot){
@@ -5609,7 +5618,9 @@ function restartOutOfBounds(oldX,oldZ){
 function drawPlayMarkers(){
   const guide=document.getElementById('playGuide');
   const on=G.state==='play'&&!G.paused;
-  guide.classList.toggle('on',on);
+  const duo=on&&G.p2Idx!==-1, duoGuide=document.getElementById('duoGuide');
+  guide.classList.toggle('on',on&&!duo);
+  duoGuide.hidden=!duo;
   if(!on)return;
   const p=G.players[G.p1Idx],b=G.ball.owner;
   const hot=G.usingGamepad[0], touch=isTouch&&!hot,pass=hot?'X':touch?'PASS':'E',shot=hot?'Y':touch?'SHOOT':'Space',check=hot?'LT':touch?'CHECK':'R';
@@ -5621,7 +5632,17 @@ function drawPlayMarkers(){
   else if(p===b)msg=pass+' Pass  •  '+shot+' Shoot (hold for power)'+(hot?'  •  A Dodge':'');
   else msg=b?.team===0 ? pass+' Switch player' : pass+' Switch  •  '+check+' Check  •  Run over loose balls to scoop';
   if(G.mode!=='gbdrill'&&G.mode!=='shootout'&&G.p2Idx<0&&p===b)msg+='   •   Attack '+(p.team===0?'→':'←');
-  if(guide.textContent!==msg)guide.textContent=msg;
+  if(duo){
+    for(let i=0;i<2;i++){
+      const p=G.players[i===0?G.p1Idx:G.p2Idx], line=document.getElementById('duo'+(i+1)),pad=G.usingGamepad[i];
+      const shoot=pad?'Y':isTouch?'SHOOT':i===0?'Space':'Enter';
+      const pass=pad?'X':isTouch?'PASS':i===0?'E':'Period';
+      const check=pad?'LT':isTouch?'CHECK':i===0?'R':"'";
+      const arrow=p.team===0?'→':'←';
+      const hint=(i===0?'P1 ':'P2 ')+arrow+'   '+(b===p?shoot+' Shoot · '+pass+' Pass':!b?'Scoop the loose ball':b.team===p.team?pass+' Switch · Get open':check+' Check · '+pass+' Switch');
+      if(line.textContent!==hint)line.textContent=hint;
+    }
+  }else if(guide.textContent!==msg)guide.textContent=msg;
   if(!T3||!T3.camera)return;
   hctx.save();
   const coord=(x,y,z)=>{
@@ -5637,12 +5658,17 @@ function drawPlayMarkers(){
   };
   [G.p1Idx,G.p2Idx].forEach((idx,i)=>{
     if(idx===-1)return;const p=G.players[idx];if(!p||p.inBox>0)return;
-    tag(coord(p.x,3.13,p.z),(i===0?'P1':'P2')+(p===b?' • BALL':''),i===0?'#91ffe0':'#ffd378');
+    const q=coord(p.x,3.13,p.z),accent=i===0?'#91ffe0':'#ffd378',name=i===0?'P1':'P2';
+    if(q.visible)tag(q,name+(p===b?' • BALL':''),accent);
+    else if(Number.isFinite(q.x)&&Number.isFinite(q.y)){
+      const arrow=q.x<0?'◀':q.x>hudCanvas.width?'▶':q.y<0?'▲':'▼';
+      tag({x:Math.max(35,Math.min(hudCanvas.width-35,q.x)),y:Math.max(153,Math.min(hudCanvas.height-79,q.y)),visible:true},arrow+' '+name,accent);
+    }
   });
   if(b&&b.id!==G.p1Idx&&b.id!==G.p2Idx)tag(coord(b.x,3.05,b.z),'BALL','#fff2ad');
   if(!b){
     const q=coord(G.ball.x,G.ball.y,G.ball.z);
-    if(q.visible){hctx.beginPath();hctx.arc(q.x,q.y,7,0,7);hctx.lineWidth=2;hctx.strokeStyle='#ffe680';hctx.stroke();}
+    if(q.visible){hctx.beginPath();hctx.arc(q.x,q.y,8,0,Math.PI*2);hctx.lineWidth=4;hctx.strokeStyle='#081100';hctx.stroke();hctx.lineWidth=1.6;hctx.strokeStyle='#dcff4e';hctx.stroke();}
   }
   hctx.restore();
 }
@@ -6130,7 +6156,9 @@ function render() {
     const wide=G.mode==='vs'||G.mode==='coop';
     const bx=G.state==='faceoff'?0:G.ball.x, bz=G.state==='faceoff'?0:G.ball.z;
     tPos = [bx * .91, wide?29:22, (wide?34:27) + bz * .68];
-    tLook = [bx * .97, 0.65, bz * .83];
+    const attack=G.ball.owner?.team===1?-1:1;
+    const lookAhead=G.state!=='faceoff'&&G.ball.owner&&(G.mode==='shootout'||bx*attack>12)?attack*4.8:0;
+    tLook = [bx * .97 + lookAhead, 0.65, bz * .83];
   }
   for (let i = 0; i < 3; i++) {
     G.camPos[i] += (tPos[i] - G.camPos[i]) * 0.085;
@@ -6196,9 +6224,9 @@ function render() {
 
   // Ball & Trail & Dusk Rim Glow
   T3.ballMesh.position.set(G.ball.x, G.ball.y, G.ball.z);
-  T3.ballMesh.scale.setScalar(G.ball.owner?1.15:1.48);
-  T3.ballMat.emissive.setHex(G.ball.shotHeat > 0.6 ? 0xff7a14 : (G.lighting === 'golden' ? 0x553311 : 0x222233));
-  T3.ballMat.emissiveIntensity = G.ball.shotHeat > 0.6 ? 1.5 : 0.45;
+  T3.ballMesh.scale.setScalar(G.ball.owner?1.28:1.7);
+  T3.ballMat.emissive.setHex(0x729c06);
+  T3.ballMat.emissiveIntensity=G.ball.shotHeat>.6?1.0:.66;
   T3.trailMeshes.forEach((tm, i) => {
     const tr = G.ball.trail[i];
     if (tr) { tm.position.set(tr.x, tr.y, tr.z); tm.material.opacity = ((i + 1) / G.ball.trail.length) * 0.55; tm.scale.setScalar(0.5 + 0.5 * (i / 14)); }
