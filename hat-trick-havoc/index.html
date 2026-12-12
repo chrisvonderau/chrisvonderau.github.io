@@ -4625,7 +4625,8 @@ const anyKey=a=>a.some(k=>KB[k]);
 function padState(i){if(PADX.ghost.has(+i))return null;const gps=navigator.getGamepads?navigator.getGamepads():[];return gps[i]||null;}
 /* 4.1.9: some Macs list one Xbox controller twice. The copy mirrors every press, so it used to grab
    Player 2's slot and lock the second controller out. Spot mirrored copies and ignore them. */
-const PADX={ghost:new Set(),pair:{},prev:{},joinAt:{},used:new Set()};
+const PADX={ghost:new Set(),pair:{},prev:{},used:new Set()};
+function xboxIndependent(L,i,j){return !!(L?.proof?.[i]&&L?.proof?.[j]);}
 function padBits(gp){return gp.buttons.map(b=>b&&(b.pressed||b.value>0.5)?1:0);}
 function padSig(gp){return padBits(gp).join('')+'|'+Array.from(gp.axes).slice(0,4).join(',');}
 function padLive(i){const gps=navigator.getGamepads?navigator.getGamepads():[];return [...gps].map((g,k)=>g&&g.connected!==false&&!PADX.ghost.has(k)?k:-1).filter(k=>k>=0);}
@@ -4641,7 +4642,9 @@ function ghostTick(){
     const i=live[a],j=live[b],k=i+'-'+j;
     if(!(edge[i]||edge[j]||moved[i]||moved[j]))continue;
     if(!(edge[i]||edge[j]))continue;
-    if(edge[i]&&edge[j])PADX.pair[k]=(PADX.pair[k]||0)+1;else PADX.pair[k]=0;
+    if(edge[i]!==edge[j])UI.xboxLobby.proof[edge[i]?i:j]=true;
+    if(xboxIndependent(UI.xboxLobby,i,j)){PADX.pair[k]=0;continue;}
+    if(edge[i]&&edge[j]&&sig[i]===sig[j])PADX.pair[k]=(PADX.pair[k]||0)+1;else PADX.pair[k]=0;
     if(PADX.pair[k]>=3){const keep=[i,j].find(x=>PL.some(p=>p.pad===x)||UI.xboxLobby?.pads[0]===x)??i,drop=keep===i?j:i;dropGhostPad(drop,keep);}
   }
 }
@@ -11944,7 +11947,7 @@ function title(focus){
   let key=typeof focus==='string'?focus:SET.lastTitle,fi=typeof focus==='number'?focus:it.findIndex(x=>x.k===key);
   if(fi<0&&key==='next')fi=it.findIndex(x=>x.k==='season');
   if(fi<0)fi=it.findIndex(x=>x.k==='xbox');
-  screen({logo:true,html:`<div class="ver">v4.6 · EPIC 3D</div>`,items:it,focus:fi,hint:padHint()});
+  screen({logo:true,html:`<div class="ver">v4.6.1 · EPIC 3D</div>`,items:it,focus:fi,hint:padHint()});
 }
 function moreMenu(focus){
   const F=loadFranchise();
@@ -12038,10 +12041,10 @@ function startAttract(){
 function defaultExh(){return {home:SET.lastHome??0,away:SET.lastAway??1,pl:'1',diff:SET.diff,plen:SET.plen};}
 function xboxPadPresent(i){const p=i!=null&&!PADX.ghost.has(+i)?padState(i):null;return !!(p&&p.connected!==false);}
 function xboxReady(a){return a[0]!==a[1]&&a.every(xboxPadPresent);}
-function xboxLobbyReady(L){return xboxReady(L.pads)&&L.locked.every(Boolean);}
+function xboxLobbyReady(L){return xboxReady(L.pads)&&L.locked.every(Boolean)&&xboxIndependent(L,...L.pads);}
 function openXboxLobby(cup){
   const o={...defaultExh(),...UI.exh};
-  UI.xboxLobby={pads:[null,null],teams:[o.home,o.home===o.away?(o.home+1)%10:o.away],locked:[false,false],cup:cup===true,nav:false};
+  PADX.pair={};UI.xboxLobby={pads:[null,null],proof:{},teams:[o.home,o.home===o.away?(o.home+1)%10:o.away],locked:[false,false],cup:cup===true,nav:false};
   paintXboxLobby();
 }
 function closeXboxLobby(){UI.xboxLobby=null;title('xbox');}
@@ -12050,16 +12053,17 @@ function paintXboxLobby(keep){
   const ready=xboxLobbyReady(L);
   if(!keep)L.nav=false;
   const card=(i,label)=>{
-    const t=TEAMS[L.teams[i]],joined=L.pads[i]!=null,locked=L.locked[i];
-    return `<div style="padding:11px;border:2px solid ${locked?'#77f4b7':joined?'#8edbff':'#65829e'};border-radius:10px;min-width:0"><b>${label}</b><br><span style="color:#f4f9ff">${t.em} ${esc(teamFull(t))}</span><br><small style="color:${locked?'#77f4b7':'#c5d9ea'}">${locked?'✓ Ready':joined?'◀ / ▶ Change team · A Ready':'Press A on your controller'}</small></div>`;
+    const t=TEAMS[L.teams[i]],joined=L.pads[i]!=null,locked=L.locked[i],device=joined?' · Controller '+(L.pads[i]+1):'';
+    return `<div style="padding:11px;border:2px solid ${locked?'#77f4b7':joined?'#8edbff':'#65829e'};border-radius:10px;min-width:0"><b>${label}${device}</b><br><span style="color:#f4f9ff">${t.em} ${esc(teamFull(t))}</span><br><small style="color:${locked?'#77f4b7':'#c5d9ea'}">${locked?'✓ Ready':joined?'◀ / ▶ Change team · A Ready':'Press A on your controller'}</small></div>`;
   };
   const items=[...(ready?[{l:'🏒 Drop the puck!',cls:'primary',act:startXboxMatch}]:[]),
+      ...(xboxReady(L.pads)?[{l:'Swap controller sides',act:()=>{L.pads.reverse();L.locked.reverse();L.nav=false;paintXboxLobby();}}]:[]),
       {l:'💞 Couples’ Cup game (best of 7)',v:()=>L.cup?'Yes · '+cupScoreText():'No',act:()=>{L.cup=!L.cup;paintXboxLobby(true);}},
       {l:'← Back',cls:'small',act:closeXboxLobby}];
   screen({title:L.cup?'💞 Couples’ Cup · Game '+cupGameNo():'2 Xbox Controllers · Head-to-Head',
     html:`<div class="tag">Join, choose your teams, and play.</div>${h2hHtml()}<div aria-live="polite" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px auto;max-width:520px">${card(0,'P1 · '+esc(pnameNice(0)))}${card(1,'P2 · '+esc(pnameNice(1)))}</div><div id="padSeen" class="tag" style="margin:2px auto 6px">${padSeenText()}</div>${xboxControlsCard()}`,
     items,focus:keep?UI.focus:ready?0:items.length-1,
-    hint:(ready?'Both teams are locked. Either controller: A to drop the puck.':'On each controller: A to join, left or right to pick a team, A to lock it. B unlocks. Jerseys come next.')+'<br>Up or down to reach the menu below, then A. B on a controller that hasn’t joined goes back.',
+    hint:(ready?'Both teams are locked. Either controller: A to drop the puck.':(L.locked.every(Boolean)?'Press A once on each controller separately so the game can confirm two independent inputs.':'On each controller: A to join, left or right to pick a team, A to lock it. B unlocks. Jerseys come next.'))+'<br>Up or down to reach the menu below, then A. B on a controller that hasn’t joined goes back.',
     back:closeXboxLobby});
 }
 function xboxLobbyInput(k,i){
@@ -12071,10 +12075,7 @@ function xboxLobbyInput(k,i){
     if(k==='back'){SFX.back();closeXboxLobby();return;}
     const free=L.pads.indexOf(null);
     if((k==='ok'||k==='start')&&free>=0){
-      const now=performance.now();
-      const twin=L.pads.find(x=>x!=null&&now-(PADX.joinAt[x]||0)<60);
-      if(twin!=null)return;
-      L.pads[free]=i;PADX.joinAt[i]=now;SFX.menu();paintXboxLobby();}
+      L.pads[free]=i;SFX.menu();paintXboxLobby();}
     return;
   }
   if(k==='ok'){
@@ -12087,7 +12088,7 @@ function xboxLobbyInput(k,i){
     do{L.teams[slot]=(L.teams[slot]+dir+TEAMS.length)%TEAMS.length;}while(L.teams[slot]===other||!teamOpen(L.teams[slot]));
   }else if(k==='back'){
     if(L.locked[slot])L.locked[slot]=false;
-    else{L.pads[slot]=null;}
+    else{L.pads[slot]=null;delete L.proof[i];}
   }else return;
   SFX.menu();paintXboxLobby();
 }
@@ -12097,7 +12098,7 @@ function watchXboxLobby(){
   const L=UI.xboxLobby;if(!L)return;
   {const e=$('padSeen'),t=padSeenText();if(e&&e.textContent!==t)e.textContent=t;}
   let changed=false;
-  for(let i=0;i<2;i++)if(L.pads[i]!=null&&!xboxPadPresent(L.pads[i])){L.pads[i]=null;L.locked[i]=false;changed=true;}
+  for(let i=0;i<2;i++)if(L.pads[i]!=null&&!xboxPadPresent(L.pads[i])){delete L.proof[L.pads[i]];L.pads[i]=null;L.locked[i]=false;changed=true;}
   if(changed)paintXboxLobby();
 }
 function startXboxMatch(){
@@ -12110,17 +12111,7 @@ function startXboxMatch(){
 }
 function watchXboxMatch(){
   const p=UI.match?.xboxPads;if(!p)return;
-  /* 4.1.10: a controller that blinks out or comes back under a new number is picked up again by itself */
-  const gps=navigator.getGamepads?navigator.getGamepads():[];
-  for(let i=0;i<2;i++){
-    if(xboxPadPresent(p[i]))continue;
-    const other=p[1-i],og=xboxPadPresent(other)?gps[other]:null;
-    const cand=[...gps].map((g,k)=>g&&g.connected!==false&&!PADX.ghost.has(k)&&k!==other&&!p.includes(k)?k:-1).filter(k=>k>=0);
-    if(!cand.length)continue;
-    const busy=k=>{const g=gps[k];return padAnyPressed(g)||Array.from(g.axes).slice(0,2).some(a=>Math.abs(a)>0.3);};
-    const pick=cand.find(k=>busy(k)&&!(og&&padSig(gps[k])===padSig(og)))??(cand.length===1&&!og?cand[0]:null);
-    if(pick!=null)p[i]=pick;
-  }
+  /* Restore same-slot reconnects; use a new pad only after an explicit A claim. */
   for(let i=0;i<2;i++){
     const next=xboxPadPresent(p[i])?p[i]:null;
     if(PL[i].pad===next)continue;
