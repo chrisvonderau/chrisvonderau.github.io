@@ -4679,16 +4679,45 @@ function padCtx(p){
   if(s.pos==='C'&&!P.owner&&(G.state==='face'||(G.state==='play'&&G.faceMeter&&G.dropT<FACE_WINDOW)))return 'face';
   return 'def';
 }
+// Snapshot buttons at display rate, including any tap that ends before the next physics tick.
+const XBOX_SKATE_KEYS=['deke','turbo','pass','shoot']; // A, B, X, Y
+function xboxButtonDown(gp,i){
+  const b=gp.buttons?.[i];
+  return typeof b==='number'?b>0.4:!!(b&&(b.pressed||Number(b.value)>0.4));
+}
+function captureXboxPlay(){
+  for(const p of PL){
+    const gp=p.on&&p.pad!=null?padState(p.pad):null,ctx=gp?padCtx(p):'menu';
+    if(!gp||UI.paused||UI.show||G?.rp?.playing||!['off','def','recv','face','goalie'].includes(ctx)||!['play','face','shoot'].includes(G?.state)){
+      p.xboxPlay=null;continue;
+    }
+    const held=XBOX_SKATE_KEYS.reduce((bits,_,i)=>bits|(xboxButtonDown(gp,i)?1<<i:0),0);
+    const memo=p.xboxPlay;
+    if(!memo||memo.slot!==p.pad){p.xboxPlay={slot:p.pad,held,press:G.state==='face'?0:held};}
+    else{memo.press|=held&~memo.held;memo.held=held;}
+    if(G.state==='face')p.xboxPlay.press=0;
+  }
+}
 function padRead(gp,p,ctx){
   let x=gp.axes[0]||0,y=gp.axes[1]||0; const m=Math.hypot(x,y);
   
   if(m<=.17){x=0;y=0;}else{const t=Math.min(1,(m-.17)/.76),k=t*(.84+.16*t)/m;x*=k;y*=k;}
-  const bt=i=>{const b=gp.buttons[i];return b&&(b.pressed||b.value>0.4);};
+  const bt=i=>xboxButtonDown(gp,i);
   if(bt(12))y=-1; if(bt(13))y=1; if(bt(14))x=-1; if(bt(15))x=1;
   const o={x,y};BTN.forEach(b=>o[b]=false);
   ctx=ctx||(p?padCtx(p):'menu');
   const L=p?(p.padL||(p.padL={})):{},map=PADCTX[ctx]||PADCTX.def;
+  const skate=p&&['off','def','recv','face','goalie'].includes(ctx);
+  const memo=skate&&p.xboxPlay?.slot===p.pad?p.xboxPlay:null;
+  if(skate){
+    for(let i=0;i<XBOX_SKATE_KEYS.length;i++){
+      const bit=1<<i;
+      if(memo?((memo.held|memo.press)&bit):bt(i))o[XBOX_SKATE_KEYS[i]]=true;
+    }
+    if(memo)memo.press=0;
+  }
   for(let i=0;i<11;i++){
+    if(skate&&i<4){delete L[i];continue;}
     if(!bt(i)){delete L[i];continue;}
     if(!(i in L)){let a=PADCOMMON[i]||map[i]||null;
       if(ctx==='fight'&&i===0&&y<-0.5)a='shoot'; /* stick up + A = uppercut */
@@ -5331,7 +5360,7 @@ function toggleGoalie(p){
 function humanGoalie(p,dt){ 
   const g=p.ctrl; if(!g||!g.isG||!g.onIce)return;
   if(sprawlTick(g,dt))return; 
-  if((p.b.deke.p||p.b.shoot.p)&&G.puck.owner!==g){sprawl(g,Math.abs(p.mx)>0.2?sgn(p.mx):(G.puck.x>=g.x?1:-1));return;}
+  if(((p.pad==null&&p.b.deke.p)||p.b.shoot.p)&&G.puck.owner!==g){sprawl(g,Math.abs(p.mx)>0.2?sgn(p.mx):(G.puck.x>=g.x?1:-1));return;}
   const spd=[170,210,250,290][G.K[g.side].human?1:G.diff]*(0.85+G.K[g.side].gsave*0.25);
   const m=hyp(p.mx,p.my);
   if(m>0.05){g.vx=p.mx/m*spd*Math.min(1,m);g.vy=p.my/m*spd*Math.min(1,m);}
@@ -6508,7 +6537,7 @@ function humanStep(p,dt){
     if(s.superAuto){s.superT+=dt;s.windup=Math.min(1.2,0.75+s.superT);if(s.superT>=0.5)shoot(s,'slap',0.8);return;}
     if(b.deke.p&&s.windup<0&&(b.turbo.d||dbl||p.dekeFromPad)&&sigReady(s.side)&&sigMove(s))return; /* 4.5: Xbox A alone = star move when the meter is full */
     else if(b.shoot.p&&s.windup<0&&b.turbo.d&&superOK(s)){s.superAuto=true;s.superT=0.01;s.windup=0.75;SFX.windup();rumbleP(p.id,0.5,0.6,200);pop(s.x,s.y-40,'🔥 SUPER WINDUP!','#ff8a3d',0.9);}
-    else if(b.shoot.p&&s.windup<0){s.windup=0;s.windAim=null;}
+    else if((b.shoot.p||(p.shotFromPad&&b.shoot.d&&b.shoot.t<=0.15))&&s.windup<0){s.windup=0;s.windAim=null;}
     if(s.windup>=0){const dir=versusAim(p);if(dir)s.windAim=dir;}
     if(s.windup>0.1&&b.deke.p)fakeShot(s); 
     else if(s.windup>=0){ const was=s.windup; if(b.shoot.d)s.windup=Math.min(s.windup+dt,1.2);
@@ -6548,7 +6577,7 @@ function humanStep(p,dt){
   
   
   
-  if(G.faceMeter&&G.dropT<FACE_WINDOW&&!P.owner&&(b.shoot.p||b.pass.p)&&hyp(P.x-s.x,P.y-s.y)<45&&s.pos==='C'){ /* 4.6: one press per draw */
+  if(G.faceMeter&&G.dropT<FACE_WINDOW&&!P.owner&&(b.shoot.p||(p.pad==null&&b.pass.p))&&hyp(P.x-s.x,P.y-s.y)<45&&s.pos==='C'){ /* 4.6: one press per draw */
     const q=faceQuality(), opp=G.sk.find(t=>t.side===1-s.side&&t.pos==='C'&&t.onIce);
     const wing=side=>G.sk.find(t=>t.side===side&&(t.pos==='LD'||t.pos==='RD')&&t.onIce&&t!==s&&t!==opp);
     G.faceMeter=false;
@@ -11941,7 +11970,7 @@ function title(focus){
   let key=typeof focus==='string'?focus:SET.lastTitle,fi=typeof focus==='number'?focus:it.findIndex(x=>x.k===key);
   if(fi<0&&key==='next')fi=it.findIndex(x=>x.k==='season');
   if(fi<0)fi=it.findIndex(x=>x.k==='xbox');
-  screen({logo:true,html:`<div class="ver">v4.6.4 · EPIC 3D</div>`,items:it,focus:fi,hint:padHint()});
+  screen({logo:true,html:`<div class="ver">v4.6.5 · EPIC 3D</div>`,items:it,focus:fi,hint:padHint()});
 }
 function moreMenu(focus){
   const F=loadFranchise();
@@ -12123,7 +12152,7 @@ function watchXboxMatch(){
   for(let i=0;i<2;i++){
     const next=xboxPadPresent(p[i])?p[i]:null;
     if(PL[i].pad===next)continue;
-    PL[i].pad=next;pollPlayer(PL[i],0);BTN.forEach(b=>{PL[i].b[b].p=false;});
+    PL[i].pad=next;PL[i].xboxPlay=null;PL[i].padL={};PL[i].b=mkBtns();pollPlayer(PL[i],0);BTN.forEach(b=>{PL[i].b[b].p=false;});
     toast(next==null?'P'+(i+1)+' disconnected. Reconnect or press A on a spare controller.':'🎮 Player '+(i+1)+' reconnected');
   }
 }
@@ -12322,7 +12351,7 @@ function startMatchNow(m){
   const two=m.pl==='vs'||m.pl==='coop';
   PL[0].on=true; PL[0].side=m.userSide||0; PL[0].kb=two?0:2;
   PL[1].on=two; PL[1].kb=1; PL[1].side=m.pl==='coop'?PL[0].side:1-PL[0].side;
-  if(m.xboxPads){for(let i=0;i<2;i++){PL[i].pad=m.xboxPads[i];PL[i].kb=-1;}}
+  if(m.xboxPads){for(let i=0;i<2;i++){PL[i].pad=m.xboxPads[i];PL[i].kb=-1;PL[i].xboxPlay=null;PL[i].padL={};PL[i].b=mkBtns();}}
   else if(two&&navigator.getGamepads)bindTwoPads(navigator.getGamepads());
   const prevTwo=SET.twoMode; if(two)SET.twoMode=m.pl;
   newGame({kits:m.kits||null,mode:m.mode,home:m.home,away:m.away,homeTeam:m.homeTeam||null,awayTeam:m.awayTeam||null,rival:m.rival??null,pond:!!m.pond,humans:two?[0,1]:[0],versus:m.pl==='vs',userSide:m.userSide,diff:m.diff,plen:m.plen,playoff:!!m.playoff,sgame:m.sgame||null,shows:(m.practice||m.pond)?0:SET.shows,quick:!!m.quick});
@@ -14128,6 +14157,7 @@ function frame(t){
   let dt=(t-lastT)/1000; lastT=t; if(!(dt>0))dt=0; dt=Math.min(dt,0.1);
   watchXboxLobby();
   if(UI.inGame&&UI.match?.xboxPads)watchXboxMatch();
+  captureXboxPlay();
   menuPadTick(dt);
   emit('frame',dt);
   const kbP1=UI.inGame&&G&&G.mode!=='attract'&&PL[0].pad==null&&(performance.now()-UI.lastKbT<30000||TOUCH.on);
