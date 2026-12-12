@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gridiron Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Gridiron Havoc 3.0.1</title>
+<title>Gridiron Havoc 3.0.2</title>
 <meta name="description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
 <meta property="og:title" content="Gridiron Havoc">
 <meta property="og:description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
@@ -131,6 +131,16 @@ body.simple #tbY,body.simple #tbRB,body.simple #tbLB{display:none!important}
 #btnGuide.on{display:flex}
 .gstrip{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;background:rgba(4,12,22,.84);border:1.5px solid rgba(255,218,120,.6);border-radius:18px;padding:5px 13px 5px 6px;max-width:calc(100vw - 24px);font:800 13.5px -apple-system,system-ui,sans-serif;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 #btnGuide.duo .gstrip{max-width:calc(50vw - 18px)}
+#btnGuide.guided .gstrip{display:grid;grid-template-columns:auto auto;gap:3px 8px;padding:7px 11px;border-radius:13px;background:#061321f7;max-width:calc(100vw - 28px)}
+#btnGuide.guided.duo .gstrip{max-width:calc(50vw - 19px)}
+#btnGuide.guided .gp,#btnGuide.guided .next{grid-column:1/-1}
+#btnGuide.guided .gp{padding-left:0}
+#btnGuide.guided .gi{font-size:clamp(9px,1.4vw,12px);gap:3px;white-space:normal}
+#btnGuide.guided .next{font:900 clamp(14px,2.3vw,22px) system-ui;gap:7px;line-height:1.05}
+#btnGuide.guided .next .gb{min-width:27px;height:27px;font-size:15px}
+#btnGuide.guided .gi:not(.next) .gb{min-width:18px;height:18px;font-size:9px}
+@media (max-width:520px),(max-height:425px){#btnGuide.guided .gstrip{padding:5px 6px;gap:2px 5px}#btnGuide.guided .next .gb{min-width:22px;height:22px;font-size:12px}}
+body.simple.guideOn #ticker{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 77px)}
 .gstrip.p2{border-color:rgba(110,233,255,.65);margin-left:auto}
 .gstrip .gp{font:900 12px sans-serif;color:#ffda78;padding-left:6px}.gstrip.p2 .gp{color:#6ee9ff}
 .gi{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -4213,6 +4223,8 @@ const SET=Object.assign({music:6,diff:0,qlen:2,pens:1,voice:0,vol:8,rumble:1,two
 const TROPHIES=(()=>{try{return JSON.parse(STORE.getItem(TKEY))||{}}catch(e){return{}}})();
 function saveSet(){try{STORE.setItem(SKEY,JSON.stringify(SET))}catch(e){}}
 if(SET.ctlVer!==2){SET.ctlVer=2;SET.simple=1;SET.diff=0;SET.tutSeen=0;saveSet();}
+// Start this release in Guided mode once. Later mode choices are respected.
+if(SET.guidedVer!==1){SET.guidedVer=1;SET.simple=1;SET.guide=1;SET.tutSeen=0;saveSet();}
 function applySimpleClass(){document.body.classList.toggle('simple',!!SET.simple);
   const L=SET.simple?{tbA:'A',tbB:'B',tbX:'X',tbTurbo:'SPRINT'}:{tbA:'SNAP/A',tbB:'PASS B',tbX:'PASS X',tbTurbo:'TURBO'};
   for(const k in L){const el=document.getElementById(k);if(el)el.textContent=L[k];}}
@@ -5249,10 +5261,11 @@ function scanPads(){
     }
   }
 }
+function padButtonDown(gp,i){const b=gp.buttons?.[i];return typeof b==='number'?b>0.45:!!(b&&(b.pressed||Number(b.value)>0.45));}
 function padRead(gp){
   let x=gp.axes[0]||0,y=gp.axes[1]||0;const m=hyp(x,y);
   if(m<=0.18){x=0;y=0;}else{const t=Math.min(1,(m-0.18)/0.78);x=x/m*t;y=y/m*t;}
-  const bt=i=>{const b=gp.buttons[i];return b&&(b.pressed||b.value>0.45);};
+  const bt=i=>padButtonDown(gp,i);
   if(bt(12))y=-1;if(bt(13))y=1;if(bt(14))x=-1;if(bt(15))x=1;
   const o={mx:x,my:y};for(const k in PADMAP)o[k]=PADMAP[k].some(bt);return o;
 }
@@ -6666,10 +6679,10 @@ function coachCard(sd){
   const c=G.coach[sd]||(G.coach[sd]=coachFor(sd)),pi=G.humans.find(i=>PL[i].side===sd)??0,isOff=sd===G.poss;
   if(!c.quip)c.quip=pick(COACH_QUIPS);
   const name=c.kind==='pat'?'KICK THE EXTRA POINT':c.kind==='fg'?'FIELD GOAL · '+c.yds+' YARDS':c.kind==='punt'?'PUNT IT AWAY':c.play.name;
-  const sub=c.kind==='pat'?'Easy point. Or press X to go for two.':c.kind==='fg'?'Press A in the green when you kick.':c.kind==='punt'?"Too far to go for it. Pin 'em deep.":c.play.sub;
+  const sub=c.kind==='pat'?'Take the easy point.':c.kind==='fg'?'Press A to set power, then A to kick.':c.kind==='punt'?'Press A to aim, then A to punt.':isOff?(c.play.isRun?'After the snap, use the left stick to run.':'After the snap, press A to throw to the highlighted receiver.'):'Move with the left stick. Press A to tackle or swat.';
   const other=c.kind==='play'?'Another play':c.kind==='pat'?'Go for 2':'Go for it';
   return `<div class="coach"><div class="cc-lab">📋 COACH'S CALL · ${isOff?'OFFENSE':'DEFENSE'}</div><div class="cc-name">${name}</div>${c.kind==='play'?playSVG(c.play,isOff,false):''}<div class="cc-sub">${sub}</div><div class="cc-quip">“${c.quip}”</div>
-  <div class="cc-btns"><button class="go" onclick="coachAccept(${pi})"><i class="bi a">A</i>Let's go!</button><button onclick="coachOther(${pi})"><i class="bi x">X</i>${other}</button><button onclick="coachFull(${pi})"><i class="bi y">Y</i>All plays</button></div></div>`;
+  <div class="cc-btns"><button class="go" onclick="coachAccept(${pi})"><i class="bi a">A</i>${c.kind==='play'?'Use this play':c.kind==='punt'?'Set up punt':'Set up kick'}</button><button onclick="coachOther(${pi})"><i class="bi x">X</i>${other}</button><button onclick="coachFull(${pi})"><i class="bi y">Y</i>All plays</button></div></div>`;
 }
 function coachAccept(pi){
   if(!G||G.state!=='playcall')return;const pl=PL[pi];if(!pl||!G.humans.includes(pi))return;
@@ -6699,7 +6712,7 @@ function finishPlayCall(){
 }
 
 function snapBall(){
-  for(const q of G.onField){q.tgt=null;q.tgtLock=false;}
+  for(const q of G.onField){q.tgt=null;q.tgtLock=false;q.tgtRefresh=0;}
   resetRecording();SFX.hut();G.breakaway=false;G.curPasser=null;
   G.state='live';G.playTimer=0;G.st=0;
   // v3: break the stance, set zones, remember the calls (CPU coach learns your habits)
@@ -6716,6 +6729,7 @@ function snapBall(){
     const h=G.humans.find(i=>PL[i].side===G.poss&&PL[i].ctrl===qb);
     if(h!==undefined)setCtrl(PL[h],rb);
   }
+  if(SET.simple&&canPass(qb)&&qb.human>=0){qb.tgt=bestTarget(qb);qb.tgtRefresh=G.time+0.40;}
   if(G.mode!=='attract')rumbleAll(0.15,0.2,60);
 }
 
@@ -7225,7 +7239,7 @@ function gpPresnap(dt){
     else if(pl.b.y.p)gpAudible(pl);
   }
   if(offHum.length&&G.st>0&&G.st<3.2&&Math.ceil(G.st)!==G.gpTick){G.gpTick=Math.ceil(G.st);SFX.menu();}
-  if(G.gpPre>0.25&&offHum.some(i=>PL[i].b.a.p)){snapBall();return;}
+  if((SET.simple||G.gpPre>0.25)&&offHum.some(i=>PL[i].b.a.p)){snapBall();return;}
   if(G.st<=0){if(offHum.length)pop(G.los,0,'PLAY CLOCK — AUTO SNAP!','#ffe047',1.0);snapBall();}
 }
 function gpAfterCall(){
@@ -7756,9 +7770,15 @@ function defSwitch(pl,p,B,upOnly){
 }
 function simpleInput(pl,p,pi,isQB,isCar,B){
   if(isQB){
-    if(!p.tgtLock||!p.tgt||p.tgt.down>0)p.tgt=bestTarget(p);
+    // Keep the highlighted target long enough to read, and use what was shown
+    // before this frame if A is pressed. Never swallow the first new A after the snap.
+    const valid=p.tgt&&p.tgt.active!==false&&p.tgt.down<=0&&p.tgt.side===p.side&&p.tgt.icon;
+    if(!valid){p.tgt=bestTarget(p);p.tgtLock=false;p.tgtRefresh=G.time+0.40;}
     if(pl.b.x.p)cycleTarget(p);
-    if(pl.b.a.p&&G.playTimer>0.12&&p.tgt){const dd=hyp(p.tgt.x-p.x,p.tgt.z-p.z);throwPass(p,p.tgt.icon,dd<22?0.3:0.05);}
+    if(pl.b.a.p&&p.tgt){const dd=hyp(p.tgt.x-p.x,p.tgt.z-p.z);throwPass(p,p.tgt.icon,dd<22?0.3:0.05);}
+    else if(!pl.b.x.p&&!pl.b.b.p&&!p.tgtLock&&G.time>=(p.tgtRefresh||0)){
+      p.tgt=bestTarget(p);p.tgtRefresh=G.time+0.40;
+    }
     else if(pl.b.b.p){p.scram=true;pop(p.x,p.z,'TUCK & RUN!','#9fe3ff',1.0);SFX.juke();rumbleP(pi,0.2,0.3,70);}
   }else if(isCar){
     if(pl.b.a.p){
@@ -7775,8 +7795,9 @@ function simpleInput(pl,p,pi,isQB,isCar,B){
     // Shared Xbox layout: A = tackle (main) · B = jump to swat (or strip next to a runner) · X = switch defender
     if(p.gpEng&&(pl.b.a.p||pl.b.b.p)){p.gpEng.t+=0.45;rumbleP(pi,0.2,0.2,50);} // fight off the block
     else{
-      if(pl.b.a.p&&p.dive<=0){p.dive=0.38;p.vx+=p.fx*10;p.vz+=p.fz*10;SFX.juke();}
-      if(pl.b.b.p)defSwatStrip(p,B);
+      const swat=B.inAir&&!B.loose&&!G.koLive;
+      if(pl.b.a.p&&!swat&&p.dive<=0){p.dive=0.38;p.vx+=p.fx*10;p.vz+=p.fz*10;SFX.juke();}
+      if(pl.b.b.p||(pl.b.a.p&&swat))defSwatStrip(p,B);
     }
     let switched=false;
     if(pl.b.x.p)switched=defSwitch(pl,p,B,true);
@@ -8253,23 +8274,24 @@ let GLOW=null;
 function hintsFor(pi){
   const pl=PL[pi];if(!G||!pl||!pl.on)return null;const B=G.ball,p=pl.ctrl,simple=!!SET.simple,off=pl.side===G.poss;
   const rest=[['menu','Pause']];
-  if(G.state==='presnap')return off?[['a','Snap'],['y',G.offPlay.isRun?'Audible: pass':'Audible: run']]:[['x','Switch player'],['y',G.defPlay.rush>=3?'Drop into coverage':'Blitz!']];
+  if(G.state==='presnap')return simple?(off?[['a','Snap the ball']]:[['ls','Get in position'],['x','Switch player']]):(off?[['a','Snap'],['y',G.offPlay.isRun?'Audible: pass':'Audible: run']]:[['x','Switch player'],['y',G.defPlay.rush>=3?'Drop into coverage':'Blitz!']]);
   if(G.state==='kick'){const k=G.kick;return k&&!k.ai&&!k.locked&&off?[['a','Kick in the green']]:rest;}
   if(G.state==='half')return [['a','Skip halftime']];
   if(G.state!=='live'||!p)return rest;
   const sigOn=G.sig[p.side]>=1;
-  if(canPass(p)&&B.owner===p)return simple?[['a','Throw'],['x','Next receiver'],['b','Tuck & run']]
+  if(canPass(p)&&B.owner===p)return simple?[['a',p.tgt?'Throw to #'+p.tgt.num:'Throw'],['x','Change target'],['b','Run with QB']]
     :[['xyab','Throw to that receiver'],['lb','Tuck & run'],['rb','Pump fake']];
-  if(B.owner===p){const st=gpStiffTarget(p)?'Stiff-arm':'Dive';return simple?[['a',sigOn?'⭐ Super move':'Juke / spin'],['b',st],['ls','Push far = sprint']]
+  if(B.owner===p){const st=gpStiffTarget(p)?'Stiff-arm':'Dive';return simple?[['ls','Run with the ball'],['a',sigOn?'Super move':'Juke'],['b',st]]
     :[['a',sigOn?'⭐ Super (RT + A)':'Juke'],['b',st],['rb','Spin'],['rt','Turbo']];}
   if(!off){
     if(p.gpEng)return [['a','Fight off the block'],['x','Switch player']];
     const car=B.owner,near=!B.inAir&&car&&car.side!==p.side&&hyp(car.x-p.x,car.z-p.z)<2.4;
     const L=[['a','Tackle'],['b',near?'Strip ball':'Jump / swat'],['x','Switch player']];
-    if(!simple)L.push(['rt','Turbo']);return L;
+    if(simple)return [['a',B.inAir&&!B.loose&&!G.koLive?'Swat the pass':'Tackle'],['ls','Move'],['x','Switch player']];
+    L.push(['rt','Turbo']);return L;
   }
   if(B.inAir&&!B.loose&&B.target===p)return [['a','Jump for it'],['ls','Get to the ball']];
-  return simple?[['ls','Get open · push far = sprint']]:[['ls','Get open'],['rt','Turbo']];
+  return simple?[['ls',G.koLive?'Get to the ball':'Get open']]:[['ls','Get open'],['rt','Turbo']];
 }
 const GUIDE_KB=[{a:'SPACE',b:'E',x:'Q',y:'R',ls:'WASD',rt:'SHIFT',lb:'C',rb:'F',menu:'ESC',xyab:'Q · R · E · SPACE'},
                 {a:'ENTER',b:'.',x:',',y:'/',ls:'ARROWS',rt:'R-SHIFT',lb:"'",rb:';',menu:'BKSP',xyab:', · / · . · ENTER'}];
@@ -8297,20 +8319,20 @@ function guideList(){
 function updateGuide(){
   const el=$('btnGuide');if(!el)return;
   const L=guideList(),duo=G&&G.humans.filter(i=>PL[i]&&PL[i].on).length>1;
-  const key=L.map(g=>g.pi+g.mode+g.list.map(x=>x.join(':')).join('|')).join('#')+(duo?'D':'');
+  const key=(SET.simple?'guided:':'classic:')+L.map(g=>g.pi+g.mode+g.list.map(x=>x.join(':')).join('|')).join('#')+(duo?'D':'');
   if(key!==updateGuide.k){
     updateGuide.k=key;
-    el.innerHTML=L.map(g=>`<div class="gstrip p${g.pi+1}" data-p="${g.pi+1}">${duo?`<span class="gp">P${g.pi+1}</span>`:''}${g.list.map(([k,t])=>`<span class="gi" data-k="${k}">${guideBadge(k,g.mode,g.pi)}<span class="gt">${t}</span></span>`).join('')}</div>`).join('');
-    el.classList.toggle('duo',!!duo);
+    el.innerHTML=L.map(g=>`<div class="gstrip p${g.pi+1}" data-p="${g.pi+1}">${duo?`<span class="gp">P${g.pi+1}</span>`:''}${g.list.map(([k,t],i)=>`<span class="gi${i===0?' next':''}" data-k="${k}">${guideBadge(k,g.mode,g.pi)}<span class="gt">${t}</span></span>`).join('')}</div>`).join('');
+    el.classList.toggle('duo',!!duo);el.classList.toggle('guided',!!SET.simple);
   }
   const on=L.length>0;
   if(el.classList.contains('on')!==on)el.classList.toggle('on',on);
   document.body.classList.toggle('guideOn',on);document.body.classList.toggle('guideDuo',on&&!!duo);
   document.body.classList.toggle('guideMini',on&&hudMini()); // v3.0.1: compact after the snap on phones
 }
-// v3.0.1: phones only (iPad/desktop untouched), mid-play only; full size again before the snap
+// Guided prompts stay large during play. Only the older Classic layout compacts on phones.
 function isPhone(){return Math.min(innerWidth,innerHeight)<=500;}
-function hudMini(){return !!(G&&isPhone()&&(G.state==='live'||G.state==='whistle')&&!G.rp.playing);}
+function hudMini(){return !!(!SET.simple&&G&&isPhone()&&(G.state==='live'||G.state==='whistle')&&!G.rp.playing);}
 function render2DHUD(){
   cx.clearRect(0,0,VW,VH);
   if(!G)return;
@@ -8354,18 +8376,18 @@ function render2DHUD(){
     cx.lineWidth=3;cx.strokeStyle=col;cx.beginPath();cx.ellipse(f.x,f.y,r,r*0.42,0,a1-(a1-a0)*clamp(p.tb,0,1),a1);cx.stroke();cx.restore();
   }
   // Simple controls: one big green A over the receiver you'll throw to
-  if(SET.simple&&canPass(G.ball.owner)&&!G.rp.playing){
+  if(SET.simple&&canPass(G.ball.owner)&&G.ball.owner.human>=0&&!G.rp.playing){
     const qb=G.ball.owner,tg=qb.tgt;
     for(const p of G.onField){if(p.side!==G.poss||!p.icon)continue;const pt=E3.project(p.x,3.6,p.z);if(!pt)continue;
       if(p===tg){const pul=1+Math.sin(G.time*10)*0.12;cx.save();cx.beginPath();cx.arc(pt.x,pt.y,24*pul,0,7);cx.lineWidth=5;cx.strokeStyle='#3dff7a';cx.shadowColor='#3dff7a';cx.shadowBlur=14;cx.stroke();cx.shadowBlur=0;
         cx.beginPath();cx.arc(pt.x,pt.y,17,0,7);cx.fillStyle='#4cbb17';cx.fill();cx.lineWidth=2.5;cx.strokeStyle='#fff';cx.stroke();
         cx.fillStyle='#111';cx.font='900 18px sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText('A',pt.x,pt.y+1);
-        cx.font='900 11px sans-serif';cx.lineWidth=3;cx.strokeStyle='rgba(0,0,0,.8)';cx.strokeText('THROW HERE',pt.x,pt.y-32);cx.fillStyle='#3dff7a';cx.fillText('THROW HERE',pt.x,pt.y-32);cx.restore();}
+        cx.font='900 11px sans-serif';cx.lineWidth=3;cx.strokeStyle='rgba(0,0,0,.8)';cx.strokeText('A · THROW HERE',pt.x,pt.y-32);cx.fillStyle='#3dff7a';cx.fillText('A · THROW HERE',pt.x,pt.y-32);cx.restore();}
       else{cx.save();cx.beginPath();cx.arc(pt.x,pt.y,7,0,7);cx.fillStyle='rgba(255,255,255,.75)';cx.fill();cx.lineWidth=2;cx.strokeStyle='rgba(0,0,0,.6)';cx.stroke();cx.restore();}
     }
   }
   // Receiver Icon Passing Badges (X / Y / B) over receivers when QB has ball
-  if(!SET.simple&&canPass(G.ball.owner)){
+  if(!SET.simple&&canPass(G.ball.owner)&&G.ball.owner.human>=0&&!G.rp.playing){
     const colMap={X:'#3b82f6',Y:'#f2c230',B:'#e2433b',A:'#4cbb17'};
     for(const p of G.onField){
       if(p.side===G.poss&&p.icon){
@@ -8476,8 +8498,8 @@ function showMainMenu(){
   showScr(`
     <div class="panel">
       <h1 class="logo">GRIDIRON<span>HAVOC</span></h1>
-      <div class="ver">VERSION 3.0.1 · 7v7 3D ARCADE FOOTBALL · SIMPLE CONTROLS</div>
-      <div class="tag" style="color:#ffd66b">NEW in 3.0: real 3D players, night stadium, special teams, announcer and TD celebrations</div>
+      <div class="ver">VERSION 3.0.2 · 7v7 3D ARCADE FOOTBALL</div>
+      <div class="tag" style="color:#ffd66b">${SET.simple?'Guided Xbox: left stick to move · A does the next action':'Classic Xbox: receiver buttons · full playbook'}</div>
       <div class="tag">10 Carolina Joke Teams · Xbox 1–2P Co-Op &amp; Versus · Smart AI Teammates</div>
       <div class="mlist">
         <div class="row">
@@ -8740,7 +8762,7 @@ function showSettings(){
       <h2>⚙️ SETTINGS</h2>
       <div class="mlist">
         <button class="mi" onclick="SET.diff=(SET.diff+1)%4;saveSet();SFX.menu();showSettings()"><span>Difficulty</span><span class="v">${DIFFS[SET.diff]}</span></button>
-        <button class="mi" onclick="SET.simple=SET.simple?0:1;saveSet();applySimpleClass();SFX.menu();showSettings()"><span>Controls</span><span class="v">${SET.simple?'SIMPLE · COACH CALLS PLAYS':'CLASSIC · FULL PLAYBOOK'}</span></button>
+        <button class="mi" onclick="SET.simple=SET.simple?0:1;saveSet();applySimpleClass();SFX.menu();showSettings()"><span>Controls</span><span class="v">${SET.simple?'GUIDED · A DOES THE NEXT ACTION':'CLASSIC · FULL PLAYBOOK'}</span></button>
         <button class="mi" onclick="SET.guide=SET.guide===0?1:0;saveSet();SFX.menu();showSettings()"><span>Button Guide (on screen)</span><span class="v">${SET.guide===0?'OFF':'ON'}</span></button>
         <button class="mi" onclick="SET.tutSeen=0;saveSet();SFX.menu();toast('The how-to-play card will show at your next game')"><span>Show How to Play Again</span><span class="v">NEXT GAME</span></button>
         <button class="mi" onclick="SET.cam=SET.cam==='broadcast'?'classic':'broadcast';saveSet();SFX.menu();showSettings()"><span>Camera Angle</span><span class="v">${SET.cam.toUpperCase()}</span></button>
@@ -9392,9 +9414,9 @@ const ACH=[
     if(G.state==='onside')return [['a','Dive on the ball!']];
     let L=_hintsFor(pi);if(!L)return L;L=L.slice();
     const B=G.ball;
-    if(G.state==='live'&&S.ret&&S.ret.kind==='punt'&&G.koLive&&B.inAir&&!B.loose&&!S.fair&&side===G.poss&&pl.ctrl&&pl.ctrl===B.target)L.unshift(['x','Fair catch']);
-    if(G.state==='presnap'&&side===G.poss){if(stCanSpike(side))L.push(['rb','Spike (stop clock)']);if(stCanKneel(side))L.push(['dpd','Kneel']);}
-    if((G.state==='presnap'||G.state==='whistle')&&stCanTO(side))L.push(['lb','Timeout ('+S.to[side]+' left)']);
+    if(G.state==='live'&&S.ret&&S.ret.kind==='punt'&&G.koLive&&B.inAir&&!B.loose&&!S.fair&&side===G.poss&&pl.ctrl&&pl.ctrl===B.target){if(SET.simple)L.push(['x','Fair catch']);else L.unshift(['x','Fair catch']);}
+    if(G.state==='presnap'&&side===G.poss){if(!SET.simple&&stCanSpike(side))L.push(['rb','Spike (stop clock)']);if(!SET.simple&&stCanKneel(side))L.push(['dpd','Kneel']);}
+    if(!SET.simple&&(G.state==='presnap'||G.state==='whistle')&&stCanTO(side))L.push(['lb','Timeout ('+S.to[side]+' left)']);
     return L;
   };
   const _guideBadge=guideBadge;guideBadge=function(k,mode,pi){
@@ -9410,7 +9432,7 @@ function showControls(){
       <div class="hint" style="margin:0 0 8px">One simple Xbox layout: <b style="color:#3fb950">A</b> = main action · <b style="color:#e2433b">B</b> = second action · <b style="color:#3b82f6">X</b> = switch player / receiver. The button guide at the bottom of the screen always shows what each button does right now.</div>
       ${SET.simple?`<div class="ctrl">
         <b>Left Stick</b><span>Run. Push it all the way to sprint. (Keyboard: WASD or arrows)</span>
-        <b>A (Space)</b><span>The main button: OK the coach's play · snap · throw to the receiver with the green A · juke / spin with the ball · tackle on defense · kick in the green</span>
+        <b>A (Space)</b><span>The main button: OK the coach's play · snap · throw to the receiver with the green A · juke / spin with the ball · tackle or swat on defense · kick in the green</span>
         <b>B (E)</b><span>QB tucks and runs · ball carrier dives forward · defense jumps to swat a pass (next to a runner: strip the ball)</span>
         <b>X (Q)</b><span>QB picks the next receiver · defense switches to the defender nearest the ball (press again for the next one) · coach's call: another play</span>
         <b>Y (R)</b><span>Only at play call: see every play instead of the coach's call</span>
@@ -9435,7 +9457,12 @@ function showControls(){
 function showTut(fromPause){
   UI.tut=true;UI.tutPause=!!fromPause;
   const row=(icon,txt)=>`<div class="tr">${icon}<div>${txt}</div></div>`;
-  $('tutBody').innerHTML=`<h2>🏈 HOW TO PLAY · IT'S EASY</h2><div class="tsub">${SET.simple?'One simple Xbox layout: A = main action, B = second action, X = switch. The button guide at the bottom always shows what each button does right now.':'Classic controls are on (icon passing). Defense works the same as Simple. Turn on Simple controls in Settings for the easy version.'}</div>
+  $('tutBody').innerHTML=SET.simple?`<h2>🏈 TWO THINGS TO KNOW</h2>
+  ${row('<i class="stk"></i>','<b>Left stick to move.</b> Push it all the way to sprint.')}
+  ${row('<i class="bi a">A</i>','<b>A does the next thing.</b> Accept the coach’s play, snap, then throw to the highlighted receiver. On defense, A tackles or swats.')}
+  <div class="tsub">Follow the large prompt by your player number. Keyboard: arrows or WASD to move; Space (P1) or Enter (P2) for A.</div>
+  <button class="tgo" onclick="closeTut()"><i class="bi a">A</i> Let’s play</button>`:
+  `<h2>🏈 HOW TO PLAY · IT'S EASY</h2><div class="tsub">${SET.simple?'One simple Xbox layout: A = main action, B = second action, X = switch. The button guide at the bottom always shows what each button does right now.':'Classic controls are on (icon passing). Defense works the same as Simple. Turn on Simple controls in Settings for the easy version.'}</div>
   ${row('<i class="stk"></i>','<b>Left stick</b> runs. Push it <b>all the way</b> to sprint.')}
   ${row('<i class="bi a">A</i>','<b>The main button.</b> OK the coach\'s play · snap · throw to the receiver with the green <b>A</b> · juke and spin past tacklers · tackle on defense.')}
   ${row('<i class="bi b">B</i>','<b>Second button.</b> QB: tuck and run · With the ball: dive forward · Defense: jump to swat a pass (next to a runner: strip the ball).')}
@@ -9464,7 +9491,7 @@ function togglePause(){
           ${G.rp.lastClip?`<button class="mi" onclick="togglePause();startReplay()">📺 Watch Last Instant Replay</button>`:''}
           <button class="mi" onclick="SET.cam=SET.cam==='broadcast'?'classic':'broadcast';saveSet();toast('Camera: '+SET.cam.toUpperCase())">📷 Toggle Camera (${SET.cam.toUpperCase()})</button>
           <button class="mi primary" onclick="hideScr();showTut(true)">📖 How to Play</button>
-          <button class="mi" onclick="SET.simple=SET.simple?0:1;saveSet();applySimpleClass();toast('Controls: '+(SET.simple?'SIMPLE':'CLASSIC'));togglePause();togglePause()">🕹️ Controls: ${SET.simple?'SIMPLE':'CLASSIC'}</button>
+          <button class="mi" onclick="SET.simple=SET.simple?0:1;saveSet();applySimpleClass();toast('Controls: '+(SET.simple?'SIMPLE':'CLASSIC'));togglePause();togglePause()">🕹️ Controls: ${SET.simple?'GUIDED':'CLASSIC'}</button>
           <button class="mi" onclick="SET.guide=SET.guide===0?1:0;saveSet();toast('Button guide: '+(SET.guide?'ON':'OFF'));togglePause();togglePause()">🅰 Button Guide: ${SET.guide===0?'OFF':'ON'}</button>
           <button class="mi" onclick="showPauseControls()">🎮 Controller Card</button>
           <button class="mi" onclick="showMainMenu()">🏠 Quit to Main Menu</button>
@@ -9505,7 +9532,7 @@ function paintXbox(){
     const t=TEAMS[coop?L.teams[0]:id],join=L.seats[i]!=null,col=L.jerseys[coop?0:i]||t.c1;
     return `<section class="xbox-seat" style="--seat:${PL[i].col}"><strong>P${i+1} · ${coop?pname(i)+' · HOME':i===0?'HOME':'AWAY'}</strong><output>${!join?'Press A to join':L.ready[i]?'✓ READY':coop?(i===0?'← / → Team · LB / RB Jersey':'Press A to ready'):'← / → Team · LB / RB Jersey'}</output><div>${t.em} ${escX(teamFull(t))}</div><div class="hint"><span class="sw" style="background:${col}"></span> Jersey</div>${join&&!L.ready[i]&&(!coop||i===0)?`<button aria-label="Previous team for P${i+1}" onclick="xboxPick(${i},'left')">◀</button><button aria-label="Next team for P${i+1}" onclick="xboxPick(${i},'right')">▶</button><button onclick="xboxPick(${i},'rb')">Jersey</button><button onclick="xboxPick(${i},'a')">Ready</button>`:join&&!L.ready[i]?`<button onclick="xboxPick(${i},'a')">Ready</button>`:''}</section>`;
   }).join('');
-  showScr(`<div class="panel wide"><h2>${coop?'Two Xbox Players · Co-Op vs. CPU':'Two Xbox Players · Head-to-Head'}</h2><div class="hint">Player 1: press A first. Then Player 2 presses A. ${coop?'You share the home team. P1 selects it; P2 presses A to ready. CPU: '+escX(teamFull(TEAMS[L.teams[1]]))+'.':'Each player chooses a team on their own controller.'}</div><div class="xbox-pair">${cards}</div><div class="ctrl">${SET.simple?`<b>Left stick</b><span>Move the player with the gold (P1) or cyan (P2) marker. Push all the way to sprint.</span><b>Play call</b><span>A = take the coach's call · X = another play · Y = all plays${coop?' (either player can call it)':''}</span><b>Offense</b><span>A = snap / throw to the green A · X = next receiver · B = tuck and run</span><b>With the ball</b><span>A = juke / spin · B = dive</span><b>Defense</b><span>A = tackle · B = jump to swat (strip next to a runner) · X = switch player</span><b>Menu</b><span>Pause. The button guide on screen always shows each player's buttons.</span>`:`<b>Left stick</b><span>Move the player with the gold (P1) or cyan (P2) marker</span><b>X / Y / A / B</b><span>${coop?'Either player can call a play for the shared team.':'Pick a play. Only your ready status is shown after selection.'}</span><b>X / Y / B / A</b><span>Pass to that receiver (A = running back). Tap to lob, hold for a bullet.</span><b>A / B</b><span>Juke / dive with the ball.</span><b>Defense</b><span>A = tackle · B = jump and swat, or strip a runner · X = switch player · RB = pass-rush move</span><b>Stick ◀ ▶ / LB</b><span>More plays / flip the play while calling.</span><b>QB: LB / RB</b><span>Tuck and run / tap pump fake, hold throw away.</span><b>Triggers</b><span>Turbo. Press Menu to pause.</span>`}</div><div class="row">${both?'<button class="mi primary" onclick="launchXbox()">Kickoff · Press A</button>':''}<button class="mi small" onclick="showMainMenu()">← Back</button></div><div class="hint" id="xboxSeen">${L.sig||'Wake each controller with A.'} · B un-readies your team.</div></div>`);
+  showScr(`<div class="panel wide"><h2>${coop?'Two Xbox Players · Co-Op vs. CPU':'Two Xbox Players · Head-to-Head'}</h2><div class="hint">Player 1: press A first. Then Player 2 presses A. ${coop?'You share the home team. P1 selects it; P2 presses A to ready. CPU: '+escX(teamFull(TEAMS[L.teams[1]]))+'.':'Each player chooses a team on their own controller.'}</div><div class="xbox-pair">${cards}</div><div class="ctrl">${SET.simple?`<b>Left stick</b><span>Move your player. Gold is P1, cyan is P2.</span><b>A</b><span>Use the coach’s play, snap, throw to the highlighted receiver, or tackle on defense. Follow the large prompt for your player.</span>`:`<b>Left stick</b><span>Move the player with the gold (P1) or cyan (P2) marker</span><b>X / Y / A / B</b><span>${coop?'Either player can call a play for the shared team.':'Pick a play. Only your ready status is shown after selection.'}</span><b>X / Y / B / A</b><span>Pass to that receiver (A = running back). Tap to lob, hold for a bullet.</span><b>A / B</b><span>Juke / dive with the ball.</span><b>Defense</b><span>A = tackle · B = jump and swat, or strip a runner · X = switch player · RB = pass-rush move</span><b>Stick ◀ ▶ / LB</b><span>More plays / flip the play while calling.</span><b>QB: LB / RB</b><span>Tuck and run / tap pump fake, hold throw away.</span><b>Triggers</b><span>Turbo. Press Menu to pause.</span>`}</div><div class="row">${both?'<button class="mi primary" onclick="launchXbox()">Kickoff · Press A</button>':''}<button class="mi small" onclick="showMainMenu()">← Back</button></div><div class="hint" id="xboxSeen">${L.sig||'Wake each controller with A.'} · B un-readies your team.</div></div>`);
 }
 function xboxPick(i,key){
   const L=UI.xboxLobby;if(!L||L.seats[i]==null)return;
