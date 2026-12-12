@@ -165,6 +165,17 @@ table.box{margin:8px auto 2px;border-collapse:collapse;font-size:13px;min-width:
 #goalBadge{display:none;position:fixed;z-index:10;top:max(64px,calc(env(safe-area-inset-top) + 54px));left:50%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:92vw;padding:7px 22px 10px;background:linear-gradient(100deg,#0b1934f7,#193865f5,#0b1934f7);color:#fff;text-align:center;border:1px solid #ffd36d;border-radius:13px;box-shadow:0 5px 20px #030914a0;pointer-events:none}
 #goalBadge.on{display:block}#goalBadge small{display:block;color:#ffde87;font:800 10px system-ui;letter-spacing:.19em}#goalBadge strong{display:block;font:italic 950 clamp(28px,5.8vw,59px)/1 system-ui;color:#ffde72;text-shadow:0 0 15px #f5b13f66}#goalBadge span{display:block;margin-top:4px;font:700 clamp(11px,2vw,15px) system-ui}
 @media(max-height:480px){#goalBadge{top:43px;padding:4px 13px}#goalBadge strong{font-size:28px}}
+.jcards.pair .jcard{padding:8px 6px}
+.jquick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:8px auto;max-width:278px}
+.jquick button{min-width:0;min-height:37px;cursor:pointer;border:2px solid #96adc7;border-radius:8px;color:#fff;font-weight:900;background:var(--kit)}
+.jquick button[aria-pressed="true"]{outline:3px solid #fff;outline-offset:1px}
+.jquick button:disabled{opacity:.32;cursor:default}
+.jquick button[aria-pressed="true"]:disabled{opacity:.8}
+.jquick b{display:inline-block;padding:2px 4px;border-radius:4px;background:rgba(4,11,23,.76);color:#fff;font-size:11px}
+.jcards.pair .jbig svg{height:77px;width:85px;max-width:100%}
+.jlock{min-height:34px;width:min(100%,200px);background:#113a35;color:#c5ffe1;border:1px solid #64d8ac;border-radius:8px;font-weight:900;cursor:pointer;margin-top:2px}
+.jcards.pair .jtag{display:none}
+@media(max-width:480px){.jquick{gap:4px}.jquick button{min-height:34px}.jquick b{font-size:9px;padding:1px 2px}.jcards.pair{gap:6px}}
 </style>
 </head>
 <body>
@@ -11975,7 +11986,7 @@ function title(focus){
   let key=typeof focus==='string'?focus:SET.lastTitle,fi=typeof focus==='number'?focus:it.findIndex(x=>x.k===key);
   if(fi<0&&key==='next')fi=it.findIndex(x=>x.k==='season');
   if(fi<0)fi=it.findIndex(x=>x.k==='xbox');
-  screen({logo:true,html:`<div class="ver">v4.6.6 · EPIC 3D</div>`,items:it,focus:fi,hint:padHint()});
+  screen({logo:true,html:`<div class="ver">v4.6.7 · EPIC 3D</div>`,items:it,focus:fi,hint:padHint()});
 }
 function moreMenu(focus){
   const F=loadFranchise();
@@ -12262,36 +12273,50 @@ function openJersey(m){
   if(J.cards.length===2&&!jerseyOk(J,1,J.cards[1].j))jerseyStep(J,1,1);
   UI.jersey=J;
   const one=J.cards.length===1,coop=m.pl==='coop';
-  screen({title:'👕 Pick your jersey',wide:!one,
-    html:`<div class="tag">${one?(coop?'One jersey for the whole team.':'Click through the colors. That’s it.'):'Each player clicks through the colors. That’s it.'}</div><div id="jcards" class="jcards${one?' one':''}"></div>`,
+  screen({title:one?'👕 Pick your jersey':'Pick your colors',wide:!one,
+    html:`<div class="tag">${one?(coop?'One jersey for the whole team.':'Click through the colors. That’s it.'):'Pick a color on your own card. Press A or Ready to lock it in.'}</div><div id="jcards" class="jcards${one?' one':' pair'}"></div>`,
     items:[{l:'🏒 Drop the puck!',cls:'primary',act:jerseyGo},{l:'← Back',cls:'small',act:jerseyBack}],
     hint:jerseyHint(J),back:jerseyBack});
   paintJersey();
 }
 function jerseyHint(J){const pad=padLive().length>0;
   if(J.cards.length===1)return pad?'🎮 Left or right (or LB / RB) to change · A to play':'◀ ▶ or tap the jersey to change · Enter to play';
-  return pad?'🎮 Each controller: left or right to change, A when you like it. Game starts when both are ready.':'Player 1: A / D · Player 2: ← / → · Enter to play';}
+  return pad?'On your own controller: D-pad ← / → to pick · A ready · B unlock. Both ready starts the game.':'Click any color and then Ready on each card. Keyboard: P1 A/D · P2 ←/→ · Enter to play.';}
 function jerseyWhoLabel(J,c){
   if(c.who.length===2)return `${esc(pnameNice(0))} &amp; ${esc(pnameNice(1))}`;
   return `Player ${c.who[0]+1} · ${esc(pnameNice(c.who[0]))}`;}
 function paintJersey(){
   const J=UI.jersey,el=$('jcards');if(!J||!el)return;
+  const pair=J.cards.length===2;
+  const kitLabel=['Team','Red','Royal','Black','Pink','Green','Gold','Orange','Purple','White','Teal','Sky','Maroon','Lime'];
   let h='';
   J.cards.forEach((c,ci)=>{const t=jerseyLook(J,ci),JJ=JERSEYS[c.j],lk=J.locked[ci];
     const dots=JERSEYS.map((x,k)=>{const col=k===0?jerseyTeam(J.m,c.side).c1:x.c1;const ok=k===c.j||jerseyOk(J,ci,k);
       return `<i class="jdot${k===c.j?' on':''}${ok?'':' off'}" style="background:${col}" data-c="${ci}" data-k="${k}"></i>`;}).join('');
+    const choices=pair?'<div class="jquick" role="group" aria-label="Color choices for Player '+(c.who[0]+1)+'">'+JERSEYS.map((x,k)=>{
+      const col=k===0?jerseyTeam(J.m,c.side).c1:x.c1, clash=k!==c.j&&!jerseyOk(J,ci,k);
+      return `<button type="button" class="jchoice" data-c="${ci}" data-k="${k}" style="--kit:${col}" aria-label="${kitLabel[k]}${clash?' (too similar to the other jersey)':''}" title="${clash?'Too similar to the other jersey':esc(x.n)}" aria-pressed="${k===c.j}" ${lk||clash?'disabled':''}><b>${kitLabel[k]}</b></button>`;
+    }).join('')+'</div>':`<div class="jdots">${dots}</div>`;
     h+=`<div class="jcard${lk?' lk':''}"><div class="jwho">${jerseyWhoLabel(J,c)}</div>`+
       `<div class="jrow"><button class="jarr" data-c="${ci}" data-d="-1" aria-label="Previous color">◀</button>`+
       `<button class="jbig" data-c="${ci}" data-d="1" aria-label="Next color">${jerseySvg(t,c.who[0]+1,true)}</button>`+
       `<button class="jarr" data-c="${ci}" data-d="1" aria-label="Next color">▶</button></div>`+
       `<div class="jname">${esc(JJ.id==='team'?JJ.n+' · '+jerseyTeam(J.m,c.side).name:JJ.n)}</div><div class="jtag">${esc(JJ.tag)}</div>`+
-      `<div class="jdots">${dots}</div><small class="jst">${lk?'✓ Ready':J.cards.length===2?'A when you like it':''}</small></div>`;});
+      choices+(pair?`<button type="button" class="jlock" data-c="${ci}" aria-label="${lk?'Unlock':'Ready'} Player ${c.who[0]+1}">${lk?'✓ Ready · Unlock':'✓ Ready'}</button>`:'')+`</div>`;});
   if(J.cards.length===1){const c=J.cards[0],ot=kitTeams([jerseyTeam(J.m,0),jerseyTeam(J.m,1)],[{side:c.side,id:JERSEYS[c.j].id}])[1-c.side];
     h+=`<div class="jvs">vs ${jerseySvg(ot,'',false)} <span>${esc(ot.em+' '+ot.name)}</span></div>`;}
   el.innerHTML=h;
   el.querySelectorAll('.jarr,.jbig').forEach(b=>b.addEventListener('click',()=>{auInit();jerseyChange(+b.dataset.c,+b.dataset.d);}));
-  el.querySelectorAll('.jdot').forEach(b=>b.addEventListener('click',()=>{auInit();const ci=+b.dataset.c,k=+b.dataset.k,J=UI.jersey;
+  el.querySelectorAll('.jdot,.jchoice').forEach(b=>b.addEventListener('click',()=>{auInit();const ci=+b.dataset.c,k=+b.dataset.k,J=UI.jersey;
     if(!J||J.locked[ci]||!(k===J.cards[ci].j||jerseyOk(J,ci,k)))return;J.cards[ci].j=k;SFX.menu();paintJersey();}));
+  el.querySelectorAll('.jlock').forEach(b=>b.addEventListener('click',()=>{auInit();jerseyLock(+b.dataset.c,undefined,true);}));
+}
+function jerseyLock(ci,pad,toggle){
+  const J=UI.jersey;if(!J||!J.cards[ci])return;
+  if(toggle&&J.locked[ci]){J.locked[ci]=false;SFX.back();paintJersey();return;}
+  if(!J.locked[ci]){J.locked[ci]=true;SFX.menu();if(pad!=null)padPulse(pad,0.4,0.6,90);}
+  if(J.locked.every(Boolean)){jerseyGo();return;}
+  paintJersey();
 }
 function jerseyChange(ci,dir,pad){
   const J=UI.jersey;if(!J||!J.cards[ci]||J.locked[ci])return;
@@ -12319,9 +12344,7 @@ function jerseyInput(k,i){
   if(k==='ok'||k==='start'){
     const it=curItem();if(!J.m.xboxPads&&it&&it.act===jerseyBack){SFX.back();jerseyBack();return;}
     if(J.cards.length===1){jerseyGo();return;}
-    if(!J.locked[ci]){J.locked[ci]=true;SFX.menu();padPulse(i,0.4,0.6,90);}
-    if(J.locked.every(Boolean)){jerseyGo();return;}
-    paintJersey();return;}
+    jerseyLock(ci,i,false);return;}
   if(k==='back'){if(J.locked[ci]){J.locked[ci]=false;SFX.back();paintJersey();}else if(!J.m.xboxPads){SFX.back();jerseyBack();}}
 }
 function jerseyKey(e){
