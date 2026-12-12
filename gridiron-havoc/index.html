@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gridiron Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Gridiron Havoc 3.0</title>
+<title>Gridiron Havoc 3.0.1</title>
 <meta name="description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
 <meta property="og:title" content="Gridiron Havoc">
 <meta property="og:description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
@@ -143,6 +143,18 @@ body.simple #tbY,body.simple #tbRB,body.simple #tbLB{display:none!important}
 body.guideOn #ticker{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 46px)}
 @media (max-width:600px),(max-height:440px){.gstrip{font-size:11.5px;gap:3px 9px;padding:4px 10px 4px 5px}.gb{min-width:20px;height:20px;font-size:11px}.gb.ls,.gb.rs{width:20px;height:20px;font-size:9px}}
 @media (max-width:600px){body.guideOn #ticker{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 66px)}body.guideOn.guideDuo #ticker{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 96px)}}
+/* v3.0.1: compact guide + ticker mid-play on phones (body.guideMini set by updateGuide) */
+body.guideMini #btnGuide{bottom:max(4px,env(safe-area-inset-bottom));gap:6px}
+body.guideMini .gstrip{font-size:10px;gap:2px 7px;padding:2px 8px 2px 3px;border-radius:12px;border-width:1px;background:rgba(4,12,22,.7);box-shadow:none}
+body.guideMini .gi{gap:3px}
+body.guideMini .gb{min-width:16px;height:16px;font-size:9px;border-radius:8px}
+body.guideMini .gb.ls,body.guideMini .gb.rs{width:16px;height:16px;font-size:7px;border-width:1.5px}
+body.guideMini .gb.rt,body.guideMini .gb.lb,body.guideMini .gb.rb,body.guideMini .gb.menu,body.guideMini .gb.k{padding:0 4px;font-size:9px;border-radius:5px}
+body.guideMini .gmulti .gb{min-width:14px;height:14px;font-size:8px}
+body.guideMini .gstrip .gp{font-size:9px;padding-left:3px}
+body.guideMini #ticker{bottom:calc(max(4px,env(safe-area-inset-bottom)) + 26px);font-size:11px;padding:3px 10px 3px 26px;border-radius:10px;max-width:min(520px,78vw);line-height:1.25}
+body.guideMini #ticker:before{left:7px;font-size:12px}
+body.guideMini.guideDuo #ticker{bottom:calc(max(4px,env(safe-area-inset-bottom)) + 44px)}
 #tut{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(0,8,16,.72);padding:12px}
 #tut.on{display:flex}
 #tut .tp{max-width:640px;width:100%;max-height:96vh;overflow:auto;background:linear-gradient(165deg,#12324a,#0a1a2c);border:2px solid #ffd66b;border-radius:18px;padding:16px 18px;color:#fff;box-shadow:0 18px 50px rgba(0,0,0,.6)}
@@ -8294,7 +8306,11 @@ function updateGuide(){
   const on=L.length>0;
   if(el.classList.contains('on')!==on)el.classList.toggle('on',on);
   document.body.classList.toggle('guideOn',on);document.body.classList.toggle('guideDuo',on&&!!duo);
+  document.body.classList.toggle('guideMini',on&&hudMini()); // v3.0.1: compact after the snap on phones
 }
+// v3.0.1: phones only (iPad/desktop untouched), mid-play only; full size again before the snap
+function isPhone(){return Math.min(innerWidth,innerHeight)<=500;}
+function hudMini(){return !!(G&&isPhone()&&(G.state==='live'||G.state==='whistle')&&!G.rp.playing);}
 function render2DHUD(){
   cx.clearRect(0,0,VW,VH);
   if(!G)return;
@@ -8378,15 +8394,17 @@ function render2DHUD(){
 
   // Top Broadcast Scoreboard Bug
   const bw=Math.min(540,VW-110),bh=50,bx=(VW-bw)/2,by=10;
-  cx.save();
+  const hudS=hudMini()?0.7:1; // v3.0.1: smaller bug mid-play on phones
+  cx.save();if(hudS<1){cx.translate(VW/2,0);cx.scale(hudS,hudS);cx.translate(-VW/2,-4);}
   cx.fillStyle='rgba(6,16,28,0.88)';cx.strokeStyle='rgba(140,225,195,0.45)';cx.lineWidth=1.5;
   cx.beginPath();cx.roundRect(bx,by,bw,bh,13);cx.fill();cx.stroke();
   const t0=G.teams[0],t1=G.teams[1];
   // Home
   cx.fillStyle=G.jc[0];cx.beginPath();cx.roundRect(bx+6,by+6,bw*0.28,bh-12,8);cx.fill();
-  cx.fillStyle='#fff';cx.font='900 16px sans-serif';cx.textAlign='left';cx.textBaseline='middle';
-  cx.fillText(t0.em+' '+t0.abbr+(G.poss===0?' 🏈':''),bx+14,by+bh/2);
-  cx.textAlign='right';cx.font='900 22px sans-serif';cx.fillText(G.score[0],bx+bw*0.28,by+bh/2);
+  const nar=bw<380,nF=nar?'900 12px sans-serif':'900 16px sans-serif',sF=nar?'900 18px sans-serif':'900 22px sans-serif'; // v3.0.1: narrow (phone upright) scorebug
+  cx.fillStyle='#fff';cx.font=nF;cx.textAlign='left';cx.textBaseline='middle';
+  cx.fillText((nar?'':t0.em+' ')+t0.abbr+(G.poss===0?' 🏈':''),bx+(nar?11:14),by+bh/2);
+  cx.textAlign='right';cx.font=sF;cx.fillText(G.score[0],bx+bw*0.28,by+bh/2);
   // Center Clock & Down
   const mm=Math.floor(G.clock/60),ss=Math.floor(G.clock%60);
   cx.fillStyle='#ffd66b';cx.font='900 15px monospace';cx.textAlign='center';
@@ -8395,10 +8413,10 @@ function render2DHUD(){
   cx.fillText(downStr()+(G.mud?' · MUD BOWL':''),VW/2,by+35);
   // Away
   cx.fillStyle=G.jc[1];cx.beginPath();cx.roundRect(bx+bw-bw*0.28-6,by+6,bw*0.28,bh-12,8);cx.fill();
-  cx.fillStyle='#fff';cx.font='900 22px sans-serif';cx.textAlign='left';
+  cx.fillStyle='#fff';cx.font=sF;cx.textAlign='left';
   cx.fillText(G.score[1],bx+bw-bw*0.28,by+bh/2);
-  cx.textAlign='right';cx.font='900 16px sans-serif';
-  cx.fillText((G.poss===1?'🏈 ':'')+t1.abbr+' '+t1.em,bx+bw-14,by+bh/2);
+  cx.textAlign='right';cx.font=nF;
+  cx.fillText((G.poss===1?'🏈 ':'')+t1.abbr+(nar?'':' '+t1.em),bx+bw-(nar?11:14),by+bh/2);
   stDrawTimeouts(bx,by,bw,bh); // v3 SPECIAL: timeout dots
 
   // Heat (ON FIRE) & Signature Meter bars below scoreboard
@@ -8415,6 +8433,7 @@ function render2DHUD(){
   cx.textAlign='right';cx.fillStyle=G.sig[myS]>=1?'#ffd23f':'#fff';
   cx.fillText(G.sig[myS]>=1?(SET.simple?'⭐ SUPER MOVE READY (A)':'⭐ SIG READY (TURBO+A)'):'SIGNATURE',bx+bw-8,my+17);
 
+  cx.restore();cx.save(); // v3.0.1: end scorebug scaling
   stDrawMeters(); // v3 SPECIAL: kick / punt / kickoff meters + return target
 
   // Cuckoo Clock Popup
@@ -8457,7 +8476,7 @@ function showMainMenu(){
   showScr(`
     <div class="panel">
       <h1 class="logo">GRIDIRON<span>HAVOC</span></h1>
-      <div class="ver">VERSION 3.0 · 7v7 3D ARCADE FOOTBALL · SIMPLE CONTROLS</div>
+      <div class="ver">VERSION 3.0.1 · 7v7 3D ARCADE FOOTBALL · SIMPLE CONTROLS</div>
       <div class="tag" style="color:#ffd66b">NEW in 3.0: real 3D players, night stadium, special teams, announcer and TD celebrations</div>
       <div class="tag">10 Carolina Joke Teams · Xbox 1–2P Co-Op &amp; Versus · Smart AI Teammates</div>
       <div class="mlist">
