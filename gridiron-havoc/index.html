@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gridiron Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Gridiron Havoc 3.0.2</title>
+<title>Gridiron Havoc 3.0.4</title>
 <meta name="description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
 <meta property="og:title" content="Gridiron Havoc">
 <meta property="og:description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
@@ -6470,6 +6470,12 @@ function newGame(o){
   for(let s=0;s<2;s++){
     for(const r of G.teams[s].roster){const pp=mkPlayer(s,G.teams[s],r,id++);pp.c1=hex2rgb(G.jc[s]);G.pl.push(pp);}
   }
+  if(o.rookieOpening){
+    G.openRecv=0;G.rookieFirstSnap=true;G.koLive=false;G.intLive=false;
+    // An untimed, preselected short pass from your own 25. The rest of the match is normal.
+    finishPlayCall();
+    return G;
+  }
   G.openRecv=Math.random()<0.5?0:1;
   if(!pregameStart()){if(G.mode==='drill')enterPlayCall();else kickoffTo(G.openRecv);}
   return G;
@@ -6713,6 +6719,7 @@ function finishPlayCall(){
 }
 
 function snapBall(){
+  G.rookieFirstSnap=false;
   for(const q of G.onField){q.tgt=null;q.tgtLock=false;q.tgtRefresh=0;}
   resetRecording();SFX.hut();G.breakaway=false;G.curPasser=null;
   G.state='live';G.playTimer=0;G.st=0;
@@ -7257,7 +7264,7 @@ function gpDefToggle(pl){
   EV.emit('audible',{side:1-G.poss,play:np});
 }
 function gpPresnap(dt){
-  G.gpPre=(G.gpPre||0)+dt;G.st-=dt;
+  G.gpPre=(G.gpPre||0)+dt;if(!G.rookieFirstSnap)G.st-=dt;
   if(!G.setCalled&&G.gpPre>0.45){G.setCalled=true;SFX.set();pop(G.los-adir(G.poss)*5,0,'SET…','#ffffff',0.8);}
   if(G.gpTell&&G.gpPre>0.7){pop(G.los+adir(G.poss)*4,0,G.gpTell,'#ff9d6b',1.05);G.gpTell=null;}
   const offHum=G.mode!=='attract'?G.humans.filter(i=>PL[i]&&PL[i].on&&PL[i].side===G.poss):[];
@@ -7267,7 +7274,7 @@ function gpPresnap(dt){
   }
   if(offHum.length&&G.st>0&&G.st<3.2&&Math.ceil(G.st)!==G.gpTick){G.gpTick=Math.ceil(G.st);SFX.menu();}
   if((SET.simple||G.gpPre>0.25)&&offHum.some(i=>PL[i].b.a.p)){snapBall();return;}
-  if(G.st<=0){if(offHum.length)pop(G.los,0,'PLAY CLOCK — AUTO SNAP!','#ffe047',1.0);snapBall();}
+  if(!G.rookieFirstSnap&&G.st<=0){if(offHum.length)pop(G.los,0,'PLAY CLOCK — AUTO SNAP!','#ffe047',1.0);snapBall();}
 }
 function gpAfterCall(){
   const hs=humanSides(),hum=G.mode!=='attract'&&hs.includes(G.poss);
@@ -7315,7 +7322,7 @@ function gpTick(){
     el.style.cssText='position:fixed;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 84px);transform:translateX(-50%);z-index:7;pointer-events:none;display:none;align-items:center;gap:8px;padding:4px 12px 4px 6px;border-radius:12px;background:rgba(6,16,28,.88);border:1.5px solid rgba(255,214,107,.6);font:900 13px system-ui,sans-serif;color:#cfe8ff;letter-spacing:.04em;box-shadow:0 4px 14px rgba(0,0,0,.45)';
     document.body.appendChild(el);}
   const hs=G.mode==='attract'?[]:humanSides();
-  const show=UI.inGame&&!UI.paused&&G.state==='presnap'&&hs.includes(G.poss)&&!G.rp.playing;
+  const show=UI.inGame&&!UI.paused&&G.state==='presnap'&&hs.includes(G.poss)&&!G.rp.playing&&!G.rookieFirstSnap;
   if(show){
     const s=Math.max(0,Math.ceil(G.st)),hot=G.st<3.2,txt=s+'|'+hot;
     if(el._t!==txt){el._t=txt;el.innerHTML=`<span style="display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:${hot?'#e2433b':'#ffd23f'};color:${hot?'#fff':'#1a1200'};font-size:17px">${s}</span>PLAY CLOCK`;}
@@ -8531,11 +8538,11 @@ function showMainMenu(){
   showScr(`
     <div class="panel">
       <h1 class="logo">GRIDIRON<span>HAVOC</span></h1>
-      <div class="ver">VERSION 3.0.3 · 7v7 3D ARCADE FOOTBALL</div>
+      <div class="ver">VERSION 3.0.4 · 7v7 3D ARCADE FOOTBALL</div>
       <div class="tag" style="color:#ffd66b">${SET.simple?'Guided Xbox: left stick to move · A does the next action':'Classic Xbox: receiver buttons · full playbook'}</div>
       <div class="tag">10 Carolina Joke Teams · Xbox 1–2P Co-Op &amp; Versus · Smart AI Teammates</div>
       <div class="mlist">
-        <button class="mi primary" onclick="startRookieGame()"><span>🏈 Play the Computer</span><span class="v">ROOKIE · GUIDED</span></button>
+        <button class="mi primary" onclick="startRookieGame()"><span>🏈 Play the Computer</span><span class="v">ROOKIE · A TO SNAP</span></button>
         <div class="row">
           <button class="mi primary" onclick="openXbox('vs')">🎮 Head-to-Head</button>
           <button class="mi primary" onclick="openXbox('coop')">🤝 Co-Op vs. CPU</button>
@@ -8624,7 +8631,7 @@ function startRookieGame(){
   SET.simple=true;SET.guide=1;saveSet();
   UI.inGame=true;UI.paused=false;hideScr();$('pauseBtn').classList.add('on');
   if(TOUCH.on)$('touch').classList.add('on');
-  newGame({mode:'exh',home:UI.exh.home,away:UI.exh.away,humans:[0],diff:0,qlen:SET.qlen,mud:false,jh:UI.exh.jh,ja:UI.exh.ja});
+  newGame({mode:'exh',home:UI.exh.home,away:UI.exh.away,humans:[0],diff:0,qlen:SET.qlen,mud:false,jh:UI.exh.jh,ja:UI.exh.ja,rookieOpening:true});
   UI.last=startRookieGame;
 }
 function startMudBowl(){
