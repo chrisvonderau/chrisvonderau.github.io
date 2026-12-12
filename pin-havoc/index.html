@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Pin Havoc v1.2 — 3D Ten-Pin Bowling</title>
+<title>Pin Havoc v1.3 — 3D Ten-Pin Bowling</title>
 <style>
 :root {
   --bg: #0a0e17;
@@ -153,6 +153,40 @@ body:has(#hud.active) .gp-badge { top: calc(122px + var(--safe-top)); } /* keep 
 .tbtn:active { background: var(--accent); color: #000; }
 @media (max-width: 960px) { #hud-right { bottom: calc(22px + var(--safe-bottom) + var(--tw-h, 0px)); } }
 
+/* v1.3 On-screen button guide (always on with a controller; Settings > Button Guide) */
+.pad-guide {
+  display: none; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 10px;
+  max-width: clamp(220px, calc(50vw - 204px), 340px);
+  background: rgba(8,12,24,0.82); border: 1px solid rgba(255,255,255,0.16); border-radius: 12px;
+  padding: 6px 10px; font-size: 0.74rem; font-weight: 700; color: #e2e8f0; line-height: 1.2;
+  pointer-events: none; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+@media (max-width: 960px) { .pad-guide { max-width: min(340px, calc(100vw - 20px)); } }
+@media (max-height: 460px) { .pad-guide { font-size: 0.68rem; padding: 4px 8px; gap: 3px 8px; } }
+.pad-guide .pg-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.pad-guide .pg-item.hot { color: #fde68a; }
+.pad-guide .pg-b {
+  display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%;
+  font-style: normal; font-size: 0.66rem; font-weight: 900; color: #fff; box-shadow: inset 0 -2px 0 rgba(0,0,0,0.3);
+}
+.pad-guide .pg-a { background: #3fb950; }
+.pad-guide .pg-bb { background: #e5484d; }
+.pad-guide .pg-x { background: #3b82f6; }
+.pad-guide .pg-y { background: #eab308; color: #111; }
+.pad-guide .pg-s, .pad-guide .pg-k {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 18px; padding: 0 4px;
+  font-style: normal; font-size: 0.6rem; font-weight: 900; color: #e2e8f0;
+  background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.35);
+}
+.pad-guide .pg-s { border-radius: 999px; }
+.pad-guide .pg-k { border-radius: 4px; }
+.pad-guide .pg-item.hot .pg-s { background: rgba(251,191,36,0.3); border-color: #fbbf24; color: #fff; }
+.pad-guide .pg-tag { font-size: 0.64rem; font-weight: 900; padding: 1px 6px; border-radius: 5px; background: var(--accent2); color: #04121a; }
+.pad-guide .pg-tag.cpu { background: rgba(255,255,255,0.2); color: #e2e8f0; }
+.pause-map { font-size: 0.78rem; color: #cbd5e1; line-height: 1.5; margin-bottom: 12px; text-align: left; }
+.pause-map b { color: #fde68a; }
+.title-ver { margin-top: 6px; font-size: 0.72rem; color: #a5f3fc; letter-spacing: 0.04em; }
+
 /* Throw Meters & Stick Widget */
 #throw-widget {
   position: absolute; bottom: calc(16px + var(--safe-bottom)); left: 50%; transform: translateX(-50%);
@@ -289,6 +323,7 @@ input[type="text"] {
     <div class="logo-wrap">
       <div class="logo-title">PIN HAVOC</div>
       <div class="logo-sub">Pro Ten-Pin Bowling Championship</div>
+      <div class="title-ver">v1.3 · New: One simple Xbox layout + on-screen button guide</div>
     </div>
     <div style="width:min(760px,100%)">
       <div class="title-menu">
@@ -393,6 +428,7 @@ input[type="text"] {
       <div class="row"><label>Difficulty</label><button class="btn sm" id="set-diff">Easy</button></div>
       <div class="row"><label>Throw Style</label><button class="btn sm" id="set-throw">Meters</button></div>
       <div class="row"><label>Aiming Guide</label><button class="btn sm" id="set-guide">On</button></div>
+      <div class="row"><label>Button Guide</label><button class="btn sm" id="set-btnguide">On</button></div>
       <div class="row"><label>Music Volume</label><input type="range" id="set-music" min="0" max="100" value="45"></div>
       <div class="row"><label>SFX Volume</label><input type="range" id="set-sfx" min="0" max="100" value="80"></div>
       <div class="row"><label>Spoken Announcer</label><button class="btn sm" id="set-voice">On</button></div>
@@ -412,13 +448,13 @@ input[type="text"] {
           <h3>Xbox Wireless Controller</h3>
           <table class="controls-table">
             <tr><th>Control</th><th>Action</th></tr>
-            <tr><td>Left Stick / D-Pad</td><td>Move bowler left / right & menu nav</td></tr>
-            <tr><td>Right Stick: tilt left / right</td><td>Aim the arrow</td></tr>
-            <tr><td>Right Stick: pull DOWN, push UP</td><td>Wind up, then bowl. A faster push throws harder; pushing up a little off-center adds hook (Easy always throws straight)</td></tr>
-            <tr><td>A Button</td><td>Select (and locks the meters if you switch Throw Style to Meters in Settings)</td></tr>
-            <tr><td>LB / RB</td><td>Cycle bowling ball</td></tr>
-            <tr><td>Y / X</td><td>Cycle Camera / Toggle Aiming Guide</td></tr>
-            <tr><td>Start / B</td><td>Pause Menu / Back</td></tr>
+            <tr><td>Right Stick: pull DOWN, push UP</td><td>Roll the ball. A faster push throws harder; pushing up a little off-center adds hook (Easy always throws straight). Tilt it left / right first to aim the arrow.</td></tr>
+            <tr><td>Left Stick / D-Pad</td><td>Slide the bowler left / right (and move around menus)</td></tr>
+            <tr><td>A (green)</td><td>Quick throw: a straight ball at the pocket (or at the pins left standing) with a steady speed for your difficulty. If you aimed the arrow yourself, it goes down your arrow. In Meters style, A locks the meters instead. In menus: Select.</td></tr>
+            <tr><td>B (red)</td><td>Change camera. During a replay, A or B skips it. In menus: Back.</td></tr>
+            <tr><td>X (blue)</td><td>Switch bowling ball</td></tr>
+            <tr><td>Start (☰)</td><td>Pause</td></tr>
+            <tr><td>Optional extras</td><td>View button: aiming line on/off · LB / RB: previous / next ball. Y is not used.</td></tr>
             <tr><td>Two Pads</td><td>In a one-player game, whichever controller you pick up bowls for Player 1. In 2-human games the first pad is Player 1 and the second is Player 2, and only the bowler's own pad can throw.</td></tr>
           </table>
         </div>
@@ -428,9 +464,10 @@ input[type="text"] {
             <tr><th>Input</th><th>Action</th></tr>
             <tr><td>← / → or A / D</td><td>Move position left / right</td></tr>
             <tr><td>↑ / ↓ or W / S</td><td>Aim angle left / right</td></tr>
-            <tr><td>Space / Click</td><td>Throw (or lock the meters in Meters style)</td></tr>
+            <tr><td>Space / THROW button</td><td>Quick throw (or lock the meters in Meters style)</td></tr>
             <tr><td>Q / E</td><td>Change bowling ball</td></tr>
-            <tr><td>C / G / P</td><td>Camera / Aim Guide / Pause</td></tr>
+            <tr><td>C / G / P (or Esc)</td><td>Camera / Aiming line / Pause</td></tr>
+            <tr><td>Space / Enter</td><td>Skip a replay</td></tr>
             <tr><td>Touch Swipe Up</td><td>Throw ball (swipe speed = power, curve = hook)</td></tr>
             <tr><td>Touch Tap</td><td>Lock meters in Meter mode</td></tr>
           </table>
@@ -447,6 +484,7 @@ input[type="text"] {
   <div id="pause-screen" class="screen">
     <div class="card" style="max-width:420px;text-align:center;">
       <h2 style="justify-content:center;">Paused</h2>
+      <div class="pause-map" id="pause-map"><b>Controller:</b> Right stick pull down, push up = Roll · Left stick = Move · A = Quick throw · B = Camera · X = Switch ball · Start = Pause. In menus A = OK, B = Back.</div>
       <div style="display:flex;flex-direction:column;gap:10px;">
         <button class="btn primary" data-action="resume">Resume</button>
         <button class="btn" data-action="restart">Restart Match</button>
@@ -482,7 +520,7 @@ input[type="text"] {
       <div class="sb-roster" id="hud-roster"></div>
     </div>
 
-    <div id="replay-tag">● SLOW-MO REPLAY<span class="skip-hint">Tap or press A to skip</span></div>
+    <div id="replay-tag">● SLOW-MO REPLAY<span class="skip-hint">Tap, or press A or B, to skip</span></div>
     <div id="challenge-hud"></div>
     <div id="announcer-box"></div>
     <div id="banner">STRIKE!</div>
@@ -515,15 +553,16 @@ input[type="text"] {
         <button class="tbtn" id="btn-aim-l">↺ Aim</button>
         <button class="tbtn" id="btn-aim-r">Aim ↻</button>
         <button class="tbtn" id="btn-pos-r">Right ▶</button>
-        <button class="tbtn" id="btn-action" style="background:var(--accent);color:#000;">THROW / A</button>
+        <button class="tbtn" id="btn-action" style="background:var(--accent);color:#000;">THROW (A)</button>
       </div>
     </div>
 
     <div id="hud-right">
+      <div id="pad-guide" class="pad-guide" aria-live="off"></div>
       <div class="touch-btns">
-        <button class="tbtn" id="hud-btn-ball">Ball (RB)</button>
-        <button class="tbtn" id="hud-btn-cam">Cam (Y)</button>
-        <button class="tbtn" id="hud-btn-guide">Guide (X)</button>
+        <button class="tbtn" id="hud-btn-ball">Ball (X)</button>
+        <button class="tbtn" id="hud-btn-cam">Cam (B)</button>
+        <button class="tbtn" id="hud-btn-guide">Aim Line</button>
         <button class="tbtn" id="hud-btn-pause">Pause</button>
       </div>
     </div>
@@ -698,7 +737,7 @@ const Storage = {
   data: null,
   defaults() {
     return {
-      settings: { quality:'High', alley:'Classic', diff:'Easy', throwStyle:'Stick', guide:true, musicVol:0.45, sfxVol:0.8, voice:true, foulRule:true },
+      settings: { quality:'High', alley:'Classic', diff:'Easy', throwStyle:'Stick', guide:true, btnGuide:true, musicVol:0.45, sfxVol:0.8, voice:true, foulRule:true },
       highScore: 0,
       careerWon: [],
       challenges: {},
@@ -3689,15 +3728,24 @@ const Input = {
     this.scanPads();
     try { this.pollInner(dt); } finally { this.commitPrev(); }
   },
+  // Pads allowed to drive the HUD: every connected pad in a one-human (or CPU-only) game,
+  // otherwise only the pads that belong to a human bowler in this match
+  hudPads() {
+    const app = this.app;
+    const humans = (app.bowlers || []).filter(b => !b.isAI).length;
+    if (humans <= 1) return Object.keys(this.cur).map(k => this.cur[k]);
+    const out = [];
+    for (let s = 0; s < 2; s++) { const p = this.getPad(s); if (p && app.padIsHuman(s)) out.push(p); }
+    return out;
+  },
   pollInner(dt) {
     if (this.navCooldown > 0) this.navCooldown -= dt;
     const app = this.app;
 
-    // Replay skip: A on any pad that belongs to a human bowler in this match
+    // Replay skip: A or B on a pad that belongs to a human bowler (any pad in a one-human game)
     if (app.state === 'replay' && app.activeScreen === 'hud') {
-      for (let s = 0; s < 2; s++) {
-        const p = this.getPad(s);
-        if (p && this.pressed(p, 0) && (app.singleHuman() || app.padIsHuman(s))) { app.skipReplay(); return; }
+      for (const p of this.hudPads()) {
+        if (this.pressed(p, 0) || this.pressed(p, 1)) { app.skipReplay(); return; }
       }
     }
     if (app.inputGuardActive()) return; // swallow presses right after a skip
@@ -3724,10 +3772,13 @@ const Input = {
       return;
     }
 
-    // Pause from either player's pad
-    for (let s = 0; s < 2; s++) {
-      const p = this.getPad(s);
-      if (p && this.pressed(p, 9)) { app.togglePause(); return; }
+    // Pause from either player's pad (or any pad in a one-human game)
+    for (const p of this.hudPads()) {
+      if (this.pressed(p, 9)) { app.togglePause(); return; }
+    }
+    // B = camera, on every turn (CPU turns and while the ball rolls too)
+    for (const p of this.hudPads()) {
+      if (this.pressed(p, 1)) { app.cycleCamera(); break; }
     }
 
     // Gameplay input: the current human bowler's pad. With one human in the match,
@@ -3746,10 +3797,12 @@ const Input = {
     }
 
     if (!gp) { if (this.stickSwing.phase !== 'idle') this.resetSwing(); return; }
+    // v1.3 shared layout: X = switch ball (LB / RB still step through balls as an optional extra),
+    // View = aiming line on/off (optional). Y is not used.
+    if (this.pressed(gp, 2)) app.cycleBall(1);  // X
     if (this.pressed(gp, 4)) app.cycleBall(-1); // LB
     if (this.pressed(gp, 5)) app.cycleBall(1);  // RB
-    if (this.pressed(gp, 3)) app.cycleCamera(); // Y
-    if (this.pressed(gp, 2)) app.toggleGuide(); // X
+    if (this.pressed(gp, 8)) app.toggleGuide(); // View
 
     if (app.state !== 'aiming') { if (this.stickSwing.phase !== 'idle') this.resetSwing(); return; }
 
@@ -3766,9 +3819,10 @@ const Input = {
 
     if (app.getThrowStyle() === 'Meters') {
       if (rx) app.nudgeAim(rx * 0.25 * dt);
-      if (this.pressed(gp, 0)) app.advanceMeter();
+      if (this.pressed(gp, 0)) app.advanceMeter(); // in Meters style A stays the meter lock
       return;
     }
+    if (this.pressed(gp, 0)) { app.quickThrow(); return; } // A = quick throw fallback
     this.updateSwing(dt, rx, ry);
   },
   // Stick bowling on the right stick: tilt left/right = aim, pull DOWN = wind up,
@@ -3811,6 +3865,7 @@ const Input = {
         else aimOffset += app.releaseWobble(p); // a real release is never perfect: harder lanes and harder flicks wobble more
         speed = Math.max(6.4, Math.min(9.9, speed)); // a stick flick never fouls
         this.resetSwing();
+        app.lastThrowKind = 'stick';
         if (!Storage.data.stickTaught) { Storage.data.stickTaught = true; Storage.save(); app.updateStickTeach(); }
         app.executeThrow({ speed, aimOffset, rev });
       } else if (now - sw.startT > 650) {
@@ -3888,6 +3943,10 @@ const GameApp = {
   aiDelay: 0,
 
   init() {
+    try {
+      const mm = q => !!(window.matchMedia && window.matchMedia(q).matches);
+      this.touchOnly = mm('(pointer: coarse)') && !mm('(any-pointer: fine)');
+    } catch(e) { this.touchOnly = false; }
     this.sceneMgr = new SceneManager(document.getElementById('game-canvas'));
     Input.init(this);
     this.physics.onPinImpact = (mag) => {
@@ -4035,6 +4094,7 @@ const GameApp = {
       Storage.save(); this.syncSettingsUI(); this.updateThrowWidgetMode();
     };
     document.getElementById('set-guide').onclick = () => { Storage.data.settings.guide = !Storage.data.settings.guide; Storage.save(); this.syncSettingsUI(); };
+    document.getElementById('set-btnguide').onclick = () => { Storage.data.settings.btnGuide = Storage.data.settings.btnGuide === false; Storage.save(); this.syncSettingsUI(); this.updatePadGuide(true); };
     document.getElementById('set-voice').onclick = () => { Storage.data.settings.voice = !Storage.data.settings.voice; Storage.save(); this.syncSettingsUI(); };
     document.getElementById('set-foul').onclick  = () => { Storage.data.settings.foulRule = !Storage.data.settings.foulRule; Storage.save(); this.syncSettingsUI(); };
     document.getElementById('set-music').oninput = e => { Storage.data.settings.musicVol = e.target.value / 100; AudioEngine.setVolumes(Storage.data.settings.musicVol, Storage.data.settings.sfxVol); Storage.save(); };
@@ -4052,7 +4112,7 @@ const GameApp = {
     document.getElementById('btn-action').onclick = () => {
       if (this.state !== 'aiming' || !this.humanCanAct()) return;
       if (this.getThrowStyle() === 'Meters') this.advanceMeter();
-      else this.executeThrow({ speed: 8.6, aimOffset: 0, rev: this.matchDiff === 'Easy' ? 0 : 185 * this.handSign() });
+      else this.quickThrow();
     };
   },
 
@@ -4119,7 +4179,7 @@ const GameApp = {
     if (e.code === 'KeyE') this.cycleBall(1);
     if (e.code === 'Space' && this.state === 'aiming' && this.humanCanAct()) {
       if (this.getThrowStyle() === 'Meters') this.advanceMeter();
-      else this.executeThrow({ speed: 8.8, aimOffset: 0, rev: this.matchDiff === 'Easy' ? 0 : 195 * this.handSign() });
+      else this.quickThrow();
     }
   },
 
@@ -4166,6 +4226,7 @@ const GameApp = {
     document.getElementById('set-diff').textContent = s.diff;
     document.getElementById('set-throw').textContent = s.throwStyle;
     document.getElementById('set-guide').textContent = s.guide ? 'On' : 'Off';
+    document.getElementById('set-btnguide').textContent = s.btnGuide !== false ? 'On' : 'Off';
     document.getElementById('set-voice').textContent = s.voice ? 'On' : 'Off';
     document.getElementById('set-foul').textContent = s.foulRule ? 'On' : 'Off';
     document.getElementById('set-music').value = Math.round(s.musicVol * 100);
@@ -4454,11 +4515,18 @@ const GameApp = {
     this.startAttractLoop();
   },
 
+  updatePauseMap() {
+    const el = document.getElementById('pause-map');
+    if (!el) return;
+    const a = this.getThrowStyle() === 'Meters' ? 'A = Lock the meters' : 'Right stick pull down, push up = Roll · A = Quick throw';
+    el.innerHTML = `<b>Controller:</b> ${a} · Left stick = Move · B = Camera · X = Switch ball · Start = Pause. In menus A = OK, B = Back.`;
+  },
   togglePause() {
     if (this.activeScreen === 'hud' && this.state !== 'results' && this.state !== 'title') {
       this._stateBeforePause = this.state;
       this.state = 'pause';
       AudioEngine.setRoll(0, false);
+      this.updatePauseMap();
       this.showScreen('pause');
     }
   },
@@ -4577,6 +4645,7 @@ const GameApp = {
     this.physics.placeBall(this.aimX, 0.25);
     this.sceneMgr.bowlerAnim = { state:'idle', t:0, startX: this.aimX };
     this.meter = { stage:0, t:0, aim:0, power:0.82, spin:0 };
+    this.aimTouched = false; // quick throw auto-aims at the pocket until the player aims the arrow themselves
     Input.resetSwing();
     Input.touch.active = false;
     this.state = 'aiming';
@@ -4620,6 +4689,30 @@ const GameApp = {
   nudgeAim(da) {
     if (this.state !== 'aiming' || !this.humanCanAct()) return;
     this.aimAngle = Math.max(-0.16, Math.min(0.16, this.aimAngle + da));
+    this.aimTouched = true;
+  },
+  // A button / Space / THROW: a simple straight ball. It auto-aims at the pocket (or the middle of the
+  // pins left standing) from wherever the bowler stands, unless the player aimed the arrow this turn.
+  quickThrow() {
+    if (this.state !== 'aiming' || !this.humanCanAct()) return;
+    const b = this.getCurrentBowler();
+    const ballDef = BALLS[b.ballIdx] || BALLS[0];
+    const speed = ({ Easy: 8.4, Medium: 8.6, Hard: 8.8, Pro: 9.0 })[this.matchDiff] || 8.6; // always under the foul speed
+    if (!this.aimTouched) {
+      const hs = this.handSign(b);
+      const standing = this.physics.getStandingIds();
+      let target = 0.065 * hs; // 1-3 pocket (1-2 for lefties)
+      if (standing.length && !standing.includes(1)) {
+        const xs = standing.map(id => PIN_LAYOUT[id - 1].x);
+        target = Math.max(-0.33, Math.min(0.33, xs.reduce((a, v) => a + v, 0) / xs.length));
+      }
+      this.aimAngle = this.solveAim(this.aimX, target, speed, 0, ballDef);
+    }
+    // Easy is dead straight; harder lanes add the same small release wobble the stick throw has
+    const aimOffset = this.matchDiff === 'Easy' ? 0 : this.releaseWobble(this.matchDiff === 'Medium' ? 0.4 : 0.8);
+    Input.resetSwing();
+    this.lastThrowKind = 'quick';
+    this.executeThrow({ speed, aimOffset, rev: 0 });
   },
   cycleBall(dir) {
     const b = this.getCurrentBowler();
@@ -4988,6 +5081,63 @@ const GameApp = {
     document.getElementById('hud-roster').innerHTML = roster;
     this.updateChallengeHud();
   },
+  /* ---------- ON-SCREEN BUTTON GUIDE (v1.3) ---------- */
+  // Always on while a controller is connected (unless Settings > Button Guide is Off). With no controller:
+  // keyboard keys on computers, hidden on touch-only phones/tablets (they have the on-screen buttons).
+  padGuideContext() {
+    const s = Storage.data.settings;
+    if (s.btnGuide === false || this.activeScreen !== 'hud') return { mode: 'off' };
+    const pad = Object.keys(Input.cur).length > 0;
+    if (!pad && this.touchOnly) return { mode: 'off' };
+    const mode = pad ? 'pad' : 'kb';
+    const b = this.getCurrentBowler();
+    if (this.state === 'replay') return { mode, ctx: 'replay' };
+    if (!b) return { mode, ctx: 'watch' };
+    if (b.isAI) return { mode, ctx: 'cpu' };
+    const multi = this.bowlers.filter(x => !x.isAI).length > 1;
+    const who = multi ? 'P' + (this.padSlotFor(b) + 1) : '';
+    if (this.state !== 'aiming') return { mode, ctx: 'rolling', who };
+    if (this.getThrowStyle() === 'Meters') return { mode, ctx: 'meter', stage: this.meter ? this.meter.stage : 0, who };
+    return { mode, ctx: Input.stickSwing.phase === 'idle' ? 'aim' : 'wound', who };
+  },
+  padGuideHtml(c) {
+    const B = (cls, t) => `<i class="pg-b ${cls}">${t}</i>`;
+    const S = t => `<i class="pg-s">${t}</i>`;
+    const K = t => `<i class="pg-k">${t}</i>`;
+    const it = (glyph, word, hot) => `<span class="pg-item${hot ? ' hot' : ''}">${glyph}${word}</span>`;
+    const out = [];
+    if (c.ctx === 'cpu' || c.ctx === 'watch') out.push('<span class="pg-tag cpu">CPU bowling</span>');
+    else if (c.who) out.push(`<span class="pg-tag">${c.who}</span>`);
+    const lock = ['Lock aim', 'Lock power', 'Lock spin'][Math.max(0, Math.min(2, c.stage || 0))];
+    if (c.mode === 'pad') {
+      const A = B('pg-a', 'A'), Bb = B('pg-bb', 'B'), X = B('pg-x', 'X');
+      if (c.ctx === 'replay') { out.push(it(A + Bb, 'Skip replay', true)); return out.join(''); }
+      if (c.ctx === 'aim') out.push(it(S('RS'), 'Pull ↓, push ↑: Roll'), it(S('LS'), 'Move'), it(A, 'Quick throw'), it(Bb, 'Camera'), it(X, 'Ball'));
+      else if (c.ctx === 'wound') out.push(it(S('RS'), 'Push ↑ now: Roll', true), it(A, 'Quick throw'), it(Bb, 'Camera'));
+      else if (c.ctx === 'meter') out.push(it(A, lock, true), it(S('RS'), 'Aim'), it(S('LS'), 'Move'), it(Bb, 'Camera'), it(X, 'Ball'));
+      else out.push(it(Bb, 'Camera'));
+      out.push(it(S('☰'), 'Pause'));
+    } else {
+      if (c.ctx === 'replay') { out.push(it(K('Space'), 'Skip replay', true)); return out.join(''); }
+      if (c.ctx === 'aim' || c.ctx === 'wound') out.push(it(K('Space'), 'Throw', true), it(K('← →'), 'Move'), it(K('↑ ↓'), 'Aim'), it(K('C'), 'Camera'), it(K('E'), 'Ball'));
+      else if (c.ctx === 'meter') out.push(it(K('Space'), lock, true), it(K('← →'), 'Move'), it(K('C'), 'Camera'), it(K('E'), 'Ball'));
+      else out.push(it(K('C'), 'Camera'));
+      out.push(it(K('P'), 'Pause'));
+    }
+    return out.join('');
+  },
+  updatePadGuide(force) {
+    const el = document.getElementById('pad-guide');
+    if (!el) return;
+    const c = this.padGuideContext();
+    const html = c.mode === 'off' ? '' : this.padGuideHtml(c);
+    const sig = c.mode + '|' + html;
+    if (!force && sig === this._padGuideSig) return;
+    this._padGuideSig = sig;
+    el.innerHTML = html;
+    el.style.display = c.mode === 'off' ? 'none' : 'flex';
+    el.dataset.ctx = c.mode === 'off' ? 'off' : c.mode + ':' + c.ctx;
+  },
   updateChallengeHud() {
     const chHud = document.getElementById('challenge-hud');
     if (this.matchType === 'challenge' && this.challenge) {
@@ -5031,6 +5181,7 @@ const GameApp = {
     }
 
     Input.poll(dt);
+    this.updatePadGuide();
 
     if (this.state === 'pause') { this.sceneMgr.render(); return; }
     if (this.state !== 'title') this.runTimers(dt);
