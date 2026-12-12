@@ -11947,7 +11947,7 @@ function title(focus){
   let key=typeof focus==='string'?focus:SET.lastTitle,fi=typeof focus==='number'?focus:it.findIndex(x=>x.k===key);
   if(fi<0&&key==='next')fi=it.findIndex(x=>x.k==='season');
   if(fi<0)fi=it.findIndex(x=>x.k==='xbox');
-  screen({logo:true,html:`<div class="ver">v4.6.2 · EPIC 3D</div>`,items:it,focus:fi,hint:padHint()});
+  screen({logo:true,html:`<div class="ver">v4.6.3 · EPIC 3D</div>`,items:it,focus:fi,hint:padHint()});
 }
 function moreMenu(focus){
   const F=loadFranchise();
@@ -12048,12 +12048,20 @@ function openXboxLobby(cup){
   paintXboxLobby();
 }
 function closeXboxLobby(){UI.xboxLobby=null;title('xbox');}
+function xboxCycleTeam(L,i,dir){
+ if(L.locked[i])return;
+ const original=L.teams[i];
+ for(let n=1;n<=TEAMS.length;n++){const t=(original+dir*n+TEAMS.length)%TEAMS.length;
+ if(t!==L.teams[1-i]&&teamOpen(t)){L.teams[i]=t;return;}}
+}
 function paintXboxLobby(keep){
   const L=UI.xboxLobby;if(!L)return;
   const ready=xboxLobbyReady(L);
   const card=(i,label)=>{
     const t=TEAMS[L.teams[i]],joined=L.pads[i]!=null,locked=L.locked[i],device=joined?' · Controller '+(L.pads[i]+1):'';
-    return `<div style="padding:11px;border:2px solid ${locked?'#77f4b7':joined?'#8edbff':'#65829e'};border-radius:10px;min-width:0"><b>${label}${device}</b><br><span style="color:#f4f9ff">${t.em} ${esc(teamFull(t))}</span><br><small style="color:${locked?'#77f4b7':'#c5d9ea'}">${locked?'✓ Ready':joined?'◀ / ▶ Change team · A Ready':'Press A on your controller'}</small></div>`;
+    return `<div style="padding:11px;border:2px solid ${locked?'#77f4b7':joined?'#8edbff':'#65829e'};border-radius:10px;min-width:0"><b>${label}${device}</b><br><span style="color:#f4f9ff">${t.em} ${esc(teamFull(t))}</span><br><small style="color:${locked?'#77f4b7':'#c5d9ea'}">${locked?'✓ Ready':joined?'D-pad left / right · A Ready':'Press A or D-pad left / right to join'}</small>
+<div role="group" aria-label="Player ${i+1} team controls" style="display:flex;justify-content:center;gap:5px;flex-wrap:wrap;margin-top:7px">
+${[-1,1,0].map(d=>`<button type="button" data-xteam="${i}" data-step="${d}" aria-label="${d<0?'Previous team for':d>0?'Next team for':locked?'Unlock':'Lock'} player ${i+1}" ${d&&locked||!d&&!joined?'disabled':''} style="min-width:38px;min-height:40px;color:#f4f9ff;background:#152b41;border:1px solid #6e91ac;border-radius:7px;padding:0 7px">${d<0?'◀':d>0?'▶':locked?'Unlock':'Ready'}</button>`).join('')}</div></div>`;
   };
   const items=[...(ready?[{l:'🏒 Drop the puck!',cls:'primary',act:startXboxMatch}]:[]),
       ...(xboxReady(L.pads)?[{l:'Swap controller sides',act:()=>{L.pads.reverse();L.locked.reverse();paintXboxLobby();}}]:[]),
@@ -12062,8 +12070,15 @@ function paintXboxLobby(keep){
   screen({title:L.cup?'💞 Couples’ Cup · Game '+cupGameNo():'2 Xbox Controllers · Head-to-Head',
     html:`<div class="tag">Join, choose your teams, and play.</div>${h2hHtml()}<div aria-live="polite" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px auto;max-width:520px">${card(0,'P1 · '+esc(pnameNice(0)))}${card(1,'P2 · '+esc(pnameNice(1)))}</div><div id="padSeen" class="tag" style="margin:2px auto 6px">${padSeenText()}</div>${xboxControlsCard()}`,
     items,focus:keep?UI.focus:ready?0:items.length-1,
-    hint:(ready?'Both teams are locked. Either controller: A to drop the puck.':(L.locked.every(Boolean)?'Press A once on each controller separately so the game can confirm two independent inputs.':'On each controller: A to join, left or right to pick a team, A to lock it. B unlocks. Jerseys come next.'))+'<br>Use the on-screen buttons for options and Back. Each controller changes only its own team.',
+    hint:(ready?'Both teams are locked. Either controller: A to drop the puck.':(L.locked.every(Boolean)?'Press A once on each controller separately so the game can confirm two independent inputs.':'No box to focus: press A to join, then D-pad left or right to pick your team. A locks, B unlocks. Or click the arrows on your team card.'))+'<br>Use the on-screen buttons for options and Back. Each controller changes only its own team.',
     back:closeXboxLobby});
+  $('scr').querySelectorAll('[data-xteam]').forEach(button=>button.addEventListener('click',()=>{
+    if(UI.xboxLobby!==L)return;
+    const i=Number(button.dataset.xteam),step=Number(button.dataset.step);
+    if(step)xboxCycleTeam(L,i,step);
+    else if(xboxPadPresent(L.pads[i]))L.locked[i]=!L.locked[i];
+    SFX.menu();paintXboxLobby(true);
+  }));
 }
 function xboxLobbyInput(k,i){
   const L=UI.xboxLobby;if(!L||!xboxPadPresent(i))return;
@@ -12072,8 +12087,10 @@ function xboxLobbyInput(k,i){
   const slot=L.pads.indexOf(i);
   if(slot<0){
     const free=L.pads.indexOf(null);
-    if((k==='ok'||k==='start')&&free>=0){
-      L.pads[free]=i;SFX.menu();paintXboxLobby();}
+    if((k==='ok'||k==='start'||k==='left'||k==='right')&&free>=0){
+      L.pads[free]=i;
+      if(k==='left'||k==='right')xboxCycleTeam(L,free,k==='left'?-1:1);
+      SFX.menu();paintXboxLobby();}
     return;
   }
   if(k==='ok'){
@@ -12082,8 +12099,7 @@ function xboxLobbyInput(k,i){
     L.locked[slot]=true;
   }else if(k==='left'||k==='right'){
     if(L.locked[slot])return;
-    const dir=k==='left'?-1:1,other=L.teams[1-slot];
-    do{L.teams[slot]=(L.teams[slot]+dir+TEAMS.length)%TEAMS.length;}while(L.teams[slot]===other||!teamOpen(L.teams[slot]));
+    xboxCycleTeam(L,slot,k==='left'?-1:1);
   }else if(k==='back'){
     if(L.locked[slot])L.locked[slot]=false;
     else{L.pads[slot]=null;delete L.proof[i];}
