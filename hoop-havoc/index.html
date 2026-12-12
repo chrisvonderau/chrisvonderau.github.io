@@ -5580,8 +5580,22 @@ function makeChance(s,dFt,tq,contest,type){
   if(dFt>40)p=Math.min(p,tq===0?0.14:0.04);
   return clamp(p,0.02,0.97);
 }
+function pumpFake(s){
+  /* 1.1: quick tap of Y = pump fake. Defenders in front may bite and jump; easy levels bite more. Short cooldown stops spamming. */
+  s.shooting=null;s.z=0;s.vz=0;s.meter.on=false;s.meter.res='fake';s.meter.resT=0.7;setAnim(s,'dribble');s.fakeCD=0.7;
+  const r=rimOf(s),[ux,uy]=norm(r.x-s.x,r.y-s.y);let bit=0;
+  const bite=G.mode==='attract'?0.6:dpick([0.9,0.72,0.58,0.45]);
+  for(const o of G.sk){if(!o.onCourt||!isOpp(o,s)||o.down>0)continue;const dx=o.x-s.x,dy=o.y-s.y,d=hyp(dx,dy);
+    if(d>78||(dx*ux+dy*uy)<-8)continue;
+    if(Math.random()<bite*(o.human>=0?0:1)&&doJump(o,'block')){o.jumpCD=Math.max(o.jumpCD||0,0.9);bit++;}}
+  pop(s.x,s.y-60,bit?'PUMP FAKE! '+(bit>1?'TWO BITE!':'HE BIT!'):'PUMP FAKE','#7fe3ff',bit?1.1:0.8);
+  if(bit){emit('pumpfake',s,bit);if(s.human>=0)rumbleP0(s,0.2,0.3,70);if(Math.random()<0.6&&typeof say==='function')try{say('ankle',{n:s.last},1);}catch(e){}}
+  SFX.squeak&&SFX.squeak();
+}
 function releaseShot(s,v){
-  const sh=s.shooting;if(!sh)return;s.shooting=null;
+  const sh=s.shooting;if(!sh)return;
+  if(s.human>=0&&sh.kind==='jump'&&v<0.14&&!s.sigShot&&G.ball.owner===s&&!(s.fakeCD>0)){pumpFake(s);return;}
+  s.shooting=null;
   const B=G.ball;if(B.owner!==s){s.meter.on=false;return;}
   const r=rimOf(s),side=atkSide(s),dU=dRim(s,r),dFt=dU/CT.FT,layup=sh.kind==='layup';
   let tq=0.35,res='ok';
@@ -5792,7 +5806,7 @@ function slam(s){
   B.owner=null;s.hasBall=false;B.held=false;B.last=s;B.loose=true;B.x=r.x;B.y=r.y;B.z=r.z-2;B.vx=0;B.vy=0;B.vz=-260;B.thru=0.3;B.trail.length=0;
   G.rim[side].netT=1;G.rim[side].shake=1;G.rim[side].burn=s.fire||d.sig?1:G.rim[side].burn;
   const big=d.monster||d.sig||d.alley;
-  SFX.dunk(big?1.3:1);G.shake=Math.max(G.shake,big?16:9);
+  SFX.dunk(big?1.3:1);G.shake=Math.max(G.shake,big?19:11);G.hitStop=big?0.075:0.05;
   fx3({k:d.monster||d.sig?'monster':'dunk',x:r.x,y:r.y,z:r.z,side,s,style:d.style});fx3({k:'rimShake',x:r.x,y:r.y,z:r.z,side});
   if(d.alley)fx3({k:'alley',x:r.x,y:r.y,z:r.z,side,s});
   for(let i=0;i<(big?26:12);i++)G.fx.parts.push({x:r.x+rnd(-8,8),y:r.y+rnd(-8,8),z:r.z,vx:rnd(-160,160),vy:rnd(-160,160),vz:rnd(60,260),t:0,life:rnd(0.4,0.9),c:pick(s.fire?['#ffd23f','#ff8a3d','#ff4d1a']:['#ffffff','#dfe9ff',G.teams[s.side]?G.teams[s.side].c1:'#ffd23f'])});
@@ -6478,11 +6492,14 @@ function humanStep(p,dt){
 /* ===================== main step ===================== */
 function stepGame(dt){
   if(!G)return;
+  /* 1.1 hit-stop: the whole game freezes for a heartbeat on a dunk so the slam lands with weight */
+  if(G.hitStop>0){G.hitStop-=dt;return;}
   G.time+=dt;G.st+=dt;
   if(G.vp.R!==G.rinkMod)venueSync();
   if(G.ck){G.ck.t+=dt;if(G.ck.t>=G.ck.dur)G.ck=null;}
   for(const r of G.rim){r.shake=Math.max(0,r.shake-dt*2.5);r.netT=Math.max(0,r.netT-dt*1.4);r.burn=Math.max(0,r.burn-dt*0.35);}
   G.goalLight=Math.max(0,G.goalLight-dt);
+  for(const q of G.sk)if(q.fakeCD>0)q.fakeCD-=dt;
   if((G.assT=(G.assT||0)-dt)<=0){G.assT=1;assistTick();}
   switch(G.state){
     case 'tip':tipStep(dt);break;
@@ -9128,7 +9145,7 @@ function drawShotMeters(){
     const v=clamp(m.v||0,0,1),inG=v>=g0&&v<=g1;const gr=cx.createLinearGradient(0,y+h,0,y);gr.addColorStop(0,'#ffd23f');gr.addColorStop(1,'#ff6a1a');
     cx.fillStyle=inG?'#7dffa8':gr;cx.globalAlpha*=0.85;cx.fillRect(x+2,y+h*(1-v),w-4,h*v);cx.globalAlpha=m.on?1:clamp(1-(m.resT||0)/0.9,0,1);
     cx.fillStyle='#fff';cx.fillRect(x-4,y+h*(1-v)-1.5,w+8,3);
-    if(showRes){const R=m.res,lab=R==='green'?'PERFECT!':R==='early'?'EARLY':R==='late'?'LATE':'GOOD',col=R==='green'?'#5dff8f':R==='ok'?'#ffd23f':'#ff6a5a';
+    if(showRes){const R=m.res,lab=R==='green'?'PERFECT!':R==='fake'?'FAKE!':R==='early'?'EARLY':R==='late'?'LATE':'GOOD',col=R==='green'?'#5dff8f':R==='fake'?'#7fe3ff':R==='ok'?'#ffd23f':'#ff6a5a';
       const fs=Math.round(clamp(13*u,12,22));cx.font=`900 italic ${fs}px ${HUDF}`;cx.textAlign='left';cx.textBaseline='middle';cx.lineWidth=4;cx.strokeStyle='rgba(0,0,0,.8)';
       const ty=y+h*(1-v);cx.strokeText(lab,x+w+8,ty);cx.fillStyle=col;cx.fillText(lab,x+w+8,ty);}
     cx.restore();}
@@ -10513,7 +10530,7 @@ try{window.V3.init();}catch(e){try{console.warn('[V3] init failed',e);}catch(_){
 PL[0].kb=2;
 
 const UI={def:null,focus:0,inGame:false,paused:false,lastKbT:0,show:null,started:false,after:null,attractT:0,exh:null,showSeed:null};
-const VERSION='Hoop Havoc 1.0';
+const VERSION='Hoop Havoc 1.1';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const tChip=t=>`<span class="chip" style="background:${t.c1};border-color:${t.c3}"></span>`;
 const PLEN=[2,3,5];
@@ -10755,7 +10772,7 @@ function btnMap(){const c=(l,col,t)=>`<span style="display:inline-flex;align-ite
   const r=(h,x)=>`<div><span style="color:#ffc98a;font-size:12px;margin-right:2px">${h}</span>${x}</div>`;
   const A='#3fb950',B='#f85149',X='#3b8eea',Y='#e3b341',G_='#d9cbb8';
   return `<div class="btnmap" style="margin:8px auto 2px;max-width:660px;text-align:center;font-size:13px;font-weight:700;line-height:1.5;opacity:.95">`+
-    r('🏀 With the ball:',c('Y',Y,'Shoot · hold, let go at the top')+c('X',X,'Pass · X then Y = alley-oop')+c('B',B,'Turbo')+c('A',A,'Crossover'))+
+    r('🏀 With the ball:',c('Y',Y,'Shoot · hold, let go at the top · tap = pump fake')+c('X',X,'Pass · X then Y = alley-oop')+c('B',B,'Turbo')+c('A',A,'Crossover'))+
     r('On defense:',c('Y',Y,'Jump · block')+c('A',A,'Swipe')+c('B+A',B,'Shove')+c('X',X,'Switch player'))+
     r('Extras:',c('LS',G_,'Move')+c('LB',G_,'Call for ball · super move')+c('RT',G_,'Turbo')+c('☰',G_,'Pause'))+`</div>`;}
 function xboxControlsCard(){
