@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>AETHER VANGUARD — Operation Glassline 1.0</title>
+<title>AETHER VANGUARD — Operation Glassline 1.0.1</title>
 <style>
   * {
     box-sizing: border-box;
@@ -386,6 +386,7 @@
   .modal-overlay{position:fixed;inset:0;overflow:auto;overscroll-behavior:contain;align-items:center;padding:12px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-area-inset-left))}
   .modal-card{max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;background:linear-gradient(145deg,#102838,#08111e 65%);border-color:#426c79}
   .game-logo{letter-spacing:.06em}.game-subtitle{color:#9adff2}
+  button{touch-action:manipulation}
   .deploy-row{display:grid;grid-template-columns:1fr 1fr;gap:7px}.deploy-row .primary-btn{margin:0;width:100%;font-size:clamp(13px,2vw,17px);min-height:44px}
   .deploy-row .alt{background:#142b3d;color:#dffaff;border:1px solid #5c8d9e}.deploy-row .minor{grid-column:1/-1;font-size:12px;min-height:34px}
   .eyebrow{letter-spacing:.2em;color:var(--warm);font-size:10px;font-weight:900;text-transform:uppercase;margin-bottom:6px}
@@ -475,7 +476,7 @@
 <div class="modal-overlay" id="startModal">
   <div class="modal-card">
     <div class="game-logo">AETHER VANGUARD</div>
-    <div class="eyebrow">Operation Glassline · 1.0</div>
+    <div class="eyebrow">Operation Glassline · 1.0.1</div>
     <div class="game-subtitle">One soldier. One hover-tank. Three sectors to get home.</div>
 
     <div class="diff-grid">
@@ -499,7 +500,7 @@
       <button class="primary-btn alt" id="startBtn">SOLO + AI</button>
       <button class="primary-btn alt minor" id="endlessBtn">ENDLESS PRACTICE · SOLO</button>
     </div>
-    <div class="overlay-note" id="videoError" hidden>3D graphics are unavailable in this browser. Open the downloaded HTML in a WebGL-capable browser.</div>
+    <div class="overlay-note" id="videoError" hidden>3D graphics couldn’t start. On iPhone or iPad, open the live game directly in Safari instead of a file preview or in-app browser.</div>
   </div>
 </div>
 <div class="modal-overlay hidden" id="lobbyModal">
@@ -554,17 +555,21 @@
     }
 
     init() {
-      if (this.ctx) {
-        if (this.ctx.state === 'suspended') this.ctx.resume();
-        return;
+      try {
+        if(this.ctx){if(this.ctx.state==='suspended')this.ctx.resume()?.catch(()=>{});return;}
+        if(this.unavailable)return;
+        const AudioCtx=window.AudioContext||window.webkitAudioContext;
+        if(!AudioCtx)return;
+        this.ctx=new AudioCtx();
+        this.masterGain=this.ctx.createGain();
+        this.masterGain.gain.value=this.muted?0:.35;
+        this.masterGain.connect(this.ctx.destination);
+        this.startScore();
+      }catch(error){
+        try{this.ctx?.close?.()?.catch(()=>{});}catch{}
+        if(this.musicTimer)clearInterval(this.musicTimer);
+        this.ctx=null;this.masterGain=null;this.musicTimer=null;this.unavailable=true;
       }
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      this.ctx = new AudioCtx();
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.35;
-      this.masterGain.connect(this.ctx.destination);
-      this.startScore();
     }
 
     toggleMute() {
@@ -799,9 +804,8 @@
   class WebGLRenderer3D {
     constructor(canvas) {
       this.canvas = canvas;
-      this.gl = canvas.getContext('webgl', { antialias: true, powerPreference: 'high-performance' });
-      if (!this.gl) {
-        this.gl = canvas.getContext('experimental-webgl');
+      for(const [kind,options] of [['webgl',{antialias:true,powerPreference:'high-performance'}],['webgl',{}],['experimental-webgl',{}]]){
+        try{this.gl=canvas.getContext(kind,options);if(this.gl)break;}catch{}
       }
       this.initShaders();
       this.initGeometry();
@@ -884,6 +888,7 @@
         const shader = gl.createShader(type);
         gl.shaderSource(shader, src);
         gl.compileShader(shader);
+        if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader)||'Could not compile 3D graphics');
         return shader;
       };
 
@@ -893,6 +898,7 @@
       gl.attachShader(prog, vs);
       gl.attachShader(prog, fs);
       gl.linkProgram(prog);
+      if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog)||'Could not link 3D graphics');
       gl.useProgram(prog);
 
       this.prog = prog;
@@ -1167,7 +1173,9 @@
   // Per-device edges and explicit soldier/tank seats. Index order never assigns an active role.
   function scanPads(){
     const rows=new Map();
-    for(const p of Array.from(navigator.getGamepads?.()||[])){
+    let connected=[];
+    try{connected=Array.from(navigator.getGamepads?.()||[]);}catch{}
+    for(const p of connected){
       if(!p||p.connected===false)continue;
       const held=Array.from({length:17},(_,i)=>!!(p.buttons[i]?.pressed||p.buttons[i]?.value>.55));
       const a=p.axes||[];
