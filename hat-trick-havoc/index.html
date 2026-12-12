@@ -11947,7 +11947,7 @@ function title(focus){
   let key=typeof focus==='string'?focus:SET.lastTitle,fi=typeof focus==='number'?focus:it.findIndex(x=>x.k===key);
   if(fi<0&&key==='next')fi=it.findIndex(x=>x.k==='season');
   if(fi<0)fi=it.findIndex(x=>x.k==='xbox');
-  screen({logo:true,html:`<div class="ver">v4.6.1 · EPIC 3D</div>`,items:it,focus:fi,hint:padHint()});
+  screen({logo:true,html:`<div class="ver">v4.6.2 · EPIC 3D</div>`,items:it,focus:fi,hint:padHint()});
 }
 function moreMenu(focus){
   const F=loadFranchise();
@@ -12044,35 +12044,33 @@ function xboxReady(a){return a[0]!==a[1]&&a.every(xboxPadPresent);}
 function xboxLobbyReady(L){return xboxReady(L.pads)&&L.locked.every(Boolean)&&xboxIndependent(L,...L.pads);}
 function openXboxLobby(cup){
   const o={...defaultExh(),...UI.exh};
-  PADX.pair={};UI.xboxLobby={pads:[null,null],proof:{},teams:[o.home,o.home===o.away?(o.home+1)%10:o.away],locked:[false,false],cup:cup===true,nav:false};
+  PADX.pair={};UI.xboxLobby={pads:[null,null],proof:{},teams:[o.home,o.home===o.away?(o.home+1)%10:o.away],locked:[false,false],cup:cup===true};
   paintXboxLobby();
 }
 function closeXboxLobby(){UI.xboxLobby=null;title('xbox');}
 function paintXboxLobby(keep){
   const L=UI.xboxLobby;if(!L)return;
   const ready=xboxLobbyReady(L);
-  if(!keep)L.nav=false;
   const card=(i,label)=>{
     const t=TEAMS[L.teams[i]],joined=L.pads[i]!=null,locked=L.locked[i],device=joined?' · Controller '+(L.pads[i]+1):'';
     return `<div style="padding:11px;border:2px solid ${locked?'#77f4b7':joined?'#8edbff':'#65829e'};border-radius:10px;min-width:0"><b>${label}${device}</b><br><span style="color:#f4f9ff">${t.em} ${esc(teamFull(t))}</span><br><small style="color:${locked?'#77f4b7':'#c5d9ea'}">${locked?'✓ Ready':joined?'◀ / ▶ Change team · A Ready':'Press A on your controller'}</small></div>`;
   };
   const items=[...(ready?[{l:'🏒 Drop the puck!',cls:'primary',act:startXboxMatch}]:[]),
-      ...(xboxReady(L.pads)?[{l:'Swap controller sides',act:()=>{L.pads.reverse();L.locked.reverse();L.nav=false;paintXboxLobby();}}]:[]),
+      ...(xboxReady(L.pads)?[{l:'Swap controller sides',act:()=>{L.pads.reverse();L.locked.reverse();paintXboxLobby();}}]:[]),
       {l:'💞 Couples’ Cup game (best of 7)',v:()=>L.cup?'Yes · '+cupScoreText():'No',act:()=>{L.cup=!L.cup;paintXboxLobby(true);}},
       {l:'← Back',cls:'small',act:closeXboxLobby}];
   screen({title:L.cup?'💞 Couples’ Cup · Game '+cupGameNo():'2 Xbox Controllers · Head-to-Head',
     html:`<div class="tag">Join, choose your teams, and play.</div>${h2hHtml()}<div aria-live="polite" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px auto;max-width:520px">${card(0,'P1 · '+esc(pnameNice(0)))}${card(1,'P2 · '+esc(pnameNice(1)))}</div><div id="padSeen" class="tag" style="margin:2px auto 6px">${padSeenText()}</div>${xboxControlsCard()}`,
     items,focus:keep?UI.focus:ready?0:items.length-1,
-    hint:(ready?'Both teams are locked. Either controller: A to drop the puck.':(L.locked.every(Boolean)?'Press A once on each controller separately so the game can confirm two independent inputs.':'On each controller: A to join, left or right to pick a team, A to lock it. B unlocks. Jerseys come next.'))+'<br>Up or down to reach the menu below, then A. B on a controller that hasn’t joined goes back.',
+    hint:(ready?'Both teams are locked. Either controller: A to drop the puck.':(L.locked.every(Boolean)?'Press A once on each controller separately so the game can confirm two independent inputs.':'On each controller: A to join, left or right to pick a team, A to lock it. B unlocks. Jerseys come next.'))+'<br>Use the on-screen buttons for options and Back. Each controller changes only its own team.',
     back:closeXboxLobby});
 }
 function xboxLobbyInput(k,i){
   const L=UI.xboxLobby;if(!L||!xboxPadPresent(i))return;
-  if(k==='up'||k==='down'){L.nav=true;menuNav(k);return;} /* 4.6: controllers can reach Back and the Cup switch */
+  /* Player controls never act on globally focused menu options. */
+  if(k==='up'||k==='down')return;
   const slot=L.pads.indexOf(i);
-  if((k==='ok'||k==='start')&&L.nav){const it=curItem();if(it&&it.act){SFX.menu();it.act();return;}}
   if(slot<0){
-    if(k==='back'){SFX.back();closeXboxLobby();return;}
     const free=L.pads.indexOf(null);
     if((k==='ok'||k==='start')&&free>=0){
       L.pads[free]=i;SFX.menu();paintXboxLobby();}
@@ -12268,18 +12266,19 @@ function jerseyPadPlayer(J,i){
   PL[k].pad=i;toast('🎮 Controller ready: '+pnameNice(k));return k;}
 function jerseyInput(k,i){
   const J=UI.jersey;if(!J)return;
-  if(k==='up'||k==='down'){menuNav(k);return;}
+  /* In two-Xbox mode, stick drift must not focus Cancel for either player. */
+  if(k==='up'||k==='down'){if(!J.m.xboxPads)menuNav(k);return;}
   const pl=jerseyPadPlayer(J,i);if(pl<0)return;
   const ci=J.cards.findIndex(c=>c.who.includes(pl));if(ci<0)return;
   if(k==='left'||k==='right'){jerseyChange(ci,k==='left'?-1:1,i);return;}
-  if(k==='start'){jerseyGo();return;}
-  if(k==='ok'){
-    const it=curItem();if(it&&it.act===jerseyBack){SFX.back();jerseyBack();return;}
+  if(k==='start'&&!J.m.xboxPads){jerseyGo();return;}
+  if(k==='ok'||k==='start'){
+    const it=curItem();if(!J.m.xboxPads&&it&&it.act===jerseyBack){SFX.back();jerseyBack();return;}
     if(J.cards.length===1){jerseyGo();return;}
     if(!J.locked[ci]){J.locked[ci]=true;SFX.menu();padPulse(i,0.4,0.6,90);}
     if(J.locked.every(Boolean)){jerseyGo();return;}
     paintJersey();return;}
-  if(k==='back'){if(J.locked[ci]){J.locked[ci]=false;SFX.back();paintJersey();}else{SFX.back();jerseyBack();}}
+  if(k==='back'){if(J.locked[ci]){J.locked[ci]=false;SFX.back();paintJersey();}else if(!J.m.xboxPads){SFX.back();jerseyBack();}}
 }
 function jerseyKey(e){
   const J=UI.jersey,c=e.code;if(!J)return false;
