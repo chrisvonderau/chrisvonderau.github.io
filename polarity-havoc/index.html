@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Polarity Havoc — Foundry Playtest 1.3</title>
+<title>Polarity Havoc — Foundry Circuit 1.4</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 html,body{width:100%;height:100%;overflow:hidden;background:#070d18;color:#eef6ff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;touch-action:none}
@@ -56,6 +56,12 @@ h1{font-size:clamp(32px,6.5vw,60px);font-weight:900;font-style:italic;text-align
 #warning{color:#ffdf91;font-size:.85rem;text-align:center;margin-top:12px}
 .btn:focus-visible,.btn.focus{outline:2px solid #ffdc88;outline-offset:2px}.fine{color:#97bbd6;font-size:12px}
 #ui .topbar{margin-bottom:8px}#hudHint{max-width:min(710px,96vw);line-height:1.35}
+#cueDetail{display:block;margin-top:4px;color:#c1dce2;font-size:11px;letter-spacing:.07em}
+#circuit{position:fixed;z-index:9;pointer-events:none;top:12%;left:50%;transform:translateX(-50%);display:flex;gap:4px;max-width:95vw;white-space:nowrap;font-size:clamp(9px,1.6vw,12px);font-weight:900;letter-spacing:.07em}
+#circuit[hidden]{display:none}#circuit>span{padding:5px 7px;border-radius:6px;background:#0b1a2bed;color:#9db2bc;border:1px solid #506277}
+#circuit .now{color:#fff3c9;border-color:#f0b34c}#circuit .done{color:#9affd7;border-color:#50c499}
+.foundryTag{color:#ffe1aa}#unlockCard{top:24%;max-width:94vw}
+@media(max-height:500px){#circuit{top:50px}#unlockCard{top:27%}}
 @media(max-width:560px){.actions{grid-template-columns:1fr}.screen{padding:10px}.panel{padding:15px}.topbar .pill{font-size:11px}.tzone{transform:scale(.75)}.tcluster{transform:scale(.78)}}
 </style>
 </head>
@@ -96,15 +102,16 @@ h1{font-size:clamp(32px,6.5vw,60px);font-weight:900;font-style:italic;text-align
   </div>
 </div>
 
-<div id="unlockCard" hidden>VAULT UNLOCKED</div>
+<div id="unlockCard" role="status" hidden><span id="cueTitle"></span><small id="cueDetail"></small></div>
+<div id="circuit" hidden aria-label="Foundry finale progress"><span>01 · POWER</span><span>02 · AIM</span><span>03 · SYNC <b id="syncPct"></b></span><span>04 · EXIT</span></div>
 <div class="screen on" id="menuScr">
  <div class="panel">
   <div class="hero">
-   <div class="edition">FOUNDRY EDITION · 1.3 PLAYTEST</div>
+   <div class="edition">FOUNDRY CIRCUIT · 1.4</div>
    <h1>POLARITY HAVOC</h1>
   </div>
   <div id="homeBody">
-   <div class="hero"><p class="sub">Two salvage bots. One locked vault. Pull, tether and haul your way through the foundry.</p></div>
+   <div class="hero"><p class="sub">Two salvage bots. Five rooms. One last extraction. Pull, tether and haul your way to the Meltdown Lock.</p></div>
    <div class="actions">
     <button type="button" class="btn pri" id="btnCoop">Two Xbox Players</button>
     <button type="button" class="btn" id="btnSolo">Solo + AI</button>
@@ -136,7 +143,7 @@ h1{font-size:clamp(32px,6.5vw,60px);font-weight:900;font-style:italic;text-align
    <button class="btn" id="btnResultHome">Main Menu</button>
   </div>
   <div id="labBody" hidden class="staging">
-   <p class="stage-note" id="roomInfo">Rooms 1–4 are always Pure Co-Op. Later rooms and party rules are experimental.</p>
+   <p class="stage-note" id="roomInfo">Rooms 1–5 are always Pure Co-Op. Later rooms and party rules are experimental.</p>
    <div class="actions"><button class="btn pri" id="btnPlayW13">Quick Play · Heavy Span</button><button class="btn" id="btnLabBack">Back</button></div>
    <details><summary>Rules and settings</summary>
       <div class="row"><span>Rules</span><button class="btn sm" id="optRule">Pure Co-Op</button></div>
@@ -186,10 +193,15 @@ const SFX={
   tether(on){this.tone(on?320:480,on?640:210,0.11,'sine',0.11);},
   polarity(p){this.tone(p===1?420:p===-1?260:340,p===1?680:p===-1?160:340,0.12,'triangle',0.12);},
   unlockVault(){[55,110,220,329.63].forEach((f,i)=>this.tone(f,f*1.5,.28+i*.055,i<2?'triangle':'sine',.055));},
+  circuit(kind){
+    const notes=kind==='power'?[146.8,220,293.7]:[440,659.25,880];
+    notes.forEach((f,i)=>this.tone(f,f*1.025,.17+i*.065,i===0?'triangle':'sine',.047));
+  },
   plate(){this.tone(523.25,783.99,0.16,'triangle',0.14);},
   win(){[523.25,659.25,783.99,1046.5].forEach((f,i)=>setTimeout(()=>this.tone(f,f*1.01,0.22,'triangle',0.14),i*70));},
   tickMusic(){
     if(!this.on||!this.ctx||this.ctx.state!=='running')return;
+    if(this.nextT<this.ctx.currentTime-.24)this.nextT=this.ctx.currentTime+.025;
     const bass=[110,110,130.8,146.8,110,164.8,146.8,130.8];
     while(this.nextT<this.ctx.currentTime+0.12){
       const f=bass[this.step%8];
@@ -346,13 +358,13 @@ function buildStageDef(idx){
   };
 
   if(code==='W1-1'){
-    base.name='First Contact';
+    base.name='First Contact';base.docking=true;
     base.hint='Put the blue crate on the gold socket. A switches + Pull, − Push and Neutral. A bot alone cannot fill the socket.';
     base.plates=[{x:1.5,z:0,r:1.2,crateOnly:true}];
     base.crates=[{x:-2.3,z:0,r:0.55}];
   }else if(code==='W1-2'){
-    base.name='Tether Handoff';
-    base.hint='X grabs the marked target. Tow the crate to the gold socket, then X releases it. Your partner can hold the blue pad.';
+    base.name='Tether Handoff';base.docking=true;
+    base.hint='X grabs the marked target. Tow the crate until it docks in the gold socket. Your partner holds the blue pad.';
     base.plates=[{x:2.5,z:-2.05,r:1.2,crateOnly:true},{x:2.5,z:2.05,r:1.2,heavy:false}];
     base.crates=[{x:-1.5,z:-2.05,r:0.55}];
   }else if(code==='W1-4'){
@@ -361,6 +373,15 @@ function buildStageDef(idx){
     base.relay={gateX:3.25};
     base.spawns=[[1.8,2.55],[2.0,-2.5],[-6.8,-0.6],[-6.8,0.6]];
     base.plates=[{x:5.0,z:2.55,r:.98,runner:true}];
+    base.girders=[{x:0,z:0,rot:.82,halfL:2.1,halfW:.23,pivot:true}];
+    base.lasers=[{x:-7.12,z:0,dx:1,dz:0,rx:5.65,rz:-3.35,hit:false}];
+  }else if(code==='W1-5'){
+    base.name='Meltdown Lock';
+    base.hint='Tow the amber power cell into its socket. Then align the mirror and send your partner through the gate.';
+    base.relay={gateX:3.25,finale:true,socket:{x:-1.85,z:1.95,r:1.02},sync:1.4};
+    base.spawns=[[-4.7,1.65],[2.10,3.25],[-6.8,-.6],[-6.8,.6]];
+    base.crates=[{x:-4.1,z:2.6,r:.55}];
+    base.plates=[{x:5.1,z:2.4,r:1.05,runner:true}];
     base.girders=[{x:0,z:0,rot:.82,halfL:2.1,halfW:.23,pivot:true}];
     base.lasers=[{x:-7.12,z:0,dx:1,dz:0,rx:5.65,rz:-3.35,hit:false}];
   }else if(pNum%4===0){
@@ -424,7 +445,7 @@ function createWorldState(stageIdx,botConfigs){
   return {
     def,bots,girders,crates,prisms,plates,lasers,coins,
     vault:Object.assign({},def.vault),
-    time:0,timer:def.timer||0,cleared:false,scrambleT:0,fx:[],unlockUntil:0
+    time:0,timer:def.timer||0,cleared:false,scrambleT:0,fx:[],unlockUntil:0,powered:false,charge:0,cue:null,celebrateUntil:0
   };
 }
 
@@ -459,6 +480,10 @@ function classifyGirderEnd(px,pz,g){
 function findTether(W,bot){
   // A single tether reserves the pivot. The runner never accidentally grabs a teammate here.
   if(W.def.relay){
+    if(W.def.relay.finale&&!W.powered){
+      const c=W.crates[0];
+      return !W.bots.some(b=>b!==bot&&b.tether?.kind==='crate')&&hyp(bot.x-c.x,bot.z-c.z)<=2.65?{kind:'crate',idx:0}:null;
+    }
     const g=W.girders[0],a=girderAxes(g);
     if(W.vault.open||W.bots.some(b=>b!==bot&&b.tether?.kind==='girder'))return null;
     return hyp(bot.x-a.bx,bot.z-a.bz)<=2.6?{kind:'girder',idx:0,s:g.halfL}:null;
@@ -477,7 +502,7 @@ function findTether(W,bot){
       best={kind:'girder',idx,s:rawS};
     }
   });
-  W.crates.forEach((c,idx)=>{const d=hyp(bot.x-c.x,bot.z-c.z);if(d<bestD){bestD=d;best={kind:'crate',idx};}});
+  W.crates.forEach((c,idx)=>{if(W.docked)return;const d=hyp(bot.x-c.x,bot.z-c.z);if(d<bestD){bestD=d;best={kind:'crate',idx};}});
   W.prisms.forEach((p,idx)=>{const d=hyp(bot.x-p.x,bot.z-p.z);if(d<bestD){bestD=d;best={kind:'prism',idx};}});
   W.bots.forEach((o,idx)=>{if(o!==bot){const d=hyp(bot.x-o.x,bot.z-o.z);if(d<bestD){bestD=d;best={kind:'bot',idx};}}});
   return best;
@@ -493,7 +518,29 @@ function toggleBotTether(W,bot){
   return false;
 }
 
-function evaluatePuzzleState(W,ruleset){
+function cue(W,kind,title,detail,duration=1.55){
+  W.cue={kind,title,detail,until:W.time+duration};
+}
+function evaluatePuzzleState(W,ruleset,dt=0){
+  const relay=W.def.relay, priorBeam=!!W.lasers[0]?.hit;
+  if(relay?.finale){
+    const c=W.crates[0],s=relay.socket;
+    if(!W.powered&&hyp(c.x-s.x,c.z-s.z)<=s.r){
+      W.powered=true;
+      for(const b of W.bots)if(b.tether?.kind==='crate')b.tether=null;
+      cue(W,'power','REACTOR ONLINE','Mirror controls now live');
+      SFX.circuit('power');
+    }
+    if(W.powered){c.x=s.x;c.z=s.z;c.vx=c.vz=0;}
+  }
+  if(W.def.docking){
+    const c=W.crates[0],s=W.plates[0];
+    if(!W.docked&&hyp(c.x-s.x,c.z-s.z)<=s.r){
+      W.docked=true;
+      for(const b of W.bots)if(b.tether?.kind==='crate')b.tether=null;
+    }
+    if(W.docked){c.x=s.x;c.z=s.z;c.vx=c.vz=0;}
+  }
   // 1. Evaluate Plates
   let newlyLit=false;
   for(const pl of W.plates){
@@ -524,7 +571,9 @@ function evaluatePuzzleState(W,ruleset){
     if(W.def.relay){
       const g=W.girders[0],a=2*g.rot;
       const dx=Math.cos(a),dz=Math.sin(a),t=l.rx*dx+l.rz*dz;
-      l.hit=g.lifters>0&&t>0&&Math.abs(l.rx*dz-l.rz*dx)<.72;
+      const operator=W.bots.some(b=>b.tether?.kind==='girder');
+      l.hit=(!relay.finale||W.powered)&&operator&&g.lifters>0&&t>0&&Math.abs(l.rx*dz-l.rz*dx)<.72;
+      if(relay.finale&&!W.powered)continue;
       const reach=Math.min((W.def.bounds.x-.1)/Math.max(Math.abs(dx),1e-4),(W.def.bounds.z-.1)/Math.max(Math.abs(dz),1e-4));
       l.segs.push([l.x,l.z,0,0],[0,0,l.hit?l.rx:dx*reach,l.hit?l.rz:dz*reach]);
       continue;
@@ -551,14 +600,26 @@ function evaluatePuzzleState(W,ruleset){
     }
   }
 
+  if(relay&&W.lasers[0].hit&&!priorBeam&&!W.vault.open){
+    if(W.time>=(W.beamCueAfter??0)){
+      W.beamCueAfter=W.time+1.9;
+      cue(W,'beam','BEAM LOCKED','Runner: follow the lit path');SFX.circuit('beam');
+    }
+  }
+  if(relay?.finale&&!W.vault.open){
+    W.charge=W.lasers[0].hit&&W.plates[0].lit?Math.min(relay.sync,W.charge+dt):0;
+  }
+
   // 3. Vault Open Rule: ALL plates AND ALL lasers must be satisfied (1 lit plate NEVER opens a 2-plate room)
   if(!W.def.isBonus){
-    const platesOk=W.plates.length===0 || W.plates.every(p=>p.lit);
+    const platesOk=relay?.finale?W.charge>=relay.sync:(W.plates.length===0 || W.plates.every(p=>p.lit));
     const lasersOk=W.lasers.length===0 || W.lasers.every(l=>l.hit);
     const wasOpen=W.vault.open;
     W.vault.open=(platesOk&&lasersOk)||((ruleset==='Pure Co-Op'||ruleset==='Circuit Claim')&&wasOpen);
     if(W.vault.open&&!wasOpen){
-      W.unlockUntil=W.time+1.6;if(SFX.unlockVault)SFX.unlockVault();
+      W.unlockUntil=W.time+2.65;
+      cue(W,'vault',relay?.finale?'MELTDOWN LOCK OPEN':'VAULT UNLOCKED','Release your tether and regroup at the vault',2.65);
+      if(SFX.unlockVault)SFX.unlockVault();
       if(ruleset==='Circuit Claim'){
         for(const p of W.plates)if(p.lit&&p.owner>=0)W.bots[p.owner].score+=50;
       }
@@ -579,7 +640,7 @@ function stepAI(W,bot,inputs){
   if(W.def.relay&&!W.vault.open){
     const p=W.plates[0],powered=W.lasers[0].hit;
     const x=powered||bot.x>W.def.relay.gateX?p.x:1.95;
-    const z=powered||bot.x>W.def.relay.gateX?p.z:-2.55;
+    const z=powered||bot.x>W.def.relay.gateX?p.z:W.def.relay.finale?3.25:-2.55;
     const dx=x-bot.x,dz=z-bot.z,d=hyp(dx,dz);
     if(d>.22){inp.mx=dx/d;inp.mz=dz/d;}
     return;
@@ -848,7 +909,7 @@ function stepWorld(W,inputs,dt,ruleset='Pure Co-Op'){
   if(W.def.isBonus && W.coins.length>0 && W.coins.every(c=>c.taken))W.cleared=true;
 
   // Evaluate puzzle plates, lasers & vault
-  evaluatePuzzleState(W,ruleset);
+  evaluatePuzzleState(W,ruleset,dt);
 
   // Vault extraction check
   if(!W.def.isBonus && W.vault.open){
@@ -1018,11 +1079,16 @@ function loadStage(idx){
 
 function respawnLooseProps(){
   if(!APP.W)return;
+  if(!APP.W.vault.open)APP.W.docked=false;
   for(const g of APP.W.girders){g.x=g.homeX;g.z=g.homeZ;g.rot=g.homeRot;g.vx=g.vz=g.w=0;g.latched=false;g.lifters=g.endMask=0;}
   for(const c of APP.W.crates){c.x=c.homeX;c.z=c.homeZ;c.vx=c.vz=0;}
   for(const p of APP.W.prisms){p.x=p.homeX;p.z=p.homeZ;p.vx=p.vz=0;}
   for(const b of APP.W.bots)b.tether=null;
-  if(APP.W.def.relay){for(const b of APP.W.bots)if(!APP.W.vault.open){[b.x,b.z]=APP.W.def.spawns[b.id];b.vx=b.vz=0;}evaluatePuzzleState(APP.W,effectiveRule());}
+  if(APP.W.def.relay){
+    const w=APP.W;w.charge=w.vault.open?w.charge:0;w.cue=null;
+    if(!w.vault.open)for(const b of w.bots){[b.x,b.z]=w.def.spawns[b.id];b.vx=b.vz=0;}
+    evaluatePuzzleState(w,effectiveRule());
+  }
   toast('Props recalled. Earned vault unlock kept.');
 }
 
@@ -1034,10 +1100,11 @@ function botAction(pIdx,act){
     b.pol = b.pol===0 ? 1 : (b.pol===1 ? -1 : 0);
     SFX.polarity(b.pol);APP.W.fx.push({x:b.x,z:b.z,pol:b.pol,t:APP.W.time});bumpPad(pIdx,.28);
   }else if(act==='teth'){
-    toggleBotTether(APP.W,b);bumpPad(pIdx,.25);
+    const before=b.tether;toggleBotTether(APP.W,b);if(b.tether!==before)bumpPad(pIdx,b.tether?.kind==='girder'?.30:.19,85);
   }else if(act==='dash'){
-    if(b.tether)b.tether=null;
     if(b.dashCd<=0){
+      if(b.tether){b.tether=null;SFX.tether(false);}
+      bumpPad(pIdx,.12,55);
       b.vx+=Math.sin(b.rot)*11;b.vz+=Math.cos(b.rot)*11;b.dashCd=0.7;
       SFX.tone(240,520,0.09,'sawtooth',0.09);
     }
@@ -1107,7 +1174,7 @@ window.addEventListener('blur',()=>{Object.keys(KB).forEach(k=>KB[k]=false);TOUC
 
 let lobbyTarget=0,lobbyBack='home',labReturn='home',labInput=0;
 const LAB_INPUTS=['Solo + AI','Two Xbox Pads','Local Keyboard / Touch'];
-function effectiveRule(index=APP.stageIdx){return index<4?'Pure Co-Op':RULESETS[APP.ruleIdx];}
+function effectiveRule(index=APP.stageIdx){return index<5?'Pure Co-Op':RULESETS[APP.ruleIdx];}
 const PAD={seats:[null,null],ready:[false,false],old:new Map(),neutral:true,blocked:false};
 let focus=0,menu='home',padMode=false,padNotice='';
 function menuScreen(name){
@@ -1120,7 +1187,7 @@ function menuScreen(name){
 }
 function focusMenu(delta){
   const pane=$(menu+'Body');if(!pane)return [];
-  const items=[...pane.querySelectorAll('button')].filter(b=>!b.disabled&&(!b.closest('details')||b.closest('details').open));
+  const items=[...pane.querySelectorAll('button')] .filter(b=>!b.disabled&&!b.hidden&&(!b.closest('details')||b.closest('details').open));
   if(items.length)focus=(focus+delta+items.length)%items.length;
   items.forEach((b,i)=>b.classList.toggle('focus',i===focus));
   if(delta)items[focus]?.scrollIntoView({block:'nearest'});
@@ -1164,18 +1231,19 @@ function chooseSeats(map,lobby){
   if(!lobby&&vacant>=0)PAD.neutral=true;
   return false;
 }
-function bumpPad(i,amount){
+function bumpPad(i,amount,duration=110){
   if(!padMode)return;
   const gp=navigator.getGamepads?.()[PAD.seats[i]];
-  try{gp?.vibrationActuator?.playEffect('dual-rumble',{duration:110,startDelay:0,strongMagnitude:amount,weakMagnitude:amount*.65})?.catch(()=>{});}catch(e){}
+  try{gp?.vibrationActuator?.playEffect('dual-rumble',{duration,startDelay:0,strongMagnitude:amount,weakMagnitude:amount*.65})?.catch(()=>{});}catch(e){}
 }
 function servicePads(){
   const map=samplePads(Array.from(navigator.getGamepads?.()||[]).filter(g=>g&&g.connected!==false));
   if(menu==='lobby'){
     if(!chooseSeats(map,true)){
       const joined=PAD.seats.map(i=>map.get(i));
-      const ctl=joined.findIndex(q=>q?.edge[0]);
-      if(ctl>=0){if(PAD.ready.every(Boolean)&&joined.every(Boolean)){beginRoom(lobbyTarget,'xbox');return null;}PAD.ready[ctl]=true;}
+      const pressed=joined.map(q=>!!q?.edge[0]);
+      if(pressed.some(Boolean)&&PAD.ready.every(Boolean)&&joined.every(Boolean)){beginRoom(lobbyTarget,'xbox');return null;}
+      pressed.forEach((edge,i)=>{if(edge)PAD.ready[i]=true;});
       if([...map.values()].some(q=>q.edge[1])){menuScreen(lobbyBack);return null;}
     }
     paintLobby();return null;
@@ -1257,7 +1325,8 @@ function renderWorld(){
 
   // Arena Floor & Rim
   const bx=W.def.bounds.x,bz=W.def.bounds.z;
-  const floorCol=W.def.ice?[0.16,0.32,0.46]:[0.11,0.16,0.24];
+  const finale=W.def.relay?.finale;
+  const floorCol=finale?[.14,.115,.145]:W.def.ice?[0.16,0.32,0.46]:[0.11,0.16,0.24];
   R3.draw('box',0,-0.25,0,bx*2,0.5,bz*2,0,floorCol);
   // Subtle grid strips
   for(let x=-Math.floor(bx)+1;x<bx;x+=2)R3.draw('box',x,0.005,0,0.04,0.01,bz*2,0,[0.18,0.26,0.38]);
@@ -1284,6 +1353,18 @@ function renderWorld(){
     const g=W.girders[0],a=Math.atan2(W.lasers[0].rz,W.lasers[0].rx)/2;
     const amber=[1,.59,.17],mint=[.25,1,.73],steel=[.10,.16,.23];
     const open=W.lasers[0].hit||W.vault.open,x=W.def.relay.gateX,col=open?mint:[1,.32,.22];
+    if(finale){
+      const s=W.def.relay.socket,c=W.powered?mint:amber;
+      R3.draw('cyl',s.x,.085,s.z,s.r*2,.15,s.r*2,0,steel);
+      R3.draw('cyl',s.x,.17,s.z,s.r*1.60,.03,s.r*1.60,0,c,c,.83);
+      for(const z of [-bz-.2,bz+.2])for(const p of [-6.4,-2.1,2.1,6.4]){
+        R3.draw('box',p,.55,z,.48,1.76,.31,0,steel);
+        R3.draw('box',p,1.36,z,.53,.12,.36,0,c,[.22,.12,.08]);
+      }
+      if(!APP.low)for(const z of [-3.85,3.85])for(let p=-7.5;p<7.6;p+=.95){
+        R3.draw('box',p,.021,z,.55,.028,.13,0,[.38,.24,.13],[.12,.06,.02]);
+      }
+    }
     R3.draw('box',x,.018,0,.46,.03,bz*2,0,steel);
     for(const z of [-bz+.25,bz-.25]){
       R3.draw('box',x,.63,z,.48,1.2,.37,0,steel);
@@ -1299,6 +1380,11 @@ function renderWorld(){
     R3.draw('box',-7.0,.52,0,.1,.23,.32,0,[1,.27,.47],[.9,.18,.32]);
     const p=W.plates[0],l=W.lasers[0];
     R3.draw('box',l.rx,.026,(p.z+l.rz)/2,.065,.04,p.z-l.rz,0,col,[.13,.20,.14]);
+    if(open)for(let i=0;i<11;i++){
+      const u=i/10, gx=x-.85+(p.x-x+.85)*u;
+      const z=p.z, shimmer=.35+.43*(.5+.5*Math.sin(W.time*6-i*.66));
+      R3.draw('box',gx,.028,z,.20,.034,.58,0,mint,[.04,.55,.37],shimmer);
+    }
   }
   // Pressure Plates (Heavy plates have double metallic bronze/emerald rings)
   for(const p of W.plates){
@@ -1330,7 +1416,12 @@ function renderWorld(){
 
   // Crates, Prisms & Coins
   for(const c of W.crates){
-    R3.draw('box',c.x,0.45,c.z,c.r*1.75,0.9,c.r*1.75,0,[0.35,0.68,0.95],[0.04,0.12,0.22]);
+    R3.draw('box',c.x,.45,c.z,c.r*1.75,.9,c.r*1.75,0,finale?[.88,.48,.10]:[.35,.68,.95],finale?[.23,.086,.02]:[.04,.12,.22]);
+    if(finale){
+      const energy=W.powered?[.21,1,.71]:[1,.73,.20];
+      R3.draw('box',c.x,.89,c.z,.68,.09,.22,0,energy,energy);
+      R3.draw('box',c.x,.90,c.z,.22,.09,.68,0,energy,energy);
+    }
   }
   for(const pr of W.prisms){
     R3.draw('cyl',pr.x,0.55,pr.z,pr.r*1.7,1.1,pr.r*1.7,Math.PI/4,[0.82,0.92,1.0],[0.15,0.28,0.4]);
@@ -1384,6 +1475,14 @@ function renderWorld(){
     }
   }
 
+  if(W.unlockUntil>W.time&&!APP.low){
+    const a=clamp((W.unlockUntil-W.time)/2.65,0,1),v=W.vault;
+    for(let i=0;i<16;i++){
+      const angle=i*Math.PI/8,reach=.78+(1-a)*(i%3===0?2.35:1.5);
+      const h=.25+Math.sin((1-a)*Math.PI)*(i%3+.9)*.48;
+      R3.draw('box',v.x+Math.cos(angle)*reach,h,v.z+Math.sin(angle)*reach,.085,.37*a+.08,.085,angle,[.35,1,.72],[.10,.66,.36],a);
+    }
+  }
   // 2D Overlay Labels
   const dpr=Math.min(2,window.devicePixelRatio||1);
   if(C2.width!==Math.floor(innerWidth*dpr)||C2.height!==Math.floor(innerHeight*dpr)){
@@ -1415,7 +1514,7 @@ function renderWorld(){
 
   for(const g of W.girders){
     const p=R3.project(g.x,1.05,g.z);if(!p)continue;
-    if(g.pivot){ctx2.fillStyle=g.latched?'#77ffee':'#ffdc8c';ctx2.fillText(g.latched?'MIRROR LOCKED · STAY TETHERED':'TETHER GOLD END · AIM AT FLOOR MARK',p.x,p.y);continue;}
+    if(g.pivot){if(finale&&!W.powered)continue;ctx2.fillStyle=g.latched?'#77ffee':'#ffdc8c';ctx2.fillText(W.vault.open?'GATE LATCHED':g.latched?'MIRROR LOCKED · STAY TETHERED':'TETHER GOLD END · AIM AT FLOOR MARK',p.x,p.y);continue;}
     const ends=((g.endMask&1)?1:0)+((g.endMask&2)?1:0);
     const lbl=ends===2?'⚡ 2/2 ENDS LIFTED!':(g.lifters>0?`⚠ ${ends}/2 DISTINCT ENDS (TETHER OPPOSITE END!)`:'HEAVY GIRDER (2 ENDS)');
     ctx2.fillStyle=ends===2?'#fde047':'#cbd5e1';
@@ -1431,6 +1530,11 @@ function updateHUDText(){
   if(W.def.code==='W1-3')$('hudHint').textContent='Tether both opposite ends ('+(padMode?'X':APP.touchMode?'TETH':'P1 E · P2 /')+'). Rotate the girder north–south across both heavy pads.';
   if(W.def.relay&&!W.vault.open){
     const ready=W.lasers[0].hit;
+    if(W.def.relay.finale){
+      $('hudStatus').textContent=!W.powered?'Power cell undocked':ready?'Gate open · Sync '+Math.floor(W.charge/W.def.relay.sync*100)+'%':'Reactor online · Aim mirror';
+      $('hudHint').textContent=!W.powered?'Tether the amber cell and tow it onto the gold socket.':ready?'Operator: hold the beam. Runner: stand on the blue pad until sync reaches 100%.':'Tether the gold mirror end and walk it toward the gold floor mark.';
+      return;
+    }
     $('hudStatus').textContent=ready?'Beam aligned · Gate open':'Beam unaligned · Gate closed';
     if(ready)$('hudHint').textContent='Stay tethered. Runner: cross the gate and step onto the blue receiver pad.';
     else if(W.girders[0].lifters)$('hudHint').textContent='Walk the mirror arm toward the gold floor mark until the beam clicks into place.';
@@ -1456,9 +1560,17 @@ function home(){
   for(const id of ['btnResume','btnRetryPause','btnPropsPause','btnRoomsPause','btnNext','btnReplayRoom'])$(id).disabled=false;
   menuScreen('home');
 }
+function nextFoundryRoom(index){
+  if(index===4)return 5;
+  if(index===5)return 6;
+  const next=index+1;
+  if(next>=23)return 0;
+  return next%6===5?next+1:next;
+}
 function buildLevelGrid(){
   const g=$('lvlGrid');
   for(let i=0;i<24;i++){
+    if(i!==5&&i%6===5)continue;
     const d=buildStageDef(i),btn=document.createElement('button');
     btn.className='btn lvl-btn'+(d.isBonus?' bonus':'');
     btn.innerHTML=`<b>${d.code}</b><br>${d.name}`;
@@ -1473,7 +1585,7 @@ function roomMenu(from){
   labReturn=from;
   $('optBots').disabled=padMode;
   $('optBots').textContent=padMode?'Two Xbox Pads · Seats Kept':LAB_INPUTS[labInput];
-  $('roomInfo').textContent=(padMode?'Xbox seats kept. ':'')+'Rooms 1–4 are always Pure Co-Op. Later rooms and party rules are experimental.';
+  $('roomInfo').textContent=(padMode?'Xbox seats kept. ':'')+'Rooms 1–5 are the Foundry Circuit. Beyond the bonus are experimental rooms and party rules.';
   menuScreen('lab');
 }
 function selectRoom(i){
@@ -1492,7 +1604,7 @@ $('btnRetryPause').onclick=()=>{if(!PAD.blocked)beginRoom(APP.stageIdx);};
 $('btnPropsPause').onclick=()=>{if(!PAD.blocked){respawnLooseProps();resume();}};
 $('btnPauseVideo').onclick=()=>{APP.low=!APP.low;$('btnPauseVideo').textContent=APP.low?'Graphics: Low':'Graphics: Auto';};
 $('btnReplayRoom').onclick=()=>beginRoom(APP.stageIdx);
-$('btnNext').onclick=()=>{if(!PAD.blocked)beginRoom(APP.stageIdx+1);};
+$('btnNext').onclick=()=>{if(!PAD.blocked)beginRoom(nextFoundryRoom(APP.stageIdx));};
 $('optRule').onclick=()=>{APP.ruleIdx=(APP.ruleIdx+1)%RULESETS.length;$('optRule').textContent=RULESETS[APP.ruleIdx];};
 $('optBots').onclick=()=>{if(!padMode){labInput=(labInput+1)%LAB_INPUTS.length;$('optBots').textContent=LAB_INPUTS[labInput];}};
 function cycleTouch(){setTouch((APP.touchMode+1)%3);}
@@ -1526,7 +1638,7 @@ loadStage(0);
 menuScreen('home');
 let lastT=performance.now(),accum=0;
 function roomResult(w,rule){
-  const time=w.def.code+' · '+w.def.name+' cleared in '+w.time.toFixed(1)+' s.';
+  const time=(w.def.relay?.finale?'FOUNDRY CIRCUIT COMPLETE · ':'')+w.def.code+' · '+w.def.name+' cleared in '+w.time.toFixed(1)+' s.';
   if(!w.def.isBonus&&rule==='Pure Co-Op')return time;
   const names=w.bots.map(b=>b.isAI?'AI':'P'+(b.id+1));
   const high=Math.max(...w.bots.map(b=>b.score));
@@ -1540,18 +1652,38 @@ function loop(now){
   const pads=servicePads();
   SFX.tickMusic();
   if(pads&&menu==='play'&&APP.W){
-    const inp=pollInputs(pads);
+    const inp=APP.W.cleared?[]:pollInputs(pads);
     accum+=dt;while(accum>=1/60&&!APP.W.cleared){stepWorld(APP.W,inp,1/60,effectiveRule());accum-=1/60;}
     const w=APP.W;
-    $('unlockCard').hidden=!(w.unlockUntil>w.time&&!w.cleared);
+    const card=$('unlockCard'),alive=w.cue&&w.cue.until>w.time;
+    if(alive&&w.lastCue!==w.cue){
+      $('cueTitle').textContent=w.cue.title;$('cueDetail').textContent=w.cue.detail;
+      w.lastCue=w.cue;
+      if(w.cue.kind==='vault')w.bots.forEach((_,i)=>bumpPad(i,.49,215));
+      if(w.cue.kind==='beam')w.bots.forEach((_,i)=>bumpPad(i,.23,100));
+    }
+    card.hidden=!alive;
+    const circuit=$('circuit'),r=w.def.relay;
+    circuit.hidden=!r?.finale;
+    if(r?.finale){
+      const phase=w.vault.open?3:w.lasers[0].hit?2:w.powered?1:0;
+      [...circuit.children].forEach((el,i)=>{el.classList.toggle('done',i<phase);el.classList.toggle('now',i===phase);});
+      $('syncPct').textContent=phase===2?Math.floor(100*w.charge/r.sync)+'%':'';
+    }
     updateHUDText();
-    if(w.cleared){
-      SFX.win();w.bots.forEach((_,i)=>bumpPad(i,.65));
+    if(w.cleared&&w.celebrateUntil===0){
+      w.celebrateUntil=now+(w.def.relay?.finale?1750:w.def.isBonus?0:550);
+      w.finishTime=w.time;
+      cue(w,'finish',w.def.relay?.finale?'FOUNDRY CIRCUIT COMPLETE':'EXTRACTION COMPLETE',w.def.relay?.finale?'Meltdown Lock cleared':'Room secured',4);
+      SFX.win();
+    }
+    if(w.cleared&&now>=w.celebrateUntil){
+      w.time=w.finishTime;$('unlockCard').hidden=true;w.bots.forEach((_,i)=>bumpPad(i,.65));
       $('resultText').textContent=roomResult(w,effectiveRule());
-      $('btnNext').textContent=APP.stageIdx===23?'Back to First Room':'Next Room';
+      $('btnNext').textContent=APP.stageIdx===4?'Play Bonus · Coin Magnet':APP.stageIdx===5?'Explore Experimental Rooms':nextFoundryRoom(APP.stageIdx)===0?'Back to First Room':'Next Room';
       menuScreen('result');accum=0;
     }
-  }else{accum=0;$('unlockCard').hidden=true;}
+  }else{accum=0;$('unlockCard').hidden=true;$('circuit').hidden=true;}
   renderWorld();
 }
 requestAnimationFrame(loop);
