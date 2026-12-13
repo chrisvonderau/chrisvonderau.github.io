@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Hat Trick Havoc">
 <meta name="theme-color" content="#07111f">
-<title>Hat Trick Havoc 4.7</title>
+<title>Hat Trick Havoc 4.7.1</title>
 <meta property="og:title" content="Hat Trick Havoc">
 <meta property="og:description" content="Old-school arcade hockey with ten joke teams, 1-2 players on Xbox controllers.">
 <meta property="og:image" content="https://chrisvonderau.github.io/covers/hat-trick-havoc.jpg">
@@ -96,6 +96,24 @@ body #btnGuide.two{max-width:none}
 #toast.on{opacity:1}
 #fsBtn{position:fixed;left:max(14px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:11;width:40px;height:40px;border-radius:12px;border:1.5px solid rgba(255,255,255,.4);background:rgba(10,24,44,.55);color:#fff;font-size:20px;display:none;align-items:center;justify-content:center;cursor:pointer;padding:0;line-height:1}
 #fsBtn.on{display:flex}
+/* 4.7: one-tap full screen, on every screen */
+body #fsBtn{z-index:30;width:auto;min-width:44px;height:44px;padding:0 13px;gap:6px;font:800 14px -apple-system,"Segoe UI",sans-serif;letter-spacing:.02em;background:rgba(10,24,44,.82);border-color:rgba(255,210,63,.75)}
+body #fsBtn .fsI{font-size:19px;line-height:1}
+@media(max-width:640px),(max-height:480px){body #fsBtn .fsT{display:none}body #fsBtn{padding:0}}
+/* 4.7: the score is always on screen: menus, replays, slow-mo and celebrations included */
+#sbar{position:fixed;z-index:29;left:50%;top:max(6px,env(safe-area-inset-top));transform:translateX(-50%);display:none;align-items:stretch;gap:4px;padding:4px;border-radius:14px;background:rgba(5,12,26,.94);border:2px solid #ffd23f;box-shadow:0 6px 22px rgba(0,0,0,.55);font-family:-apple-system,"Segoe UI",sans-serif;color:#fff;pointer-events:none;max-width:96vw;box-sizing:border-box}
+#sbar.on{display:flex}
+#sbar .tm{display:flex;align-items:center;gap:10px;padding:3px 12px;border-radius:10px;min-width:0}
+#sbar .tm.r{flex-direction:row-reverse}
+#sbar .nm{display:flex;flex-direction:column;line-height:1.05;min-width:0}
+#sbar .ab{font-weight:900;font-size:20px;letter-spacing:.04em;text-shadow:0 2px 3px rgba(0,0,0,.6)}
+#sbar .fn{font-weight:700;font-size:12px;opacity:.95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22vw;text-shadow:0 1px 2px rgba(0,0,0,.7)}
+#sbar .sc{font-weight:900;font-size:40px;line-height:1;min-width:30px;text-align:center;text-shadow:0 3px 4px rgba(0,0,0,.7)}
+#sbar .mid{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 10px;color:#ffd23f;font-weight:900;font-size:17px;line-height:1.1}
+#sbar .mid small{color:#9fc6ea;font-size:11px;font-weight:700}
+@media(max-height:480px){#sbar .sc{font-size:30px}#sbar .ab{font-size:16px}#sbar .fn{display:none}#sbar .mid{font-size:14px}}
+body.sbarOn .screen{padding-top:max(78px,calc(env(safe-area-inset-top) + 72px))}
+@media(max-height:480px){body.sbarOn .screen{padding-top:62px}}
 #fsBtn.touchy{left:calc(max(14px,env(safe-area-inset-left)) + 56px)}
 /* 2.2: replay button, playback bar, wipe */
 #rpBtn{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:11;display:none;align-items:center;gap:6px;padding:10px 16px;border-radius:14px;border:1.5px solid rgba(255,210,63,.7);background:linear-gradient(180deg,rgba(60,40,8,.92),rgba(30,20,4,.92));color:#ffd66b;font:inherit;font-size:16px;font-weight:800;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.5)}
@@ -197,7 +215,7 @@ table.box{margin:8px auto 2px;border-collapse:collapse;font-size:13px;min-width:
   <div class="tb" id="tbGoalie">GOALIE</div>
   <div class="tb" id="tbPause">❚❚</div>
 </div>
-<button id="fsBtn" title="Full screen" aria-label="Full screen">⛶</button>
+<button id="fsBtn" title="Full screen on or off" aria-label="Full screen on or off"><span class="fsI">⛶</span><span class="fsT">Full Screen</span></button><div id="sbar" aria-live="polite"></div>
 <button class="mi small" id="skip">Skip show ▶</button>
 <div id="goalBadge" role="status" aria-atomic="true"></div><div id="rpGoalActions"><button id="rpBtn" title="Watch the last goal">▶ Instant Replay</button><button id="rpNext" title="Skip to the next faceoff">Next Faceoff →</button></div>
 <div id="rpControllerHint" aria-hidden="true"></div><div id="btnGuide" aria-hidden="true"></div><div id="rpBar"><span id="rpLbl"></span><button id="rpRestart" title="Restart replay">⏮</button><button id="rpPlay" title="Play / pause">⏸</button><input id="rpScrub" type="range" min="0" max="100" value="0" step="1"><button id="rpAngle" title="Camera angle (Xbox Y)">📺</button><button id="rpSpeed" title="Playback speed">1×</button><button id="rpExit" title="Skip replay (Xbox A / Esc)">✕</button></div>
@@ -11416,8 +11434,8 @@ function drawHUD(dt){
   /* 4.6: readable on phones (bigger minimum scale), clear of the notch and of the top-left pause / full-screen buttons */
   const small=Math.min(VW,VH)<500,k=clamp(Math.min(VW,VH*1.4)/980,small?0.76:0.56,0.92);
   const w=360*k,h=70*k,x0=VW/2-w/2,btnR=SAFE.l+((typeof touchShown!=='undefined'&&touchShown)?118:62),y0=SAFE.t+(VH>VW&&x0<btnR?60:6);
-  const fAb=Math.max(12,15*k),fSc=Math.max(30,49*k),fCl=Math.max(15,20*k),fLb=Math.max(10,11*k);
-  const hq=P3(G.puck.x,G.puck.y,G.puck.z||0,_q2),pY=hq.y,pX=hq.x;UI.hudA=lerp(UI.hudA==null?1:UI.hudA,(pY<y0+h+46&&Math.abs(pX-VW/2)<w*0.7&&G.state==='play')?0.74:0.98,Math.min(1,dt*6));
+  const fAb=Math.max(15,19*k),fSc=Math.max(30,49*k),fCl=Math.max(15,20*k),fLb=Math.max(10,11*k);
+  const hq=P3(G.puck.x,G.puck.y,G.puck.z||0,_q2),pY=hq.y,pX=hq.x;UI.hudA=lerp(UI.hudA==null?1:UI.hudA,(pY<y0+h+46&&Math.abs(pX-VW/2)<w*0.7&&G.state==='play')?0.98:0.98,Math.min(1,dt*6));
   cx.save();cx.globalAlpha=UI.hudA;
   const gl=G.goalLight>0; 
   cx.fillStyle='rgba(5,12,26,.88)';rrPath(cx,x0,y0,w,h,12*k);cx.fill();
@@ -12942,7 +12960,7 @@ function title(focus){
   let key=typeof focus==='string'?focus:SET.lastTitle,fi=typeof focus==='number'?focus:it.findIndex(x=>x.k===key);
   if(fi<0&&key==='next')fi=it.findIndex(x=>x.k==='season');
   if(fi<0)fi=it.findIndex(x=>x.k==='xbox');
-  screen({logo:true,html:`<div class="ver">v4.7 · SHOWTIME</div>`,items:it,focus:fi,hint:padHint()});
+  screen({logo:true,html:`<div class="ver">v4.7.1 · SHOWTIME</div>`,items:it,focus:fi,hint:padHint()});
 }
 function moreMenu(focus){
   const F=loadFranchise();
@@ -13427,12 +13445,26 @@ function howTo(back){
 
 /* ---------- touch controls ---------- */
 let touchShown=false;
+/* 4.7: always-on score bar. The rink scoreboard is drawn into the game picture; whenever a menu, replay, slow-mo or celebration
+   covers it, this bar sits on top so both teams and the score are always readable. */
+function syncScoreBar(){
+  const el=$('sbar');if(!el)return;
+  const live=!!(UI.inGame&&G&&G.teams&&G.score&&G.mode!=='attract');
+  const covered=live&&!!(UI.paused||UI.show||screenOn()||(G.rp&&G.rp.playing)||G.slowT>0||G.state==='goal');
+  if(el._on!==covered){el._on=covered;el.classList.toggle('on',covered);document.body.classList.toggle('sbarOn',covered);}
+  if(!covered)return;
+  const t0=G.teams[0],t1=G.teams[1],per=G.ot?'OT':'PERIOD '+G.period,key=[t0.abbr,t1.abbr,G.score[0],G.score[1],fmtClock(G.clock),per].join('|');
+  if(el._k===key)return;el._k=key;
+  const e=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const tm=(t,sc,r)=>`<div class="tm${r?' r':''}" style="background:${e(t.c1)}"><div class="nm" style="text-align:${r?'right':'left'}"><span class="ab">${e(t.abbr)}</span><span class="fn">${e(t.name||'')}</span></div><span class="sc">${e(sc)}</span></div>`;
+  el.innerHTML=tm(t0,G.score[0],0)+`<div class="mid">${e(fmtClock(G.clock))}<small>${e(per)}</small></div>`+tm(t1,G.score[1],1);
+}
 function isFS(){const d=document;return !!(d.fullscreenElement||d.webkitFullscreenElement)||navigator.standalone===true||!!(window.matchMedia&&matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches);}
 function canFS(){const d=document;return !!(d.fullscreenEnabled||d.webkitFullscreenEnabled);}
 function toggleFS(){const d=document,e=d.documentElement;
   if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d);return;}
   if(canFS()){const r=(e.requestFullscreen||e.webkitRequestFullscreen).call(e,{navigationUI:'hide'});if(r&&r.catch)r.catch(()=>{});try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{});}catch(_){}}
-  else toast('iPhone: tap Share, then Add to Home Screen, for true full screen');}
+  else{try{window.scrollTo(0,1);}catch(_){}toast('iPhone: Safari doesn’t allow true full screen. Turn the phone sideways, or tap Share → Add to Home Screen and open it from there for full screen every time.');}}
 $('fsBtn').addEventListener('click',e=>{e.stopPropagation();toggleFS();$('fsBtn').blur();});
 /* 2.2: replay controls */
 function syncGoalBadge(rp){
@@ -15168,7 +15200,10 @@ function frame(t){
     if(!live)fxStep(dt); 
   }
   crowdTick(dt);
-  {const b=$('fsBtn'),on=!!(UI.inGame&&G&&G.mode!=='attract'&&!UI.paused&&!UI.show&&!isFS());if(b._on!==on){b._on=on;b.classList.toggle('on',on);}if(b._t!==touchShown){b._t=touchShown;b.classList.toggle('touchy',!!touchShown);}}
+  {const b=$('fsBtn'),on=!(navigator.standalone===true),fs=isFS();if(b._on!==on){b._on=on;b.classList.toggle('on',on);}
+    if(b._fs!==fs){b._fs=fs;b.innerHTML=fs?'<span class="fsI">✕</span><span class="fsT">Exit Full Screen</span>':'<span class="fsI">⛶</span><span class="fsT">Full Screen</span>';}}
+  syncScoreBar();
+  {const b=$('fsBtn');if(b._t!==touchShown){b._t=touchShown;b.classList.toggle('touchy',!!touchShown);}}
   {const b=$('rpGoalActions'),on=goalReplayAvailable();
     const pad=PL.some(p=>p.on&&p.pad!=null),style=(pad?'pad':'plain')+(G?.state==='goal'?'face':'shootout');
     if(b._on!==on){b._on=on;b.classList.toggle('on',on);}
