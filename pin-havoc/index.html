@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Pin Havoc v1.7 — 3D Ten-Pin Bowling</title>
+<title>Pin Havoc v1.8 — 3D Ten-Pin Bowling</title>
 <style>
 :root {
   --bg: #0a0e17;
@@ -124,6 +124,21 @@ body:has(#hud.active) .gp-badge { top: calc(122px + var(--safe-top)); } /* keep 
 .xbox-seat span{font-size:.83rem;color:#fcc583;}
 .xbox-seat span.ready{color:#89e6af;}
 #xbox-status{min-height:2.4em;}
+.clutch-stakes[hidden], #clutch-next-action[hidden]{display:none!important;}
+.clutch-stakes{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:5px 8px;background:linear-gradient(100deg,#15263c,#162034);border:1px solid #627998;border-radius:6px;color:#e8f0f9;}
+.clutch-stakes strong{display:block;color:#ffe5a2;font-size:clamp(.7rem,2vw,.86rem);letter-spacing:.03em;}
+.clutch-stakes #clutch-round-tip{display:block;color:#d9e4f1;font-size:clamp(.66rem,1.6vw,.74rem);line-height:1.2;}
+.clutch-pips{display:flex;align-items:center;gap:4px;white-space:nowrap;}
+.clutch-pips span{border:1px solid #7286a3;color:#d0dced;border-radius:30px;min-width:1.2rem;
+  padding:1px 5px;text-align:center;font-weight:900;font-size:.71rem;}
+.clutch-pips .live{border-color:#ffdb7c;color:#ffdb7c;background:#3b301c;}
+.clutch-pips .clear{background:#144437;border-color:#67dbb5;color:#abffe4;}
+#scoreboard-bar.clutch-board .sb-frames,#scoreboard-bar.clutch-board .sb-roster{display:none;}
+.clutch-result-card{text-align:center;max-width:480px;}
+.clutch-result-card h2{justify-content:center;}
+.clutch-result-card p{color:#e1edfd;margin:.4rem 0 .72rem;line-height:1.35;}
+.clutch-result-card .clutch-pips{justify-content:center;margin:0 0 14px;}
 #xbox-continue:disabled,#xbox-swap:disabled{opacity:.54;cursor:default;}
 @media(max-height:420px){.xbox-card{padding:.7rem .9rem;}.xbox-seat{padding:.5rem .3rem;}.xbox-pads{margin:.5rem 0;}}
 
@@ -360,13 +375,14 @@ input[type="text"] {
     <div class="logo-wrap">
       <div class="logo-title">PIN HAVOC</div>
       <div class="logo-sub">Pro Ten-Pin Bowling Championship</div>
-      <div class="title-ver">v1.7 · Bowl Now or play head-to-head on Xbox</div>
+      <div class="title-ver">v1.8 · Clutch Bowling: three pressure shots</div>
     </div>
     <div style="width:min(760px,100%)">
       <div class="title-menu">
         <button class="btn primary" data-action="bowl-now">Bowl Now <small>· vs Computer</small></button>
         <button class="btn cyan" data-action="open-xbox">Two Xbox Players <small>· Full Game</small></button>
         <button class="btn" data-action="start-showdown" title="Two players, tied at 72, one frame">Tenth-Frame Showdown <small>· 2 Players</small></button>
+        <button class="btn cyan" data-action="start-clutch">Clutch Bowling <small>· 3 Shots</small></button>
         <button class="btn" data-action="open-setup">Custom Game</button>
         <button class="btn" data-action="open-career">Career Tour</button>
         <button class="btn" data-action="open-challenges">Challenges</button>
@@ -377,6 +393,19 @@ input[type="text"] {
       </div>
       <div style="text-align:center;font-size:0.76rem;color:#cbd5e1;opacity:0.85;">
         High Score: <strong id="title-hi">0</strong> · Career Events Won: <strong id="title-career">0/8</strong> · Tap or press A / Enter to begin
+      </div>
+    </div>
+  </div>
+
+  <!-- CLUTCH BOWLING RESULTS / RETRY -->
+  <div id="clutch-result-screen" class="screen">
+    <div class="card clutch-result-card">
+      <h2 id="clutch-result-title">Try Again</h2>
+      <p id="clutch-result-detail" role="status"></p>
+      <div id="clutch-result-pips" class="clutch-pips" aria-label="Clutch progress"></div>
+      <div class="btn-row">
+        <button type="button" id="clutch-next-action" class="btn primary" data-action="retry-clutch">Retry Shot (A)</button>
+        <button type="button" class="btn" data-action="back-title">Main Menu (B)</button>
       </div>
     </div>
   </div>
@@ -579,6 +608,10 @@ input[type="text"] {
       </div>
       <div class="sb-frames" id="hud-frames"></div>
       <div class="sb-roster" id="hud-roster"></div>
+      <section id="clutch-stakes" class="clutch-stakes" aria-label="Clutch Bowling round" hidden>
+        <div><strong id="clutch-round-title"></strong><span id="clutch-round-tip"></span></div>
+        <div id="clutch-pips" class="clutch-pips" aria-label="Clutch progress"></div>
+      </section>
     </div>
 
     <button id="replay-tag" type="button" aria-label="Skip replay"><span id="replay-title">SLOW-MOTION REPLAY</span><span class="skip-hint">Tap here, or press A or B, to skip</span></button>
@@ -1148,7 +1181,7 @@ const TextureFactory = {
     if (!dark) {
       // Neon edge rails
       ctx.shadowColor = '#06b6d4'; ctx.fillStyle = '#06b6d4';
-      ctx.fillRect(0, 0, 4, H); ctx.fillRect(W - 4, 0, 4, H);
+      ctx.fillRect(0, 0, 4, H); ctx.shadowColor='#f54dbb'; ctx.fillStyle='#f54dbb';ctx.fillRect(W - 4, 0, 4, H);
     }
     ctx.restore();
   },
@@ -1174,7 +1207,7 @@ const TextureFactory = {
       const splice = 4.95 + (b % 2 ? 0.2 : 0) + rnd() * 0.1;   // staggered maple/pine dovetails
       [[0, splice, 0], [splice, deckD, 1], [deckD, L, 2]].forEach(([d0, d1, kind]) => {
         let r, g, bl;
-        if (cosmic) { const s = 26 + v * 6 + kind * 5; r = s * 0.9; g = s * 0.75 + 4; bl = s * 1.9 + 24; }
+        if (cosmic) { const s = 30 + v * 5 + kind * 5; r = s * 1.40 + 15; g = s * .89 + 7; bl = s * .91 + 13; }
         else if (kind === 1) { r = 207 + v * 12; g = 151 + v * 11; bl = 98 + v * 9; }
         else if (kind === 0) { r = 229 + v * 10; g = 189 + v * 9; bl = 137 + v * 9; }
         else { r = 236 + v * 6; g = 206 + v * 6; bl = 156 + v * 6; }
@@ -1183,7 +1216,7 @@ const TextureFactory = {
       });
       // Long grain streaks
       for (let k = 0; k < (cosmic ? 10 : 28); k++) {
-        ctx.fillStyle = cosmic ? 'rgba(130,150,255,0.05)' : `rgba(${(105 + rnd() * 45) | 0},${(55 + rnd() * 25) | 0},18,${0.05 + rnd() * 0.08})`;
+        ctx.fillStyle = cosmic ? 'rgba(167,107,78,0.035)' : `rgba(${(105 + rnd() * 45) | 0},${(55 + rnd() * 25) | 0},18,${0.05 + rnd() * 0.08})`;
         const gx=x0+1+rnd()*(bw-2), gy=rnd()*H, len=60+rnd()*420;
         if(cosmic) ctx.fillRect(gx,gy,.7+rnd()*1.1,len);
         else {ctx.beginPath();ctx.lineWidth=.45+rnd()*.7;ctx.strokeStyle=ctx.fillStyle;ctx.moveTo(gx,gy);
@@ -1195,6 +1228,20 @@ const TextureFactory = {
       ctx.fillRect(x0, 0, 1, H);
       ctx.fillStyle = cosmic ? 'rgba(0,0,0,0.4)' : 'rgba(95,52,16,0.45)';
       ctx.fillRect(x0, Y(splice) - 1, bw, 2);
+    }
+    if (cosmic) {
+      // Licensed real wood grain remains visible beneath the painted UV light.
+      const gc=this.makeCanvas(48,96),gg=gc.getContext('2d'),d=gg.createImageData(48,96),data=atob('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5dhycmYzTEw/jNiyv6U/GbL/8qUAPz9MP2bYzIyZTIxMP6WMcqWZf38mf5mMspnl8th/cnI/M1k/jNhyv6U/GbL//5kAWSY/TGbYzJmZWYxMWZmMZrK/cn8zjJl/mYy/zMxmcnJZMz8mf9hypaUzP7L/5YwAZhk/WXLy5ZmMTHJZZoyZmb9/f4xMcn9ZjH+lpX9mZnJMTEwZf9iMpaUzTLLy5YwMZj9MZnLl/7J/THJmWZmMsrIzmaU/cn8zWXJ/mX9ZZmY/WSYAmeWlpaUzTKXY5ZkZWUxZWX/l8r9mP1lmM3KZpb+MjIw/f38mJllycnJyf3I/TCYMpeWlpZkzJqXyzJkZWUxMP3Ll5bJyP1k/ZnKlmdjYf3I/WWY/P1lyP1lmZnIzMz8/pf+lpYwZM7/lzIwAZn9MP3/MzKVyP39Mf6V/pb+/mYw/THJ/mVlycplmZn8/M1kmsv/Mv5kmTLLYzH8ATH9ZP2a/zLJyM0xZjLJypb/YsowzP4xyf1lmmZlmWXI/M1kzpf+lzLIZTLLYzH8ATIw/ZnLMzLJmM0xmcplypbLMpYwzP39/THJy2KVmZmYzP3JMv///5cwzWaXlzIwMWbJZf3/MpYxZJkxZTHKMpbLMpaUzTGaMZmaMpX9/WWZMP3JMWcy/mYw/f7/Y2H8ZTH8/ZozYv2ZMGT8zZn+Msr+lmaUmP3KMTEyMjH9/TGZMPz8zJoy/pZlmjLLM2IwMWWYmWXLM2GZZJjNMzLJymYxymYx/5f///6VmsqVyZmZMTExMP4y/mZlZjMzl5ZkMP0wzZnLY/39ZJhlZzL+Mf6WlmYxmzPL//7JymYxyWXJMTHI/M6W/jJlmcrL/2JkMZmYzWXLYzGZmMyZMTKWljJmZmZlZv6W/8rJ/f39yZn9mWVkZM3+lpZlmZtjl2JkMTEwmZozMsnJyDCYzmcyyjKWZmaVyv6W/2IxycnJ/ZoxmTExMJozymZlyWcz/8owAfz8ZcpnM2Jl/DAw/pdiljLK/sox/svLM5X9ZZnJ/Zn9mWT9ZM7LYmbKMZrL/8pkMcj8ZZpnY5bJ/GRlmzMyymcyymYxmpXKy5YxmZmaMZnJZTD9mP7J/paVycqXy8pkMf7IZZozM2IyZJiZ/v8yysr+yjIxymX+y8nJZWT+ZcnJZTHJZP4yMmZlZmYy/5ZkZcqUZWXK/5ZmyMyZMZlmlzMyMmZl/mcyZ8nJmP0yZf39mP38zTJmMjH9ZmYzM5aUZckwZZn+y2LKlPzNMPzOlv8yypZl/sqWZ8mZmWVmMf4xZTGYMWX9/jIxZf3LM5ZkmclkMZoy/2JmlPz9yWT+yssyypaWZpZml2HJ/P0xycoxZMzMmP6WyjIxycma/5YwMZnIZZn+/zIyyTExyWVl/v9iymbKMjIyy/4xyZnJycoxyTD9ZTIyZpYxyf3+/5YwATFk/Zn+y8qXMTD9/WX9y5dh/maVymaWyv3JmjJlmf5lZZn8/P7+ymYx/jIzM5ZkAP0wzZn+yv7K/TEx/WXJm8sx/pZl/sr+MWUxmcoxmcoxZJmY/M6WZmX9/f4zl8pkAWRkmZma/sqW/WWZ/WXJ//zOMsplmsr9mZkw/Zn9McnI/P4wmJn9/pWZZjKXM5aUAWT8zcnKy8rKyWWZyM3Jy8qVmv5lmsqVmZj9ZP1lZWVkmcnIAJoyZf2Y/jKXM5bIATD8/jGaysoyZWXJyJn9y5cx/v5lmpZlmWT9ZWVlyZlkmWX8ZGXJ/f1k/cpm/8r8AM0w/f1mysox/P39MWYx/5eW/sn9mmZlZTEwzf5lmcj8mMz8MDJmZZkw/ZlmZ5b8AJlkzf0yljIxyM4xZWYxy5eXYv38/pbJyWUxMf5lycjMzMxkMDH+ZZkwzWYyM5b8AJjMZckyZmaV/M3JMWZlZ8v/y2L9MpcxmTExmmYxycjM/JjMmGYx/jGY/cr+Zv6UAM1kmf0yMmbKMJllMf4xMsqVyf2Y/pb9mP3JmcmZ/fzMzGSYzJoyMf3Jmf7KZjL8ATH8mf1mMpb9/ADNmjHI/srJmWRkzssx/WX9mWXJycn+/2PKyTIx/f39/f4yZpb8MTGYmjGaMmcyZADNMf3IzssyZslkZpcyZjFlMcnKMcoxymYw/THJymX+MjH+lsrIMP3Imf1mMmcylAD9mjHJmstiZvz8MpbKMfzNmf4yycn8/f1kZP1l/sqWMZrKyzLIMP3IzcmaMpcylAAxZmYxyv8yZskwZsr+ZfyZZcpmyf38/ZmYzTGZ/pbJ/WdiyzIwAP2Y/cmalzMyyDABZjH9mzLJypXImpbKMZgw/ZqWyf2ZMcmYZcnJyjKV/csyZf4wAcpk/ZmaZjJlyAAxMcplZ2NiZmZkMjL9/ZiYzTJm/cn9ZcmYMf4x/v6VycrJmf38ZTIxMWYz/pbKyMwxZf5k/zNiZsn8Mpb9/ZkwzP5myjH9ZZlkAmcyl2LJ/WX9ZjH8zGWY/P3//v7LlWQBZcn8/zNilpX8Zv7JmTD8/P4zYmXJZWUwAjP+/zL+MP4xmWYwmJlk/M3//zLLMTABMcnIz');
+      for(let i=0;i<data.length;i++){
+        const v=data.charCodeAt(i), k=i*4, hi=v>125;
+        d.data.set(hi ? [149,107,81,Math.round((v-125)*.16)] : [18,8,17,Math.round((125-v)*.24)],k);
+      }
+      gg.putImageData(d,0,0);
+      ctx.save();
+      for(let yy=0;yy<H;yy+=288)for(let xx=0;xx<W;xx+=96){
+        ctx.save();ctx.translate(xx+48,yy+144);ctx.scale((xx/96&1)?-1:1,(yy/288&1)?-1:1);ctx.drawImage(gc,-48,-144,96,288);ctx.restore();
+      }
+      ctx.restore();
     }
     // Oil sheen on the heads (fresh-oiled front 38 ft)
     const og = ctx.createLinearGradient(0, Y(0), 0, Y(11.6));
@@ -1226,7 +1273,7 @@ const TextureFactory = {
       }
     }
     const light=ctx.createLinearGradient(0,Y(LANE_LEN+0.9),0,Y(LANE_LEN-3.15));
-    light.addColorStop(0,cosmic?'rgba(35,203,250,.18)':'rgba(255,244,215,.29)');
+    light.addColorStop(0,cosmic?'rgba(35,203,250,.08)':'rgba(255,244,215,.29)');
     light.addColorStop(.33,cosmic?'rgba(35,203,250,.08)':'rgba(255,242,208,.16)');
     light.addColorStop(1,'rgba(255,255,255,0)');
     ctx.fillStyle=light;ctx.fillRect(0,0,W,Y(LANE_LEN-3.15));
@@ -1744,7 +1791,20 @@ const AudioEngine = {
     this.rollGain.gain.setTargetAtTime(vol, t, 0.05);
     this.rollFilter.frequency.setTargetAtTime(inGutter ? 95 : 140 + speed * 28, t, 0.05);
   },
-  deckNoise(type,t,level) {
+  clutchChime(round=0) {
+    if(!this.started || !this.sfxGain || this.sfxGain.gain.value<=0)return;
+    try{
+      const c=this.ctx,t=c.currentTime, notes = round===2?[587.3,739.99,880,1174.7]:round===1?[493.88,659.25,987.77]:[440,587.3,739.99];
+      notes.forEach((f,i)=>{
+        const at=t+i*.061,o=c.createOscillator(),a=c.createGain();
+        o.type=i===0?'sine':'triangle';o.frequency.setValueAtTime(f,at);
+        a.gain.setValueAtTime(.0001,at);a.gain.exponentialRampToValueAtTime(i===0?.08:.065,at+.008);
+        a.gain.exponentialRampToValueAtTime(.0001,at+.24+i*.027);
+        o.connect(a);a.connect(this.sfxGain);o.start(at);o.stop(at+.29+i*.027);
+      });
+    }catch(e){}
+  },
+  deckNoise(type,t,level,pan=0) {
     const ctx=this.ctx;
     const all=this._deckNoise||(this._deckNoise={});
     if(!all[type]){
@@ -1756,7 +1816,10 @@ const AudioEngine = {
     }
     const source=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(),clip=all[type];
     source.buffer=clip.buf;f.type='bandpass';f.frequency.value=clip.freq;f.Q.value=clip.q;
-    g.gain.value=level;source.connect(f);f.connect(g);g.connect(this.sfxGain);source.start(t);
+    g.gain.value=level;source.connect(f);f.connect(g);
+    if(this.cosmic&&pan&&ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=pan;g.connect(p);p.connect(this.sfxGain);}
+    else g.connect(this.sfxGain);
+    source.start(t);
   },
   deckBody(t,f,goal,dur,amp) {
     const o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type='sine';
@@ -1773,10 +1836,10 @@ const AudioEngine = {
     try{
       const t=this.ctx.currentTime, power=Math.min(1,Math.max(.08,intensity/2));
       // First crack, lower body, then separate lighter wood clacks as pins fall.
-      this.deckNoise('crack',t,.12+power*.38);
+      this.deckNoise('crack',t,.12+power*.38,-.22);
       this.deckBody(t,154,92,.082,.07+power*.16);
-      if(power>.20)this.deckNoise('rattle',t+.035,power*.25);
-      if(power>.63){this.deckNoise('rattle',t+.091,power*.16);this.deckNoise('crack',t+.16,.09);}
+      if(power>.20)this.deckNoise('rattle',t+.035,power*.25,.36);
+      if(power>.63){this.deckNoise('rattle',t+.091,power*.16,-.37);this.deckNoise('crack',t+.16,.09,.28);}
     }catch(e){}
   },
   playGutter() {
@@ -2474,6 +2537,7 @@ class SceneManager {
     this.buildBowler();
     this.buildPinsetter();
     this.buildExtras();
+    this.buildCosmicStage();
     this.applyTheme(Storage.data.settings.alley === 'Cosmic');
     this.applyQuality(Storage.data.settings.quality === 'High');
   }
@@ -2722,6 +2786,99 @@ class SceneManager {
     const snack = add(new THREE.PlaneGeometry(3.4, 0.85), this.neonMat(TextureFactory.neon('SNACKS · SHAKES · REGRETS', '#ff4fd8')), 0, 2.5, 8.2);
     snack.rotation.y = Math.PI;
   }
+  buildCosmicStage() {
+    // Physical UV housings, reflected light in the lacquer, and sharp in-world signage.
+    // No postprocess, extra shadow passes, or network assets.
+    const grp=this.cosmicStage=new THREE.Group(); this.scene.add(grp); grp.visible=false;
+    const deck=-LANE_LEN;
+    const xs=[-3.4,-1.7,0,1.7,3.4], divides=[-4.25,-2.55,-.85,.85,2.55,4.25];
+    const inst=(geo,mat,poses)=>{
+      const d=new THREE.Object3D(),im=new THREE.InstancedMesh(geo,mat,poses.length);
+      poses.forEach(([x,y,z,sx,sy,sz,rz],i)=>{
+        d.position.set(x,y,z);d.rotation.set(0,0,rz||0);d.scale.set(sx||1,sy||1,sz||1);d.updateMatrix();
+        im.setMatrixAt(i,d.matrix);
+      });
+      im.instanceMatrix.needsUpdate=true;grp.add(im);return im;
+    };
+    const basic=(color)=>new THREE.MeshBasicMaterial({color});
+    const shell=new THREE.MeshStandardMaterial({color:0x24273e,metalness:.68,roughness:.34});
+    const black=new THREE.MeshStandardMaterial({color:0x0f1727,metalness:.4,roughness:.52});
+    const teal=basic(0x56eeff),rose=basic(0xf85bbf), violet=basic(0xa67cff), frost=basic(0xf0f9ff);
+    const add=(geo,mat,x,y,z)=>{const a=new THREE.Mesh(geo,mat);a.position.set(x,y,z);grp.add(a);return a;};
+    const box=new THREE.BoxGeometry(1,1,1);
+    // Repurpose a real Kenney asset as the stepped metal housings for the UV tubes.
+    const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+    const kg=new THREE.BufferGeometry();
+    kg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(bytes('AAAAvzMzEz9nZuY+Z2bmvjMzEz8AAAA/Z2bmvmdmBj9nZuY+AgAAPzMzEz9rZuY+aGbmPmdmBj9rZuY+aGbmPjMzEz8CAAA/AgAAPzQzcz+mmZk9aGbmPgAAgD+mmZk9aGbmPjQzcz8Azcw8AgAAPzQzcz9rZuY+aGbmPjQzcz8CAAA/aGbmPgAAgD9rZuY+////vjMzEz+WmZk9ZWbmvmdmBj+WmZk9ZWbmvjMzEz/AzMw8Z2bmvjQzcz8AAAA/AAAAvzQzcz9nZuY+Z2bmvgAAgD9nZuY+aGbmPmdmBj+mmZk9AgAAPzMzEz+mmZk9aGbmPjMzEz8Azcw8ZWbmvgAAgD+WmZk9////vjQzcz+WmZk9ZWbmvjQzcz/AzMw8AgAAPzMzEz+mmZk9AgAAPzMzEz9rZuY+AgAAPzQzcz+mmZk9AgAAPzQzcz9rZuY+aGbmPjQzcz8CAAA/aGbmPjMzEz8CAAA/Z2bmvjQzcz8AAAA/Z2bmvjMzEz8AAAA/Z2bmvmdmBj9nZuY+aGbmPmdmBj9rZuY+ZWbmvmdmBj+WmZk9aGbmPmdmBj+mmZk9aGbmPjMzEz8Azcw8aGbmPjQzcz8Azcw8ZWbmvjMzEz/AzMw8ZWbmvjQzcz/AzMw8AAAAvzMzEz9nZuY+////vjMzEz+WmZk9AAAAvzQzcz9nZuY+////vjQzcz+WmZk9aGbmPgAAgD9rZuY+Z2bmvgAAgD9nZuY+aGbmPgAAgD+mmZk9ZWbmvgAAgD+WmZk9Z2bmvjMzEz8AAAA/AAAAvzMzEz9nZuY+Z2bmvjQzcz8AAAA/AAAAvzQzcz9nZuY+AAAAvzMzEz9nZuY+Z2bmvmdmBj9nZuY+////vjMzEz+WmZk9ZWbmvmdmBj+WmZk9Z2bmvjMzEz8AAAA/aGbmPjMzEz8CAAA/Z2bmvmdmBj9nZuY+aGbmPmdmBj9rZuY+AgAAPzQzcz+mmZk9AgAAPzQzcz9rZuY+aGbmPgAAgD+mmZk9aGbmPgAAgD9rZuY+AgAAPzMzEz9rZuY+aGbmPjMzEz8CAAA/AgAAPzQzcz9rZuY+aGbmPjQzcz8CAAA/aGbmPmdmBj+mmZk9aGbmPmdmBj9rZuY+AgAAPzMzEz+mmZk9AgAAPzMzEz9rZuY+ZWbmvmdmBj+WmZk9aGbmPmdmBj+mmZk9ZWbmvjMzEz/AzMw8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aGbmPmdmBj+GmZm9ZWbmvmdmBj9nZua+aGbmPmdmBj9jZua+aGbmPjQzcz+AzMy8aGbmPjMzEz+AzMy8Z2bmvjQzcz/AzMy8Z2bmvjMzEz/AzMy8aGbmPjMzEz/9//++aGbmPjQzcz/9//++ZWbmvjMzEz8AAAC/ZWbmvjQzcz8AAAC/aGbmPgAAgD+GmZm9Z2bmvgAAgD+WmZm9aGbmPgAAgD9jZua+ZWbmvgAAgD9nZua+Z2bmvjMzEz/AzMy8aGbmPjMzEz+AzMy8Z2bmvmdmBj+WmZm9aGbmPmdmBj+GmZm9aGbmPgAAgD9jZua+ZWbmvgAAgD9nZua+aGbmPjQzcz/9//++ZWbmvjQzcz8AAAC/aGbmPjQzcz+AzMy8Z2bmvjQzcz/AzMy8aGbmPgAAgD+GmZm9Z2bmvgAAgD+WmZm9AgAAPzQzcz+GmZm9aGbmPgAAgD+GmZm9AgAAPzQzcz9jZua+aGbmPgAAgD9jZua+aGbmPjMzEz/9//++AgAAPzMzEz9jZua+aGbmPjQzcz/9//++AgAAPzQzcz9jZua+ZWbmvmdmBj9nZua+aGbmPmdmBj9jZua+ZWbmvjMzEz8AAAC/aGbmPjMzEz/9//++Z2bmvjMzEz/AzMy8AAAAvzMzEz+WmZm9Z2bmvjQzcz/AzMy8AAAAvzQzcz+WmZm9AAAAvzQzcz+WmZm9////vjQzcz9nZua+Z2bmvgAAgD+WmZm9ZWbmvgAAgD9nZua+////vjMzEz9nZua+ZWbmvjMzEz8AAAC/////vjQzcz9nZua+ZWbmvjQzcz8AAAC/AAAAvzMzEz+WmZm9Z2bmvmdmBj+WmZm9////vjMzEz9nZua+ZWbmvmdmBj9nZua+AgAAPzMzEz+GmZm9aGbmPjMzEz+AzMy8AgAAPzQzcz+GmZm9aGbmPjQzcz+AzMy8aGbmPmdmBj+GmZm9AgAAPzMzEz+GmZm9aGbmPmdmBj9jZua+AgAAPzMzEz9jZua+ZmbmPpqZ2T4AAAC/AAAAP5qZ2T5kZua+ZmbmPjMz8z5kZua+mpmZPTMz8z5mZuY+mpmZPZqZ2T4AAAA/0MzMPJqZ2T5mZuY+mpmZPc3MTD0AAAA/mpmZPQAAAABmZuY+0MzMPM3MTD1mZuY+mpmZPZqZ2T4AAAC/mpmZPTMz8z5kZua+0MzMPJqZ2T5kZua+ZmbmPjMz8z5mZuY+AAAAP5qZ2T5mZuY+ZmbmPpqZ2T4AAAA/ZmbmPgAAAABkZua+AAAAP83MTD1kZua+ZmbmPs3MTD0AAAC/ZmbmPs3MTD0AAAA/AAAAP83MTD1mZuY+ZmbmPgAAAABmZuY+mpmZPQAAAABkZua+mpmZPc3MTD0AAAC/0MzMPM3MTD1kZua+ZmbmPjMz8z5kZua+ZmbmPjMz8z5mZuY+mpmZPTMz8z5kZua+mpmZPTMz8z5mZuY+ZmbmPgAAAABmZuY+ZmbmPgAAAABkZua+mpmZPQAAAABmZuY+mpmZPQAAAABkZua+ZmbmPs3MTD0AAAA/mpmZPc3MTD0AAAA/ZmbmPpqZ2T4AAAA/mpmZPZqZ2T4AAAA/AAAAP5qZ2T5kZua+AAAAP83MTD1kZua+AAAAP5qZ2T5mZuY+AAAAP83MTD1mZuY+mpmZPc3MTD0AAAC/ZmbmPs3MTD0AAAC/mpmZPZqZ2T4AAAC/ZmbmPpqZ2T4AAAC/0MzMPM3MTD1kZua+0MzMPJqZ2T5kZua+0MzMPM3MTD1mZuY+0MzMPJqZ2T5mZuY+0MzMPM3MTD1kZua+mpmZPc3MTD0AAAC/0MzMPJqZ2T5kZua+mpmZPZqZ2T4AAAC/AAAAP83MTD1mZuY+AAAAP83MTD1kZua+ZmbmPgAAAABmZuY+ZmbmPgAAAABkZua+ZmbmPs3MTD0AAAC/AAAAP83MTD1kZua+ZmbmPpqZ2T4AAAC/AAAAP5qZ2T5kZua+AAAAP83MTD1mZuY+ZmbmPs3MTD0AAAA/AAAAP5qZ2T5mZuY+ZmbmPpqZ2T4AAAA/mpmZPc3MTD0AAAA/0MzMPM3MTD1mZuY+mpmZPZqZ2T4AAAA/0MzMPJqZ2T5mZuY+ZmbmPgAAAABkZua+ZmbmPs3MTD0AAAC/mpmZPQAAAABkZua+mpmZPc3MTD0AAAC/ZmbmPjMz8z5mZuY+ZmbmPpqZ2T4AAAA/mpmZPTMz8z5mZuY+mpmZPZqZ2T4AAAA/AAAAP5qZ2T5kZua+AAAAP5qZ2T5mZuY+ZmbmPjMz8z5kZua+ZmbmPjMz8z5mZuY+ZmbmPpqZ2T4AAAC/ZmbmPjMz8z5kZua+mpmZPZqZ2T4AAAC/mpmZPTMz8z5kZua+mpmZPTMz8z5kZua+mpmZPTMz8z5mZuY+0MzMPJqZ2T5kZua+0MzMPJqZ2T5mZuY+ZmbmPs3MTD0AAAA/ZmbmPgAAAABmZuY+mpmZPc3MTD0AAAA/mpmZPQAAAABmZuY+mpmZPQAAAABmZuY+mpmZPQAAAABkZua+0MzMPM3MTD1mZuY+0MzMPM3MTD1kZua+ZmbmPs3MTD1mZuY+ZmbmPs3MTD1mZua+Zmbmvs3MTD1mZuY+Zmbmvs3MTD1mZua+ZmbmPjIzcz9mZua+ZmbmPjIzcz9mZuY+ZmbmvjIzcz9mZua+ZmbmvjIzcz9mZuY+Zmbmvs3MTD1mZua+ZmbmPs3MTD1mZua+ZmbmvjIzcz9mZua+ZmbmPjIzcz9mZua+ZmbmPjIzcz9mZua+ZmbmPs3MTD1mZua+ZmbmPjIzcz9mZuY+ZmbmPs3MTD1mZuY+ZmbmPs3MTD1mZuY+Zmbmvs3MTD1mZuY+ZmbmPjIzcz9mZuY+ZmbmvjIzcz9mZuY+Zmbmvs3MTD1mZua+ZmbmvjIzcz9mZua+Zmbmvs3MTD1mZuY+ZmbmvjIzcz9mZuY+')),3));
+    kg.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(bytes('xUZbv0tCrb62fcc+CFWIvgZViL7VJ20/TEKtvsZGW7+5fcc+w0ZbP0tCrb6+fcc+SEKtPsZGW7+7fcc+AVWIPgZViL7VJ20/xUZbP0tCrT62fce+TEKtPsZGWz+5fce+CFWIPgZViD7VJ22/w0ZbP0tCrT6+fcc+AVWIPgZViD7VJ20/SEKtPsZGWz+7fcc+w0Zbv0tCrb6+fce+SEKtvsZGW7+7fce+AVWIvgZViL7VJ22/CFWIvgZViD7VJ20/xUZbv0tCrT62fcc+TEKtvsZGWz+5fcc+TEKtPsZGW7+5fce+xUZbP0tCrb62fce+CFWIPgZViL7VJ22/SEKtvsZGWz+7fce+w0Zbv0tCrT6+fce+AVWIvgZViD7VJ22/xUZbP0tCrb62fce+w0ZbP0tCrb6+fcc+xUZbP0tCrT62fce+w0ZbP0tCrT6+fcc+AVWIPgZViD7VJ20/AVWIPgZViL7VJ20/CFWIvgZViD7VJ20/CFWIvgZViL7VJ20/TEKtvsZGW7+5fcc+SEKtPsZGW7+7fcc+SEKtvsZGW7+7fce+TEKtPsZGW7+5fce+CFWIPgZViL7VJ22/CFWIPgZViD7VJ22/AVWIvgZViL7VJ22/AVWIvgZViD7VJ22/xUZbv0tCrb62fcc+w0Zbv0tCrb6+fce+xUZbv0tCrT62fcc+w0Zbv0tCrT6+fce+SEKtPsZGWz+7fcc+TEKtvsZGWz+5fcc+TEKtPsZGWz+5fce+SEKtvsZGWz+7fce+CFWIvgZViL7VJ20/xUZbv0tCrb62fcc+CFWIvgZViD7VJ20/xUZbv0tCrT62fcc+xUZbv0tCrb62fcc+TEKtvsZGW7+5fcc+w0Zbv0tCrb6+fce+SEKtvsZGW7+7fce+CFWIvgZViL7VJ20/AVWIPgZViL7VJ20/TEKtvsZGW7+5fcc+SEKtPsZGW7+7fcc+xUZbP0tCrT62fce+w0ZbP0tCrT6+fcc+TEKtPsZGWz+5fce+SEKtPsZGWz+7fcc+w0ZbP0tCrb6+fcc+AVWIPgZViL7VJ20/w0ZbP0tCrT6+fcc+AVWIPgZViD7VJ20/TEKtPsZGW7+5fce+SEKtPsZGW7+7fcc+xUZbP0tCrb62fce+w0ZbP0tCrb6+fcc+SEKtvsZGW7+7fce+TEKtPsZGW7+5fce+AVWIvgZViL7VJ22/CFWIPgZViL7VJ22/w0Zbv0tCrb6+fce+AVWIvgZViL7VJ22/w0Zbv0tCrT6+fce+AVWIvgZViD7VJ22/CFWIPgZViL7VJ22/xUZbP0tCrb62fce+CFWIPgZViD7VJ22/xUZbP0tCrT62fce+xUZbv0tCrT62fcc+w0Zbv0tCrT6+fce+TEKtvsZGWz+5fcc+SEKtvsZGWz+7fce+AVWIPgZViD7VJ20/CFWIvgZViD7VJ20/SEKtPsZGWz+7fcc+TEKtvsZGWz+5fcc+TEKtPsZGWz+5fce+SEKtvsZGWz+7fce+CFWIPgZViD7VJ22/AVWIvgZViD7VJ22/vH3HPsZGWz9LQq0+1ydtPwVViD4FVYg+un3HPkpCrT7ERls/un3HPkpCrb7ERls/1ydtPwVViL4FVYg+vH3HPsZGW79LQq0+vH3HvsZGWz9LQq0+un3HvkpCrT7ERls/1ydtvwVViD4FVYg+un3HPkpCrT7ERlu/1ydtPwVViD4FVYi+vH3HPsZGWz9LQq2+vH3HPsZGW79LQq2+1ydtPwVViL4FVYi+un3HPkpCrb7ERlu/un3HvkpCrT7ERlu/vH3HvsZGWz9LQq2+1ydtvwVViD4FVYi+un3HvkpCrb7ERls/vH3HvsZGW79LQq0+1ydtvwVViL4FVYg+vH3HvsZGW79LQq2+un3HvkpCrb7ERlu/1ydtvwVViL4FVYi+1ydtPwVViD4FVYi+1ydtPwVViL4FVYi+1ydtPwVViD4FVYg+1ydtPwVViL4FVYg+1ydtvwVViL4FVYi+1ydtvwVViD4FVYi+1ydtvwVViL4FVYg+1ydtvwVViD4FVYg+vH3HPsZGWz9LQq2+vH3HPsZGWz9LQq0+vH3HvsZGWz9LQq2+vH3HvsZGWz9LQq0+un3HvkpCrb7ERlu/un3HPkpCrb7ERlu/un3HvkpCrT7ERlu/un3HPkpCrT7ERlu/un3HPkpCrb7ERls/un3HvkpCrb7ERls/un3HPkpCrT7ERls/un3HvkpCrT7ERls/vH3HPsZGW79LQq0+vH3HPsZGW79LQq2+vH3HvsZGW79LQq0+vH3HvsZGW79LQq2+1ydtPwVViL4FVYg+un3HPkpCrb7ERls/1ydtPwVViD4FVYg+un3HPkpCrT7ERls/un3HPkpCrb7ERlu/1ydtPwVViL4FVYi+un3HPkpCrT7ERlu/1ydtPwVViD4FVYi+1ydtPwVViD4FVYi+1ydtPwVViD4FVYg+vH3HPsZGWz9LQq2+vH3HPsZGWz9LQq0+un3HvkpCrb7ERls/1ydtvwVViL4FVYg+un3HvkpCrT7ERls/1ydtvwVViD4FVYg+1ydtPwVViL4FVYg+1ydtPwVViL4FVYi+vH3HPsZGW79LQq0+vH3HPsZGW79LQq2+vH3HvsZGWz9LQq2+vH3HvsZGWz9LQq0+1ydtvwVViD4FVYi+1ydtvwVViD4FVYg+1ydtvwVViL4FVYi+un3HvkpCrb7ERlu/1ydtvwVViD4FVYi+un3HvkpCrT7ERlu/vH3HvsZGW79LQq0+vH3HvsZGW79LQq2+1ydtvwVViL4FVYg+1ydtvwVViL4FVYi+vH3HPsZGWz9LQq0+un3HPkpCrT7ERls/vH3HvsZGWz9LQq0+un3HvkpCrT7ERls/un3HPkpCrT7ERlu/vH3HPsZGWz9LQq2+un3HvkpCrT7ERlu/vH3HvsZGWz9LQq2+vH3HPsZGW79LQq2+un3HPkpCrb7ERlu/vH3HvsZGW79LQq2+un3HvkpCrb7ERlu/un3HPkpCrb7ERls/vH3HPsZGW79LQq0+un3HvkpCrb7ERls/vH3HvsZGW79LQq0+xUZbv0tCrb62fcc+CFWIvgZViL7VJ20/TEKtvsZGW7+5fcc+TEKtPsZGW7+5fce+xUZbP0tCrb62fce+CFWIPgZViL7VJ22/SEKtvsZGWz+7fce+w0Zbv0tCrT6+fce+AVWIvgZViD7VJ22/TEKtvsZGWz+5fcc+CFWIvgZViD7VJ20/xUZbv0tCrT62fcc+xUZbP0tCrT62fce+TEKtPsZGWz+5fce+CFWIPgZViD7VJ22/w0Zbv0tCrb6+fce+SEKtvsZGW7+7fce+AVWIvgZViL7VJ22/SEKtPsZGW7+7fcc+AVWIPgZViL7VJ20/w0ZbP0tCrb6+fcc+w0ZbP0tCrT6+fcc+AVWIPgZViD7VJ20/SEKtPsZGWz+7fcc+xUZbv0tCrb62fcc+w0Zbv0tCrb6+fce+xUZbv0tCrT62fcc+w0Zbv0tCrT6+fce+xUZbP0tCrb62fce+w0ZbP0tCrb6+fcc+xUZbP0tCrT62fce+w0ZbP0tCrT6+fcc+TEKtvsZGW7+5fcc+SEKtPsZGW7+7fcc+SEKtvsZGW7+7fce+TEKtPsZGW7+5fce+AVWIPgZViD7VJ20/AVWIPgZViL7VJ20/CFWIvgZViD7VJ20/CFWIvgZViL7VJ20/CFWIPgZViL7VJ22/CFWIPgZViD7VJ22/AVWIvgZViL7VJ22/AVWIvgZViD7VJ22/SEKtPsZGWz+7fcc+TEKtvsZGWz+5fcc+TEKtPsZGWz+5fce+SEKtvsZGWz+7fce+CFWIvgZViL7VJ20/AVWIPgZViL7VJ20/TEKtvsZGW7+5fcc+SEKtPsZGW7+7fcc+TEKtPsZGWz+5fce+SEKtvsZGWz+7fce+CFWIPgZViD7VJ22/AVWIvgZViD7VJ22/AVWIPgZViD7VJ20/CFWIvgZViD7VJ20/SEKtPsZGWz+7fcc+TEKtvsZGWz+5fcc+w0ZbP0tCrT6+fcc+SEKtPsZGWz+7fcc+xUZbP0tCrT62fce+TEKtPsZGWz+5fce+CFWIPgZViL7VJ22/xUZbP0tCrb62fce+CFWIPgZViD7VJ22/xUZbP0tCrT62fce+SEKtvsZGW7+7fce+TEKtPsZGW7+5fce+AVWIvgZViL7VJ22/CFWIPgZViL7VJ22/CFWIvgZViL7VJ20/xUZbv0tCrb62fcc+CFWIvgZViD7VJ20/xUZbv0tCrT62fcc+xUZbv0tCrT62fcc+w0Zbv0tCrT6+fce+TEKtvsZGWz+5fcc+SEKtvsZGWz+7fce+w0Zbv0tCrb6+fce+AVWIvgZViL7VJ22/w0Zbv0tCrT6+fce+AVWIvgZViD7VJ22/xUZbv0tCrb62fcc+TEKtvsZGW7+5fcc+w0Zbv0tCrb6+fce+SEKtvsZGW7+7fce+w0ZbP0tCrb6+fcc+AVWIPgZViL7VJ20/w0ZbP0tCrT6+fcc+AVWIPgZViD7VJ20/SEKtPsZGW7+7fcc+w0ZbP0tCrb6+fcc+TEKtPsZGW7+5fce+xUZbP0tCrb62fce+un3HPkpCrT7ERlu/1ydtPwVViD4FVYi+vH3HPsZGWz9LQq2+vH3HvsZGWz9LQq0+un3HvkpCrT7ERls/1ydtvwVViD4FVYg+un3HvkpCrb7ERls/vH3HvsZGW79LQq0+1ydtvwVViL4FVYg+un3HvkpCrT7ERlu/vH3HvsZGWz9LQq2+1ydtvwVViD4FVYi+vH3HPsZGWz9LQq0+1ydtPwVViD4FVYg+un3HPkpCrT7ERls/vH3HPsZGW79LQq2+1ydtPwVViL4FVYi+un3HPkpCrb7ERlu/un3HPkpCrb7ERls/1ydtPwVViL4FVYg+vH3HPsZGW79LQq0+vH3HvsZGW79LQq2+un3HvkpCrb7ERlu/1ydtvwVViL4FVYi+vH3HPsZGWz9LQq2+vH3HPsZGWz9LQq0+vH3HvsZGWz9LQq2+vH3HvsZGWz9LQq0+vH3HPsZGW79LQq0+vH3HPsZGW79LQq2+vH3HvsZGW79LQq0+vH3HvsZGW79LQq2+un3HPkpCrb7ERls/un3HvkpCrb7ERls/un3HPkpCrT7ERls/un3HvkpCrT7ERls/1ydtPwVViD4FVYi+1ydtPwVViL4FVYi+1ydtPwVViD4FVYg+1ydtPwVViL4FVYg+un3HvkpCrb7ERlu/un3HPkpCrb7ERlu/un3HvkpCrT7ERlu/un3HPkpCrT7ERlu/1ydtvwVViL4FVYi+1ydtvwVViD4FVYi+1ydtvwVViL4FVYg+1ydtvwVViD4FVYg+1ydtvwVViL4FVYi+un3HvkpCrb7ERlu/1ydtvwVViD4FVYi+un3HvkpCrT7ERlu/1ydtPwVViL4FVYg+1ydtPwVViL4FVYi+vH3HPsZGW79LQq0+vH3HPsZGW79LQq2+un3HPkpCrb7ERlu/1ydtPwVViL4FVYi+un3HPkpCrT7ERlu/1ydtPwVViD4FVYi+1ydtPwVViL4FVYg+un3HPkpCrb7ERls/1ydtPwVViD4FVYg+un3HPkpCrT7ERls/un3HvkpCrb7ERls/1ydtvwVViL4FVYg+un3HvkpCrT7ERls/1ydtvwVViD4FVYg+vH3HPsZGW79LQq2+un3HPkpCrb7ERlu/vH3HvsZGW79LQq2+un3HvkpCrb7ERlu/vH3HPsZGWz9LQq0+un3HPkpCrT7ERls/vH3HvsZGWz9LQq0+un3HvkpCrT7ERls/1ydtPwVViD4FVYi+1ydtPwVViD4FVYg+vH3HPsZGWz9LQq2+vH3HPsZGWz9LQq0+un3HPkpCrT7ERlu/vH3HPsZGWz9LQq2+un3HvkpCrT7ERlu/vH3HvsZGWz9LQq2+vH3HvsZGWz9LQq2+vH3HvsZGWz9LQq0+1ydtvwVViD4FVYi+1ydtvwVViD4FVYg+un3HPkpCrb7ERls/vH3HPsZGW79LQq0+un3HvkpCrb7ERls/vH3HvsZGW79LQq0+vH3HvsZGW79LQq0+vH3HvsZGW79LQq2+1ydtvwVViL4FVYg+1ydtvwVViL4FVYi+AAAAgAAAgL8AAAAAAAAAgAAAgL8AAAAAAAAAgAAAgL8AAAAAAAAAgAAAgL8AAAAAAAAAgAAAgD8AAAAAAAAAgAAAgD8AAAAAAAAAgAAAgD8AAAAAAAAAgAAAgD8AAAAAAAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAA')),3));
+    kg.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes('AgABAAAABQAEAAMACAAHAAYACwAKAAkADgANAAwAEQAQAA8AFAATABIAFwAWABUAGgAZABgAGQAaABsAHgAdABwAHQAeAB8AIgAhACAAIQAiACMAJgAlACQAJQAmACcAKgApACgAKQAqACsALgAtACwALQAuAC8AMgAxADAAMQAyADMANgA1ADQANQA2ADcAOgA5ADgAOQA6ADsAPgA9ADwAPQA+AD8AQgBBAEAAQQBCAEMARgBFAEQARQBGAEcASgBJAEgASQBKAEsATgBNAEwATQBOAE8AUgBRAFAAUQBSAFMAVgBVAFQAVQBWAFcAWgBZAFgAWQBaAFsAXgBdAFwAXQBeAF8AYgBhAGAAZQBkAGMAaABnAGYAawBqAGkAbgBtAGwAcQBwAG8AdABzAHIAdwB2AHUAegB5AHgAeQB6AHsAfgB9AHwAfQB+AH8AggCBAIAAgQCCAIMAhgCFAIQAhQCGAIcAigCJAIgAiQCKAIsAjgCNAIwAjQCOAI8AkgCRAJAAkQCSAJMAlgCVAJQAlQCWAJcAmgCZAJgAmQCaAJsAngCdAJwAnQCeAJ8AogChAKAAoQCiAKMApgClAKQApQCmAKcAqgCpAKgAqQCqAKsArgCtAKwArQCuAK8AsgCxALAAsQCyALMAtgC1ALQAtQC2ALcAugC5ALgAuQC6ALsAvgC9ALwAvQC+AL8AwgDBAMAAxQDEAMMAyADHAMYAywDKAMkAzgDNAMwA0QDQAM8A1ADTANIA1wDWANUA2gDZANgA2QDaANsA3gDdANwA3QDeAN8A4gDhAOAA4QDiAOMA5gDlAOQA5QDmAOcA6gDpAOgA6QDqAOsA7gDtAOwA7QDuAO8A8gDxAPAA8QDyAPMA9gD1APQA9QD2APcA+gD5APgA+QD6APsA/gD9APwA/QD+AP8AAgEBAQABAQECAQMBBgEFAQQBBQEGAQcBCgEJAQgBCQEKAQsBDgENAQwBDQEOAQ8BEgERARABEQESARMBFgEVARQBFQEWARcBGgEZARgBGQEaARsBHgEdARwBHQEeAR8BIgEhASABJQEkASMBKAEnASYBKwEqASkBLgEtASwBMQEwAS8BNAEzATIBNwE2ATUBOgE5ATgBOQE6ATsBPgE9ATwBPQE+AT8BQgFBAUABQQFCAUMBRgFFAUQBRQFGAUcBSgFJAUgBSQFKAUsBTgFNAUwBTQFOAU8BUgFRAVABUQFSAVMBVgFVAVQBVQFWAVcBWgFZAVgBWQFaAVsBXgFdAVwBXQFeAV8BYgFhAWABYQFiAWMBZgFlAWQBZQFmAWcBagFpAWgBaQFqAWsBbgFtAWwBbQFuAW8BcgFxAXABcQFyAXMBdgF1AXQBdQF2AXcBegF5AXgBeQF6AXsBfgF9AXwBfQF+AX8BggGBAYABgQGCAYMBhgGFAYQBhQGGAYcBigGJAYgBiQGKAYsBjgGNAYwBjQGOAY8BkgGRAZABkQGSAZMBlgGVAZQBlQGWAZcB')),1));
+    kg.computeBoundingBox();
+    const kb=kg.boundingBox, dims=new THREE.Vector3(), kc=new THREE.Vector3();kb.getSize(dims);kb.getCenter(kc);
+    kg.translate(-kc.x,-kc.y,-kc.z);kg.scale(1/dims.x,1/dims.y,1/dims.z);
+    inst(kg,shell,divides.flatMap(x=>[deck+.45,deck+3.4].map(z=>[x,2.57,z,.25,.30,.40])));
+    // Layered horseshoe ribs. Their fluorescent edges converge naturally toward the rack.
+    const zs=[-2.7,-6.7,-10.7,-14.7,deck+.46];
+    inst(box,black,zs.map(z=>[0,3.76,z,10.25,.24,.33]));
+    inst(box,teal,zs.map(z=>[-2.516,3.635,z+.185,5,.028,.027]));
+    inst(box,rose,zs.map(z=>[2.516,3.635,z+.185,5,.028,.027]));
+    inst(box,violet,zs.flatMap(z=>[-5.12,5.12].map(x=>[x,2.88,z,.072,1.73,.082])));
+    inst(box,shell,zs.flatMap(z=>[-5.19,5.19].map(x=>[x,2.86,z-.08,.22,1.78,.27])));
+    // Two-color gutter rails keep the legal surface clear. Markings remain separate.
+    inst(box,teal,xs.map(x=>[x-LANE_HALF_W-.047,-.012,deck*.49,.024,.016,-deck*.97]));
+    inst(box,rose,xs.map(x=>[x+LANE_HALF_W+.047,-.012,deck*.49,.024,.016,-deck*.97]));
+    inst(box,shell,divides.map(x=>[x,.86,deck+.63,.31,.14,.35]));
+    inst(box,frost,divides.map(x=>[x,.852,deck+.811,.124,.019,.009]));
+    // An architectural lightbox backs the game camera instead of a flat image screen.
+    const sign=TextureFactory.makeCanvas(1024,288),g=sign.getContext('2d');
+    const bg=g.createLinearGradient(0,0,1024,0); bg.addColorStop(0,'#17072c');bg.addColorStop(.5,'#0c1533');bg.addColorStop(1,'#200923');
+    g.fillStyle=bg;g.fillRect(0,0,1024,288);
+    g.lineWidth=7;g.strokeStyle='#244769';g.strokeRect(12,12,1000,264);
+    g.lineWidth=2;g.strokeStyle='#63dffc';g.strokeRect(24,24,976,240);
+    for(let i=0;i<70;i++){
+      const x=(i*179.31+37)%1024,y=(i*93.37+37)%288;
+      g.fillStyle=i%2?'#74388c':'#316682';g.beginPath();g.arc(x,y,i%3===0?2:.85,0,Math.PI*2);g.fill();
+    }
+    g.textAlign='center';g.textBaseline='middle';
+    g.font='900 102px Arial';g.shadowColor='#6ddfff';g.shadowBlur=26;g.fillStyle='#ecfaff';g.fillText('PIN HAVOC',512,117);
+    g.shadowBlur=12;g.shadowColor='#ff58bf';g.font='bold 27px Arial';g.fillStyle='#ff9bdb';
+    g.fillText('C O S M I C   /   B L A C K L I G H T',512,198);
+    const signTex=new THREE.CanvasTexture(sign);signTex.colorSpace=THREE.SRGBColorSpace;
+    add(box,black,0,1.915,deck+.584).scale.set(3.28,.93,.123);
+    add(new THREE.PlaneGeometry(3.16,.83),new THREE.MeshBasicMaterial({map:signTex}),0,1.915,deck+.649);
+    inst(box,teal,[[-1.653,1.915,deck+.644,.026,.83,.045]]);
+    inst(box,rose,[[1.653,1.915,deck+.644,.026,.83,.045]]);
+    // A continuous light sheet per lane; painted as transparent baked light rather than reflections of false geometry.
+    const tex=TextureFactory.makeCanvas(256,512),c=tex.getContext('2d');
+    const light=c.createLinearGradient(0,0,256,0);
+    light.addColorStop(0,'rgba(44,226,255,.47)');light.addColorStop(.06,'rgba(46,212,255,.21)');
+    light.addColorStop(.24,'rgba(52,110,255,.039)');light.addColorStop(.48,'rgba(29,94,255,0)');
+    light.addColorStop(.72,'rgba(152,70,255,.045)');light.addColorStop(.94,'rgba(246,71,197,.23)');light.addColorStop(1,'rgba(246,71,197,.47)');
+    c.fillStyle=light;c.fillRect(0,0,256,512);
+    for(const y of [22,94,173,267,371,475]){
+      const beam=c.createRadialGradient(26,y,0,26,y,46);
+      beam.addColorStop(0,'rgba(87,227,255,.39)');beam.addColorStop(.22,'rgba(53,190,255,.14)');beam.addColorStop(1,'rgba(68,160,255,0)');
+      c.fillStyle=beam;c.fillRect(0,y-46,112,92);
+      const pink=c.createRadialGradient(222,y+9,0,222,y+9,47);
+      pink.addColorStop(0,'rgba(244,118,228,.40)');pink.addColorStop(.25,'rgba(232,67,217,.15)');pink.addColorStop(1,'rgba(233,77,220,0)');
+      c.fillStyle=pink;c.fillRect(135,y-42,121,102);
+    }
+    const pool=c.createLinearGradient(0,0,0,125);
+    pool.addColorStop(0,'rgba(117,173,227,.32)');pool.addColorStop(.32,'rgba(78,160,246,.11)');pool.addColorStop(1,'rgba(115,164,255,0)');
+    c.fillStyle=pool;c.fillRect(0,0,256,125);
+    const fxtex=new THREE.CanvasTexture(tex);fxtex.colorSpace=THREE.SRGBColorSpace;
+    this.cosmicReflection=new THREE.MeshBasicMaterial({map:fxtex,transparent:true,opacity:.49,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,blending:THREE.AdditiveBlending});
+    const quad=new THREE.PlaneGeometry(LANE_HALF_W*2-.008,-deck+.84);quad.rotateX(-Math.PI/2);
+    const reflection=inst(quad,this.cosmicReflection,xs.map(x=>[x,.0028,(deck-.84)*.5]));reflection.renderOrder=1;
+    // Diffuser glow on the black acoustic fascia. It never blankets the pin faces.
+    const glow=TextureFactory.makeCanvas(256,64),h=glow.getContext('2d'),d=h.createRadialGradient(128,32,3,128,32,126);
+    d.addColorStop(0,'rgba(97,206,255,.7)');d.addColorStop(.24,'rgba(77,142,255,.26)');d.addColorStop(1,'rgba(84,90,255,0)');
+    h.fillStyle=d;h.save();h.translate(0,7);h.scale(1,.55);h.fillRect(0,0,256,108);h.restore();
+    this.cosmicAccent=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(glow),transparent:true,opacity:.50,depthWrite:false,blending:THREE.AdditiveBlending});
+    const halo=inst(new THREE.PlaneGeometry(1.55,.30),this.cosmicAccent,xs.map(x=>[x,.92,deck+.732]));halo.renderOrder=1;
+    this.cosmicWash=new THREE.PointLight(0xb9d6ff,0,9);
+    this.cosmicWash.position.set(-.25,1.33,deck+1.10);this.scene.add(this.cosmicWash);
+  }
+
   buildPinsAndBall() {
     // Authentic LatheGeometry ten-pin silhouette
     const pts = [
@@ -3314,6 +3471,11 @@ class SceneManager {
       this.envMats.forEach(m => { if (m.userData.hqOnly) { m.envMap = this.highQuality ? this.envMap : null; m.needsUpdate = true; } });
     }
     const t = this.envT;
+    if(this.cosmicStage.visible){
+      const f=this.lightShowTimer>0?Math.min(1,this.lightShowTimer/.55):0;
+      this.cosmicReflection.opacity=.49+f*.17;
+      this.cosmicAccent.opacity=.50+.30*f;
+    }
     // Neon strips: rainbow chase during a strike show, gentle blacklight pulse in cosmic
     if (this.lightShowTimer > 0) {
       const h = (t * 0.8) % 1;
@@ -3345,7 +3507,11 @@ class SceneManager {
     AudioEngine.cosmic = cosmic;
     this.pinMat.map = TextureFactory.pin(cosmic);
     this.pinMat.emissiveMap = cosmic ? this.pinMat.map : null;
-    this.pinMat.emissive.setHex(cosmic ? 0x6677aa : 0x000000);
+    this.pinMat.emissive.setHex(cosmic ? 0x90a0d2 : 0x000000);
+    this.pinMat.roughness=cosmic?.25:.18;
+    this.laneMat.roughness=cosmic?.20:.23;
+    this.cosmicStage.visible=cosmic;
+    this.cosmicWash.intensity=cosmic?.29:0;
     this.pinMat.needsUpdate = true;
     (this.themed || []).forEach(e => {
       e.mat.map = e.tex(cosmic);
@@ -3367,13 +3533,18 @@ class SceneManager {
     this.ballGloss.opacity=cosmic?.58:.36;
     this.scene.background = new THREE.Color(cosmic ? 0x050212 : 0x0c101c);
     this.scene.fog.color.setHex(cosmic ? 0x050212 : 0x0c101c);
-    this.hemi.intensity = cosmic ? 0.25 : 0.88;
-    this.dirLight.intensity = cosmic ? 0.22 : 1.05;
+    this.hemi.intensity = cosmic ? 0.43 : 0.88;
+    this.dirLight.intensity = cosmic ? 0.41 : 1.05;
     this.deckSpot.color.setHex(cosmic ? 0xa7e8ff : 0xfff1d9);
-    this.deckSpot.intensity=cosmic?1.95:1.58;
+    this.deckSpot.intensity=cosmic?1.78:1.58;
     this.cosmicLights.forEach((l, i) => { l.color.setHex(this.cosmicBase[i]); l.intensity = cosmic ? 1.8 : 0; });
     this._fxDirty = false;
     if (this.screens) this.screens.forEach(s => { s.timer = 0; });
+  }
+  triggerClutchShow(label,name) {
+    this.lightShowTimer=2.1;
+    this.strikeInfo={label:String(label||'CLUTCH!'),name:String(name||'').toUpperCase()};
+    if(this.screens&&this.screens[1])this.screens[1].timer=0;
   }
   triggerStrikeShow() {
     this.lightShowTimer = 2.8;
@@ -3658,10 +3829,18 @@ class SceneManager {
       L.set(0, 0.35, deck);
       rate = 3;
     } else if (replayMode) {
-      // Slow cinematic orbit around the pin deck
-      const ang = 0.42 * Math.sin(performance.now() * 0.00035) + 0.1;
-      T.set(Math.sin(ang) * 2.45, 0.92, deck - 0.3 + Math.cos(ang) * 2.45);
-      L.set(0, 0.25, deck - 0.35);
+      // Cosmic impact camera is low and side-on enough to see a corner pin fly.
+      if(this.cosmic){
+        const turn=(typeof GameApp!=='undefined'&&GameApp.replay.frames.length)?
+          Math.max(0,Math.min(1,(GameApp.replay.pos-GameApp.replay.frames[0].t)/1.9)):.5;
+        const side=(typeof GameApp!=='undefined'&&GameApp.replay.nearLeft)?1:-1;
+        T.set(side*(.96-.31*turn),.50+.13*turn,deck+2.05+.28*turn);
+        L.set(-side*.06,.32,deck-.22);
+      }else{
+        const ang = 0.42 * Math.sin(performance.now() * 0.00035) + 0.1;
+        T.set(Math.sin(ang) * 2.45, 0.92, deck - 0.3 + Math.cos(ang) * 2.45);
+        L.set(0, 0.25, deck - 0.35);
+      }
       rate = 4;
     } else if (reacting) {
       // 3/4 front reaction shot of the bowler from out on the lane
@@ -4190,7 +4369,9 @@ const GameApp = {
       if (!btn) return;
       AudioEngine.playClick();
       const act = btn.dataset.action;
-      if (act === 'bowl-now') this.startPresetGame('solo');
+      if (act === 'start-clutch') this.startClutch();
+      else if (act === 'retry-clutch') this.retryClutch();
+      else if (act === 'bowl-now') this.startPresetGame('solo');
       else if (act === 'open-xbox') this.openXboxLobby();
       else if (act === 'start-xbox') this.startPresetGame('xbox');
       else if (act === 'swap-xbox') { Input.swapPlayers(); this.renderXboxLobby(); }
@@ -4621,6 +4802,87 @@ const GameApp = {
   },
 
   /* ---------- MATCH LAUNCHERS ---------- */
+  clutchRound() {
+    const hs=this.handSign(this.getCurrentBowler()), left=hs<0, index=this.clutch.round;
+    if(index===0)return {title:'Pick Up the 10 Pin',leave:[10],line:.44,aim:'Target the 10 pin',
+      tip:'Knock down the corner pin. Press A to bowl, or use the right stick.'};
+    if(index===1)return {title:left?'Convert the 2–7 Split':'Convert the 3–10 Split',leave:left?[2,7]:[3,10],
+      line:left?-.060:.060,aim:left?'Clip the 2 pin toward the 7':'Clip the 3 pin toward the 10',
+      tip:left?'One ball. Clip the 2 pin so it takes out the 7.':'One ball. Clip the 3 pin so it takes out the 10.'};
+    return {title:'Strike to Win',leave:PIN_LAYOUT.map(pin=>pin.id),line:left?-.070:.065,aim:left?'1–2 pocket':'1–3 pocket',
+      tip:'The match is on the line: all ten must fall on this ball.'};
+  },
+  startClutch() {
+    Input.scanPads();
+    this.matchType='clutch';this.careerEvent=null;this.challenge=null;this.matchTeams=false;
+    this.clutch={round:0,cleared:0,retries:0,phase:'live'};
+    this.bowlers=[{name:'You',isAI:false,padIndex:0,soloPad:true,team:null,ballIdx:1,
+      shirt:SHIRTS[0].color,ai:null,hand:this.slotHand(0),scorer:new BowlingScorer()}];
+    // A fair, repeatable setup under pressure. Regular settings and match records stay unchanged.
+    this.beginMatch('Cosmic','Easy');
+  },
+  retryClutch() {
+    if(this.matchType!=='clutch'||!this.clutch)return;
+    if(this.clutch.phase==='won'){this.startClutch();return;}
+    if(this.clutch.phase!=='miss')return;
+    this.clearMatchTimers();
+    this.clutch.retries++;this.clutch.phase='live';
+    this.showScreen('hud');this.setupTurn(true);
+  },
+  clutchPips(el) {
+    const c=this.clutch;
+    el.setAttribute('aria-label', c.cleared+' of 3 rounds cleared');
+    el.innerHTML=[0,1,2].map((i)=>
+      '<span class="'+(i<c.cleared?'clear':i===c.round?'live':'')+'">'+(i<c.cleared?'✓':i+1)+'</span>').join('');
+  },
+  updateClutchHud() {
+    const stakes=document.getElementById('clutch-stakes'), active=this.matchType==='clutch'&&this.clutch;
+    stakes.hidden=!active;
+    document.getElementById('scoreboard-bar').classList.toggle('clutch-board',!!active);
+    if(!active)return;
+    const c=this.clutch,r=this.clutchRound();
+    document.getElementById('clutch-round-title').textContent='CLUTCH '+(c.round+1)+'/3 · '+r.title;
+    document.getElementById('clutch-round-tip').textContent=r.tip;
+    this.clutchPips(document.getElementById('clutch-pips'));
+  },
+  showClutchOutcome(won,knocked,left,isFoul) {
+    const c=this.clutch;
+    this.state='results';c.phase=won?'won':'miss';
+    document.getElementById('clutch-result-title').textContent=won?'Clutch Champion!':'One More Shot';
+    document.getElementById('clutch-result-detail').textContent=won
+      ? '10 pin, split and strike: all three cleared'+(c.retries?' · '+c.retries+' '+(c.retries===1?'retry':'retries'):' with no retries')+'.'
+      : this.clutchRound().title+': '+(isFoul?'foul':knocked+' down · '+left.length+' still standing')+'. Earlier rounds stay cleared.';
+    this.clutchPips(document.getElementById('clutch-result-pips'));
+    document.getElementById('clutch-next-action').textContent=won?'Play Again (A)':'Retry Shot (A)';
+    this.showScreen('clutch-result');
+  },
+  finishClutchRoll(knocked,left,isFoul) {
+    const c=this.clutch;if(!c||c.phase!=='live')return;
+    c.phase='show';
+    const b=this.getCurrentBowler(), won=!isFoul&&left.length===0&&knocked===this.clutchRound().leave.length;
+    const final=c.round===2, highlight=won&&c.round>0;
+    const label=won?(final?'CLUTCH STRIKE':c.round===1?'SPLIT PICKUP':'10 PIN CLEANED UP'):
+      (isFoul?'FOUL':left.length+' STILL STANDING');
+    const readout=document.getElementById('roll-readout');
+    readout.textContent=label;readout.hidden=false;
+    this.banner(label,won?'#ffe39a':'#fca58e');
+    if(won){
+      c.cleared=c.round+1;
+      this.updateClutchHud();
+      this.sceneMgr.bowlerAnim={state:'celebrate',t:0,startX:this.aimX};
+      AudioEngine.playCrowd('cheer');AudioEngine.clutchChime?.(c.round);
+      this.rumbleBowler(b,final?.9:.63,.40,final?220:135);
+      if(highlight)this.sceneMgr.triggerClutchShow?.(label,b.name);
+    }
+    const advance=()=>{
+      if(this.matchType!=='clutch'||this.clutch!==c)return;
+      if(!won||final){this.showClutchOutcome(won,knocked,left,isFoul);return;}
+      c.round++;c.phase='live';
+      this.sceneMgr.triggerSweep(()=>this.setupTurn(true));
+    };
+    if(highlight&&this.contactT!==null&&this.recording.length>12)this.startReplay(label,b.name,advance);
+    else this.later(won?.86:1.05,advance);
+  },
   xboxReady() {
     return Input.isPadReady(0) && Input.isPadReady(1) && Input.getPad(0).index!==Input.getPad(1).index;
   },
@@ -4797,6 +5059,7 @@ const GameApp = {
     this.matchAlley = alley;
     if(this.matchType!=='practice') this.sparePractice = null;
     if(this.matchType!=='quick') this.quickPreset = null;
+    if(this.matchType!=='clutch')this.clutch=null;
     this.oil = DIFFICULTIES[diffName] || DIFFICULTIES.Easy;
     this.sceneMgr.applyTheme(alley === 'Cosmic');
     this.curBowlerIdx = 0;
@@ -4808,7 +5071,8 @@ const GameApp = {
   },
 
   restartCurrentMatch() {
-    if (this.matchType === 'career' && this.careerEvent) this.startCareerEvent(this.careerEvent);
+    if(this.matchType==='clutch')this.startClutch();
+    else if (this.matchType === 'career' && this.careerEvent) this.startCareerEvent(this.careerEvent);
     else if (this.matchType === 'challenge' && this.challenge) this.startChallenge(this.challenge.def);
     else if (this.matchType === 'practice') this.startPracticeMatch(this.sparePractice || null);
     else if (this.matchType === 'showdown') this.startShowdown();
@@ -4827,6 +5091,7 @@ const GameApp = {
     this.physics.obstacle = null;
     AudioEngine.setRoll(0, false);
     this.updateTitleStats();
+    this.clutch=null;
     this.showScreen('title');
     this.startAttractLoop();
   },
@@ -4917,6 +5182,7 @@ const GameApp = {
     }
   },
   getThrowStyle() {
+    if(this.matchType==='clutch')return 'Stick';
     if(this.matchType==='practice' && this.sparePractice) return this.sparePractice.style;
     if (Storage.data.settings.throwStyle) return Storage.data.settings.throwStyle;
     return 'Stick';
@@ -4930,7 +5196,10 @@ const GameApp = {
     this.sceneMgr.setBallAppearance(ballDef);
 
     // Pin setup per mode
-    if (this.matchType === 'practice') {
+    if(this.matchType==='clutch'){
+      const leave=this.clutchRound().leave;
+      this.physics.resetPins(PIN_LAYOUT.map(pin=>leave.includes(pin.id)));
+    } else if (this.matchType === 'practice') {
       const spare=this.sparePractice;
       this.physics.resetPins(spare ? PIN_LAYOUT.map(p=>spare.leave.includes(p.id)) : this.practiceMask);
     } else if (this.matchType === 'challenge') {
@@ -4972,7 +5241,7 @@ const GameApp = {
     this.aimTouched = this.matchType==='practice' && !!this.sparePractice; this._quickCache = null;
     document.getElementById('roll-readout').hidden = true;
     Input.resetSwing();
-    if(this.quickPreset && this.getThrowStyle()==='Stick'){
+    if((this.quickPreset||this.matchType==='clutch') && this.getThrowStyle()==='Stick'){
       Input.setStickHint('Press <b>A to bowl</b>. Want more control? Slide with left stick, or pull the right stick down then push it up.');
     }
     Input.touch.active = false;
@@ -5021,6 +5290,10 @@ const GameApp = {
   },
   recommendedTarget(standing,b){
     const hs=this.handSign(b);
+    if(this.matchType==='clutch'&&this.clutch){
+      const round=this.clutchRound();
+      return {x:round.line,note:round.aim};
+    }
     if(!standing.length||standing.length===10)return {x:.065*hs,note:hs<0?'1–2 pocket':'1–3 pocket'};
     // On a split, aim at the best side rather than automatically throwing between the pins.
     const list=standing.map(id=>PIN_LAYOUT[id-1]).filter(Boolean);
@@ -5188,6 +5461,10 @@ const GameApp = {
     const isFoul = !!this.pendingFoul;
     const isGutter = this.physics.ball.inGutter && knocked === 0;
 
+    if(this.matchType==='clutch'){
+      this.finishClutchRoll(knocked,standing,isFoul);
+      return;
+    }
     // Challenge handling
     if (this.matchType === 'challenge') {
       this.handleChallengeRoll(knocked, standing.length);
@@ -5245,7 +5522,10 @@ const GameApp = {
       this.sceneMgr.bowlerAnim = { state:'celebrate', t:0, startX:this.aimX };
       AudioEngine.playCrowd('cheer');
       AudioEngine.speak(wasSplitBefore ? 'splitMade' : 'spare');
-      if(wasSplitBefore&&!b.isAI)highlight='SPLIT CONVERTED';
+      if(wasSplitBefore&&!b.isAI){
+        highlight='SPLIT CONVERTED';
+        if(this.sceneMgr.cosmic){this.sceneMgr.triggerClutchShow('SPLIT SAVED',b.name);AudioEngine.clutchChime(1);this.rumbleBowler(b,.62,.42,190);}
+      }
     } else if (isGutter) {
       this.banner('GUTTER!', '#ef4444');
       this.sceneMgr.bowlerAnim = { state:'slump', t:0, startX:this.aimX };
@@ -5338,7 +5618,7 @@ const GameApp = {
   startReplay(label,name,onDone) {
     const frames=this.recording.filter(f=>f.t>=this.contactT-.58&&f.t<=this.contactT+1.55);
     if(frames.length<4){this.later(.86,onDone);return;}
-    this.replay={active:true,frames,pos:frames[0].t,final:this.replaySnapshot(),onDone};
+    this.replay={active:true,frames,pos:frames[0].t,final:this.replaySnapshot(),onDone,nearLeft:frames[0].bx<0};
     this.state='replay';
     document.getElementById('roll-readout').hidden=true;
     document.getElementById('replay-title').textContent='SLOW-MO · '+label+' · '+name;
@@ -5471,10 +5751,12 @@ const GameApp = {
     document.getElementById('hud-bowler').textContent = b.name + (b.isAI ? ' (CPU)' : (multiHuman ? ` · Pad ${this.padSlotFor(b) + 1}` : '')) + (b.team ? ` · ${b.team}` : '');
     if (this.handOf(b) === 'L') { const hb = document.getElementById('hud-bowler'); hb.innerHTML = escHtml(hb.textContent) + '<span class="hand-tag" title="Left-handed">L</span>'; }
     document.getElementById('hud-match-info').textContent =
+      this.matchType==='clutch' ? '3 PRESSURE SHOTS' :
       this.matchType==='practice' && this.sparePractice ? 'SPARE PRACTICE · '+this.matchDiff :
       `${this.matchType==='showdown' ? 'FINAL FRAME' : 'Frame '+Math.min(10,b.scorer.curFrame+1)} · Ball ${b.scorer.ballInFrame+1} · ${this.matchDiff}`;
     const score=b.scorer.getScore(), scoreEl=document.getElementById('hud-score');
-    scoreEl.textContent=String(score);
+    scoreEl.textContent=this.matchType==='clutch' ? this.clutch.cleared+'/3' : String(score);
+    document.querySelector('#current-points small').textContent=this.matchType==='clutch'?'CLEARED':'TOTAL';
     document.getElementById('current-points').title='Running total; strike and spare bonuses appear when earned';
     this.updateStandingDeck(b);
     const ballDef = BALLS[b.ballIdx] || BALLS[0];
@@ -5510,6 +5792,7 @@ const GameApp = {
     }
     document.getElementById('hud-roster').innerHTML = roster;
     this.updateChallengeHud();
+    this.updateClutchHud();
   },
   /* ---------- ON-SCREEN BUTTON GUIDE (v1.3) ---------- */
   // Always on while a controller is connected (unless Settings > Button Guide is Off). With no controller:
@@ -5748,4 +6031,27 @@ if(location.protocol==='https:'||location.protocol==='http:'){
 }
 </script>
 </body>
+<!-- Third-party artwork in Cosmic: Wood Floor by Dimitrios Savva, Poly Haven (CC0), https://polyhaven.com/a/wood_floor, adapted as wood grain. Kenney Starter Kit 3D Platformer brick mesh adapted as UV fixture housings.
+MIT License
+
+Copyright (c) 2023 Kenney
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
 </html>
