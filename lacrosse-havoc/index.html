@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lacrosse Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Lacrosse Havoc 3.4 — Cape Fear Derby</title>
+<title>Lacrosse Havoc 3.6 — Cape Fear Derby</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#07131d;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -3965,7 +3965,6 @@ void main() {
 
 <div class="top-util" id="topUtil">
   <button class="ubtn" onclick="toggleCamera()">CAM</button>
-  <button class="ubtn" onclick="toggleAnnouncer()" id="annBtn">BOOTH: ON</button>
   <button class="ubtn" onclick="toggleFullscreen()">FULLSCREEN</button>
   <button class="ubtn" onclick="togglePause()">PAUSE</button>
 </div>
@@ -4010,7 +4009,7 @@ void main() {
 <div class="screen dim on" id="scrTitle">
   <div class="panel">
     <h1 class="logo">LACROSSE<span>HAVOC</span></h1>
-    <div class="ver">3.4 • CAPE FEAR DERBY • 10v10 FIELD LACROSSE</div>
+    <div class="ver">3.6 • CAPE FEAR DERBY • 10v10 FIELD LACROSSE</div>
 
     <!-- Andrew "Wolfy" Standard Hero Card -->
     <div class="hero-banner">
@@ -4124,12 +4123,11 @@ void main() {
 <div class="screen dim" id="scrPause">
   <div class="panel">
     <h2 id="pauseTitle">GAME PAUSED</h2>
-    <div class="tag" id="pauseSub">Adjust camera, booth announcer, or fullscreen anytime.</div>
+    <div class="tag" id="pauseSub">Adjust camera or fullscreen anytime.</div>
     <div class="mlist">
       <button class="mi primary" onclick="togglePause()">RESUME GAME</button>
       <button class="mi" onclick="toggleFullscreen()"><span>TOGGLE FULLSCREEN (iPhone/iPad/Mac)</span><span class="v">[F]</span></button>
       <button class="mi" onclick="showControls()">CONTROLLER GUIDE</button>
-      <button class="mi" onclick="toggleAnnouncer()"><span>BOOTH ANNOUNCER</span><span class="v" id="pauseAnn">ON</span></button>
       <button class="mi" onclick="toggleCamera()"><span>CAMERA VIEW</span><span class="v" id="pauseCam">BROADCAST</span></button>
       <button class="mi" onclick="handOffDisconnected()" id="handoffBtn" style="display:none">HAND OFF DISCONNECTED PAD TO AI</button>
       <button class="mi vs" onclick="quitToTitle()">QUIT TO TITLE SCREEN</button>
@@ -4437,7 +4435,7 @@ class AudioEngine {
 }
 const SFX = new AudioEngine();
 
-// ---------- 5. TWO-VOICE BOOTH ANNOUNCER (DEFAULT ON) ----------
+// ---------- 5. BOOTH ANNOUNCER CAPTIONS (TEXT ONLY) ----------
 let boothTimeout = null;
 function announce(who, line, important = false, showWolfy = false) {
   const b = document.getElementById('booth');
@@ -4449,17 +4447,7 @@ function announce(who, line, important = false, showWolfy = false) {
   b.classList.add('on');
   clearTimeout(boothTimeout);
   boothTimeout = setTimeout(() => b.classList.remove('on'), important ? 4600 : 3200);
-  if (!SAVE.announcer) return;
-  try {
-    if ('speechSynthesis' in window) {
-      if (important) window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(line);
-      u.rate = who === 'DUSTY' ? 1.06 : 1.14;
-      u.pitch = who === 'DUSTY' ? 0.86 : 1.08;
-      u.volume = 0.85;
-      window.speechSynthesis.speak(u);
-    }
-  } catch (e) {}
+  /* captions only: no text-to-speech announcer */
 }
 
 // ---------- 6. GAME STATE ----------
@@ -4910,6 +4898,7 @@ function setupMatch(mode) {
   G.isRivalry = !!G.awayTeam.rival;
   G.score = [0, 0]; G.quarter = 1;
   G.clock = mode==='gbdrill' ? 60 : mode==='rookieQuick' ? 90 : 120;
+  G.replayFrames=[];G.replaySample=0;G.goalReplay=null;G.passHint=[null,null];
   G.opening=mode==='rookieQuick'; G.openingAssist=G.opening?5:0; G.goalSkipArmed=false;G.paused=false;G.lastPossTeam=-1;G.boundaryReset=0;G.restartSide=0;G.ball.launch=null;G.ball.isShot=false;
   G.shotClock = 80; G.clearClock = 20; G.clearingTeam = -1;
   G.isOT = false; G.momentum = 0; G.runCount = [0, 0];
@@ -4952,6 +4941,7 @@ function setupMatch(mode) {
 
 function startFaceoff() {
   G.state = 'faceoff';
+  G.drawTrials=[null,null];G.drawNeutral=[false,false];G.replayFrames=[];G.replaySample=0;
   G.faceoffTimer = 1.65; G.faceoffRing = 1.0;
   G.shotClock = 80; G.clearingTeam = -1;
   G.ball.owner = null; G.ball.lastPasser = null; G.ball.intendedReceiver = null; G.ball.isPass = false;
@@ -5373,12 +5363,16 @@ function triggerShotFake(p) {
   if (defs[0] && Math.hypot(defs[0].x - p.x, defs[0].z - p.z) < 8) defs[0].stunTimer = 0.5;
 }
 
+function shotCorner(p,aimZ){
+  // The outer edge of the stick selects a corner, not the metal post.
+  return p.hand==='L'&&Math.abs(aimZ)<.22?-1.35:Math.max(-1.62,Math.min(1.62,aimZ*1.9));
+}
+function shotHeight(windup){return 1.22+Math.min(1,windup)*1.37;}
 function releaseShot(p, aimX, aimZ, isSuper = false) {
   const windup = p.windup;
   const power = Math.min(1, 0.42 + windup * 0.88) * p.shotMult;
   const targetGoalX = p.team === 0 ? GOAL_X : -GOAL_X;
-  let targetZ = Math.max(-1.72, Math.min(1.72, aimZ * 1.9));
-  if (p.hand === 'L' && Math.abs(aimZ) < 0.22) targetZ = -1.35;
+  const targetZ=shotCorner(p,aimZ);
   const dx = targetGoalX - p.x, dz = targetZ - p.z;
   const dist = Math.hypot(dx, dz) || 1;
   const spd = (24 + power * 20) * (isSuper ? 1.26 : 1);
@@ -5390,12 +5384,12 @@ function releaseShot(p, aimX, aimZ, isSuper = false) {
   G.ball.isShot=true;G.ball.launch=p;G.ball.flightAge=0;
   G.ball.x = p.x; G.ball.z = p.z; G.ball.y = 1.68;
   G.ball.vx=(dx/dist)*spd;G.ball.vz=(dz/dist)*spd;
-  const travel=dist/spd, targetY=1.22+Math.min(1,windup)*1.37;
+  const travel=dist/spd, targetY=shotHeight(windup);
   G.ball.vy=(targetY-1.68)/Math.max(.12,travel)+7*travel;
   G.ball.lastTeam = p.team; G.ball.shotHeat = isSuper ? 1.6 : power;
   G.ball.targetZ = targetZ; G.ball.windupAtRelease = windup; G.ball.screens = screens;
   G.ball.trail = []; G.goalShooter = p;
-  p.windup = 0; G.camPunch = isSuper ? 3.5 : power * 1.8;
+  p.windup = 0; p.shotAimZ=0; G.camPunch = isSuper ? 3.5 : power * 1.8;
 
   // CHANGE 4: Goalie Shot-Reading (reaction delay, screens, telegraphed vs corner, guessing wrong)
   const baseReact = G.diff === 'rookie' ? 0.27 : (G.diff === 'allstar' ? 0.11 : 0.18);
@@ -5429,8 +5423,12 @@ function releaseShot(p, aimX, aimZ, isSuper = false) {
 }
 
 // CHANGE 3: Manual Pass Targeting (can throw it away if aimed off-target) + Lead Cutter
-function passBall(p, aimX, aimZ, manual = true) {
-  const mates = G.players.filter(m => m.team === p.team && m !== p && m.inBox <= 0);
+function playerPassAim(inp){
+  if(G.mode==='rookieQuick')return [0,0];
+  return Math.hypot(inp.ax,inp.az)>.2?[inp.ax,inp.az]:[inp.mx,inp.mz];
+}
+function choosePass(p,aimX,aimZ,manual){
+  const mates = G.players.filter(m => m.team === p.team && m !== p && m.inBox <= 0 && m.stunTimer<=0);
   const aLen = Math.hypot(aimX, aimZ);
   const dxA = aLen > 0.2 ? aimX / aLen : Math.sin(p.rotY);
   const dzA = aLen > 0.2 ? aimZ / aLen : Math.cos(p.rotY);
@@ -5442,10 +5440,15 @@ function passBall(p, aimX, aimZ, manual = true) {
     const dot = (dx / d) * dxA + (dz / d) * dzA;
     // Manual targeting cone: must aim within ~40 degrees (dot > 0.76) unless AI
     if (manual && aLen > 0.2 && dot < 0.76) continue;
-    const sc = guided ? (m.role==='G'?-10:0)-d*.085 + (m.wideOpen?1.0:0)+(m.x>p.x?.65:0) : dot*2.4-d*.016+(m.wideOpen?.65:0);
+    const dir=p.team===0?1:-1;
+    const sc = guided ? (m.role==='G'?-10:0)-d*.085 + (m.wideOpen?1.0:0)+((m.x-p.x)*dir>0?.65:0) : dot*2.4-d*.016+(m.wideOpen?.65:0);
     if (sc > bestScore) { bestScore = sc; best = m; bestDot = dot; }
   }
 
+  return {best,bestDot,dxA,dzA,guided};
+}
+function passBall(p,aimX,aimZ,manual=true){
+  const {best,bestDot,dxA,dzA,guided}=choosePass(p,aimX,aimZ,manual);
   G.ball.owner=null;G.goalShooter=null;G.ball.lastPasser=p;G.ball.isPass=true;G.ball.isShot=false;G.ball.launch=p;G.ball.flightAge=0;
   G.ball.x = p.x; G.ball.z = p.z; G.ball.y = 1.62;
   G.ball.lastTeam = p.team; G.ball.shotHeat = 0.24;
@@ -5518,6 +5521,24 @@ function spawnParticles(x, y, z, hexCol, count = 8, spd = 5) {
   }
 }
 
+function captureReplayFrame(dt,forced=false){
+  if(!forced){
+    G.replaySample+=dt;if(G.replaySample<.05)return;
+    G.replaySample%=.05;
+  }
+  const b=G.ball;
+  G.replayFrames.push({b:[b.x,b.y,b.z],p:G.players.map(p=>[p.x,p.z,p.rotY,p.stride,p.windup,p.cradle,p.sigAnim,p.sigTimer])});
+  if(G.replayFrames.length>43)G.replayFrames.shift();
+}
+function replayPose(replay,age){
+  const f=Math.max(0,Math.min(replay.frames.length-1,age/.05*.60));
+  const a=replay.frames[Math.floor(f)],b=replay.frames[Math.ceil(f)],t=f-Math.floor(f);
+  const mix=(a,b)=>a+(b-a)*t;
+  return {b:a.b.map((v,i)=>mix(v,b.b[i])),p:a.p.map((q,i)=>{
+    const y=b.p[i], turn=Math.atan2(Math.sin(y[2]-q[2]),Math.cos(y[2]-q[2]));
+    return [mix(q[0],y[0]),mix(q[1],y[1]),q[2]+turn*t,mix(q[3],y[3]),mix(q[4],y[4]),mix(q[5],y[5]),q[6],q[7]];
+  })};
+}
 function scoreGoal(scoringTeam) {
   G.score[scoringTeam]++;
   G.runCount[scoringTeam]++; G.runCount[1 - scoringTeam] = 0;
@@ -5556,7 +5577,13 @@ function scoreGoal(scoringTeam) {
     announce('PLAY-BY-PLAY', `GOAL! ${shooterName} rips the twine! ${teamObj.chantA} — ${teamObj.chantB}`, true, isWolfy);
   }
 
-  G.state = 'goalcam'; G.goalCamTimer = 3.25;G.goalSkipArmed=false;G.goalTeam=scoringTeam;
+  captureReplayFrame(0,true);
+  const last=G.replayFrames.at(-1),frames=G.replayFrames.slice();
+  const sx=scoringTeam===0?GOAL_X:-GOAL_X,clampedX=Math.max(sx-2,Math.min(sx+2,last.b[0]));
+  last.b[0]=clampedX;
+  G.goalReplay=frames.length>=5?{frames,lead:1.15,duration:Math.min(3.1,(frames.length-1)*.05/.60+.32),name:shooterName}:null;
+  G.goalCamTimer=G.goalReplay?G.goalReplay.lead+G.goalReplay.duration:3.25;
+  G.goalElapsed=0;G.goalSkipArmed=false;G.goalTeam=scoringTeam;G.state='goalcam';
 }
 
 function attackingHalf(team,x){ return team===0 ? x>0 : x<0; }
@@ -5666,6 +5693,17 @@ function drawPlayMarkers(){
     }
   });
   if(b&&b.id!==G.p1Idx&&b.id!==G.p2Idx)tag(coord(b.x,3.05,b.z),'BALL','#fff2ad');
+  const ownerSlot=b?.id===G.p1Idx?0:b?.id===G.p2Idx?1:-1;
+  const receiver=ownerSlot<0?null:G.passHint?.[ownerSlot];
+  if(b&&receiver&&b.windup<=0){
+    const target=coord(receiver.x,.3,receiver.z),from=coord(b.x,.25,b.z);
+    if(target.visible&&from.visible){
+      hctx.save();hctx.beginPath();hctx.moveTo(from.x,from.y);hctx.lineTo(target.x,target.y);
+      hctx.setLineDash([5,6]);hctx.lineWidth=3;hctx.strokeStyle='rgba(141,255,211,.59)';hctx.stroke();hctx.restore();
+    }
+    const hint=G.usingGamepad[ownerSlot]?'X PASS':isTouch?'PASS':ownerSlot?'PERIOD PASS':'E PASS';
+    tag(coord(receiver.x,4.25,receiver.z),hint,ownerSlot?'#ffd378':'#91ffe0');
+  }
   if(!b){
     const q=coord(G.ball.x,G.ball.y,G.ball.z);
     if(q.visible){hctx.beginPath();hctx.arc(q.x,q.y,8,0,Math.PI*2);hctx.lineWidth=4;hctx.strokeStyle='#081100';hctx.stroke();hctx.lineWidth=1.6;hctx.strokeStyle='#dcff4e';hctx.stroke();}
@@ -5706,10 +5744,11 @@ function update(dt) {
     const skip=livePads().some(p=>held(p,0)&&Object.values(PAD_MAP).includes(p.index))||!!KEYS.Space;
     if(!skip)G.goalSkipArmed=true;
     if(skip&&G.goalSkipArmed)G.goalCamTimer=0;
-    G.goalCamTimer -= dt;
+    G.goalCamTimer -= dt;G.goalElapsed+=dt;
     G.ball.x += G.ball.vx * dt * .05; G.ball.z += G.ball.vz * dt * .05;
     G.ball.x=Math.max(-GOAL_X-2,Math.min(GOAL_X+2,G.ball.x));
     if (G.goalCamTimer <= 0) {
+      G.goalReplay=null;G.replayFrames=[];G.replaySample=0;
       if (G.isOT) {
         if (G.score[0] > G.score[1]) { SAVE.otWins++; awardTrophy('golden_goal'); }
         endMatch();
@@ -5725,18 +5764,32 @@ function update(dt) {
     G.faceoffRing = Math.max(0, G.faceoffTimer / 1.65);
     const in1 = getInputFor(0);
     const in2 = G.p2Idx !== -1 ? getInputFor(1) : null;
-    const p1Press = in1.face || (!G.usingGamepad[0]&&(in1.shoot||in1.pass||in1.check));
-    const p2Press = in2 && (in2.face || (!G.usingGamepad[1]&&(in2.shoot||in2.pass||in2.check)));
-    if (G.faceoffTimer <= 0 || (G.faceoffTimer < 0.78 && (p1Press || p2Press))) {
-      const inSweet = G.faceoffTimer < 0.42 && G.faceoffTimer > 0.05;
+    const inputs=[in1,in2];
+    for(let i=0;i<2;i++){
+      const q=inputs[i];if(!q)continue;
+      const down=G.usingGamepad[i]?q.face:q.shoot||q.pass||q.check;
+      if(!down){G.drawNeutral[i]=true;continue;}
+      if(!G.drawNeutral[i])continue;
+      G.drawNeutral[i]=false;
+      if(G.faceoffTimer<=.79&&G.faceoffTimer>0&&G.drawTrials[i]===null)G.drawTrials[i]=Math.abs(G.faceoffTimer-.25);
+    }
+    const versus=G.mode==='vs', p1=G.drawTrials[0], p2=G.drawTrials[1];
+    // Both sides get the full timing window. Most accurate tap wins; equal taps are a fair toss.
+    if(G.faceoffTimer<=0){
+      const home=versus?p1:Math.min(p1??Infinity,p2??Infinity);
+      const away=versus?p2:null;
       let homeWins;
-      if (G.mode === 'vs' && p2Press && !p1Press) homeWins = !inSweet && Math.random() < 0.3;
-      else if (p1Press && !p2Press) homeWins = inSweet || Math.random() < 0.72;
-      else homeWins = Math.random() < 0.52;
-
+      if(versus){
+        const h=home??Infinity,a=away??Infinity;
+        homeWins=(h===a||Math.abs(h-a)<.025)?Math.random()<.5:h<a;
+      }else homeWins=home<=.17||Math.random()<(home<Infinity?.68:.5);
+      const inSweet=(homeWins?home:away)!=null&&(homeWins?home:away)<=.17;
       G.ball.owner = homeWins ? G.players[3] : G.players[13];
       G.p1Idx = homeWins ? 3 : 0;
       if (G.mode === 'vs') G.p2Idx = homeWins ? 10 : 13;
+      for(const [i,id] of [G.p1Idx,G.p2Idx].entries())if(id>=0){
+        const p=G.players[id],q=inputs[i];if(q){p._prevDodge=q.dodge;p._prevPass=q.pass;p._prevCheck=q.check;}
+      }
       G.state = 'play';
       rumbleSlot(homeWins ? 0 : (G.mode === 'vs' ? 1 : 0), inSweet ? 0.6 : 0.25, 0.2, 90);
       announce('PLAY-BY-PLAY', inSweet ? 'PERFECT CLAMP! Clean draw win!' : (homeWins ? 'Home wins the face-off!' : 'Away pops it out!'));
@@ -5813,6 +5866,7 @@ function update(dt) {
   const diffSpd = G.mode==='rookieQuick'?.76:G.diff==='rookie'?.84:G.diff==='allstar'?1.12:1;
   const turfBonus = G.field === 'turf' ? 1.08 : 1.0;
 
+  G.passHint=[null,null];
   G.players.forEach((p, idx) => {
     if(p.inBox>0){p.inBox-=dt;
       if(p.inBox<=0){p.x=p.boxX??p.homeX;p.z=p.boxZ??p.homeZ;}
@@ -5859,19 +5913,21 @@ function update(dt) {
       p.z = Math.max(-FIELD_H / 2 + 1, Math.min(FIELD_H / 2 - 1, p.z + p.vz * dt));
       p.cradle += dt * (len > 0.12 ? 12 : 5);
 
-      if (isP1) G.p1Aim.z = (inp.az || inp.mz) * 1.75;
-      if (isP2) G.p2Aim.z = (inp.az || inp.mz) * 1.75;
-
       if (hasBall) {
-        if (inp.shoot) p.windup = Math.min(1, p.windup + dt * 1.45);
-        if (inp.sup && G.onFire[p.team]) {releaseShot(p,inp.ax,inp.az,true);return;}
-        if (!inp.shoot && p.windup>0) {releaseShot(p,inp.ax,inp.az,false);return;}
+        if(inp.shoot){
+          if(p.windup<=0)p.shotAimZ=0;
+          if(Math.abs(inp.az)>.01)p.shotAimZ=inp.az;
+          p.windup=Math.min(1,p.windup+dt*1.45);
+        }
+        if(inp.sup&&G.onFire[p.team]){releaseShot(p,inp.ax,inp.az||p.shotAimZ||0,true);return;}
+        if(!inp.shoot&&p.windup>0){releaseShot(p,inp.ax,inp.az||p.shotAimZ||0,false);return;}
+        const [px,pz]=playerPassAim(inp);
+        G.passHint[isP1?0:1]=!inp.shoot&&!p.windup?choosePass(p,px,pz,true).best:null;
         if (inp.fake && !p._prevFake) triggerShotFake(p);
         if (inp.pick && !p._prevPick) callTwoManPick(p);
         if (inp.pass && !p._prevPass) {
           if (p.windup > 0.05) triggerShotFake(p);
-          else if(G.mode==='rookieQuick')passBall(p,0,0,true);
-          else passBall(p, Math.hypot(inp.ax,inp.az)>.2?inp.ax:inp.mx,Math.hypot(inp.ax,inp.az)>.2?inp.az:inp.mz,true);
+          else passBall(p,px,pz,true);
         }
         if (inp.dodge && !p._prevDodge && p.dodgeTimer <= 0) {
           p.dodgeTimer = 0.58;
@@ -6017,6 +6073,7 @@ function update(dt) {
     }
   }
 
+  if(G.state==='play')captureReplayFrame(dt);
   for (let i = G.divots.length - 1; i >= 0; i--) { G.divots[i].life -= dt; if (G.divots[i].life <= 0) G.divots.splice(i, 1); }
   for (let i = G.flashes.length - 1; i >= 0; i--) { G.flashes[i].life -= dt; if (G.flashes[i].life <= 0) G.flashes.splice(i, 1); }
 }
@@ -6144,7 +6201,13 @@ function render() {
   }
 
   let tPos, tLook;
-  if (G.state === 'goalcam' && G.goalShooter) {
+  const reel=G.state==='goalcam'&&G.goalReplay&&G.goalElapsed>=G.goalReplay.lead?G.goalReplay:null;
+  const pose=reel?replayPose(reel,G.goalElapsed-reel.lead):null;
+  if(pose){
+    const d=G.goalTeam===0?1:-1, [bx,by,bz]=pose.b;
+    const x=bx+d*2;
+    tPos=[x-d*14,13,bz*.36+21]; tLook=[x,1.3,bz*.60];
+  }else if (G.state === 'goalcam' && G.goalShooter) {
     const side=G.goalTeam===0?1:-1;
     tPos=[side*(GOAL_X-6.5),5.7,8.5];
     tLook=[side*GOAL_X,1.3,0];
@@ -6194,28 +6257,30 @@ function render() {
   G.players.forEach((p, idx) => {
     const rig = T3.playerRigs[idx];
     if (!rig) return;
-    rig.grp.position.set(p.x, 0, p.z);
-    rig.grp.rotation.y = p.rotY;
-    const legSw = Math.sin(p.stride) * 0.45;
+    const q=pose?.p[idx]||[p.x,p.z,p.rotY,p.stride,p.windup,p.cradle,p.sigAnim,p.sigTimer];
+    rig.grp.position.set(q[0],0,q[1]);
+    rig.grp.rotation.y=q[2];
+    const legSw=Math.sin(q[3])*.45;
     rig.legL.rotation.x = legSw; rig.legR.rotation.x = -legSw;
 
     // Distinct BTB & ATW shot animations!
-    if (p.sigAnim === 'btb') {
-      rig.upper.rotation.y = Math.sin((0.65 - p.sigTimer) * 9) * 1.45;
+    if (q[6] === 'btb') {
+      rig.upper.rotation.y = Math.sin((0.65 - q[7]) * 9) * 1.45;
       rig.stickPivot.rotation.z = 1.1;
       rig.stickPivot.rotation.x = -0.8;
-    } else if (p.sigAnim === 'atw') {
+    } else if (q[6] === 'atw') {
       rig.upper.rotation.y = 0;
-      rig.stickPivot.rotation.z = (0.65 - p.sigTimer) * 10.0;
+      rig.stickPivot.rotation.z = (0.65 - q[7]) * 10.0;
       rig.stickPivot.rotation.x = 0.4;
     } else {
-      rig.upper.rotation.y = Math.sin(p.cradle) * 0.08;
+      rig.upper.rotation.y = Math.sin(q[5]) * 0.08;
       rig.stickPivot.rotation.z = 0;
-      rig.stickPivot.rotation.x = 0.45 - p.windup * 1.25 + Math.sin(p.cradle) * 0.2;
+      rig.stickPivot.rotation.x = 0.45 - q[4] * 1.25 + Math.sin(q[5]) * 0.2;
     }
 
     // Indicator rings (P1 green, P2 gold, Pick cyan, Wide-open white pulse)
-    if (idx === G.p1Idx) { rig.ring.visible = true; rig.ringMat.color.setHex(0x4ce08a); }
+    if (pose) rig.ring.visible=false;
+    else if (idx === G.p1Idx) { rig.ring.visible = true; rig.ringMat.color.setHex(0x4ce08a); }
     else if (idx === G.p2Idx) { rig.ring.visible = true; rig.ringMat.color.setHex(0xffb83a); }
     else if (p.pickTimer > 0) { rig.ring.visible = true; rig.ringMat.color.setHex(0x38bdf8); }
     else if (p.wideOpen) { rig.ring.visible = true; rig.ringMat.color.setHex(0xffffff); }
@@ -6223,27 +6288,27 @@ function render() {
   });
 
   // Ball & Trail & Dusk Rim Glow
-  T3.ballMesh.position.set(G.ball.x, G.ball.y, G.ball.z);
+  T3.ballMesh.position.set(...(pose?.b||[G.ball.x,G.ball.y,G.ball.z]));
   T3.ballMesh.scale.setScalar(G.ball.owner?1.28:1.7);
   T3.ballMat.emissive.setHex(0x729c06);
   T3.ballMat.emissiveIntensity=G.ball.shotHeat>.6?1.0:.66;
   T3.trailMeshes.forEach((tm, i) => {
-    const tr = G.ball.trail[i];
+    const tr = pose ? null : G.ball.trail[i];
     if (tr) { tm.position.set(tr.x, tr.y, tr.z); tm.material.opacity = ((i + 1) / G.ball.trail.length) * 0.55; tm.scale.setScalar(0.5 + 0.5 * (i / 14)); }
     else tm.material.opacity = 0;
   });
 
   // P1 & P2 3D Cage Aim Reticles (CHANGE 5: P2 Parity!)
   const p1 = G.players[G.p1Idx];
-  if (p1 && G.ball.owner === p1 && p1.windup > 0.015) {
+  if (!pose && p1 && G.ball.owner === p1 && p1.windup > 0.015) {
     T3.reticleP1.visible = true;
-    T3.reticleP1.position.set(p1.team === 0 ? GOAL_X - 0.1 : -GOAL_X + 0.1, 1.4 + p1.windup * 1.4, G.p1Aim.z);
+    T3.reticleP1.position.set(p1.team === 0 ? GOAL_X - 0.1 : -GOAL_X + 0.1, shotHeight(p1.windup), shotCorner(p1,p1.shotAimZ||0));
   } else T3.reticleP1.visible = false;
 
   const p2 = G.p2Idx !== -1 ? G.players[G.p2Idx] : null;
-  if (p2 && G.ball.owner === p2 && p2.windup > 0.015) {
+  if (!pose && p2 && G.ball.owner === p2 && p2.windup > 0.015) {
     T3.reticleP2.visible = true;
-    T3.reticleP2.position.set(p2.team === 0 ? GOAL_X - 0.1 : -GOAL_X + 0.1, 1.4 + p2.windup * 1.4, G.p2Aim.z);
+    T3.reticleP2.position.set(p2.team === 0 ? GOAL_X - 0.1 : -GOAL_X + 0.1, shotHeight(p2.windup), shotCorner(p2,p2.shotAimZ||0));
   } else T3.reticleP2.visible = false;
 
   T3.renderer.render(T3.scene, T3.camera);
@@ -6265,10 +6330,13 @@ function renderHUD() {
   hctx.beginPath(); hctx.roundRect(bx, by, bw, 56, 14); hctx.fill();
   hctx.strokeStyle = 'rgba(120,210,180,0.42)'; hctx.lineWidth = 1.5; hctx.stroke();
 
-  hctx.fillStyle = '#fff'; hctx.font = '900 '+(w < 550 ? 18 : 27)+'px -apple-system,sans-serif'; hctx.textAlign = 'left';
-  hctx.fillText(`${G.homeTeam.short}  ${G.score[0]}`, bx + 16, by + 27);
-  hctx.textAlign = 'right';
-  hctx.fillText(`${G.score[1]}  ${G.awayTeam.short}`, bx + bw - 16, by + 27);
+  const scoreFont=bw<430?30:38;
+  for(let i=0;i<2;i++){
+    const x=bx+bw*(i===0?.17:.83),team=i===0?G.homeTeam:G.awayTeam;
+    hctx.textAlign='center';hctx.fillStyle=i===0?'#a8ffe0':'#ffdeaa';
+    hctx.font='900 '+scoreFont+'px system-ui';hctx.fillText(String(G.score[i]),x,by+35);
+    hctx.font='800 10px system-ui';hctx.fillText(team.short,x,by+49,bw*.26);
+  }
 
   const mins = Math.floor(Math.max(0, G.mode === 'gbdrill' ? G.skillsTimer : G.clock) / 60);
   const secs = String(Math.floor(Math.max(0, G.mode === 'gbdrill' ? G.skillsTimer : G.clock) % 60)).padStart(2, '0');
@@ -6281,7 +6349,7 @@ function renderHUD() {
   let subTxt = `SHOT: ${Math.ceil(G.shotClock)}s`;
   if (G.clearingTeam !== -1) subTxt += `  •  CLEAR: ${Math.ceil(G.clearClock)}s`;
   if (G.manUp[0] > 0) subTxt += `  •  MAN-UP ${Math.ceil(G.manUp[0])}s`;
-  hctx.fillText(subTxt, bx + bw / 2, by + 46);
+  hctx.fillText(subTxt, bx + bw / 2, by + 46, bw * .45);
 
   // Crowd Momentum Meter
   const mw = Math.min(260, bw - 20), mx = (w - mw) / 2, my = by + 64;
@@ -6321,15 +6389,24 @@ function renderHUD() {
     const cx = w / 2, cy = h / 2;
     hctx.strokeStyle = 'rgba(255,255,255,0.35)'; hctx.lineWidth = 4;
     hctx.beginPath(); hctx.arc(cx, cy, 26, 0, Math.PI * 2); hctx.stroke();
-    hctx.strokeStyle = G.faceoffRing < 0.26 ? '#4ce08a' : '#ffd66b'; hctx.lineWidth = 5;
+    hctx.strokeStyle = Math.abs(G.faceoffTimer-.25)<=.17 ? '#4ce08a' : '#ffd66b'; hctx.lineWidth = 5;
     hctx.beginPath(); hctx.arc(cx, cy, 26 + G.faceoffRing * 56, 0, Math.PI * 2); hctx.stroke();
     hctx.fillStyle = '#fff'; hctx.font = '900 14px -apple-system,sans-serif'; hctx.textAlign = 'center';
-    hctx.fillText(`FACE-OFF! TAP ${G.usingGamepad[0] || G.usingGamepad[1] ? '[A]' : '[SPACE]'} ON GREEN`, cx, cy - 68);
+    hctx.fillText(`FACE-OFF! TAP ${G.usingGamepad[0]||G.usingGamepad[1]?'A':G.p2Idx>=0?'SPACE / ENTER':'SPACE'} ON GREEN`,cx,cy-68);
+    const registered=G.drawTrials.map((x,i)=>x===null?'':'P'+(i+1)+(x<=.17?' · ON TIME':' · EARLY')).filter(Boolean).join('     ');
+    if(registered){hctx.fillStyle='#c4f9dc';hctx.fillText(registered,cx,cy+76);}
   }
   if (G.state === 'goalcam') {
-    hctx.fillStyle = '#ffd66b'; hctx.font = '900 24px -apple-system,sans-serif'; hctx.textAlign = 'center';
-    hctx.fillText((G.goalTeam===1?G.awayTeam.short:G.homeTeam.short)+' SCORES!', w / 2, 133);
-    hctx.font='700 13px system-ui'; hctx.fillText('GOAL CAM  •  Xbox: A to skip  /  Keyboard: Space',w/2,156);
+    const replaying=G.goalReplay&&G.goalElapsed>=G.goalReplay.lead;
+    const side=G.goalTeam===1?G.awayTeam.short:G.homeTeam.short;
+    const barW=Math.min(w-24,420),x=(w-barW)/2;
+    hctx.fillStyle='#081523';hctx.beginPath();hctx.roundRect(x,106,barW,71,10);hctx.fill();
+    hctx.strokeStyle='#ffd66b';hctx.lineWidth=2;hctx.stroke();
+    hctx.fillStyle='#ffd66b';hctx.font='900 '+(w<550?20:26)+'px system-ui';hctx.textAlign='center';
+    hctx.fillText(replaying?'SLOW-MOTION REPLAY':'GOAL!  '+side,w/2,134,barW-12);
+    const name=G.goalReplay?.name||G.goalShooter?.name||side;
+    hctx.font='700 12px system-ui';hctx.fillText(name+'  ·  A / Space to skip',w/2,155,barW-14);
+    if(replaying){hctx.fillStyle='#7fffd1';hctx.fillRect(x+9,166,(barW-18)*Math.min(1,(G.goalElapsed-G.goalReplay.lead)/G.goalReplay.duration),3);}
   }
 }
 
@@ -6477,11 +6554,6 @@ function openTrophies() {
   showScreen('scrTrophies');
 }
 function toggleCamera() { G.camMode = G.camMode === 'broadcast' ? 'follow' : 'broadcast'; document.getElementById('pauseCam').textContent = G.camMode.toUpperCase(); }
-function toggleAnnouncer() {
-  SAVE.announcer = !SAVE.announcer; writeSave();
-  document.getElementById('annBtn').textContent = `BOOTH: ${SAVE.announcer ? 'ON' : 'OFF'}`;
-  document.getElementById('pauseAnn').textContent = SAVE.announcer ? 'ON' : 'OFF';
-}
 function togglePause() { if (G.state === 'title' || G.state === 'post') return; G.paused = !G.paused; showScreen(G.paused ? 'scrPause' : null); }
 function quitToTitle() { lockedPads=false;G.paused=false;G.state='title';showScreen('scrTitle');syncTeamLabels(); }
 
@@ -6533,8 +6605,6 @@ function toggleFullscreen() {
 // Init Three.js & UI
 initThreeEngine();
 setField(G.field); setLighting(G.lighting); setDiff(G.diff); updateHeroBanner();
-document.getElementById('annBtn').textContent = `BOOTH: ${SAVE.announcer ? 'ON' : 'OFF'}`;
-document.getElementById('pauseAnn').textContent = SAVE.announcer ? 'ON' : 'OFF';
 document.getElementById('trophyCount').textContent = `${Object.keys(SAVE.trophies).length}/${TROPHY_DEFS.length}`;
 
 let lastT = performance.now();
