@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Hat Trick Havoc">
 <meta name="theme-color" content="#07111f">
-<title>Hat Trick Havoc 4.6.9</title>
+<title>Hat Trick Havoc 4.7</title>
 <meta property="og:title" content="Hat Trick Havoc">
 <meta property="og:description" content="Old-school arcade hockey with ten joke teams, 1-2 players on Xbox controllers.">
 <meta property="og:image" content="https://chrisvonderau.github.io/covers/hat-trick-havoc.jpg">
@@ -4198,10 +4198,13 @@ function auInit(){
   const C=window.AudioContext||window.webkitAudioContext;
   if(!C)return;
   if(AU.ctx){if(AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});return;}
-  const c=AU.ctx=new C();
+  auGraph(new C());
+}
+/* 4.7: the node graph is built on any context (the live one, or an OfflineAudioContext for level tests) */
+function auGraph(c){
+  AU.ctx=c;
   AU.master=c.createGain(); AU.master.gain.value=SET.vol/10*0.9;
-  const comp=c.createDynamicsCompressor(); comp.threshold.value=-14; comp.ratio.value=4;
-  AU.master.connect(comp); comp.connect(c.destination);
+  au7Master(c);
   AU.rink=c.createGain(); AU.rink.gain.value=1; AU.rink.connect(AU.master);
   AU.booth=c.createGain(); AU.booth.gain.value=1; AU.booth.connect(AU.master);
   AU.sfx=c.createGain(); AU.sfx.connect(AU.rink);
@@ -4222,6 +4225,7 @@ function auInit(){
   src.connect(bp); bp.connect(bp2); bp2.connect(AU.bed); AU.bed.connect(AU.crowd); src.start();
   const src2=c.createBufferSource(); src2.buffer=AU.brown; src2.loop=true;
   AU.rum=c.createGain(); AU.rum.gain.value=0; src2.connect(AU.rum); AU.rum.connect(AU.crowd); src2.start();
+  au7Graph(c);
   musBuild();
   arenaPACache(c);
 }
@@ -4234,7 +4238,8 @@ function nz(opts){
   const f=c.createBiquadFilter(); f.type=opts.type||'bandpass'; f.frequency.value=opts.f||1000; f.Q.value=opts.q||1;
   if(opts.f2)f.frequency.exponentialRampToValueAtTime(opts.f2,t+(opts.a||0.01)+(opts.h||0)+(opts.r||0.1));
   const g=c.createGain(); env(g,t,opts.a||0.005,opts.g||0.3,opts.h||0,opts.r||0.1);
-  s.connect(f); f.connect(g); g.connect(opts.dest||AU.sfx);
+  s.connect(f); f.connect(g); let o2=g; if(opts.pan&&c.createStereoPanner){const pn=c.createStereoPanner();pn.pan.value=opts.pan;g.connect(pn);o2=pn;}
+  o2.connect(opts.dest||AU.sfx); if(opts.wet&&AU.vsend)au7Wet(g,opts.wet);
   s.loop=true; s.start(t,Math.random()*1.5); s.stop(t+(opts.a||0.005)+(opts.h||0)+(opts.r||0.1)+0.05);
 }
 function tn(opts){ 
@@ -4246,7 +4251,7 @@ function tn(opts){
   const g=c.createGain(); env(g,t,opts.a||0.005,opts.g||0.2,opts.h||0,opts.r||0.15);
   let n=o; if(opts.lp){const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=opts.lp;o.connect(f);n=f;}
   if(opts.vib){const l=c.createOscillator(),lg=c.createGain();l.frequency.value=opts.vib;lg.gain.value=opts.vibd||8;l.connect(lg);lg.connect(o.frequency);l.start(t);l.stop(t+dur+0.05);}
-  n.connect(g); g.connect(opts.dest||AU.sfx); o.start(t); o.stop(t+dur+0.05);
+  n.connect(g); g.connect(opts.dest||AU.sfx); if(opts.wet&&AU.vsend)au7Wet(g,opts.wet); o.start(t); o.stop(t+dur+0.05);
 }
 const SFX={
   pass(){nz({type:'highpass',f:2600,g:0.22,r:0.04});tn({f:420,f2:260,g:0.05,r:0.05});},
@@ -4301,23 +4306,24 @@ const SFX={
 const CROWD={ex:0.25,target:0.25};
 function crowdTick(dt){
   CROWD.ex=lerp(CROWD.ex,CROWD.target,Math.min(1,dt*1.5)); CROWD.target=lerp(CROWD.target,0.25,Math.min(1,dt*0.25));
-  if(AU.bed){const t=now();AU.bed.gain.setTargetAtTime(0.025+CROWD.ex*0.17,t,0.1);AU.rum.gain.setTargetAtTime(0.04+CROWD.ex*0.12,t,0.1);}
+  if(AU.bed){const t=now(),k=A7.loops?.4:1;AU.bed.gain.setTargetAtTime((0.025+CROWD.ex*0.17)*k,t,0.1);AU.rum.gain.setTargetAtTime((0.04+CROWD.ex*0.12)*(A7.loops?.6:1),t,0.1);}
+  au7Tick(dt);
 }
-function cheer(p=1){CROWD.target=Math.min(1,0.6+p*0.4);if(!AU.ctx)return;const t=now();
+function cheer0(p=1){CROWD.target=Math.min(1,0.6+p*0.4);if(!AU.ctx)return;const t=now();
   nz({t,type:'bandpass',f:1100,q:0.7,g:0.22*p,a:0.12,h:1.2*p,r:1.6,dest:AU.crowd});
   nz({t,type:'bandpass',f:2400,q:0.9,g:0.08*p,a:0.2,h:0.8*p,r:1.2,dest:AU.crowd});
   for(let i=0;i<Math.round(5*p);i++){const f=rnd(520,880);tn({t:t+rnd(0,0.8),f,f2:f*rnd(1.3,1.7),type:'sine',g:0.018,a:0.1,h:0.2,r:0.5,vib:6,vibd:15,dest:AU.crowd});}
 }
-function boo(p=1){CROWD.target=Math.max(CROWD.target,0.55);if(!AU.ctx)return;const t=now();
+function boo0(p=1){CROWD.target=Math.max(CROWD.target,0.55);if(!AU.ctx)return;const t=now();
   for(let i=0;i<12;i++){tn({t:t+rnd(0,0.25),f:rnd(98,165),type:'sawtooth',g:0.028*p,a:0.35,h:1.2,r:0.9,lp:520,vib:rnd(4,6.5),vibd:rnd(3,8),dest:AU.crowd});}
   nz({t,type:'bandpass',f:380,q:1.4,g:0.1*p,a:0.3,h:1.1,r:0.8,dest:AU.crowd});
 }
-function groan(){CROWD.target=Math.max(CROWD.target,0.5);if(!AU.ctx)return;const t=now();
+function groan0(){CROWD.target=Math.max(CROWD.target,0.5);if(!AU.ctx)return;const t=now();
   for(let i=0;i<10;i++){const f=rnd(220,300);tn({t:t+rnd(0,0.1),f,f2:f*0.62,type:'sawtooth',g:0.025,a:0.12,h:0.6,r:0.5,lp:700,dest:AU.crowd});}
   nz({t,type:'bandpass',f:700,f2:350,q:1,g:0.12,a:0.1,h:0.5,r:0.5,dest:AU.crowd});
 }
-function claps(n=5,gap=0.22,t0){if(!AU.ctx)return;const t=t0||now();for(let i=0;i<n;i++){for(let k=0;k<3;k++)nz({t:t+i*gap+k*0.008,type:'highpass',f:1300,g:0.09,r:0.05,dest:AU.crowd});}}
-function organNote(m,t,d,g=0.07){if(!AU.ctx)return;const f=440*Math.pow(2,(m-69)/12);
+function claps0(n=5,gap=0.22,t0){if(!AU.ctx)return;const t=t0||now();for(let i=0;i<n;i++){for(let k=0;k<3;k++)nz({t:t+i*gap+k*0.008,type:'highpass',f:1300,g:0.09,r:0.05,dest:AU.crowd});}}
+function organNote0(m,t,d,g=0.07){if(!AU.ctx)return;const f=440*Math.pow(2,(m-69)/12);
   [[1,1],[2,0.45],[3,0.25],[4,0.12],[0.5,0.2]].forEach(([h,a])=>tn({t,f:f*h,g:g*a,a:0.012,h:Math.max(0,d-0.06),r:0.07,vib:6.5,vibd:f*h*0.004,dest:AU.music}));}
 function organ(seq,bpm=150,t0){if(!AU.ctx)return 0;const b=60/bpm;let t=(t0||now())+0.05;for(const [m,beats] of seq){if(m>0)organNote(m,t,beats*b*0.92);t+=beats*b;}return t-now();}
 const RIFFS={
@@ -4333,6 +4339,342 @@ const RIFFS={
   champs:[[72,1],[71,.5],[72,.5],[74,1],[72,1],[76,1.5],[74,.5],[72,1],[67,1],[69,1],[71,1],[72,.5],[74,.5],[76,1],[79,2],[77,.5],[76,.5],[74,.5],[72,.5],[71,.5],[74,.5],[72,3]]
 };
 function playRiff(name,bpm){const d=organ(RIFFS[name],bpm||(name==='waltz'?170:150));if(AU.ctx&&d>0)MUS.riffUntil=Math.max(MUS.riffUntil,now()+d+0.25);return d;}
+/* ---------- 4.7 audio: big-arena acoustics, a living crowd, layered hockey foley and arcade punch (all synthesized in code, nothing recorded) ---------- */
+const A7={q:-1,ready:0,busy:0,buf:{},loops:null,sk:null,chant:0,chantNext:16,calm:0,rush:0,sh:null,lastOoh:-9,lastSting:-9,goalT:-99,clapLvl:0,prevSt:'',stride:0};
+const r7=(a,b)=>a+Math.random()*(b-a);
+const vy7=(x,p=.07)=>x*(1+(Math.random()*2-1)*p);
+const au7Low=()=>!SET.quality;
+const OAC7=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+function au7On(){return !!(AU.ctx&&AU.master&&SET.vol>0);}
+function au7Wet(node,amt){if(!AU.vsend)return;const g=AU.ctx.createGain();g.gain.value=amt;node.connect(g);g.connect(AU.vsend);}
+/* master: glue compressor -> brickwall-style limiter -> soft clipper, so it is loud on phone speakers and never clips */
+function au7Clip(){const n=2048,k=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1,a=Math.abs(x);k[i]=a<.8?x:Math.sign(x)*(.8+.17*Math.tanh((a-.8)/.17));}return k;}
+function au7Master(c){
+  let n=AU.master,phone=false;
+  try{phone=isT()&&Math.min(screen.width,screen.height)<600;}catch(_){}
+  if(phone){ /* tiny speakers: drop sub-bass they cannot play (it only eats headroom) and add a little presence */
+    const hp=c.createBiquadFilter();hp.type='highpass';hp.frequency.value=90;hp.Q.value=.6;n.connect(hp);n=hp;
+    const pr=c.createBiquadFilter();pr.type='peaking';pr.frequency.value=2500;pr.Q.value=.8;pr.gain.value=2.5;n.connect(pr);n=pr;}
+  const glue=c.createDynamicsCompressor();glue.threshold.value=-18;glue.knee.value=10;glue.ratio.value=3;glue.attack.value=.006;glue.release.value=.25;
+  const lim=c.createDynamicsCompressor();lim.threshold.value=-3;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.1;
+  const clip=c.createWaveShaper();clip.curve=au7Clip();clip.oversample='2x';
+  n.connect(glue);glue.connect(lim);lim.connect(clip);clip.connect(c.destination);
+  AU.glue=glue;AU.lim=lim;
+}
+/* arena impulse response: early reflections off the boards and glass, a slap back from the far end, then a long tail that darkens as it dies */
+function au7IR(c,sec){
+  const sr=c.sampleRate,n=Math.max(1,Math.floor(sr*sec)),b=c.createBuffer(2,n,sr),pre=Math.floor(sr*.02);
+  for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let y=0,e=0;
+    for(let i=pre;i<n;i++){const t=(i-pre)/sr,a=.08+.85*Math.exp(-t*3.2);
+      y+=((Math.random()*2-1)-y)*a;d[i]=y*Math.sqrt((2-a)/a)*Math.exp(-6.9*t/sec)*Math.min(1,t/.03);}
+    for(let j=0;j<14;j++){const i=pre+Math.floor(sr*r7(.003,.11));if(i<n)d[i]+=(Math.random()<.5?-1:1)*r7(.8,2.4)*(1-j/16);}
+    [[.19,.7],[.31,.45]].forEach(([s,g])=>{const i0=pre+Math.floor(sr*(s+r7(-.012,.012)));for(let i=0;i<sr*.025&&i0+i<n;i++)d[i0+i]+=(Math.random()*2-1)*g*Math.exp(-i/(sr*.008));});
+    for(let i=0;i<n;i++)e+=d[i]*d[i];const k=1/Math.sqrt(e||1);for(let i=0;i<n;i++)d[i]*=k;}
+  return b;
+}
+function au7Verb(c){ /* High: ~3 s arena tail. Battery saver: a short 1.4 s room */
+  A7.q=SET.quality;const cv=c.createConvolver();cv.normalize=false;cv.buffer=au7IR(c,SET.quality?3.0:1.4);
+  if(AU.verb){const old=AU.verb;try{AU.vsend.disconnect(old);}catch(_){}setTimeout(()=>{try{old.disconnect();}catch(_){}},3500);}
+  AU.vsend.connect(cv);cv.connect(AU.vret);AU.verb=cv;AU.vret.gain.value=SET.quality?.8:.55;
+}
+/* tonewheel organ (16' 8' 5 1/3' 4' 2 2/3' 2' 1 3/5' 1 1/3' 1' drawbars) */
+function au7OrganWave(c){const re=new Float32Array(17),im=new Float32Array(17),bars={1:6,2:8,3:7,4:6,6:4,8:5,10:2,12:2,16:4};for(const k in bars)im[k]=Math.pow(10,(bars[k]-8)*3/20);return c.createPeriodicWave(re,im);}
+function au7Graph(c){
+  AU.vsend=c.createGain();AU.vret=c.createGain();AU.vret.connect(AU.rink);AU.verb=null;au7Verb(c);
+  const send=(node,amt)=>{const g=c.createGain();g.gain.value=amt;node.connect(g);g.connect(AU.vsend);return g;};
+  send(AU.crowd,.5);send(AU.sfx,.16);send(AU.music,.07);
+  /* organ bus: Leslie-style tremolo and chorus, then lots of arena */
+  AU.organ=c.createGain();const trem=c.createGain();trem.gain.value=.86;
+  const l1=c.createOscillator(),l1g=c.createGain();l1.frequency.value=6.6;l1g.gain.value=.12;l1.connect(l1g);l1g.connect(trem.gain);l1.start();
+  AU.organ.connect(trem);trem.connect(AU.music);
+  const dl=c.createDelay(.05),l2=c.createOscillator(),l2g=c.createGain(),cg=c.createGain();dl.delayTime.value=.006;l2.frequency.value=6.1;l2g.gain.value=.0018;
+  l2.connect(l2g);l2g.connect(dl.delayTime);l2.start();cg.gain.value=.5;trem.connect(dl);dl.connect(cg);cg.connect(AU.music);
+  send(trem,.55);
+  AU.ow=au7OrganWave(c);AU.hw=null;
+  A7.loops=null;A7.sk=null;
+  if(A7.ready)au7Loops(c);else if(!c.startRendering)setTimeout(au7Build,500);
+}
+/* ---- the crowd: thousands of voices, rendered once in the background (OfflineAudioContext) and looped ---- */
+const VOW7={a:[750,1150,2550],ah:[680,1220,2600],e:[540,1800,2550],i:[340,2200,2950],o:[500,860,2450],u:[350,800,2350],aw:[610,920,2450]};
+function au7Render(sec,sr,build){return new Promise((res,rej)=>{try{const oc=new OAC7(2,Math.ceil(sec*sr),sr);build(oc,sec);const p=oc.startRendering();if(p&&p.then)p.then(res,rej);else oc.oncomplete=e=>res(e.renderedBuffer);}catch(e){rej(e);}});}
+function au7Glottal(oc,pow){const n=40,re=new Float32Array(n+1),im=new Float32Array(n+1);for(let k=1;k<=n;k++)im[k]=1/Math.pow(k,pow);return oc.createPeriodicWave(re,im);}
+/* one voice: glottal source through three moving formants. segs=[[time,pitchRatio,vowel,amp],...] */
+function au7Voice(oc,w,f0,segs,pan,fem,dst){
+  const o=oc.createOscillator(),g=oc.createGain(),k=fem?1.17:1,t0=segs[0][0];o.setPeriodicWave(w);
+  o.frequency.setValueAtTime(f0*segs[0][1],t0);g.gain.setValueAtTime(0,t0);
+  const v=oc.createOscillator(),vg=oc.createGain();v.frequency.value=r7(4.2,6.8);vg.gain.value=f0*r7(.008,.024);v.connect(vg);vg.connect(o.frequency);
+  const F=[[6,1],[9,.55],[13,.3]].map(([q,a],i)=>{const b=oc.createBiquadFilter(),ga=oc.createGain();b.type='bandpass';b.Q.value=q;b.frequency.setValueAtTime(VOW7[segs[0][2]][i]*k,t0);ga.gain.value=a;o.connect(b);b.connect(ga);ga.connect(g);return b;});
+  for(let j=1;j<segs.length;j++){const [t,r,vw,a]=segs[j],fv=VOW7[vw];o.frequency.linearRampToValueAtTime(f0*r,t);g.gain.linearRampToValueAtTime(a,t);F.forEach((b,i)=>b.frequency.linearRampToValueAtTime(fv[i]*k,t));}
+  let out=g;if(oc.createStereoPanner){const p=oc.createStereoPanner();p.pan.value=pan;g.connect(p);out=p;}out.connect(dst);
+  const te=segs[segs.length-1][0]+.05;o.start(t0);v.start(t0);o.stop(te);v.stop(te);
+}
+function au7Crowd(oc,kind,n,sec){
+  const bus=oc.createBiquadFilter();bus.type='lowpass';bus.frequency.value=kind==='bab'?2600:3800;bus.Q.value=.5;bus.connect(oc.destination);
+  const w=au7Glottal(oc,kind==='bab'?1.4:kind==='boo'?1.25:1.0),VL=Object.keys(VOW7);
+  for(let i=0;i<n;i++){const fem=Math.random()<(kind==='boo'?.25:.4),S=[];let f0,t,on,a;
+    if(kind==='bab'){f0=fem?r7(175,250):r7(95,145);t=r7(0,.6);
+      while(t<sec-.3){let ns=2+(Math.random()*7|0),r=r7(1.02,1.12);a=r7(.35,1);
+        for(let s=0;s<ns&&t<sec-.2;s++){const d=r7(.08,.22),v1=pick(VL),v2=pick(VL),rr=r*r7(.95,1.06);
+          S.push([t,rr,v1,0],[t+.025,rr,v1,a],[t+d*.7,rr*r7(.97,1.02),v2,a*r7(.6,.9)],[t+d,rr,v2,a*r7(0,.25)]);t+=d+r7(.005,.05);r*=r7(.95,.99);}
+        S.push([t+.04,r,'a',0]);t+=r7(.3,1.6);}}
+    else if(kind==='roar'){f0=fem?r7(250,400):r7(150,240);t=r7(0,.3);
+      while(t<sec){const d=r7(.5,1.8),v=pick(['a','ah','o','e','aw','a']);a=r7(.5,1);
+        S.push([t,.9,v,0],[t+.07,1.02,v,a],[t+d*.5,r7(1,1.08),v,a*r7(.8,1)],[t+d,r7(.9,.98),pick(['a','o','aw']),a*r7(.5,.8)],[t+d+.12,.88,'o',0]);t+=d+.12+r7(.02,.35);}}
+    else if(kind==='cheer'){f0=fem?r7(260,420):r7(150,240);on=Math.random()<.8?r7(0,.3):r7(.3,1.4);const d=r7(.7,2.3);a=r7(.5,1);
+      if(Math.random()<.4)S.push([on,.8,'u',0],[on+.07,1,'u',a],[on+.3,1.25,'u',a],[on+d,1.18,'o',a*.7],[on+d+.35,.9,'o',0]);
+      else S.push([on,.85,'e',0],[on+.05,1,'e',a],[on+.22,1.12,'ah',a],[on+d,1.02,'a',a*.75],[on+d+.4,.85,'aw',0]);}
+    else if(kind==='ooh'){f0=fem?r7(220,330):r7(120,200);on=r7(0,.12);a=r7(.5,1);
+      S.push([on,.92,'u',0],[on+.12,.98,'u',a],[on+r7(.3,.45),1.16,'o',a],[on+r7(.9,1.3),.95,'o',a*.6],[on+r7(1.5,1.9),.82,'aw',0]);}
+    else if(kind==='aww'){f0=fem?r7(230,340):r7(130,210);on=r7(0,.15);a=r7(.5,1);
+      S.push([on,1.12,'ah',0],[on+.08,1.12,'ah',a],[on+.4,1.02,'aw',a],[on+r7(1,1.4),.8,'o',a*.6],[on+r7(1.5,1.9),.72,'o',0]);}
+    else {f0=fem?r7(180,260):r7(95,160);t=r7(0,.25); /* boo */
+      while(t<sec-.7){const d=r7(.6,1.4);a=r7(.5,1);S.push([t,.9,'u',0],[t+.035,1,'u',a],[t+d*.6,r7(.97,1.03),'u',a*.9],[t+d,.9,'o',a*.6],[t+d+.15,.85,'o',0]);t+=d+.15+r7(.05,.3);}}
+    if(S.length>1)au7Voice(oc,w,f0,S,r7(-.9,.9),fem,bus);}
+  /* the breath and air of a full building */
+  const nb=oc.createBuffer(1,Math.ceil(oc.sampleRate*2.5),oc.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+  const s=oc.createBufferSource(),bp=oc.createBiquadFilter(),g=oc.createGain();s.buffer=nb;s.loop=true;bp.type='bandpass';bp.frequency.value=kind==='bab'?650:1000;bp.Q.value=.45;s.connect(bp);bp.connect(g);g.connect(bus);
+  const NG={bab:[[0,.5]],roar:[[0,1.4]],cheer:[[0,0],[.3,2],[1.6,1.6],[sec-.2,0]],ooh:[[0,0],[.25,.4],[1.8,0]],aww:[[0,0],[.2,.4],[1.8,0]],boo:[[0,0],[.3,.35],[sec-.2,0]]}[kind];
+  g.gain.setValueAtTime(NG[0][1],0);for(const [tt,v] of NG.slice(1))g.gain.linearRampToValueAtTime(v,tt);s.start(0);
+  if(kind==='cheer')for(let i=0;i<5;i++){const o=oc.createOscillator(),e=oc.createGain(),f=r7(2100,3100),t0=r7(.2,1.6);
+    o.frequency.setValueAtTime(f*.85,t0);o.frequency.linearRampToValueAtTime(f,t0+.12);o.frequency.setValueAtTime(f,t0+.3);o.frequency.linearRampToValueAtTime(f*.78,t0+.6);
+    e.gain.setValueAtTime(0,t0);e.gain.linearRampToValueAtTime(.12,t0+.05);e.gain.setValueAtTime(.12,t0+.5);e.gain.linearRampToValueAtTime(0,t0+.65);o.connect(e);e.connect(oc.destination);o.start(t0);o.stop(t0+.7);}
+}
+/* copy a render into a live buffer: loops get an equal-power seam, everything is levelled */
+function au7Take(rb,loop,off){
+  const c=AU.ctx,sr=rb.sampleRate,s0=Math.floor(off*sr),n=loop?Math.floor(loop*sr):rb.length,xf=loop?Math.floor(.5*sr):0,b=c.createBuffer(2,n,sr);let pk=0,ss=0;
+  for(let ch=0;ch<2;ch++){const src=rb.getChannelData(Math.min(ch,rb.numberOfChannels-1)),d=b.getChannelData(ch);
+    for(let i=0;i<n;i++)d[i]=src[s0+i]||0;
+    for(let i=0;i<xf;i++){const k=i/xf;d[i]=src[s0+i]*Math.sqrt(k)+(src[s0+n+i]||0)*Math.sqrt(1-k);}
+    for(let i=0;i<n;i++){const v=d[i];ss+=v*v;pk=Math.max(pk,v<0?-v:v);}}
+  const rms=Math.sqrt(ss/(2*n)),k=loop?Math.min(.2/(rms||1),.95/(pk||1)):.9/(pk||1);
+  for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);for(let i=0;i<n;i++)d[i]*=k;}
+  return b;
+}
+/* applause: hundreds of individual claps, each a little resonant burst (wraps around, so it loops seamlessly) */
+function au7Applause(sr,sec,low){
+  const c=AU.ctx,n=Math.floor(sr*sec),b=c.createBuffer(2,n,sr),L=b.getChannelData(0),R=b.getChannelData(1),tot=Math.floor((low?150:300)*sec);let ss=0;
+  for(let q=0;q<tot;q++){const st=(Math.random()*n)|0,f=r7(800,2600),Q=r7(1.5,3.5),dec=r7(.005,.02)*sr,a=r7(.2,1),pan=Math.random(),w=2*Math.PI*f/sr,rr=Math.exp(-w/(2*Q)),a1=2*rr*Math.cos(w),a2=-rr*rr,len=Math.floor(dec*4);let y1=0,y2=0;
+    for(let i=0;i<len;i++){const x=(Math.random()*2-1)*Math.exp(-i/dec),y=x+a1*y1+a2*y2;y2=y1;y1=y;const v=y*a,j=(st+i)%n;L[j]+=v*(1-pan);R[j]+=v*pan;}}
+  for(let i=0;i<n;i++)ss+=L[i]*L[i]+R[i]*R[i];const k=.2/Math.sqrt(ss/(2*n)||1);for(let i=0;i<n;i++){L[i]*=k;R[i]*=k;}
+  return b;
+}
+async function au7Build(){
+  if(A7.busy||A7.ready||!OAC7||!AU.ctx)return;A7.busy=1;const low=au7Low(),sr=22050,k=low?.6:1;
+  const mk=async(name,sec,loop,off,kind,n)=>{const rb=await au7Render(sec,sr,(oc,s)=>au7Crowd(oc,kind,Math.round(n*k),s));A7.buf[name]=au7Take(rb,loop,off);await new Promise(r=>setTimeout(r,40));};
+  try{
+    A7.buf.clap=au7Applause(sr,4,low);
+    await mk('bab',9.1,8,.5,'bab',26);
+    await mk('roar',7.1,6,.5,'roar',34);
+    A7.ready=1;au7Loops(AU.ctx);
+    await mk('cheer',4.2,0,0,'cheer',40);
+    await mk('ooh',2.2,0,0,'ooh',32);
+    await mk('aww',2.2,0,0,'aww',28);
+    await mk('boo',2.8,0,0,'boo',30);
+    console.log('[audio] crowd ready');
+  }catch(e){console.warn('[audio] crowd render failed, using the simple crowd',e);}
+  A7.busy=0;
+}
+function au7Loops(c){
+  if(!A7.ready||!AU.crowd||A7.loops)return;
+  const mk=b=>{const s=c.createBufferSource(),g=c.createGain();s.buffer=b;s.loop=true;g.gain.value=0;s.connect(g);g.connect(AU.crowd);s.start(c.currentTime+.05,Math.random()*b.duration*.9);return {s,g};};
+  A7.loops={bab:mk(A7.buf.bab),roar:mk(A7.buf.roar),clap:mk(A7.buf.clap)};
+}
+function au7Shot(name,g,rate,delay){
+  const b=A7.buf[name];if(!b||!AU.ctx||!AU.crowd)return false;
+  const c=AU.ctx,s=c.createBufferSource(),e=c.createGain();s.buffer=b;s.playbackRate.value=rate||r7(.95,1.05);e.gain.value=g;
+  s.connect(e);e.connect(AU.crowd);s.start(now()+(delay||0));s.onended=()=>{try{s.disconnect();e.disconnect();}catch(_){}};return true;
+}
+function au7Whistles(n){if(!au7On())return;const t=now();for(let i=0;i<n;i++){const f=r7(2100,3200),t0=t+r7(.1,1.2);
+  tn({t:t0,f:f*.85,f2:f,g:r7(.012,.024),a:.05,h:r7(.1,.3),r:.12,dest:AU.crowd,wet:.4});
+  if(Math.random()<.5)tn({t:t0+r7(.45,.7),f,f2:f*.78,g:.014,a:.03,h:.12,r:.2,dest:AU.crowd,wet:.4});}}
+function crowdClap(t,g){const k=au7Low()?3:6;for(let j=0;j<k;j++)nz({t:t+Math.random()*.035,type:'bandpass',f:r7(1100,2300),q:r7(.8,1.6),g:g*r7(.5,1),a:.001,r:r7(.03,.06),dest:AU.crowd,pan:r7(-.7,.7)});}
+function crowdStomp(t,g){tn({t,f:r7(62,72),f2:42,g,a:.004,r:.16,dest:AU.crowd});nz({t,type:'lowpass',f:240,brown:true,g:g*.8,a:.003,r:.12,dest:AU.crowd});}
+/* crowd reactions (the simple synth versions above are the fallback until the crowd is rendered) */
+function cheer(p=1){CROWD.target=Math.min(1,0.6+p*0.4);if(!AU.ctx)return;
+  if(!au7Shot('cheer',.36*Math.min(1.5,p))){cheer0(p);return;}
+  A7.clapLvl=Math.max(A7.clapLvl,Math.min(1,.4+p*.4));
+  if(p>1)au7Shot('cheer',.22*(p-.6),r7(.88,.97),r7(.15,.4));
+  au7Whistles(Math.round(p*2.2));
+}
+function boo(p=1){CROWD.target=Math.max(CROWD.target,0.55);if(!AU.ctx)return;
+  if(!au7Shot('boo',.34*Math.min(1.4,p))){boo0(p);return;}
+  if(p>.7)au7Shot('boo',.2*p,r7(.9,.97),r7(.2,.5));
+}
+function groan(){CROWD.target=Math.max(CROWD.target,0.5);if(!AU.ctx)return;if(!au7Shot('aww',.3))groan0();}
+function ooh(p=1){CROWD.target=Math.max(CROWD.target,0.6);if(!AU.ctx)return;au7Shot('ooh',.3*p);}
+function claps(n=5,gap=0.22,t0){if(!AU.ctx)return;const t=t0||now();for(let i=0;i<n;i++)crowdClap(t+i*gap,.2);A7.clapLvl=Math.max(A7.clapLvl,.25);}
+/* "Let's go!" chants: claps and stomps during a quiet stretch of play; at a whistle the organ calls it and the crowd answers */
+function au7Chant(organ){
+  if(!au7On()||!G)return;const b=60/138,t=now()+.12,pat=[0,1,2,2.5,3],CH=[[72,76,79],[72,76,79],[74,77,81],[74,77,81],[76,79,84]];
+  for(let r=0;r<4;r++){const bt=t+r*4*b;
+    if(organ&&r%2===0)pat.forEach((x,i)=>CH[i].forEach(m=>organNote(m,bt+x*b,b*(i===4?.9:.42),.045)));
+    else{pat.forEach(x=>crowdClap(bt+x*b,.18));crowdStomp(bt,.2);crowdStomp(bt+2*b,.2);}}
+  A7.chant=t+16*b+8;if(organ)MUS.riffUntil=Math.max(MUS.riffUntil,t+16*b+.2);
+  CROWD.target=Math.max(CROWD.target,.5);
+}
+function au7Sting(name){if(!au7On()||ARENA_PA.active||now()<MUS.riffUntil||now()-A7.lastSting<6)return;A7.lastSting=now();playRiff(name,160);}
+/* per-frame: crowd beds follow the excitement, rushes build anticipation, missed shots get an "aww", skates carve */
+function au7Tick(dt){
+  if(!AU.ctx||!AU.crowd)return;
+  if(AU.vsend&&SET.quality!==A7.q)au7Verb(AU.ctx);
+  const t=now(),ex=CROWD.ex,live=!!(G&&UI.inGame&&!UI.paused&&G.mode!=='attract'),P=G&&G.puck;
+  let rush=0;
+  if(G&&G.state==='play'&&P&&P.owner){const o=P.owner,dy=goalY(o.side)-o.y,tw=dy>0?(o.vy||0):-(o.vy||0),dist=Math.abs(dy);
+    if(tw>180&&dist<RK.L*.55)rush=clamp((tw-180)/300,0,1)*clamp(1.5-dist/(RK.L*.5),0,1)*(crowdFor(o.side)?1:.5);}
+  A7.rush=lerp(A7.rush,rush,Math.min(1,dt*2.5));
+  if(A7.rush>.15)CROWD.target=Math.max(CROWD.target,.35+.45*A7.rush);
+  if(A7.sh&&P){const s=A7.sh;if(t-s.t>2.2)A7.sh=null;
+    else if(t-s.t>.25&&(s.side===0?P.y<RK.GL-14:P.y>RK.L-RK.GL+14)){A7.sh=null;if(live&&crowdFor(s.side))au7Shot('aww',.18,r7(1,1.1));}}
+  if(A7.loops){const L=A7.loops,goal=clamp(1-(t-A7.goalT)/5,0,1);
+    A7.clapLvl=Math.max(0,A7.clapLvl-dt*.16);
+    L.roar.g.gain.setTargetAtTime(clamp(.02+.4*Math.pow(ex,1.7)+.18*goal,0,.6),t,.25);
+    L.bab.g.gain.setTargetAtTime(.1*(1-.6*ex)+.015,t,.4);
+    L.clap.g.gain.setTargetAtTime(Math.max(A7.clapLvl,goal*.8)*.4,t,.2);}
+  /* skating: a carve loop that follows how fast the skaters move, pulsing with their strides */
+  if(!A7.sk&&AU.white&&AU.sfx){const c=AU.ctx,s=c.createBufferSource(),f=c.createBiquadFilter(),f2=c.createBiquadFilter(),s2=c.createBufferSource(),g=c.createGain();
+    s.buffer=AU.white;s.loop=true;f.type='bandpass';f.frequency.value=3600;f.Q.value=.9;s2.buffer=AU.brown;s2.loop=true;f2.type='bandpass';f2.frequency.value=900;f2.Q.value=1.2;
+    g.gain.value=0;s.connect(f);f.connect(g);s2.connect(f2);f2.connect(g);g.connect(AU.sfx);s.start();s2.start();A7.sk={g,f};}
+  if(A7.sk){let sp=0;
+    if(G&&G.sk&&(G.state==='play'||G.state==='shoot')){let n=0;for(const s of G.sk){if(!s.onIce)continue;const w=s.human>=0?2:1;sp+=hyp(s.vx||0,s.vy||0)*w;n+=w;}sp=n?sp/n:0;}
+    const k=clamp(sp/420,0,1);A7.stride+=dt*(1.4+2.4*k);
+    const amp=(live?1:.3)*k*(.6+.4*Math.abs(Math.sin(A7.stride*Math.PI)));
+    A7.sk.g.gain.setTargetAtTime(.05*amp,t,.05);A7.sk.f.frequency.setTargetAtTime(2600+1800*k,t,.1);}
+  /* chants */
+  if(live&&G.state==='play'&&ex<.5)A7.calm+=dt;else A7.calm=Math.max(0,A7.calm-dt*2);
+  if(live&&A7.calm>A7.chantNext&&t>A7.chant){A7.calm=0;A7.chantNext=r7(16,32);au7Chant(false);}
+  const st=G?G.state:'';
+  if(live&&st==='whistle'&&A7.prevSt==='play'&&t>A7.chant&&t>MUS.riffUntil&&!ARENA_PA.active&&Math.random()<.2){A7.chant=t+12;setTimeout(()=>au7Chant(true),r7(500,1000));}
+  A7.prevSt=st;
+  if(ex>.6&&Math.random()<dt*(ex-.55)*1.5)au7Whistles(1);
+}
+function au7Hooks(){
+  /* a hidden tab goes quiet (the crowd beds would otherwise keep roaring in the background) */
+  document.addEventListener('visibilitychange',()=>{if(!AU.ctx||!AU.master)return;if(document.hidden)AU.master.gain.setTargetAtTime(0,AU.ctx.currentTime,.05);else auVol();});
+  onHook('shot',(s,type)=>{if(!AU.ctx||!G||!s)return;if(type==='one'&&SFX.oneTimer)SFX.oneTimer();
+    const P=G.puck;if(P&&towardGoal(P,s.side)){A7.sh={side:s.side,t:now()};if(hyp(P.x-RK.CX,P.y-goalY(s.side))<700)CROWD.target=Math.max(CROWD.target,crowdFor(s.side)?.72:.5);}});
+  onHook('save',(g,sh,kind)=>{A7.sh=null;if(!au7On()||!G||G.mode==='attract')return;
+    if(kind==='corner'||kind==='super'||kind==='sprawl'){if(now()-A7.lastOoh>1.2){A7.lastOoh=now();au7Shot('ooh',.27);}
+      if(g&&crowdFor(g.side)&&Math.random()<.5)setTimeout(()=>au7Sting('saveSting'),650);}});
+  onHook('hit',(a,b,str)=>{if(!au7On()||!G||G.mode==='attract')return;
+    if(str>.5&&now()-A7.lastOoh>.9){A7.lastOoh=now();au7Shot('ooh',.15+.22*Math.min(1,str),r7(.96,1.06),.06);}
+    if(str>.9&&a&&crowdFor(a.side)&&Math.random()<.3)setTimeout(()=>au7Sting('hitSting'),550);});
+  onHook('goal',side=>{A7.sh=null;if(!au7On()||!G)return;if(crowdFor(side)){A7.goalT=now();A7.clapLvl=1;setTimeout(()=>SFX.siren(),200);}});
+}
+/* organ notes through the tonewheel bus (falls back to the old additive organ) */
+function organNote(m,t,d,g=0.07){
+  if(!AU.ctx)return;if(!AU.organ||!AU.ow){organNote0(m,t,d,g);return;}
+  const c=AU.ctx,f=440*Math.pow(2,(m-69)/12),o=c.createOscillator(),e=c.createGain(),pk=g*1.05,end=t+Math.max(.03,d);
+  o.setPeriodicWave(AU.ow);o.frequency.value=f/2;o.detune.value=r7(-3,3);
+  e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(pk,t+.006);e.gain.setValueAtTime(pk,end);e.gain.linearRampToValueAtTime(0,end+.05);
+  o.connect(e);e.connect(AU.organ);o.start(t);o.stop(end+.08);o.onended=()=>{try{o.disconnect();e.disconnect();}catch(_){}};
+  tn({t,f:f*3,g:g*.3,a:.002,r:.2,dest:AU.organ});nz({t,type:'bandpass',f:2400,q:.8,g:g*.45,a:.001,r:.012,dest:AU.organ});
+}
+Object.assign(RIFFS,{saveSting:[[67,.25],[71,.25],[74,.25],[79,1.25]],hitSting:[[55,.5],[55,.25],[58,.5],[60,.25],[0,.25],[55,1.25]]});
+/* glass/boards shudder: band of noise chopped by a fast flutter */
+function au7Rattle(t,f,g,dur,rate){if(!AU.ctx)return;const c=AU.ctx,s=c.createBufferSource(),bp=c.createBiquadFilter(),am=c.createGain(),e=c.createGain(),l=c.createOscillator(),lg=c.createGain();
+  s.buffer=AU.white;s.loop=true;bp.type='bandpass';bp.frequency.value=f;bp.Q.value=1.4;am.gain.value=.5;l.type='square';l.frequency.setValueAtTime(rate,t);l.frequency.exponentialRampToValueAtTime(rate*.65,t+dur);lg.gain.value=.5;l.connect(lg);lg.connect(am.gain);
+  e.gain.setValueAtTime(Math.max(g,.0002),t);e.gain.exponentialRampToValueAtTime(.0002,t+dur);s.connect(bp);bp.connect(am);am.connect(e);e.connect(AU.sfx);au7Wet(e,.35);
+  s.start(t,Math.random()*1.5);l.start(t);s.stop(t+dur+.05);l.stop(t+dur+.05);}
+function au7Sat(){const n=1024,k=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;k[i]=Math.tanh(2.2*x)/Math.tanh(2.2);}return k;}
+function au7HornWave(c){const n=48,re=new Float32Array(n+1),im=new Float32Array(n+1);for(let k=1;k<=n;k++)im[k]=Math.pow(k,-.75)*(1+1.4*Math.exp(-Math.pow((k*110-520)/260,2)));return c.createPeriodicWave(re,im);}
+/* hockey foley: layered, every hit a little different */
+Object.assign(SFX,{
+  pass(){const t=now(),v=r7(.85,1.1);nz({t,type:'bandpass',f:vy7(780,.1),q:3.2,g:.3*v,a:.001,r:.05});tn({t,f:vy7(330),f2:190,type:'triangle',g:.12*v,a:.001,r:.06});
+    nz({t,type:'highpass',f:3800,g:.07,a:.001,r:.018});nz({t:t+.006,type:'bandpass',f:5200,f2:3000,q:1.3,g:.05,a:.004,r:.08});},
+  pickup(){const t=now();nz({t,type:'bandpass',f:vy7(950),q:2,g:.1,a:.001,r:.04});tn({t,f:vy7(240),f2:160,type:'triangle',g:.045,a:.001,r:.05});},
+  wrist(){const t=now(),v=r7(.9,1.1);nz({t,type:'bandpass',f:4800,f2:2600,q:1.1,g:.12*v,a:.01,r:.07});
+    nz({t:t+.012,type:'highpass',f:vy7(2600,.1),g:.42*v,a:.0008,r:.035,wet:.15});nz({t:t+.012,type:'bandpass',f:vy7(1250,.1),q:4,g:.22*v,a:.001,r:.06});
+    tn({t:t+.012,f:vy7(260),f2:140,type:'triangle',g:.14*v,a:.001,r:.07});nz({t:t+.03,type:'bandpass',f:1500,f2:500,q:1.4,g:.05,a:.02,r:.16});},
+  slap(p=1){const t=now(),v=clamp(p,.3,1.3),k=t+.018;
+    nz({t,type:'lowpass',f:520,brown:true,g:.42*v,a:.001,r:.09});nz({t,type:'bandpass',f:4200,q:1,g:.16*v,a:.001,r:.05});
+    nz({t:k,type:'highpass',f:1700,g:.6*v,a:.0005,r:.05,wet:.25});nz({t:k,type:'bandpass',f:vy7(2900,.1),q:5,g:.22*v,a:.0005,r:.04});
+    tn({t:k,f:vy7(640,.06),f2:520,type:'triangle',g:.1*v,a:.001,r:.09});tn({t:k,f:120,f2:48,g:.42*v,a:.001,r:.16});
+    nz({t:k+.02,type:'bandpass',f:2000,f2:420,q:1.2,g:.1*v,a:.03,r:.28});},
+  oneTimer(){const t=now()+.012;nz({t,type:'highpass',f:2200,g:.35,a:.0005,r:.03,wet:.3});tn({t,f:150,f2:55,g:.3,a:.001,r:.14});nz({t,type:'bandpass',f:3300,q:6,g:.12,a:.0005,r:.05});},
+  backhand(){const t=now();nz({t,type:'bandpass',f:4300,f2:2500,q:1.2,g:.1,a:.012,r:.08});nz({t:t+.015,type:'bandpass',f:vy7(1500),q:1.6,g:.25,a:.001,r:.06});
+    tn({t:t+.015,f:vy7(240),f2:150,type:'triangle',g:.09,a:.001,r:.06});nz({t:t+.015,type:'highpass',f:2800,g:.12,a:.0008,r:.02});},
+  board(p=1){const t=now(),v=clamp(p,0,1);tn({t,f:vy7(105),f2:58,g:.3*v+.04,a:.001,r:.14,wet:.25});nz({t,type:'lowpass',f:vy7(450),g:.26*v+.04,a:.001,r:.11,brown:true});
+    nz({t,type:'bandpass',f:vy7(240),q:7,g:.18*v,a:.001,r:.16});nz({t,type:'bandpass',f:vy7(1250),q:2,g:.12*v+.02,a:.001,r:.045});
+    if(v>.45)au7Rattle(t+.02,vy7(1500),.04*v,.25,vy7(38));},
+  glass(p=1){const t=now(),v=clamp(p,.1,1.4);au7Rattle(t,vy7(2100),.12*v,.45+.3*v,vy7(34));nz({t,type:'bandpass',f:vy7(4200),q:2,g:.06*v,a:.001,r:.12});
+    nz({t,type:'lowpass',f:260,brown:true,g:.22*v,a:.002,r:.18,wet:.2});tn({t,f:vy7(1150),f2:900,type:'triangle',g:.03*v,a:.002,r:.25,vib:22,vibd:50});},
+  post(){const t=now(),b=vy7(840,.04);nz({t,type:'bandpass',f:3400,f2:2100,q:1.8,g:.17,a:.0012,r:.025});tn({t,f:b*.5,f2:b*.49,type:'triangle',g:.05,a:.0015,r:.12});
+    [[1,.085,1],[1.007,.035,.8],[2.76,.08,.5],[4.24,.045,.3],[6.4,.022,.16],[8.9,.012,.1]].forEach(([h,g,r])=>tn({t,f:b*h,g,r,a:.0015,wet:.35}));},
+  hit(p=1){const t=now(),v=clamp(p,.15,1.4);tn({t,f:vy7(92),f2:42,g:.45*v+.08,a:.002,r:.2,wet:.15});nz({t,type:'lowpass',f:560,brown:true,g:.36*v+.08,a:.001,r:.16});
+    nz({t,type:'bandpass',f:vy7(1300,.15),q:1.2,g:.15*v,a:.001,r:.07});for(let i=0;i<3;i++)nz({t:t+.006+i*vy7(.011),type:'bandpass',f:r7(2100,3600),q:3,g:.045*v,a:.0008,r:.018});
+    nz({t:t+.01,type:'bandpass',f:vy7(420),q:1.6,g:.09*v,a:.004,r:.07});},
+  crash(p=1){const t=now(),v=clamp(p,.3,1.4),k=t+.012;SFX.hit(v);tn({t:k,f:72,f2:34,g:.45*v,a:.002,r:.45,wet:.35});nz({t:k,type:'lowpass',f:280,brown:true,g:.45*v,a:.002,r:.5,wet:.35});
+    nz({t:k,type:'bandpass',f:220,q:5,g:.2*v,a:.001,r:.3});au7Rattle(t+.03,vy7(1900),.1*v,.55+.35*v,vy7(30));au7Rattle(t+.03,vy7(320),.08*v,.35,vy7(22));
+    nz({t:t+.03,type:'bandpass',f:4200,q:2,g:.05*v,a:.002,r:.25});},
+  pad(){const t=now(),v=r7(.85,1.1);nz({t,type:'lowpass',f:vy7(420),brown:true,g:.42*v,a:.001,r:.12});tn({t,f:vy7(115),f2:65,g:.22*v,a:.001,r:.11,wet:.12});
+    nz({t,type:'bandpass',f:vy7(800),q:1.3,g:.18*v,a:.001,r:.05});nz({t,type:'highpass',f:3000,g:.05,a:.0005,r:.012});},
+  glove(){const t=now();nz({t,type:'highpass',f:vy7(2600),g:.25,a:.0005,r:.02});nz({t,type:'bandpass',f:vy7(900),q:1.5,g:.3,a:.001,r:.06});
+    tn({t,f:vy7(210),f2:110,g:.15,a:.001,r:.07});nz({t,type:'lowpass',f:500,brown:true,g:.15,a:.001,r:.08});},
+  skate(p=.5){const t=now();nz({t,type:'bandpass',f:vy7(4200),f2:2500,q:1.3,g:.06*p+.02,a:.012,r:.17});nz({t,type:'bandpass',f:vy7(1100),q:1.6,brown:true,g:.035*p,a:.01,r:.12});},
+  /* referee's pea whistle: a ~3 kHz tone fluttered by the pea, plus breath */
+  whistle(){if(!au7On())return;const c=AU.ctx,t=now(),f=vy7(3050,.03);
+    const blast=(t0,d,g)=>{const o=c.createOscillator(),l=c.createOscillator(),lg=c.createGain(),lg2=c.createGain(),am=c.createGain(),e=c.createGain();
+      o.frequency.setValueAtTime(f*.95,t0);o.frequency.linearRampToValueAtTime(f,t0+.04);l.frequency.value=r7(32,44);lg.gain.value=f*.04;lg2.gain.value=.3;am.gain.value=.7;
+      l.connect(lg);lg.connect(o.frequency);l.connect(lg2);lg2.connect(am.gain);
+      e.gain.setValueAtTime(0,t0);e.gain.linearRampToValueAtTime(g,t0+.025);e.gain.setValueAtTime(g,t0+d);e.gain.linearRampToValueAtTime(0,t0+d+.06);
+      o.connect(am);am.connect(e);e.connect(AU.sfx);au7Wet(e,.3);o.start(t0);l.start(t0);o.stop(t0+d+.1);l.stop(t0+d+.1);
+      nz({t:t0,type:'bandpass',f,q:5,g:g*.35,a:.02,h:d,r:.06,wet:.2});};
+    blast(t,.4,.07);blast(t+.5,.15,.06);},
+  /* goal horn: a deep, brassy ship horn chord that scoops up to pitch, with arena all around it */
+  horn(){if(!au7On())return;const c=AU.ctx,t=now()+.01,d=3;if(!AU.hw)AU.hw=au7HornWave(c);if(!AU.sat)AU.sat=au7Sat();
+    const bus=c.createGain(),sat=c.createWaveShaper(),pk=c.createBiquadFilter(),lp=c.createBiquadFilter();sat.curve=AU.sat;
+    pk.type='peaking';pk.frequency.value=480;pk.Q.value=1.1;pk.gain.value=6;lp.type='lowpass';lp.frequency.value=2300;lp.Q.value=.6;
+    bus.gain.setValueAtTime(.0001,t);bus.gain.exponentialRampToValueAtTime(.3,t+.14);bus.gain.setValueAtTime(.3,t+d);bus.gain.exponentialRampToValueAtTime(.0003,t+d+.9);
+    [[110,0,.3],[110,9,.22],[138.6,-6,.26],[164.8,4,.22],[82.4,0,.36]].forEach(([f,det,g])=>{const o=c.createOscillator(),og=c.createGain();o.setPeriodicWave(AU.hw);
+      o.frequency.setValueAtTime(f*.93,t);o.frequency.exponentialRampToValueAtTime(f,t+.2);o.detune.value=det;og.gain.value=g;o.connect(og);og.connect(sat);o.start(t);o.stop(t+d+1);});
+    const sub=c.createOscillator(),sg=c.createGain();sub.frequency.value=55;sg.gain.value=.5;sub.connect(sg);sg.connect(bus);sub.start(t);sub.stop(t+d+1);
+    sat.connect(pk);pk.connect(lp);lp.connect(bus);bus.connect(AU.sfx);au7Wet(bus,.5);nz({t,type:'bandpass',f:700,q:.6,g:.03,a:.15,h:d-.1,r:.8});},
+  /* goal siren: the spinning-light whoop */
+  siren(){if(!au7On())return;const c=AU.ctx,t=now(),d=3.4,o=c.createOscillator(),o2=c.createOscillator(),l=c.createOscillator(),lg=c.createGain(),f=c.createBiquadFilter(),e=c.createGain();
+    o.type='sawtooth';o.frequency.value=780;o2.type='square';o2.frequency.value=782;l.frequency.value=1.25;lg.gain.value=260;l.connect(lg);lg.connect(o.frequency);lg.connect(o2.frequency);
+    f.type='bandpass';f.frequency.value=1100;f.Q.value=.9;e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(.035,t+.3);e.gain.setValueAtTime(.035,t+d-.8);e.gain.linearRampToValueAtTime(0,t+d);
+    o.connect(f);o2.connect(f);f.connect(e);e.connect(AU.sfx);au7Wet(e,.6);[o,o2,l].forEach(x=>{x.start(t);x.stop(t+d+.05);});}
+});
+/* ---- arcade hooks (called by the 4.7 effects when defined; silent when sound is off) ---- */
+function au7Crackle(t,d,g,n){for(let i=0;i<n;i++)nz({t:t+Math.random()*d,type:'highpass',f:r7(1800,4200),g:g*r7(.4,1),a:.0005,r:r7(.006,.02),pan:r7(-.5,.5)});}
+function sfxScorcher(p=1){if(!au7On())return;const t=now(),v=clamp(p||1,.5,1.3); /* the slap crack itself is already playing: add the fire */
+  nz({t,type:'highpass',f:2400,g:.25*v,a:.0005,r:.04,wet:.3});nz({t,type:'bandpass',f:500,f2:2800,q:.9,g:.32*v,a:.06,h:.08,r:.45,wet:.3});
+  nz({t,type:'lowpass',f:260,brown:true,g:.3*v,a:.04,h:.15,r:.5});tn({t,f:75,f2:40,g:.25*v,a:.01,r:.4});au7Crackle(t+.03,.9,.07,au7Low()?9:18);}
+function sfxScorchGoal(){if(!au7On())return;const t=now();
+  nz({t,type:'lowpass',f:900,f2:120,brown:true,g:.7,a:.004,r:1.4,wet:.6});tn({t,f:62,f2:27,g:.6,a:.004,r:1.1,wet:.3});nz({t,type:'bandpass',f:1800,f2:300,q:.7,g:.3,a:.01,r:.9});
+  nz({t:t+.05,type:'bandpass',f:400,f2:1600,q:.8,g:.22,a:.25,h:.3,r:.9,wet:.4});au7Crackle(t+.1,1.6,.06,au7Low()?12:26);
+  nz({t:t+.3,type:'highpass',f:5200,g:.05,a:.3,h:1.2,r:1.2});au7Crackle(t+1.4,1.6,.03,au7Low()?5:10); /* the net sizzles and smoulders */
+  if(typeof CROWD!=='undefined')CROWD.target=1;}
+function sfxPyro(big){if(!au7On())return;const t=now(),v=big===false?.6:1,n=big===false?2:4;
+  for(let i=0;i<n;i++){const t0=t+i*r7(.05,.12);nz({t:t0,type:'bandpass',f:vy7(350,.15),f2:1400,q:.7,g:.26*v,a:.04,h:.35,r:.6,wet:.5,pan:(i%2?.5:-.5)*(i<2?.6:1)});}
+  nz({t,type:'lowpass',f:180,brown:true,g:.35*v,a:.01,r:.35});tn({t,f:80,f2:45,g:.25*v,a:.005,r:.25,wet:.3});au7Crackle(t+.1,.8,.045,au7Low()?5:10);}
+function sfxHatRain(){if(!au7On())return;const t=now(),n=au7Low()?8:16;for(let i=0;i<n;i++){const t0=t+r7(.1,2.6),f=r7(150,240);
+  tn({t:t0,f,f2:f*.6,g:r7(.03,.07),a:.002,r:.07});nz({t:t0,type:'lowpass',f:r7(500,900),g:r7(.04,.08),a:.001,r:.05,pan:r7(-.6,.6)});}}
+function sfxBigHit(p=1){if(!au7On())return;const t=now(),v=clamp(p||1,.5,1.5);SFX.crash(1.1*v);tn({t,f:48,f2:24,g:.55*v,a:.003,r:.8,wet:.35});
+  nz({t,type:'lowpass',f:180,brown:true,g:.5*v,a:.002,r:.7,wet:.4});au7Rattle(t+.04,1700,.09*v,1.2,31);au7Rattle(t+.06,2600,.05*v,.9,43);
+  if(now()-A7.lastOoh>.6){A7.lastOoh=now();au7Shot('ooh',.36,r7(.95,1.02),.12);}}
+/* hat-trick sweep crew: brooms and shovels scraping hats off the ice */
+function sfxHatSweep(){if(!au7On())return;const t=now();for(let i=0;i<(au7Low()?5:9);i++){const t0=t+i*r7(.28,.42);
+  nz({t:t0,type:'bandpass',f:vy7(3200,.2),f2:1800,q:1.1,g:r7(.1,.18),a:.05,r:.18,pan:r7(-.6,.6)});if(i%3===0)nz({t:t0+.05,type:'bandpass',f:vy7(700),q:3,g:.1,a:.01,r:.12});}
+  crowdClap(t+.4,.12);}
+/* the huge-hit moment (the hit sound itself already played): sub boom, glass shaking, the crowd's OOOH, and a freeze-frame tail */
+function sfxHugeHit(str=1){if(!au7On())return;const t=now(),v=clamp(str||1,.6,1.4);
+  tn({t,f:52,f2:24,g:.5*v,a:.003,r:.75,wet:.35});nz({t,type:'lowpass',f:200,brown:true,g:.42*v,a:.002,r:.6,wet:.4});
+  au7Rattle(t+.04,vy7(1800),.08*v,1.1,vy7(31));au7Rattle(t+.06,vy7(2600),.04*v,.8,vy7(43));
+  nz({t:t+.06,type:'lowpass',f:3200,f2:200,g:.08*v,a:.02,h:.06,r:.4,wet:.5});
+  if(now()-A7.lastOoh>.6){A7.lastOoh=now();au7Shot('ooh',.3+.12*v,r7(.95,1.02),.15);}}
+/* sparks off the post or crossbar (the ring itself already played): a bright arcade sparkle */
+function sfxIronSpark(){if(!au7On())return;const t=now();[2637,3951,5274].forEach((f,i)=>tn({t:t+.005+i*.012,f,type:'triangle',g:.042/(i+1),a:.002,r:.7-i*.15,wet:.4}));au7Crackle(t,.25,.035,6);}
+/* highlight slow-mo: the world drops into slow motion with a deep swoop */
+function sfxSlowMo(kind){if(!au7On())return;const t=now();
+  tn({t,f:300,f2:70,type:'sawtooth',lp:900,g:.06,a:.05,h:.15,r:.7,wet:.5});nz({t,type:'lowpass',f:2600,f2:220,g:.12,a:.08,h:.2,r:.8,wet:.5});tn({t,f:55,f2:38,g:.3,a:.02,r:.9});
+  if(kind==='scorcher')au7Crackle(t+.1,1,.04,8);else if(kind==='onetimer')tn({t:t+.05,f:1760,f2:1700,type:'triangle',g:.03,a:.002,r:.8,wet:.5});
+  else if(kind==='desperation')[0,.25,.5].forEach(o=>tn({t:t+o,f:880,type:'square',lp:2200,g:.025,a:.005,h:.06,r:.08}));
+  if(AU.crowd){const g=AU.crowd.gain;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(.45,t+.15);g.setTargetAtTime(.9,t+1.2,.3);}}
+function sfxPostDing(){if(!au7On())return;const t=now();SFX.post();[2637,3951,5274].forEach((f,i)=>tn({t:t+.005,f,type:'triangle',g:.03/(i+1),a:.002,r:.7-i*.15,wet:.4}));}
+function sfxHitStop(){if(!au7On())return;const t=now();tn({t,f:70,f2:38,g:.5,a:.002,r:.3});nz({t,type:'lowpass',f:300,brown:true,g:.4,a:.002,r:.2});
+  nz({t:t+.04,type:'lowpass',f:3500,f2:180,g:.12,a:.02,h:.08,r:.45,wet:.5});tn({t:t+.04,f:420,f2:60,type:'triangle',g:.05,a:.01,h:.05,r:.5,wet:.4});
+  if(AU.crowd){const g=AU.crowd.gain;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(.3,t+.05);g.setTargetAtTime(.9,t+.45,.18);}}
 
 /* ---------- speech (announcer voice) ---------- */
 const VOICE={v:null,v2:null,ok:'speechSynthesis' in window,busy:0,prio:0,until:0,cur:null,color:null};
@@ -4672,6 +5014,7 @@ function auAnnounceTick(){
   if(!AN.close&&G.state==='play'&&G.period>=3&&!G.ot&&G.clock<120&&G.clock>8&&Math.abs(G.score[0]-G.score[1])<=1){AN.close=1;say('close',{},1);}
 }
 function auBoot(){
+  au7Hooks();
   onHook('frame',dt=>{musDirector(dt);auAnnounceTick();});
   onHook('musicVol',()=>{if(AU.ctx&&AU.music)AU.music.gain.setTargetAtTime(musGain(),AU.ctx.currentTime,0.08);});
   onHook('goal',(side,sc,ast,own)=>auGoal(side,sc,ast,own));
@@ -6409,6 +6752,122 @@ function confetti(g,team){
   batch(120,0);batch(80,500);batch(60,1000); 
 }
 
+/* ---------- 4.7 ARCADE MOMENTS (game side): SCORCHER slap shots, pyro goals, hat-trick hat rain, huge hits,
+   highlight slow-mo, sparks off the iron. Everything here rides the existing hooks (shot / goal / save / hit) so the
+   rules of the game and the controls are untouched. Effects scale down on Battery saver and on phones.
+   Optional sound hooks (the audio side may define any of these; each call is skipped when it is missing):
+     sfxScorcher(power)   a fully charged slap shot leaves the stick as a flaming SCORCHER
+     sfxScorchGoal()      a SCORCHER goes in (net sizzle / smoulder)
+     sfxPyro(big)         goal pyro jets fire (big=true on a home goal, a smaller burst on an away goal)
+     sfxHatRain()         hat trick: the hats start raining down
+     sfxHatSweep()        the rink crew sweeps the hats off the ice
+     sfxHugeHit(str)      a huge body check lands (the hit-stop moment), str 0.8..1.3
+     sfxIronSpark()       the puck rings off a post or the crossbar and sparks
+     sfxSlowMo(kind)      a highlight slow-mo begins: 'onetimer' | 'breakaway' | 'scorcher' | 'desperation' */
+function afxK(){if(!SET.quality)return 0.45;return (typeof isTouch!=='undefined'&&isTouch&&Math.min(innerWidth,innerHeight)<520)?0.6:1;}
+function afxLive(){return !!(G&&G.mode!=='attract');}
+function afx3D(){return !!(window.V3&&window.V3.on);}
+function afxParts(n,f){const F=G&&G.fx;if(!F)return;n=Math.max(1,Math.round(n*afxK()));for(let i=0;i<n&&F.parts.length<520;i++)F.parts.push(f(i));}
+function afxEmber(x,y,z,vx,vy,vz,life,sz){return {x,y,z,vx,vy,vz,t:0,life,c:pick(['#ffd23f','#ff8a3d','#ff4d1a','#ffb84d']),sz};}
+function afxSlow(t,lbl,kind){if(!afxLive())return;G.slowT=Math.max(G.slowT||0,t);G.afxLbl=lbl;typeof sfxSlowMo==='function'&&sfxSlowMo(kind);}
+const AFX_SCORCH=['SCORCHER!','🔥 SCORCHER! 🔥','SCORCHER! IT’S ON FIRE!','HOT POTATO!','SCORCHER!'];
+/* breakaway: the shooter carried it in with every defender behind him */
+function afxBreakaway(s){
+  if(!s||s.isG||G.state!=='play')return false;
+  const d=depthOf(s.side,s.y);if(hyp(s.x-RK.CX,s.y-goalY(s.side))>640)return false;
+  for(const o of G.sk){if(o.side===s.side||!o.onIce||o.isG||o.box>0)continue;if(depthOf(s.side,o.y)>d-35)return false;}
+  return true;
+}
+onHook('shot',(s,type,charge)=>{
+  if(!G||!G.fx||!s)return;const P=G.puck;
+  P.brk=G.state==='play'&&type!=='one'&&afxBreakaway(s);
+  P.scorch=false;
+  if(type!=='slap'||!(charge>=0.74)||P.super||P.shotBy!==s)return;
+  /* SCORCHER: the puck leaves the stick on fire */
+  P.scorch=true;P.scorchT=G.time;P.scorchBy=s;
+  const L=G.fx.pops;if(L.length&&L[L.length-1].text==='SLAPPER!')L.pop();
+  pop(s.x,s.y-46,pick(AFX_SCORCH),'#ff6a1a',afxK()<1?1.05:1.3);
+  G.shake=Math.max(G.shake,6);
+  if(s.human>=0)rumbleP(s.human,1,0.85,280);
+  const sp=hyp(P.vx,P.vy)||1,ux=P.vx/sp,uy=P.vy/sp;
+  if(!afx3D())afxParts(22,()=>afxEmber(P.x+rnd(-4,4),P.y+rnd(-4,4),rnd(2,9),ux*rnd(60,260)+rnd(-90,90),uy*rnd(60,260)+rnd(-90,90),rnd(60,220),rnd(0.3,0.6),rnd(1.3,2.2)));
+  fx3({k:'scorch',x:P.x,y:P.y,ux,uy,hum:s.human>=0});
+  (G.st47||(G.st47={scorch:[0,0]})).scorch[s.side]++;
+  typeof sfxScorcher==='function'&&sfxScorcher(1);
+});
+onHook('goal',(side,sc,ast,own,type)=>{
+  if(!G||!G.fx)return;G.fx.pops=G.fx.pops.filter(p=>!/SCORCHER|SLAPPER|HOT POTATO/.test(p.text)); /* 4.7: the goal call replaces the shot callout */const P=G.puck,live=afxLive(),gl=goalY(side),home=side===0;
+  /* pyro jets from behind the net, sparks and streamers (3D); a simple ember fountain in the 2D view */
+  fx3({k:'pyro',side,home,big:home,hat:!!(sc&&!own&&sc.goals===3)});
+  typeof sfxPyro==='function'&&sfxPyro(home);
+  if(!afx3D()&&!G.pond){const by=side===0?-6:RK.L+6;
+    for(const ox of home?[-230,-90,90,230]:[-90,90])afxParts(home?16:10,()=>afxEmber(RK.CX+ox+rnd(-6,6),by,rnd(40,70),rnd(-40,40),rnd(-20,20)*adir(side)*-1,rnd(380,620),rnd(0.6,1.1),rnd(1.6,2.6)));}
+  /* a SCORCHER that goes in: the net smoulders */
+  if(P.scorch&&type==='slap'){G.smoulder={side,x:P.x,y:gl+adir(side)*-14,t:2.8};fx3({k:'scorchGoal',side,x:P.x,y:gl+adir(side)*-14});
+    typeof sfxScorchGoal==='function'&&sfxScorchGoal();}
+  /* highlight slow-mo: the goal cam already runs; a highlight goal gets a longer, labelled beat */
+  if(live&&!own){
+    if(P.scorch&&type==='slap')afxSlow(G.quick?1.0:1.45,'🔥 SCORCHER','scorcher');
+    else if(type==='one')afxSlow(G.quick?1.0:1.55,'⚡ ONE-TIMER','onetimer');
+    else if(P.brk)afxSlow(G.quick?1.0:1.5,'💨 BREAKAWAY','breakaway');
+  }
+  P.scorch=false;P.brk=false;
+  /* hat trick: a much bigger, sillier hat rain (cowboy hats, chef hats, top hats, propeller beanies...) and the crew sweeps them */
+  if(sc&&!own&&sc.goals===3){
+    const H=G.fx.hats,K=[0,1,2,3,4,5,6,7],COL={3:'#f7f7f2',4:'#161616',5:'#2a6fdb',6:'#d9a441',7:'#8a5a2b'};
+    for(const h of H){h.k=pick(K);if(COL[h.k]&&Math.random()<0.7)h.c=COL[h.k];h.life=9.5;h.sweep=1;}
+    const extra=Math.round(18*afxK());
+    for(let i=0;i<extra;i++){const sd=Math.random()<0.5?-1:1,k=pick(K);H.push({sx:sd<0?-60:RK.W+60,sy:rnd(200,RK.L-200),x:rnd(60,RK.W-60),y:rnd(120,RK.L-120),t:-rnd(0,2.2),life:9.5,c:COL[k]||pick(['#222','#6b3b1f','#1c3d7a','#7a1f2b','#2f5d34','#c9a36b','#e03a3a']),k,rot:rnd(-1,1),sweep:1});}
+    typeof sfxHatRain==='function'&&sfxHatRain();
+  }
+});
+onHook('save',(g,sh,kind)=>{
+  if(!G||!afxLive()||G.state!=='play'||!g)return;const P=G.puck;
+  if(P.scorch){pop(g.x,g.y-58,pick(['HE ATE THE SCORCHER!','OVEN MITTS!','SAVED... AND HE’S SMOKING!']),'#ffb84d',1);P.scorch=false;}
+  /* last-second desperation save: the shooting side needed it and the clock is nearly out */
+  const shS=sh?sh.side:1-g.side,need=G.score[shS]<=G.score[1-shS]&&G.score[1-shS]-G.score[shS]<=1;
+  const late=(G.period>=3||G.ot)&&G.clock<=10&&G.clock>0;
+  if(need&&late&&G.time-(G.afxDespT??-99)>4){G.afxDespT=G.time;afxSlow(0.95,'⏱️ DESPERATION SAVE','desperation');
+    pop(g.x,g.y-74,pick(['WHAT A STOP!','NOT TODAY!','ROBBERY!']),'#9fe3ff',1.3);G.shake=Math.max(G.shake,7);try{if(window.A3&&A3.flashes)A3.flashes(2.4);}catch(e){}
+    PL.forEach(p=>{if(p.on&&G.humans.includes(p.id))rumbleP(p.id,0.5,0.6,240);});}
+});
+onHook('hit',(a,b,str,near)=>{
+  if(!G||!G.fx||!b)return;
+  const huge=str>0.82||(near&&str>0.7);if(!huge)return;
+  const [nx,ny]=norm(b.x-a.x,b.y-a.y);
+  fx3({k:'shock',x:b.x,y:b.y,nx,ny,power:str,near});
+  afxParts(near?20:14,()=>({x:b.x+rnd(-6,6),y:b.y+rnd(-6,6),z:rnd(2,10),vx:nx*rnd(80,260)+rnd(-120,120),vy:ny*rnd(80,260)+rnd(-120,120),vz:rnd(90,260),t:0,life:rnd(0.35,0.75),c:Math.random()<0.6?'#ffffff':'#cfeeff',sz:rnd(1,1.8)}));
+  if(str>=1.0&&!b.isG&&b.tumble>0){b.spin=Math.max(b.spin||0,0.5);b.dekeDir=b.tumbleDir||1;} /* the big ones helicopter as well as flip */
+  if(afxLive()&&G.time-(G.afxStopT??-99)>0.8&&G.state==='play'){G.afxStopT=G.time;G.hitStop=0.08+0.07*clamp((str-0.8)/0.5,0,1);}
+  if(near&&str>0.85){const bp=boardPoint(b.x,b.y);fx3({k:'shudder',x:bp.x,y:bp.y,power:str});}
+  typeof sfxHugeHit==='function'&&sfxHugeHit(str);
+});
+/* sparks off the iron: every post/crossbar ring already plays SFX.post, so the sparks ride along with it */
+{const _post=SFX.post;SFX.post=function(...a){const r=_post.apply(this,a);try{afxIron();}catch(e){}return r;};}
+function afxIron(){
+  if(!G||!G.fx||!G.puck)return;const P=G.puck,z=Math.max(4,P.z||0);
+  if(!afx3D())afxParts(14,()=>({x:P.x+rnd(-2,2),y:P.y+rnd(-2,2),z:z+rnd(0,4),vx:rnd(-220,220),vy:rnd(-220,220),vz:rnd(80,300),t:0,life:rnd(0.2,0.45),c:Math.random()<0.5?'#ffd23f':'#ffb84d',sz:rnd(0.8,1.3)}));
+  fx3({k:'iron',x:P.x,y:P.y,z});
+  typeof sfxIronSpark==='function'&&sfxIronSpark();
+}
+/* hit-stop: while the picture freezes, keep reading the pads so no tap or release is lost */
+function afxFreezePoll(){for(const p of PL)if(p.on&&G.humans.includes(p.id)){pollPlayer(p,0);const L=p._afxL||(p._afxL={});for(const b of BTN){const st=p.b[b];if(st.p)L[b]=(L[b]|0)|1;if(st.r)L[b]=(L[b]|0)|2;}}}
+function afxLatch(p){const L=p._afxL;if(!L)return;p._afxL=null;for(const b of BTN){const st=p.b[b];if(L[b]&1)st.p=true;if(L[b]&2)st.r=true;}}
+/* per step (runs from fxStep in every game state) */
+function afxStep(dt){
+  const P=G.puck,F=G.fx;if(!P||!F)return;
+  if(G.afxLbl){if(G.slowT>0)G.slowLbl=G.afxLbl;G.afxLbl=null;}
+  if(P.scorch){const sp=hyp(P.vx,P.vy);
+    if(P.owner||sp<380||G.time-(P.scorchT||0)>2.4)P.scorch=false;
+    else if(!afx3D()&&Math.random()<dt*70*afxK()&&F.parts.length<520)F.parts.push(afxEmber(P.x+rnd(-3,3),P.y+rnd(-3,3),(P.z||0)+rnd(2,5),-P.vx*0.06+rnd(-30,30),-P.vy*0.06+rnd(-30,30),rnd(40,130),rnd(0.25,0.5),rnd(1.2,2)));}
+  if(G.smoulder){const m=G.smoulder;m.t-=dt;if(m.t<=0)G.smoulder=null;
+    else if(!afx3D()&&Math.random()<dt*14*afxK())F.parts.push(afxEmber(m.x+rnd(-10,10),m.y+rnd(-6,6),rnd(3,12),rnd(-20,20),rnd(-20,20),rnd(30,90),rnd(0.4,0.8),rnd(0.9,1.5)));}
+  /* hat trick: after they land, the rink crew sweeps the hats to the bench-side boards */
+  if(F.hats&&F.hats.length){let swept=false;for(const h of F.hats){if(!h.sweep||h.t<3.6)continue;if(!h.sw){h.sw=1;swept=true;h.tx=h.x<RK.CX?14:RK.W-14;}
+    h.x+=(h.tx-h.x)*Math.min(1,dt*0.9);h.y+=Math.sin(h.t*3+h.x)*dt*6;}
+    if(swept&&!G.afxSwept){G.afxSwept=1;if(afxLive())pop(RK.CX,RK.CY-40,pick(['SWEEP CREW!','HATS OFF THE ICE, PLEASE!','IS THAT A CHEF HAT?!']),'#ffffff',1);typeof sfxHatSweep==='function'&&sfxHatSweep();}}
+  else if(G.afxSwept)G.afxSwept=0;
+}
 /* ---------- AI ---------- */
 function depthOf(side,y){return side===0?(RK.L-RK.GL)-y:y-RK.GL;}
 function fromDepth(side,lat,dep){return{x:RK.CX+lat*(side===0?1:-1),y:side===0?(RK.L-RK.GL)-dep:RK.GL+dep};}
@@ -7465,6 +7924,7 @@ function goaliesStep(dt){for(const g of G.sk)if(g.isG&&g.onIce&&g.human<0)goalie
 function stepPuckLoose(dt){const P=G.puck;if(P.owner)return;P.x+=P.vx*dt;P.y+=P.vy*dt;P.vx*=1-dt*1.5;P.vy*=1-dt*1.5;P.z=Math.max(0,P.z-dt*60);gpLooseBoard(P);}
 function fxStep(dt){
   const F=G.fx; G.shake=Math.max(0,G.shake-dt*30);
+  afxStep(dt); /* 4.7 arcade moments */
   F.pops=F.pops.filter(p=>(p.t+=dt)<p.life);
   F.parts=F.parts.filter(p=>{p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vz-=500*dt;if(p.z<0){p.z=0;p.vz=0;p.vx*=0.8;p.vy*=0.8;}return p.t<p.life;});
   F.slams=F.slams.filter(s=>(s.t+=dt)<s.life);
@@ -8692,7 +9152,7 @@ function paintRinkIce(g,k,home){
   const W=RK.W,L=RK.L,CX=RK.CX,CY=RK.CY;
   g.save();g.scale(k,k);
   const ig=g.createLinearGradient(0,0,W,0);
-  [[0,'#638eb3'],[.09,'#8eafd0'],[.24,'#c4dae9'],[.46,'#e5eef6'],[.57,'#e7eef6'],[.79,'#c9deed'],[.93,'#94b9d8'],[1,'#638eb3']].forEach(a=>ig.addColorStop(a[0],a[1]));
+  [[0,'#8fb0cc'],[.07,'#b4cce0'],[.22,'#d9e6f1'],[.46,'#eaf1f8'],[.57,'#ebf2f8'],[.79,'#dae7f2'],[.93,'#b6cee2'],[1,'#8fb0cc']].forEach(a=>ig.addColorStop(a[0],a[1]));
   g.fillStyle=ig;g.fillRect(0,0,W,L);
   // 4.6.8: Poly Haven CC0 micro-grain and broad arena-light wash.
   const frost=mkC(64,64),fg=frost.getContext('2d'),fd=fg.createImageData(64,64),noise=atob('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qqqy3bLUqrLd3Yh3bl1VVW5dM3eZbnc7VWZ/O0xMVSIZXYiZu4h3f4iQf3d/iJCQiKqIkF1dd25mZoh3marU3dTD3f/dzKrM5dSqiH9mZn9uRFV3f6rMiF1/sl1miEwzKipdd4iZkHehZqGhmZl3ocyhoYh/kIiQiJmqkIiy//bDu8Pl5d3d9tShkG5/f3+QkHd3f25/u5BMboiIobJ/boiQd39EM0xd1MOhd2ZVd5mId3d3qsO7u5mIssOqzPbMu5mQoarDzLuykIhuZnd3oZmQbl1EXXdMTEQzf8PDmYiQsqGIoZCIbkQ7XX9dM1VdZmZ3iHeIw7LMsv/2u+XUu8y7qqF/iKGhkH+Qd25ukJCIkJl/ZmZuXV1dTG6hzLK77u7dw8OQbmZ3VV0qIkRVOzNVbn9ud4ihw93/////7tTU1LuyzNTDu6qhkIh3kJB/iJmZiG6IkGZVXTtMiNTl///Uw7u7kGYZKlVuXWY7THdETGZdRF2ImaHD9v///////+Xu5d2yspCId2Z/maqZkIh/d5B3bn9mTERuf5Cyw8zU5czM3ZlEIggAIl1dVVVVVTNdZjMqXW5dkIiy9v/////dzMPUu5lVTGZmd5CZoZl3XV2yiHeQf253d5Bmd3+ZoaGZw9SIXVVMd0xVd3dmRDtETEREVUQ7ZkR3kKHD7tTd7t3l3aF3ZlVdiGZVXWZ3d1V/mZCQoX+IoWZERERmqqGZmX+If5mhiGaId2ZVXXd3d1UzVWZVTF0zO2Z3d6q7qqGy3dSqu6GQkKp3RGZERExdkLKqoYhuf39VGURVXZChqtTDqtShoW5Ebn9MO0R3bm47ImZERDtMMwgzXX+qzMPDspm73e7dmW6qf4h/VV1VbpmIf4iITF1dKhkqVVWIqpD2///u5aqqVTtVO0wzO0xdTESIXUQiIjMRKmZ/w93l5f/u5fbDoW5dZpChu4h3kJmZmYiQf3dmXUQzM0Rmf6F/1Pb/7tTDoWZdbl07VURVbnd/OwhERDNVIhFdiMzl5f//////3aF/XVVuiJmhmYjDu7KIu5l/f25MbkQzVV1mTIjDzNTMqqG7kJCIVURuiGZVZioIETNVd0wqXW7M///////////lqqqhf4hdTGZ/zMyId8PMsrK73dSZd11dO0RusruqmaGZmaGIXV1MVYhmVUx3d1VMf0RuO0REmf////b/////3aGhu5mZqpmZiIiIsqGZqrLD1P//1MOQoWZdZpB/XURmu7uIiDtEXVWQoRkImX+qmXddd25uqpD2//b27u7/3cO73eXdw8yZf3d/f6qQqrvD1Mzl///29syymV13RCoRAKH/1JBmTExukIgRTHeQssOId5Chu+X//+7U7u7/7t3d9vbMw8PDmYhMbpnU5d3/9szd1OX23d27qqpmbmY7TDPl///MkExmZmZEGUQzqrvUsqHDw8zM//////b//9Tdw8zU3cPM3apubn+IqqGIsv/l7v/l1MOysqqhmZmQqpBuzJmZu5ChiIiQRBEAmcPUqrKQqru7stTl///dw//UsszlsqGhu8yhmZmhmYh3XV2ZsrL2w6GQoaGqqpCQbn+yqpChkIiqw7Ky5ZluquW7iG6ZkKGymX+Qw93dzKGQu9TD3d2yoZmZobuqmYiZbneIssPd7v+Qocy7u8OqzKqhu7t3oXddZn+hocPu7syhd3d3iKGQmWahqsP23YihobKqu6rM7t3du8OymVVdf25/d7vDkJmhkKGQO8O7kIi7w7KQf4g7KkRdZrKy1PahVV13kKqqZlWQu9TdzOXUu6qZkJmZf6F3f7LM3fbu/3d/Vaq7ZmZ3qn+QoSqhf3+Q1H+ymW5mTGZmTF13oZChZg==');
@@ -8702,7 +9162,7 @@ function paintRinkIce(g,k,home){
     g.save();g.translate(x+51.5,y+51.5);g.scale(((x/103+y/103)&1)?-1:1,((y/103)&1)?-1:1);g.drawImage(frost,-51.5,-51.5,103,103);g.restore();
   }
   // Painted light pools and reflected fixture shapes, drawn once; same look in battery saver.
-    const pool=(x,y,rx,ry,col,str)=>{g.save();g.translate(x,y);g.scale(rx,ry);
+    const pool=(x,y,rx,ry,col,str)=>{str*=0.32;g.save();g.translate(x,y);g.scale(rx,ry);
       const f=g.createRadialGradient(0,0,0,0,0,1);
       for(const [at,m] of [[0,1],[.35,.86],[.7,.28],[1,0]])f.addColorStop(at,'rgba('+col+','+(str*m)+')');
       g.fillStyle=f;g.fillRect(-1,-1,2,2);g.restore();};
@@ -8730,11 +9190,31 @@ function paintRinkIce(g,k,home){
     g.lineCap='round';g.strokeStyle=i%3===0?'rgba(255,255,255,.32)':'rgba(94,137,174,.11)';g.lineWidth=.55+ar()*.50;
     g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+dx*.16,y+dy*.65,x+dx,y+dy);g.stroke();
   }
+  // 4.7: game-night skate marks — long carved strokes, tight turns and snow piled where players stop
+  { const hot=[[CX-160,RK.GL+170],[CX+160,RK.GL+170],[CX-160,L-RK.GL-170],[CX+160,L-RK.GL-170],[CX,CY],[CX,RK.GL+60],[CX,L-RK.GL-60]];
+    const carve=(x,y,a,len,bend,w,al)=>{const ex=x+Math.cos(a)*len,ey=y+Math.sin(a)*len,mx=(x+ex)/2+Math.cos(a+PI/2)*bend,my=(y+ey)/2+Math.sin(a+PI/2)*bend;
+      g.strokeStyle='rgba(255,255,255,'+al+')';g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(mx,my,ex,ey);g.stroke();
+      g.strokeStyle='rgba(70,110,150,'+(al*.35)+')';g.lineWidth=w*.45;g.beginPath();g.moveTo(x+1.2,y+.8);g.quadraticCurveTo(mx+1.2,my+.8,ex+1.2,ey+.8);g.stroke();};
+    g.lineCap='round';
+    for(let i=0;i<520;i++){let x,y;if(ar()<.45){const h=hot[(ar()*hot.length)|0];x=h[0]+(ar()-.5)*230;y=h[1]+(ar()-.5)*200;}else{x=20+ar()*(W-40);y=20+ar()*(L-40);}
+      carve(x,y,(ar()<.7?PI/2:0)+(ar()-.5)*1.3,30+ar()*150,(ar()-.5)*70,.6+ar()*1.1,.07+ar()*.14);}
+    for(let i=0;i<90;i++){const h=hot[(ar()*hot.length)|0],x=h[0]+(ar()-.5)*150,y=h[1]+(ar()-.5)*130,a=ar()*TAU;
+      for(let j=0;j<3;j++)carve(x+j*2,y+j*1.5,a+j*.08,8+ar()*20,(ar()<.5?-1:1)*(6+ar()*10),1.4+ar()*1.6,.10+ar()*.12);}
+    // hockey-stop snow sprays (soft, matte white) — mostly in the slots and along the boards
+    for(let i=0;i<140;i++){let x,y;const r0=ar();
+      if(r0<.5){const h=hot[(ar()*hot.length)|0];x=h[0]+(ar()-.5)*180;y=h[1]+(ar()-.5)*160;}
+      else{const side=ar()<.5;x=side?12+ar()*26:W-12-ar()*26;y=RK.R+ar()*(L-2*RK.R);}
+      const r=4+ar()*13,sg=g.createRadialGradient(x,y,0,x,y,r);sg.addColorStop(0,'rgba(255,255,255,.26)');sg.addColorStop(1,'rgba(255,255,255,0)');
+      g.save();g.translate(x,y);g.rotate(ar()*PI);g.scale(1.9,.6);g.translate(-x,-y);g.fillStyle=sg;g.fillRect(x-r,y-r,2*r,2*r);g.restore();}
+    g.lineCap='butt';
+  }
   // under-ice ads (read from the broadcast side: rotated −90°)
   const ua=(x,lines,col,a)=>{g.save();g.translate(x,CY);g.rotate(-PI/2);g.globalAlpha=a;g.fillStyle=col;g.textAlign='center';g.textBaseline='middle';
-    let off=-(lines.length-1)*0.5;for(const ln of lines){const s=fitFont(g,ln[0],330,ln[1]);g.fillText(ln[0],0,off*ln[1]*1.15);off+=1;void s;}g.restore();};
-  ua(W-120,[['VONDERAU LAW',46],['DEBT RELIEF · FRESH START',24]],'#1a4f8a',.15);
-  ua(120,[['POSSUM PETE’S',34],['CHILI',40]],'#8a1a3a',.14);
+    try{if('filter' in g)g.filter='blur('+(0.9*k).toFixed(2)+'px)';}catch(e){}
+    let off=-(lines.length-1)*0.5;for(const ln of lines){const s=fitFont(g,ln[0],250,ln[1]);g.fillText(ln[0],0,off*ln[1]*1.15);off+=1;void s;}
+    try{if('filter' in g)g.filter='none';}catch(e){}g.restore();};
+  ua(W-150,[['VONDERAU LAW',38],['DEBT RELIEF · FRESH START',19]],'#2a5a8c',.075);
+  ua(150,[['POSSUM PETE’S',28],['CHILI',33]],'#8a2a46',.07);
   const red='#c22a42',blue='#1f50a8';
   // center red line with dashes
   g.fillStyle=red;g.fillRect(0,CY-4,W,8);g.fillStyle='rgba(255,255,255,.7)';for(let x=10;x<W;x+=26)g.fillRect(x,CY-1,12,2);
@@ -8821,28 +9301,61 @@ function paintPondIce(g,k){
   g.restore();
 }
 
+/* 4.7 picture: real indoor HDRI for the arena reflections (High quality).
+   "Circus Arena" by Oliksiy Yakovlyev, Poly Haven (polyhaven.com), CC0. Reduced offline to 512x256, toned
+   (darker mid-tones, cooler white balance, a dimmed horizon band, the floor replaced by a dim ice tone) and stored log2-encoded
+   in one small JPEG: code c -> 2^(c/255*14-7). Decoded once into a half-float equirect texture; any failure
+   leaves the procedural environment below in place. */
+const HDRI_ARENA='data:image/jpeg;base64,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';
+const HDRI={tex:null,state:0,cbs:[]};
+try{(window.HTH_CREDITS=window.HTH_CREDITS||[]).push({what:'Arena reflections (HDRI "Circus Arena")',author:'Oliksiy Yakovlyev',source:'Poly Haven (polyhaven.com)',license:'CC0'});}catch(e){}
+function hdriDone(ok){HDRI.state=ok?2:3;const l=HDRI.cbs;HDRI.cbs=[];for(const f of l){try{f(ok);}catch(e){console.warn('A3 hdri cb',e);}}}
+function hdriLoad(){
+  if(HDRI.state)return;HDRI.state=1;
+  try{
+    if(typeof Image==='undefined'||typeof document==='undefined'||!T.DataUtils||!T.HalfFloatType){hdriDone(false);return;}
+    const im=new Image();
+    im.onload=()=>{try{
+      const w=im.naturalWidth|0,h=im.naturalHeight|0;if(w<16||h<8)throw new Error('size');
+      const c=mkC(w,h),g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
+      const d=g.getImageData(0,0,w,h).data,f=new Uint16Array(w*h*4),hb=new Uint16Array(256),one=T.DataUtils.toHalfFloat(1);
+      for(let i=0;i<256;i++)hb[i]=T.DataUtils.toHalfFloat(i?Math.pow(2,i/255*14-7):0);
+      for(let y=0;y<h;y++){const sy=(h-1-y)*w*4,dy=y*w*4;   // rows bottom-up for GL (v=1 is the zenith)
+        for(let x=0;x<w*4;x+=4){f[dy+x]=hb[d[sy+x]];f[dy+x+1]=hb[d[sy+x+1]];f[dy+x+2]=hb[d[sy+x+2]];f[dy+x+3]=one;}}
+      const t=new T.DataTexture(f,w,h,T.RGBAFormat,T.HalfFloatType);
+      t.colorSpace=T.LinearSRGBColorSpace;t.minFilter=t.magFilter=T.LinearFilter;t.generateMipmaps=false;
+      t.wrapS=T.RepeatWrapping;t.needsUpdate=true;HDRI.tex=t;hdriDone(true);
+    }catch(e){console.warn('A3 hdri',e);hdriDone(false);}};
+    im.onerror=()=>hdriDone(false);
+    im.src=HDRI_ARENA;
+  }catch(e){hdriDone(false);}
+}
+hdriLoad();
+
 /* =====================================================================================
    ENVIRONMENT (PMREM) — custom arena / night sky so the ice reflects TV lights or moon
    ===================================================================================== */
-function makeEnv(renderer,pond){
+function makeEnv(renderer,pond,q){
   if(!renderer||!T.PMREMGenerator)return null;
   try{
     const s=new T.Scene();
-    const sg=new T.SphereGeometry(45,32,16),pos=sg.attributes.position,col=new Float32Array(pos.count*3);
+    const hd=!pond&&q&&HDRI.tex;
+    const sg=new T.SphereGeometry(45,hd?64:32,hd?32:16),pos=sg.attributes.position,col=new Float32Array(pos.count*3);
     for(let i=0;i<pos.count;i++){const y=pos.getY(i)/45;let c;
       if(pond)c=y>0?[.02+.05*(1-y),.03+.06*(1-y),.08+.1*(1-y)]:[.32,.36,.45];
       else c=y>0.25?[.03,.035,.05]:y>-0.1?[.09,.085,.08]:[.04,.045,.055];
       col[i*3]=c[0];col[i*3+1]=c[1];col[i*3+2]=c[2];}
     sg.setAttribute('color',new T.BufferAttribute(col,3));
-    s.add(new T.Mesh(sg,new T.MeshBasicMaterial({side:T.BackSide,vertexColors:true})));
+    if(hd)s.add(new T.Mesh(sg,new T.MeshBasicMaterial({side:T.BackSide,map:HDRI.tex})));   // 4.7: real arena light
+    else s.add(new T.Mesh(sg,new T.MeshBasicMaterial({side:T.BackSide,vertexColors:true})));
     const bright=(r,g,b)=>new T.MeshBasicMaterial({color:new T.Color(r,g,b)});
     if(pond){
       const moon=new T.Mesh(new T.SphereGeometry(2.6,12,8),bright(7,7.5,9));moon.position.set(-30,22,-18);s.add(moon);
       const warm=bright(5,3,1.4);for(let i=0;i<22;i++){const a=i/22*TAU;const m=new T.Mesh(new T.SphereGeometry(.7,6,4),warm);m.position.set(Math.cos(a)*30,6+Math.sin(i*1.7)*1.5,Math.sin(a)*30);s.add(m);}
     }else{
-      const lm=bright(9,9,8.5);
+      const lm=hd?bright(6.5,6.6,6.4):bright(9,9,8.5);
       for(const x of [-9,9]){const m=new T.Mesh(new T.BoxGeometry(3,.6,46),lm);m.position.set(x,32,0);s.add(m);}
-      const lm2=bright(5,5,4.8);for(let i=0;i<14;i++){const a=i/14*TAU;const m=new T.Mesh(new T.BoxGeometry(5,1,5),lm2);m.position.set(Math.cos(a)*28,26,Math.sin(a)*34);s.add(m);}
+      const lm2=hd?bright(3.2,3.2,3.1):bright(5,5,4.8);for(let i=0;i<14;i++){const a=i/14*TAU;const m=new T.Mesh(new T.BoxGeometry(5,1,5),lm2);m.position.set(Math.cos(a)*28,26,Math.sin(a)*34);s.add(m);}
       const jb=new T.Mesh(new T.BoxGeometry(6,5,8),bright(1.2,1.5,2.4));jb.position.set(0,22,0);s.add(jb);
       const rb=bright(.9,.35,.25);for(let i=0;i<30;i++){const a=i/30*TAU;const m=new T.Mesh(new T.BoxGeometry(5,.8,1),rb);m.position.set(Math.cos(a)*36,8,Math.sin(a)*40);m.lookAt(0,8,0);s.add(m);}
     }
@@ -8874,7 +9387,19 @@ function build(opts){
   S.names=[n1.toUpperCase(),n2.toUpperCase()];
   const aniso=renderer&&renderer.capabilities?Math.min(q?16:8,renderer.capabilities.getMaxAnisotropy()):1;
 
-  A.envMap=A.env=makeEnv(renderer,pond);
+  A.envMap=A.env=makeEnv(renderer,pond,q);
+  A.envK=!pond&&q&&HDRI.tex?0.6:1; /* 4.7: the HDRI is richer than the old dome; keep players punchy */
+  /* 4.7: the HDRI decodes asynchronously; if this arena was built before it was ready, swap it in once it is. */
+  if(!pond&&q&&renderer&&HDRI.state===1)HDRI.cbs.push(ok=>{
+    if(!ok||CUR!==A||A._gone)return;
+    const old=A.env,ne=makeEnv(renderer,pond,q);if(!ne)return;
+    A.root.traverse(o=>{const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];
+      for(const m of ms)if(m&&m.envMap===old&&old){m.envMap=ne;m.needsUpdate=true;}});
+    A.env=A.envMap=ne;A._hdriLate=true;if(A.glassMat)A.glassMat.envMapIntensity=1.0;
+    A.envK=0.6;
+    try{const sc=window.V3&&V3.debug&&V3.debug().scene;if(sc&&(sc.environment===old||!sc.environment)){sc.environment=ne;if('environmentIntensity' in sc&&sc.environmentIntensity===1)sc.environmentIntensity=0.6;}}catch(e){}
+    try{if(old&&old.userData.rt)old.userData.rt.dispose();}catch(e){}
+  });
   A.fog=pond?new T.Fog(0x232a55,1800,7600):new T.Fog(0x080b12,1700,5600);
   A.background=new T.Color(pond?0x070c22:0x05070c);
 
@@ -8895,8 +9420,8 @@ function build(opts){
   const iceC=mkC(Math.round(RK.W*ik),Math.round(RK.L*ik)),ig=iceC.getContext('2d');
   if(pond)paintPondIce(ig,ik);else paintRinkIce(ig,ik,home);
   const iceTex=cTex(iceC);iceTex.anisotropy=aniso;
-  const iceMat=q&&!touch?new T.MeshPhysicalMaterial({map:iceTex,color:pond?0xffffff:0xd9e5ef,roughness:pond?.32:.15,metalness:0,clearcoat:pond?.45:.82,clearcoatRoughness:pond?.32:.058,envMap:A.envMap,envMapIntensity:pond?.9:1.20})
-               :new T.MeshStandardMaterial({map:iceTex,color:pond?0xffffff:0xe1edf7,roughness:pond?.22:.14,metalness:.02,envMap:A.envMap,envMapIntensity:.9});
+  const iceMat=q&&!touch?new T.MeshPhysicalMaterial({map:iceTex,color:pond?0xffffff:0xb3c5d7,roughness:pond?.32:.5,metalness:0,clearcoat:pond?.45:1,clearcoatRoughness:pond?.32:.035,envMap:A.envMap,envMapIntensity:pond?.9:.8})
+               :new T.MeshStandardMaterial({map:iceTex,color:pond?0xffffff:0xb8c9da,roughness:pond?.22:.3,metalness:.02,envMap:A.envMap,envMapIntensity:pond?.9:.75});
   const ice=new T.Mesh(iceFan(2,false),iceMat);ice.receiveShadow=true;ice.name='ice';A.root.add(ice);
   A.ice=ice;A.iceCanvas=iceC;A.iceTex=iceTex;A.iceMat=iceMat;
   if(opts.reflect&&renderer&&q===1&&T.Reflector){
@@ -8952,7 +9477,7 @@ void main(){
 }`};
       refl=new T.Reflector(iceFan(2,true,180),{clipBias:0.003,textureWidth:tw,textureHeight:th,color:0xe6f0fa,multisample:0,shader:ICE_REFL});
       const mt=refl.material;mt.transparent=true;mt.depthWrite=false;mt.polygonOffset=true;mt.polygonOffsetFactor=-1;mt.polygonOffsetUnits=-1;
-      mt.uniforms.uStr.value=pond?0.15:0.205;mt.uniforms.uTex.value.set(1/tw,1/th);
+      mt.uniforms.uStr.value=pond?0.15:0.25;mt.uniforms.uTex.value.set(1/tw,1/th);
       refl.rotation.x=-PI/2;refl.position.y=0.05;refl.renderOrder=-1;refl.castShadow=false;refl.receiveShadow=false;refl.name='iceReflection';
       A.root.add(refl);A.reflector=refl;
     }catch(e){console.warn('A3 reflector',e);if(refl){try{A.root.remove(refl);refl.dispose();}catch(_){}}A.reflector=null;}
@@ -8966,8 +9491,8 @@ void main(){
   A.wearCanvas=wearC;A.wearTex=wearTex;A.wearMesh=wear;
 
   /* ---------------- LIGHTS ---------------- */
-  const hemi=new T.HemisphereLight(pond?0x8095d8:0xd8e6ff,pond?0xc8d3ec:0x262c38,pond?0.9:1.05);
-  const sun=new T.DirectionalLight(pond?0xffe0bf:0xfff5e8,pond?1.7:2.7);
+  const hemi=new T.HemisphereLight(pond?0x8095d8:0xd8e6ff,pond?0xc8d3ec:0x262c38,pond?0.9:0.85);   /* 4.7: arena fill a bit lower, key a bit higher: */
+  const sun=new T.DirectionalLight(pond?0xffe0bf:0xfff5e8,pond?1.7:2.95);                           /* deeper shadows and rounder players */
   sun.castShadow=true;sun.shadow.mapSize.set(q?2048:1024,q?2048:1024);sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.6;
   const rimA=new T.DirectionalLight(pond?0x9fb8ff:0x84c9ff,pond?1.25:1.18);rimA.position.set(-1,0.65,-0.35);
   const rimB=new T.DirectionalLight(pond?0xff9a55:0xffd5a5,pond?0.35:0.63);rimB.position.set(-0.3,0.5,1);
@@ -9220,7 +9745,8 @@ void main(){
       let nx=o.nx+o2.nx,ny=o.ny+o2.ny;const nl=Math.hypot(nx,ny)||1;nx/=nl;ny/=nl;
       const vT=1-(k*rowH)/AH,vB=1-(k*rowH+faceH)/AH;
       bf.quad([o.x,0,o.y],[o2.x,0,o2.y],[o2.x,BH,o2.y],[o.x,BH,o.y],[-nx,0,-ny],[j/m,vB],[(j+1)/m,vB],[(j+1)/m,vT],[j/m,vT],null);}
-    const boardMesh=new T.Mesh(bf.build(),new T.MeshStandardMaterial({map:boardTex,roughness:.35,metalness:0}));boardMesh.castShadow=true;boardMesh.receiveShadow=true;A.root.add(boardMesh);
+    const boardMesh=new T.Mesh(bf.build(),q&&!touch&&A.envMap?new T.MeshPhysicalMaterial({map:boardTex,color:0xe9edf2,roughness:.42,metalness:0,clearcoat:.45,clearcoatRoughness:.12,envMap:A.envMap,envMapIntensity:.2})
+                                                    :new T.MeshStandardMaterial({map:boardTex,color:0xf2f4f7,roughness:.35,metalness:0,envMapIntensity:q?.3:1}));boardMesh.castShadow=true;boardMesh.receiveShadow=true;A.root.add(boardMesh);
     A.boardMesh=boardMesh; /* 4.2: joke rinks tint the boards */
     /* boards structure: cap, back */
     const bs=new Geo(),N2=420,a1={},a2={};
@@ -9234,7 +9760,7 @@ void main(){
     /* glass panes */
     const rg=rrOff(3),PG=rg.per,NP=Math.round(PG/54);
     const paneGeo=new T.PlaneGeometry(1,1);paneGeo.translate(0,0.5,0);
-    A.glassMat=new T.MeshStandardMaterial({color:0xdff4ff,transparent:true,opacity:0.13,roughness:.04,metalness:.1,envMap:A.envMap,envMapIntensity:1.7,side:T.DoubleSide,depthWrite:false});
+    A.glassMat=new T.MeshStandardMaterial({color:0xdff4ff,transparent:true,opacity:0.13,roughness:.04,metalness:.1,envMap:A.envMap,envMapIntensity:HDRI.tex&&q?1.0:1.7,side:T.DoubleSide,depthWrite:false});
     A.glassNearMat=new T.MeshStandardMaterial({color:0xdff4ff,transparent:true,opacity:0.035,roughness:.04,metalness:.1,envMap:A.envMap,envMapIntensity:1.0,side:T.DoubleSide,depthWrite:false});
     const farL=[],nearL=[];const p0={},p1={};
     for(let i=0;i<NP;i++){rg.at(i*PG/NP,p0);rg.at((i+1)*PG/NP,p1);
@@ -9351,9 +9877,9 @@ void main(){
       for(let j=0;j<NU;j++){const r=ringRect(ofU0+j*D2+D2*0.98,oeU0+j*D2+D2*0.98);r.seg(sg,f,ap);if(skipN(ap))continue;
         st.add(new T.BoxGeometry(16,1.2,2.2),aisleC,MX(ap.x,hU(j)+0.6,ap.y,0,yawIn(ap.nx,ap.ny),0));}}
     // crowd cards for back lower rows + upper deck
-    const addCards=(rect,h,uOff)=>{const pts=ringPts(rect);let acc=uOff;
+    const addCards=(rect,h,uOff)=>{const pts=ringPts(rect);let acc=uOff;const ck=1-0.42*cl01((h-60)/290),cardK=[ck,ck,ck*1.04];
       for(let k=0;k<NS;k++){const k2=(k+1)%NS,p=pts[k],p2=pts[k2],seg=Math.hypot(p2.x-p.x,p2.y-p.y);if(skipN(p)||skipN(p2)){acc+=seg;continue;}
-        const u0=acc/176,u1=(acc+seg)/176;acc+=seg;cardsG.quad([p.x,h,p.y],[p2.x,h,p2.y],[p2.x,h+22,p2.y],[p.x,h+22,p.y],[-(p.nx+p2.nx)/2,0,-(p.ny+p2.ny)/2],[u0,.5],[u1,.5],[u1,1],[u0,1],null);}};
+        const u0=acc/176,u1=(acc+seg)/176;acc+=seg;cardsG.quad([p.x,h,p.y],[p2.x,h,p2.y],[p2.x,h+22,p2.y],[p.x,h+22,p.y],[-(p.nx+p2.nx)/2,0,-(p.ny+p2.ny)/2],[u0,.5],[u1,.5],[u1,1],[u0,1],cardK);}};
     for(let i=NF;i<NL;i++)addCards(ringRect(ofL(i)+D*0.42,oeL(i)+D*0.42),hL(i),srnd()*500);
     for(let j=0;j<NU;j++)addCards(ringRect(ofU0+j*D2+D2*0.42,oeU0+j*D2+D2*0.42),hU(j),srnd()*500);
     const bowlMesh=new T.Mesh(bowl.build(),M.lam);bowlMesh.receiveShadow=false;A.root.add(bowlMesh);
@@ -9368,7 +9894,7 @@ void main(){
         cg.fillStyle=sk;cg.beginPath();cg.arc(x,y0+50-lift,20,0,TAU);cg.fill();
         cg.fillStyle=['#2a1a10','#120c08','#7a4a20','#c9a050','#555'][(srnd()*5)|0];cg.beginPath();cg.arc(x,y0+46-lift,20.5,PI*1.02,PI*1.98);cg.fill();}}
       const ct=cTex(cc,{rs:1});ct.anisotropy=aniso;
-      const cm=new T.Mesh(cardsG.build(),new T.MeshLambertMaterial({map:ct,alphaTest:.5,side:T.DoubleSide,color:0xb8b8b8}));A.root.add(cm);S.cards.push(ct);}
+      const cm=new T.Mesh(cardsG.build(),new T.MeshLambertMaterial({map:ct,alphaTest:.5,side:T.DoubleSide,color:0xb8b8b8,vertexColors:true}));A.root.add(cm);S.cards.push(ct);}
     // suites texture
     {const sc=mkC(512,128),sg=sc.getContext('2d');sg.fillStyle='#0d1016';sg.fillRect(0,0,512,128);
       for(let i=0;i<4;i++){const x=i*128+8;const gr=sg.createLinearGradient(0,14,0,112);gr.addColorStop(0,'#ffd99a');gr.addColorStop(1,'#d9822e');sg.fillStyle=gr;sg.fillRect(x,14,112,98);
@@ -9417,8 +9943,8 @@ void main(){
     // corner follow-spots
     for(const [x,z] of [[-420,-300],[-420,RK.L+300]]){bk.add(new T.CylinderGeometry(9,12,26,12),'#2a2f38',MX(x,470,z,0.6,0,0));glowB.add(new T.CircleGeometry(8,14),[3.4,3.3,3.0],MX(x,462,z+(z<0?9:-9),0,z<0?0:PI,0));
       beam.cone(x,465,z,RK.CX,0,RK.CY+(z<0?-260:260),5,70);}
-    const bm=new T.Mesh(beam.build(),new T.MeshBasicMaterial({vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,fog:false,toneMapped:false}));
-    bm.renderOrder=7;
+    const bm=new T.Mesh(beam.build(),new T.MeshBasicMaterial({vertexColors:true,color:new T.Color(.55,.55,.55),transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,fog:false,toneMapped:false}));
+    bm.renderOrder=7; /* 4.7: half strength — the shafts read as haze, not a white-out on the ice */
     // exit signs
     for(const [x,z] of [[-140,RK.CY-520],[-140,RK.CY+520],[RK.CX,-150],[RK.CX,RK.L+150]])glowB.add(new T.BoxGeometry(14,6,1.5),[0.1,1.6,0.3],MX(x,hL(2)+60,z,0,Math.atan2(RK.CX-x,RK.CY-z),0));
     /* banners */
@@ -9854,7 +10380,7 @@ class Geo4{
   build(){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(this.P,3));g.setAttribute('color',new T.Float32BufferAttribute(this.C,4));g.computeBoundingSphere();return g;}
 }
 
-return {build,version:'4.0-arena',flashes:(sec)=>{try{if(CUR&&CUR.flashes)CUR.flashes(sec);}catch(e){}}};
+return {build,version:'4.0-arena',hdri:()=>HDRI.state,flashes:(sec)=>{try{if(CUR&&CUR.flashes)CUR.flashes(sec);}catch(e){}}};
 })();
 
 /* ===== Hat Trick Havoc — rendering ===== */
@@ -10825,9 +11351,10 @@ function drawSlams(){
 const _popR=[];
 function drawPops(){
   _popR.length=0;
+  { /* 4.7: callouts make room for the goal badge instead of hiding under it */ const gb=document.getElementById('goalBadge');if(gb&&gb.classList.contains('on')){const r=gb.getBoundingClientRect();if(r.width>0)_popR.push({x:r.left+r.width/2,y:r.top+r.height/2,hw:r.width/2+8,fs:r.height*1.3});}}
   for(const p of G.fx.pops){const k=p.t/p.life;const pq=P3(p.x,p.y,(PROJ.on?62:40)+k*40,_q1);if(!pq.vis)continue;let x=pq.x;const S=pq.s;let y=pq.y; /* 4.6: start above the players' heads */
     const sc=p.sz*(k<0.15?0.6+k/0.15*0.6:1.2-0.2*(k-0.15)/0.85);
-    const fs=Math.max(13,16*S*sc);
+    const fs=Math.min(Math.max(13,16*S*sc),Math.max(30,Math.min(VW,VH)*0.13)); /* 4.7: close-up cams (goal cam) no longer blow a callout up to fill the screen */
     cx.font=`900 italic ${fs}px -apple-system,"Segoe UI",Impact,sans-serif`;
     { /* 4.6: callout queue: a newer callout stacks above older ones instead of on top of them, and eases back down when room frees up */
       const hw=cx.measureText(String(p.text)).width/2+6,minY=Math.max(UI.hudT||0,UI.hudC||0)+fs*0.6;x=clamp(x,hw+4,VW-hw-4);y=Math.max(y,minY);
@@ -11132,7 +11659,7 @@ function setup(r,headless){
   fanCam=new T.PerspectiveCamera(40,16/9,2,5000);
   liveCam=new T.PerspectiveCamera(24,16/9,4,9000);
   if(window.M3&&M3.init){try{M3.init(R);}catch(e){warn('M3.init',e);}}
-  buildPuck(); buildPoints(); buildRings(); buildPools();
+  buildPuck(); buildPoints(); buildRings(); buildPools(); try{buildAfx();}catch(e){warn('buildAfx',e);} /* 4.7 */
   blackTex=new T.DataTexture(new Uint8Array([8,12,20,255]),1,1); blackTex.colorSpace=T.SRGBColorSpace; blackTex.needsUpdate=true;
   V.ok=true; V.on=true;
   if(typeof PROJ!=='undefined')PROJ.on=true;
@@ -11168,7 +11695,7 @@ V.resize=resize;
 const PX={off:false,why:'',caps:null,samples:0,rt:null,b1a:null,b1b:null,b2a:null,b2b:null,w:0,h:0,sz:new T.Vector2(),
   qs:null,qc:null,quad:null,mats:null,mD1:null,mH1:null,mV1:null,mD2:null,mH2:null,mV2:null,mC:null,
   verified:false,used:false,ft:16.7,slowT:0,lastT:0,graceT:0,shN:0,
-  thr:0.9,knee:0.6,bloom:0.55,sat:1.06,con:0.1,vig:0.18,slowMs:20.8};
+  thr:0.94,knee:0.5,bloom:0.65,sat:1.1,con:0.16,vig:0.22,slowMs:20.8};
 V.px=PX;
 const PX_VS=`
 varying vec2 vUv;
@@ -11402,7 +11929,7 @@ function ensureArena(){
   if(!arena||!arena.root)arena=fbArena();
   scene.add(arena.root);
   scene.environment=arena.env||arena.envMap||envTex||null;
-  if('environmentIntensity' in scene)scene.environmentIntensity=arena.env||arena.envMap?1:0.45;
+  if('environmentIntensity' in scene)scene.environmentIntensity=arena.env||arena.envMap?(arena.envK||1):0.45;
   if(arena.background)scene.background=arena.background; else scene.background=new T.Color(G.pond?0x0a1224:0x04070d);
   scene.fog=arena.fog||null;
   sun=arena.sun||null; reflectors=[];
@@ -11615,6 +12142,175 @@ function updatePoints(dt){
     if(P.n){ga.position.needsUpdate=true;ga.pc.needsUpdate=true;ga.size.needsUpdate=true;}}
 }
 function spraySnow(x,y,n,dx,dy,pw){for(let i=0;i<n;i++)emit(0,x+rnd(-4,4),y+rnd(-4,4),rnd(1,5),dx*rnd(40,140)*pw+rnd(-50,50),dy*rnd(40,140)*pw+rnd(-50,50),rnd(30,110),rnd(0.4,0.9),i%3?'#ffffff':'#d9f1ff',rnd(4,8),260);}
+/* ---------- 4.7 arcade FX (3D): SCORCHER puck + scorch streaks, shockwaves, glass shudder, goal pyro, lamp sweep,
+   streamers, smouldering nets, sparks off the iron, camera punch. All pooled and capped; lighter on Battery saver / phones. */
+const AF_FIREN=['#ff5a0f','#ff3c0a','#f26a12','#ff8a1e','#e2400b','#c9300a'];
+const AF_PYRO=['#ff5a14','#ff3a0a','#ff7a1e','#d8300a','#ff9a3a'];
+const AF={stkN:96,stkI:0,stk:[],stkOn:false,lx:0,ly:0,stkM:null,rings:[],beams:[],strm:null,strmD:[],strmOn:0,pyro:[],smo:null,shud:[],pun:0,bul:[],lightOwn:false,built:false,ts:1};
+const _afM=new T.Matrix4(),_afQ=new T.Quaternion(),_afE=new T.Euler(),_afV=new T.Vector3(),_afS=new T.Vector3(),_afD=new T.Vector3(),_afDown=new T.Vector3(0,-1,0),_afC=new T.Color();
+function afK(){return !SET.quality?0.45:(isT()&&Math.min(VW,VH)<520?0.6:1);}
+function buildAfx(){
+  /* scorch streaks on the ice: one mesh, a ring buffer of quads that cool from white-hot to char and fade */
+  const N=AF.stkN,g=new T.BufferGeometry();
+  g.setAttribute('position',new T.BufferAttribute(new Float32Array(N*4*3),3).setUsage(T.DynamicDrawUsage));
+  g.setAttribute('color',new T.BufferAttribute(new Float32Array(N*4*4),4).setUsage(T.DynamicDrawUsage));
+  const ix=[];for(let i=0;i<N;i++){const a=i*4;ix.push(a,a+1,a+2,a+1,a+3,a+2);}g.setIndex(ix);
+  {const uv=new Float32Array(N*4*2);for(let i=0;i<N;i++){const a=i*8;uv[a]=0.5;uv[a+1]=0;uv[a+2]=0.5;uv[a+3]=1;uv[a+4]=0.5;uv[a+5]=0;uv[a+6]=0.5;uv[a+7]=1;}g.setAttribute('uv',new T.BufferAttribute(uv,2));}
+  /* 4.7: soft edges across the streak, so it reads as a burn on the ice rather than a painted stripe */
+  let stkA=null;try{const cv=document.createElement('canvas');cv.width=4;cv.height=64;const c2=cv.getContext('2d');const gr=c2.createLinearGradient(0,0,0,64);
+    gr.addColorStop(0,'#000');gr.addColorStop(0.3,'#5a5a5a');gr.addColorStop(0.5,'#fff');gr.addColorStop(0.7,'#5a5a5a');gr.addColorStop(1,'#000');c2.fillStyle=gr;c2.fillRect(0,0,4,64);stkA=new T.CanvasTexture(cv);}catch(e){}
+  AF.stkM=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,transparent:true,alphaMap:stkA,depthWrite:false,toneMapped:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}));
+  AF.stkM.frustumCulled=false;AF.stkM.renderOrder=1;AF.stkM.visible=false;scene.add(AF.stkM);
+  for(let i=0;i<N;i++)AF.stk.push({t:-1,x0:0,y0:0,x1:0,y1:0});
+  /* shockwave rings */
+  const rg=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2);
+  for(let i=0;i<3;i++){const m=new T.ShaderMaterial({uniforms:{uT:{value:0},uCol:{value:new T.Color(0x7cc4ff)}},transparent:true,depthWrite:false,
+    vertexShader:'varying vec2 vP;\nvoid main(){vP=vec2(position.x,-position.z);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:'uniform float uT;uniform vec3 uCol;varying vec2 vP;\nvoid main(){float r=length(vP);float w=0.05+0.10*uT;float ring=exp(-pow((r-0.86)/w,2.0));float core=exp(-r*r*9.0)*max(0.0,1.0-uT*3.0);\nfloat a=(ring*0.75+core*0.35)*pow(1.0-uT,1.3);if(a<0.004)discard;gl_FragColor=vec4(mix(uCol,vec3(1.0),core*0.6),a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'});
+    const r=new T.Mesh(rg,m);r.visible=false;r.frustumCulled=false;r.renderOrder=2;scene.add(r);AF.rings.push({m:r,t:1,dur:0.45,rad:80});}
+  /* goal-lamp sweep beams */
+  const H=760,cg=new T.ConeGeometry(36,H,20,1,true).translate(0,-H/2,0);
+  for(let i=0;i<2;i++){const m=new T.ShaderMaterial({uniforms:{uCol:{value:new T.Color(0xff2a14)},uOp:{value:0},uH:{value:H}},transparent:true,depthWrite:false,side:T.DoubleSide,
+    vertexShader:'varying float vT;varying float vF;uniform float uH;\nvoid main(){vT=-position.y/uH;vec4 mv=modelViewMatrix*vec4(position,1.0);vec3 n=normalize(normalMatrix*normal);vF=abs(dot(n,normalize(-mv.xyz)));gl_Position=projectionMatrix*mv;}',
+    fragmentShader:'uniform vec3 uCol;uniform float uOp;varying float vT;varying float vF;\nvoid main(){float a=uOp*pow(1.0-clamp(vT,0.0,1.0),1.3)*(0.15+0.85*vF*vF);if(a<0.003)discard;gl_FragColor=vec4(uCol,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'});
+    const b=new T.Mesh(cg,m);b.visible=false;b.frustumCulled=false;b.renderOrder=5;scene.add(b);AF.beams.push(b);}
+  /* streamers: one instanced mesh, zero-scaled when idle */
+  const SN=90,sm=new T.InstancedMesh(new T.PlaneGeometry(2.6,13),new T.MeshBasicMaterial({side:T.DoubleSide}),SN);
+  for(let i=0;i<SN;i++){sm.setMatrixAt(i,_afM.makeScale(0,0,0));sm.setColorAt(i,_afC.set(0xffffff));AF.strmD.push({on:false});}
+  sm.instanceMatrix.setUsage(T.DynamicDrawUsage);sm.frustumCulled=false;sm.visible=false;sm.renderOrder=3;scene.add(sm);AF.strm=sm;
+  /* the hat-trick wardrobe: chef hat, top hat, propeller beanie, sombrero, cowboy hat (pools.hat.geo 3..7) */
+  try{const M=T.mergeGeometries,mg=a=>{try{return (M&&M(a,false))||a[0];}catch(e){return a[0];}};
+    const cy=(r1,r2,h,y,n)=>new T.CylinderGeometry(r1,r2,h,n||16).translate(0,y,0);
+    const chef=mg([cy(6.2,5.9,5,2.5),new T.SphereGeometry(7.6,14,10).scale(1,0.75,1).translate(0,9.5,0)]);
+    const top=mg([cy(9.6,9.6,0.8,0.4),cy(5.6,5.8,14,7.6)]);
+    const prop=mg([new T.SphereGeometry(6.4,14,8,0,Math.PI*2,0,Math.PI/2).scale(1,0.95,1),cy(0.6,0.6,2.6,7.2,6),new T.BoxGeometry(12,0.5,1.8).translate(0,8.6,0)]);
+    const somb=mg([cy(17,9,2.2,1.1,20),new T.ConeGeometry(5.6,12,14).translate(0,8,0)]);
+    const cow=mg([cy(12.5,12.5,0.8,0.6,18).scale(1,1,0.78),cy(5.2,6.1,8.5,4.8,14)]);
+    if(pools.hat&&pools.hat.geo)pools.hat.geo.push(chef,top,prop,somb,cow);}catch(e){warn('afx hats',e);}
+  AF.built=true;
+}
+function afRing(x,y,rad,col,dur){const r=AF.rings.reduce((a,b)=>b.t>a.t?b:a);r.t=0;r.dur=dur||0.45;r.rad=rad;r.m.position.set(x,0.5,y);r.m.material.uniforms.uCol.value.set(col||0x6fbcff);r.m.visible=true;}
+function afShudder(x,y,pw){
+  if(!arena||!arena.glassPanes)return;
+  for(const p of arena.glassPanes){if(!p.alive||!p.mesh||!p.matrix)continue;const d=hyp(p.x-x,p.y-y);if(d>190)continue;
+    const amp=(1.6+2.4*clamp(pw||1,0,1.4))*(1-d/220);let s=AF.shud.find(q=>q.p===p);
+    if(s){s.t=0;s.a=Math.max(s.a,amp);}else if(AF.shud.length<18)AF.shud.push({p,t:0,a:amp,ar:arena});}
+}
+function afSparks(x,y,z,n,sp){n=Math.round(n*afK());for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=rnd(0.3,1)*sp;
+  emit(i%2,x,y,z,Math.cos(a)*v,Math.sin(a)*v,rnd(80,320),rnd(0.18,0.42),i%2?'#fff0b0':pick(['#ffb020','#ff8a10','#ffc840']),rnd(2.5,5),520);}}
+function afStreamers(side,n,team){
+  const d=AF.strmD,cols=[team&&team.c1,team&&team.c2,team&&team.c3,'#ffd23f','#ffffff'].filter(c=>typeof c==='string'&&c[0]==='#');
+  const gy=side===0?0:RK.L,dir=side===0?1:-1;let k=0;
+  for(let i=0;i<d.length&&k<n;i++){if(d[i].on)continue;k++;
+    const q=d[i];q.on=true;q.x=rnd(30,RK.W-30);q.y=gy+dir*rnd(40,RK.L*0.55);q.z=rnd(230,420);q.vx=rnd(-20,20);q.vy=rnd(-20,20);q.vz=-rnd(70,115);
+    q.t=-rnd(0,1.4);q.life=rnd(6,8);q.rx=rnd(0,6);q.ry=rnd(0,6);q.wr=rnd(3,7);q.ph=rnd(0,6);AF.strm.setColorAt(i,_afC.set(pick(cols)||'#ffd23f'));}
+  if(AF.strm.instanceColor)AF.strm.instanceColor.needsUpdate=true;
+}
+function afxEvent(e){
+  if(!AF.built)return;
+  const k=afK();
+  switch(e.k){
+    case 'scorch':{AF.pun=Math.max(AF.pun,0.55);CS.shk=Math.max(CS.shk,4);AF.stkOn=false;
+      for(let i=0,n=Math.round(22*k);i<n;i++)emit(i%3?0:1,e.x+rnd(-4,4),e.y+rnd(-4,4),rnd(3,10),(e.ux||0)*rnd(80,300)+rnd(-90,90),(e.uy||0)*rnd(80,300)+rnd(-90,90),rnd(40,180),rnd(0.22,0.45),i%3?pick(AF_FIREN):'#ffd23f',rnd(5,10),60);
+      afRing(e.x,e.y,38,0xff7a2a,0.3);break;}
+    case 'scorchGoal':{const s=e.side|0;
+      if(arena&&arena.netBulge){try{arena.netBulge(s,e.x,e.y,10,3.2);}catch(er){warn('netBulge',er);}}
+      AF.bul.push({side:s,x:e.x,y:e.y,t:0.14},{side:s,x:e.x+rnd(-12,12),y:e.y,t:0.3});
+      AF.smo={x:e.x,y:e.y,t:2.8};afSparks(e.x,e.y,12,26,260);CS.shk=Math.max(CS.shk,7);break;}
+    case 'pyro':{const s=e.side|0,t=G.teams&&G.teams[s];
+      afStreamers(s,Math.round((e.home?70:26)*(e.hat?1.25:1)*k),t);
+      try{if(hasA()&&typeof A3.flashes==='function')A3.flashes(e.home?3.6:1.6);}catch(er){warn('A3.flashes',er);}
+      if(G.pond)break;
+      const ey=s===0?-6:RK.L+6,xs=e.big?[-205,-72,72,205]:[-72,72],pul=e.big?[0,0.5,1.0,1.7]:[0.1,0.7];
+      for(const ox of xs)AF.pyro.push({x:RK.CX+ox,y:ey,z:32,t:0,pul,dur:e.big?0.36:0.28,rate:(e.big?95:60)*k,big:!!e.big});
+      if(AF.pyro.length>8)AF.pyro.splice(0,AF.pyro.length-8);break;}
+    case 'shock':{const p=e.power||1;afRing(e.x,e.y,55+60*clamp(p-0.7,0,0.6),0x6fbcff,0.42);AF.pun=Math.max(AF.pun,0.28+0.3*clamp(p-0.8,0,0.5));CS.shk=Math.max(CS.shk,5+4*p);
+      spraySnow(e.x,e.y,Math.round(16*k),e.nx||0,e.ny||0,1.7);
+      for(let i=0,n=Math.round(10*k);i<n;i++)emit(0,e.x+rnd(-5,5),e.y+rnd(-5,5),rnd(2,8),(e.nx||0)*rnd(60,220)+rnd(-110,110),(e.ny||0)*rnd(60,220)+rnd(-110,110),rnd(120,280),rnd(0.5,0.9),i%2?'#ffffff':'#cfeeff',rnd(2.5,4.5),620);break;}
+    case 'shudder':afShudder(e.x,e.y,e.power||1);break;
+    case 'rattle':case 'glass':afShudder(e.x,e.y,(e.power||1)*0.9);break;
+    case 'iron':{afSparks(e.x,e.y,e.z||8,22,300);emit(1,e.x,e.y,e.z||8,0,0,0,0.09,'#ffffff',26,0);AF.pun=Math.max(AF.pun,0.12);break;}
+  }
+}
+V.afx=AF; /* debug/test handle */
+function afxRender(dt){
+  if(!AF.built||!G)return;dt*=AF.ts;
+  const P=G.puck,k=afK(),sup=!!(P&&P.super),scr=!!(P&&P.scorch&&!sup&&puck.visible);
+  /* the SCORCHER puck: white-hot core, fire glow and light, flames and smoke behind it, a fiery ribbon */
+  if(scr){const x=puck.position.x,z=puck.position.y-1.5,y=puck.position.z;
+    puck.material.emissive.setHex(0xff4a10);puck.material.emissiveIntensity=1.9;
+    puckGlow.material.color.setHex(0xff4a10);puckGlow.material.opacity=0.34*(0.8+0.2*Math.sin(clock*31));puckGlow.scale.setScalar(Math.max(puckGlow.scale.x,1.5));
+    puckLight.position.set(x,z+10,y);puckLight.intensity=SET.quality?3000:2000;
+    /* on white ice additive fire washes out, so the flames are mostly solid orange with a small hot core */
+    for(let i=0,n=SET.quality?(k<1?2:4):2;i<n;i++)emit(0,x+rnd(-3,3),y+rnd(-3,3),z+2+rnd(0,4),-(P.vx||0)*0.06+rnd(-24,24),-(P.vy||0)*0.06+rnd(-24,24),rnd(10,70),rnd(0.18,0.36),pick(AF_FIREN),rnd(4.5,8),-40);
+    emit(1,x+rnd(-2,2),y+rnd(-2,2),z+3,-(P.vx||0)*0.04,-(P.vy||0)*0.04,rnd(10,40),rnd(0.12,0.22),'#ffd23f',rnd(5,8),0);
+    if(SET.quality&&Math.random()<0.5)emit(0,x+rnd(-3,3),y+rnd(-3,3),z+5,-(P.vx||0)*0.03+rnd(-10,10),-(P.vy||0)*0.03+rnd(-10,10),rnd(20,50),rnd(0.6,1.0),'#4a4440',rnd(5,8),-40);
+    if(trail.visible){const c=trail.geometry.attributes.color.array,n=trail.geometry.drawRange.count/6+1;
+      for(let i=0;i<n;i++){const f=i/Math.max(1,n-1),a=0.95*f*Math.sqrt(f),j=i*8;c[j]=c[j+4]=1;c[j+1]=c[j+5]=0.3+0.5*f*f;c[j+2]=c[j+6]=0.05+0.15*f*f*f;c[j+3]=c[j+7]=a;}
+      trail.geometry.attributes.color.needsUpdate=true;}
+    /* lay a scorch streak while the puck is on the ice */
+    if(z<5&&!P.owner){const d=hyp(x-AF.lx,y-AF.ly);
+      if(!AF.stkOn||d>220){AF.stkOn=true;AF.lx=x;AF.ly=y;}
+      else if(d>=11){const s=AF.stk[AF.stkI];AF.stkI=(AF.stkI+1)%AF.stkN;s.t=clock;s.x0=AF.lx;s.y0=AF.ly;s.x1=x;s.y1=y;s.w=rnd(4.2,5.6);AF.lx=x;AF.ly=y;}}
+    else if(z>=5)AF.stkOn=false;}
+  else AF.stkOn=false;
+  /* streak colours: white-hot -> ember -> char, then gone */
+  {let live=0;const pos=AF.stkM.geometry.attributes.position.array,col=AF.stkM.geometry.attributes.color.array;
+    for(let i=0;i<AF.stkN;i++){const s=AF.stk[i],j=i*12,c=i*16;let a=0,r=0,g=0,b=0;
+      if(s.t>=0){const age=clock-s.t;if(age>7||age<0){s.t=-1;}else{live++;
+        if(age<0.25){r=1;g=0.72;b=0.3;a=0.9;}else if(age<0.9){const u=(age-0.25)/0.65;r=1-0.2*u;g=0.72-0.45*u;b=0.3-0.24*u;a=0.9-0.25*u;}
+        else if(age<2.2){const u=(age-0.9)/1.3;r=lerp(0.8,0.16,u);g=lerp(0.27,0.11,u);b=lerp(0.06,0.08,u);a=lerp(0.65,0.42,u);}
+        else{r=0.16;g=0.11;b=0.08;a=0.42*(1-(age-2.2)/4.8);}
+        const dx=s.x1-s.x0,dy=s.y1-s.y0,l=hyp(dx,dy)||1,px=-dy/l*s.w,py=dx/l*s.w,hh=0.32;
+        pos[j]=s.x0+px;pos[j+1]=hh;pos[j+2]=s.y0+py;pos[j+3]=s.x0-px;pos[j+4]=hh;pos[j+5]=s.y0-py;
+        pos[j+6]=s.x1+px;pos[j+7]=hh;pos[j+8]=s.y1+py;pos[j+9]=s.x1-px;pos[j+10]=hh;pos[j+11]=s.y1-py;}}
+      for(let v=0;v<4;v++){col[c+v*4]=r;col[c+v*4+1]=g;col[c+v*4+2]=b;col[c+v*4+3]=a;}}
+    AF.stkM.visible=live>0;if(live){AF.stkM.geometry.attributes.position.needsUpdate=true;AF.stkM.geometry.attributes.color.needsUpdate=true;}}
+  /* shockwave rings */
+  for(const r of AF.rings){if(r.t>=1){r.m.visible=false;continue;}r.t=Math.min(1,r.t+dt/r.dur);const u=r.t,e=1-Math.pow(1-u,3);
+    r.m.scale.set(r.rad*(0.25+0.95*e),1,r.rad*(0.25+0.95*e));r.m.material.uniforms.uT.value=u;r.m.visible=u<1;}
+  /* goal lamp sweep: two red searchlights sweep up over the crowd from behind the scoring net (aimed high so they never wash the ice) */
+  {const on=G.goalLight>0&&!G.pond&&G.goalSide!=null,op=on?clamp(G.goalLight/0.6,0,1)*(SET.quality?0.42:0.3):0;
+    for(let i=0;i<AF.beams.length;i++){const b=AF.beams[i];if(op<=0.002||(!SET.quality&&i>0)){b.visible=false;continue;}
+      const s=G.goalSide|0,ey=s===0?-12:RK.L+12,inw=s===0?1:-1,a=Math.sin(clock*2.3+i*Math.PI)*0.95;
+      b.position.set(RK.CX+(i?42:-42),138,ey);_afD.set(Math.sin(a)*0.8,0.6+0.12*Math.sin(clock*1.3+i),Math.cos(a)*inw*0.55).normalize();b.quaternion.setFromUnitVectors(_afDown,_afD);
+      b.material.uniforms.uOp.value=op*(0.85+0.15*Math.sin(clock*17+i));b.visible=true;}}
+  /* streamers */
+  if(AF.strm){const d=AF.strmD;let any=false,dirty=false;
+    for(let i=0;i<d.length;i++){const q=d[i];if(!q.on)continue;q.t+=dt;dirty=true;
+      if(q.t>=q.life){q.on=false;AF.strm.setMatrixAt(i,_afM.makeScale(0,0,0));continue;}
+      any=true;if(q.t<0){AF.strm.setMatrixAt(i,_afM.makeScale(0,0,0));continue;}
+      let sc=1;if(q.z>0.6){q.x+=(q.vx+Math.sin(q.t*q.wr+q.ph)*38)*dt;q.y+=(q.vy+Math.cos(q.t*q.wr*0.7+q.ph)*24)*dt;q.z=Math.max(0.6,q.z+q.vz*dt);
+        q.rx+=dt*q.wr*0.8;q.ry+=dt*q.wr*0.55;_afE.set(q.rx,q.ry,Math.sin(q.t*3+q.ph)*0.8);}
+      else _afE.set(-Math.PI/2,q.ry,0);
+      if(q.t>q.life-0.6)sc=Math.max(0.001,(q.life-q.t)/0.6);
+      _afQ.setFromEuler(_afE);_afV.set(q.x,q.z,q.y);_afS.set(sc,sc,sc);AF.strm.setMatrixAt(i,_afM.compose(_afV,_afQ,_afS));}
+    if(dirty)AF.strm.instanceMatrix.needsUpdate=true;AF.strm.visible=any;}
+  /* pyro jets: pulses of flame and sparks, lit by the borrowed puck light */
+  let pl=0,plx=0,ply=0;
+  for(let i=AF.pyro.length-1;i>=0;i--){const j=AF.pyro[i];j.t+=dt;let on=false;
+    for(const p0 of j.pul)if(j.t>=p0&&j.t<p0+j.dur){on=true;break;}
+    if(on){const n=j.rate*dt;let m=Math.floor(n)+(Math.random()<n%1?1:0);
+      while(m-->0){emit(1,j.x+rnd(-4,4),j.y+rnd(-4,4),j.z+rnd(0,6),rnd(-22,22),rnd(-22,22),rnd(300,440)*(j.big?1:0.82),rnd(0.34,0.58),pick(AF_PYRO),rnd(18,32)*(j.big?1:0.8),300);
+        if(SET.quality&&Math.random()<0.25)emit(0,j.x+rnd(-6,6),j.y+rnd(-6,6),j.z+rnd(110,160),rnd(-20,20),rnd(-20,20),rnd(20,50),rnd(0.8,1.4),'#3a3634',rnd(14,22),-20);
+        if(Math.random()<0.35)emit(1,j.x,j.y,j.z+8,rnd(-150,150),rnd(-150,150),rnd(220,420),rnd(0.7,1.2),Math.random()<0.5?'#fff3b0':'#ffd23f',rnd(3,6),430);}
+      pl++;plx+=j.x;ply+=j.y;}
+    if(j.t>j.pul[j.pul.length-1]+j.dur+0.1)AF.pyro.splice(i,1);}
+  if(pl&&!sup&&!scr){puckLight.position.set(plx/pl,130,ply/pl);puckLight.distance=1600;puckLight.intensity=(SET.quality?240000:150000)*(0.75+0.25*Math.random())*Math.min(1,pl/2);AF.lightOwn=true;}
+  else if(AF.lightOwn){AF.lightOwn=false;puckLight.distance=300;}
+  /* a SCORCHER goal: the net bulges again and smoulders */
+  for(let i=AF.bul.length-1;i>=0;i--){const b=AF.bul[i];b.t-=dt;if(b.t<=0){AF.bul.splice(i,1);if(arena&&arena.netBulge){try{arena.netBulge(b.side,b.x,b.y,12,1.8);}catch(er){warn('netBulge',er);}}}}
+  if(AF.smo){const m=AF.smo;m.t-=dt;if(m.t<=0)AF.smo=null;else{
+    if(Math.random()<dt*26*k)emit(0,m.x+rnd(-12,12),m.y+rnd(-6,6),rnd(4,16),rnd(-12,12),rnd(-12,12),rnd(16,40),rnd(1.0,1.8),Math.random()<0.5?'#55504b':'#6a6560',rnd(8,14),-24);
+    if(Math.random()<dt*18*k)emit(1,m.x+rnd(-12,12),m.y+rnd(-6,6),rnd(2,10),rnd(-20,20),rnd(-20,20),rnd(30,90),rnd(0.3,0.6),pick(FIRE),rnd(3,6),120);}}
+  /* glass shudder */
+  for(let i=AF.shud.length-1;i>=0;i--){const s=AF.shud[i],p=s.p;
+    if(s.ar!==arena||!p.alive){AF.shud.splice(i,1);continue;}
+    s.t+=dt;if(s.t>0.75){p.mesh.setMatrixAt(p.idx,p.matrix);p.mesh.instanceMatrix.needsUpdate=true;AF.shud.splice(i,1);continue;}
+    const off=Math.sin(s.t*58)*s.a*Math.exp(-s.t*6.5);_afM.copy(p.matrix);_afM.elements[12]+=p.nx*off;_afM.elements[14]+=p.ny*off;
+    p.mesh.setMatrixAt(p.idx,_afM);p.mesh.instanceMatrix.needsUpdate=true;}
+  AF.pun*=Math.exp(-dt*7);if(AF.pun<0.002)AF.pun=0;
+}
 
 /* ---------- player rings ---------- */
 const ringVS='varying vec2 vP;\nvoid main(){vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}';
@@ -11753,6 +12449,7 @@ function placeCamera(dt){
   // shake
   const sh=Math.max(G.shake||0,CS.shk);CS.shk=Math.max(0,CS.shk-dt*30);
   if(sh>0.05&&mode!=='fan'){const k=sh*0.55;cam.position.x+=rnd(-k,k);cam.position.y+=rnd(-k,k)*0.6;cam.position.z+=rnd(-k,k);}
+  if(AF.pun>0&&(mode==='bc'||mode==='classic'||mode==='fight'))cam.translateZ(-AF.pun*(FC.d||800)*0.07); /* 4.7: camera punch on scorchers and huge hits */
   cam.updateMatrixWorld();
   S=VH/(2*Math.max(1,half)); if(mode==='bc'||mode==='classic')V.vis=VW/Math.max(0.01,S);
 }
@@ -11810,6 +12507,7 @@ function placeFan(){
 }
 function onEvent(e){
   if(!e||!e.k)return;
+  try{afxEvent(e);}catch(er){warn('afxEvent',er);} /* 4.7 arcade FX */
   const P=G.puck;
   switch(e.k){
     case 'goal':{const side=e.side|0;
@@ -12058,6 +12756,7 @@ function rend(dt){
   placeCamera(dt); writeProj();
   poseSkaters(dt);
   updatePuck(dt);
+  try{afxRender(dt);}catch(e){warn('afxRender',e);} /* 4.7 arcade FX */
   updatePoints(dt);
   updateRings();
   updateHatsGear();
@@ -12243,7 +12942,7 @@ function title(focus){
   let key=typeof focus==='string'?focus:SET.lastTitle,fi=typeof focus==='number'?focus:it.findIndex(x=>x.k===key);
   if(fi<0&&key==='next')fi=it.findIndex(x=>x.k==='season');
   if(fi<0)fi=it.findIndex(x=>x.k==='xbox');
-  screen({logo:true,html:`<div class="ver">v4.6.9 · PRIME TIME</div>`,items:it,focus:fi,hint:padHint()});
+  screen({logo:true,html:`<div class="ver">v4.7 · SHOWTIME</div>`,items:it,focus:fi,hint:padHint()});
 }
 function moreMenu(focus){
   const F=loadFranchise();
@@ -12257,6 +12956,7 @@ function moreMenu(focus){
     {k:'tc',l:'🏅 Trophy Case',act:()=>{if(typeof trophyCase==='function')trophyCase(()=>moreMenu('tc'));else toast('Trophy Case coming soon');}},
     {k:'ctl',l:'🎮 Controls',act:()=>howTo(()=>moreMenu('ctl'))},
     {k:'set',l:'⚙️ Settings',act:()=>settings(()=>moreMenu('set'))},
+    {k:'cred',l:'📜 Credits',cls:'small',act:()=>creditsScreen(()=>moreMenu('cred'))},
     {k:'main',l:'← Main Menu',cls:'small',act:()=>title('more')}
   ];
   const fi=typeof focus==='string'?Math.max(0,it.findIndex(x=>x.k===focus)):(focus|0);
@@ -12708,10 +13408,20 @@ function cleanName(v){return String(v||'').replace(/[<>&"]/g,'').trim().toUpperC
 function cycleName(i,d){const k=i?'p2name':'p1name';const cur=pname(i);let j=NAME_PRESETS.indexOf(cur);j=(j<0?0:j+(d||1)+NAME_PRESETS.length)%NAME_PRESETS.length;SET[k]=NAME_PRESETS[j];saveSet();}
 function typeName(i){if(typeof prompt!=='function')return;const k=i?'p2name':'p1name';let v=null;try{v=prompt('Player '+(i+1)+' name (shows on the superfan’s signs, 12 letters max):',pname(i));}catch(e){}
   if(v!=null){const c=cleanName(v);if(c){SET[k]=c;saveSet();toast('Player '+(i+1)+' is now '+c);}}}
+function creditsScreen(back){
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const base=[{what:'Game design, code, players, rinks, music and sound',author:'Built for Christopher Vonderau with Claude',source:'Original',license:'All rights reserved'},
+    {what:'Ice micro-grain (White Plaster Rough 01)',author:'Rob Tuytel',source:'Poly Haven (polyhaven.com)',license:'CC0'},
+    {what:'Rink equipment cases (Starter Kit 3D Platformer brick)',author:'Kenney',source:'kenney.nl',license:'MIT'},
+    {what:'3D engine',author:'three.js authors',source:'threejs.org',license:'MIT'}];
+  const seen=new Set(),rows=[];for(const c of base.concat(window.HTH_CREDITS||[])){const k=c.what+'|'+c.author;if(seen.has(k))continue;seen.add(k);rows.push(c);}
+  const html='<div class="hint" style="text-align:left">'+rows.map(c=>'<div style="margin:6px 0"><b>'+esc(c.what)+'</b><br>'+esc(c.author)+' · '+esc(c.source)+' · '+esc(c.license)+'</div>').join('')+'<div style="margin-top:10px">All sound effects, crowd and music are made in code for this game.</div></div>';
+  screen({title:'Credits',wide:true,html,items:[{l:'← Back',cls:'primary',act:back}],back});
+}
 function howTo(back){
   const pad=`<div class="ctrl"><b>Left stick</b><span>Skate and aim. Point it where you want the shot or pass to go.</span><b style="color:#e3b341">Y</b><span>Shoot: tap for a wrister, hold and release for a slap shot. On an incoming pass: one-timer. On defense: poke check. On a faceoff: press while the needle is green. In goal: sprawl.</span><b style="color:#3b8eea">X</b><span>Pass with the puck; pull the stick back for a drop pass. Without it: switch to a teammate. In goal with the puck: clear it.</span><b style="color:#f85149">B</b><span>Hold to boost. RT also boosts. With your team ON FIRE, hold B and press Y for a super shot.</span><b style="color:#3fb950">A</b><span>With the puck: deke, fake during a windup, or use your signature move when the star meter is full. Without it: body check.</span><b>Menus</b><span>A joins, selects and locks your team; B goes back. Use D-pad left/right to choose a team.</span><b>Fights</b><span>A punch · stick up + A uppercut · hold B block · X dodge.</span><b>Extras</b><span>LB changes lines (Pro and up) · click left stick to play goalie · Menu pauses. Both controllers use the same layout.</span></div>`;
   const kb=`<div class="ctrl"><b>P1 keyboard</b><span>WASD skate · Space shoot (hold = slap) · E pass · Q deke · R backhand · Left Shift turbo · F goalie and C line change (Pro and up) · Esc pause</span><b>P2 keyboard</b><span>Arrows · Enter shoot · Period pass · Comma deke · Semicolon backhand · Right Shift turbo · M goalie · N line change</span><b>Touch</b><span>Drag on the left to skate. SHOOT (hold for a slap), PASS, DEKE, BACKHAND and TURBO on the right. GOALIE takes the net. Double-tap DEKE for your signature move; hold TURBO and tap SHOOT for a super shot when you're on fire. In a fight: PASS jab, SHOOT uppercut, hold TURBO block, DEKE dodge.</span><b>Coaching tips</b><span>Short tips pop up near the bottom of the screen with your own buttons. Each one stops once you've done that move. Turn them off in Settings → Coaching tips.</span></div>`;
-  const tips=`<div class="hint" style="text-align:left">🆕 <b>New in 4.6:</b><br>🚨 Bigger goals and saves: post-and-in, bar-down goals and big-save replays.<br>🥊 Better, more realistic fights: grabs, jersey tugs and heavier punches.<br>💞 The Couples’ Cup (More menu, or the switch in Two Xbox Players): a best-of-7 series for the Frozen Gravy Boat, plus your all-time head-to-head record and streak.<br>${DIFFS.length>4?'🍺 '+esc(DIFFS[4])+': a new in-between difficulty, a step up from Rookie and a step below Pro.<br>':''}🍼 Easier Rookie seasons: every Rookie season gets you into the playoffs.<br>📱 A bigger scoreboard on phones.<br>🎮 <b>Xbox: Y shoots, X passes, B boosts, A dekes.</b> Both players use the same layout.<br>🆕 <b>New in 4.2:</b><br>🎵 Original music all game long (Settings → Music).<br>🎙️ A bigger announcer with a pile of new calls.<br>🥅 Smarter goalies: aim for the top corners, use screens and shoot through traffic. Shots along the ice get eaten by the pads.<br>🥊 Real fights: A punch (stick up + A for an uppercut), hold B to block (up close it grabs and ties them up), X to dodge or break free. The loser goes to the box.<br>💫 Big hits daze players for a moment.<br>🏅 Secret teams, joke rinks and a Trophy Case (More menu).<br>📣 Coaching tips teach your moves while you play (Settings → Coaching tips).<br>🏒 Backhand (keyboard R, touch BACKHAND): a quick, lifted shot in tight. Hold RT on a controller for the speed burst.<br>🚀 <b>What's new in 4.0 "EPIC 3D":</b> real 3D players and arena with a TV broadcast camera. The stick always moves you the way it points on screen (switch to the Classic end-to-end camera in Settings).<br>⭐ <b>Signature moves:</b> every skater has one (the Shark Attack spin-o-rama, the Cane Hook toe drag, the Seagull Dive Bomb...). Passes, hits and shots fill your star meter. When it's full, press A (keyboard: Shift + Q; touch: double-tap DEKE) while carrying the puck. Defenders freeze, the goalie bites, and your next shot is deadly accurate.<br>🔥 <b>Super shot:</b> when your team is ON FIRE, hold Y to full power, or hold B and press Y. The puck turns into a comet, the game goes slow-mo, and the fire is spent. Hard to stop, but Legend goalies still might.<br>💥 <b>Big hits:</b> a full-speed turbo check into the boards can shatter the glass, launch a guy over the boards onto the bench (he's back in a few seconds), or wipe out the referee.<br>🏢 <b>Franchise mode:</b> run a team for a season and playoffs, earn coins, buy upgrades, make trades and settle a rivalry. ❄️ <b>Pond hockey:</b> 3-on-3 outdoors with Grandpa on the call. The ice gets chewed up and the puck bounces funny.<br>🪧 <b>The superfan</b> in the front row has signs with your names on them. Set them in Settings → Player names.<br>🆕 <b>New in 3.0, shot control:</b> point the stick where you want it. A reticle shows the spot on the net. Tap Y for a <b>wrister</b>: quick, accurate and lifted toward the top corners. Hold Y past the click for a <b>slapper</b>: low and much harder, but the circle grows, so it's less accurate.<br>🆕 <b>Manual switch:</b> on defense, push the stick toward a teammate and press X to take him. With the stick centered, X takes the skater nearest the puck. Turn auto-switch off in Settings if you want full control.<br>🆕 <b>Line changes:</b> on Pro and up, skaters tire just by skating. When the bars under the score turn red, press LB (or C) to send out fresh legs on the fly. You can turn automatic changes off in Settings and call every one yourself.<br>🆕 <b>Momentum:</b> the hot-streak meter only fills from real chances, hits, pokes and saves, cools off faster, and empties when you're scored on. A computer team that's behind has to earn its comeback.<br>🆕 <b>Practice Rink:</b> endless shootout drills from the main menu. Every game now ends with a box score and a coach's tip.<br>⭐ <b>New in 2.9, skill moves:</b> hold Y for a slap shot, then tap A to fake it and freeze the goalie. Pull the stick back toward your own end and press X for a drop pass. Playing goalie, press Y to sprawl across the crease. Keyboard: hold Space and tap Q to fake.<br>🔥 <b>Hot streak:</b> shots, hits, pokes and saves fill the orange meter under your score. Fill it and your team is ON FIRE for 14 seconds: faster skating, harder shots. A goal against puts it out.<br>🎥 <b>Replays:</b> goal replays cut from the broadcast camera to a slow-mo net cam, then the sky cam. Press Y (or 🎥) to switch angles yourself.<br>⭐ <b>One-timer:</b> draw the goalie toward you, then pass across the crease. Press Y just before the pass arrives. In co-op the receiving player shoots; with an AI teammate the passer can time the shot. Keyboard/touch: hold Shoot while receiving a pass.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: A punch, stick up + A uppercut, hold B to block, X to dodge (keyboard and touch: Pass, Shoot, Turbo, Deke).<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press Y (SHOOT) while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle</b> unless you change them first. Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
+  const tips=`<div class="hint" style="text-align:left">🆕 <b>New in 4.7 Showtime:</b><br>🔥 SCORCHER: a fully charged slap shot turns into a flaming puck that scorches the ice.<br>🎆 Pyro jets, streamers and confetti on goals; a hat trick brings a rain of hats.<br>💥 Huge hits with shockwaves, glass shudder and a split-second freeze; slow-mo on one-timers, breakaways and last-second saves.<br>🏟️ Glossy TV-lit ice, real arena reflections and a big-arena crowd, organ and horn.<br><br>🆕 <b>New in 4.6:</b><br>🚨 Bigger goals and saves: post-and-in, bar-down goals and big-save replays.<br>🥊 Better, more realistic fights: grabs, jersey tugs and heavier punches.<br>💞 The Couples’ Cup (More menu, or the switch in Two Xbox Players): a best-of-7 series for the Frozen Gravy Boat, plus your all-time head-to-head record and streak.<br>${DIFFS.length>4?'🍺 '+esc(DIFFS[4])+': a new in-between difficulty, a step up from Rookie and a step below Pro.<br>':''}🍼 Easier Rookie seasons: every Rookie season gets you into the playoffs.<br>📱 A bigger scoreboard on phones.<br>🎮 <b>Xbox: Y shoots, X passes, B boosts, A dekes.</b> Both players use the same layout.<br>🆕 <b>New in 4.2:</b><br>🎵 Original music all game long (Settings → Music).<br>🎙️ A bigger announcer with a pile of new calls.<br>🥅 Smarter goalies: aim for the top corners, use screens and shoot through traffic. Shots along the ice get eaten by the pads.<br>🥊 Real fights: A punch (stick up + A for an uppercut), hold B to block (up close it grabs and ties them up), X to dodge or break free. The loser goes to the box.<br>💫 Big hits daze players for a moment.<br>🏅 Secret teams, joke rinks and a Trophy Case (More menu).<br>📣 Coaching tips teach your moves while you play (Settings → Coaching tips).<br>🏒 Backhand (keyboard R, touch BACKHAND): a quick, lifted shot in tight. Hold RT on a controller for the speed burst.<br>🚀 <b>What's new in 4.0 "EPIC 3D":</b> real 3D players and arena with a TV broadcast camera. The stick always moves you the way it points on screen (switch to the Classic end-to-end camera in Settings).<br>⭐ <b>Signature moves:</b> every skater has one (the Shark Attack spin-o-rama, the Cane Hook toe drag, the Seagull Dive Bomb...). Passes, hits and shots fill your star meter. When it's full, press A (keyboard: Shift + Q; touch: double-tap DEKE) while carrying the puck. Defenders freeze, the goalie bites, and your next shot is deadly accurate.<br>🔥 <b>Super shot:</b> when your team is ON FIRE, hold Y to full power, or hold B and press Y. The puck turns into a comet, the game goes slow-mo, and the fire is spent. Hard to stop, but Legend goalies still might.<br>💥 <b>Big hits:</b> a full-speed turbo check into the boards can shatter the glass, launch a guy over the boards onto the bench (he's back in a few seconds), or wipe out the referee.<br>🏢 <b>Franchise mode:</b> run a team for a season and playoffs, earn coins, buy upgrades, make trades and settle a rivalry. ❄️ <b>Pond hockey:</b> 3-on-3 outdoors with Grandpa on the call. The ice gets chewed up and the puck bounces funny.<br>🪧 <b>The superfan</b> in the front row has signs with your names on them. Set them in Settings → Player names.<br>🆕 <b>New in 3.0, shot control:</b> point the stick where you want it. A reticle shows the spot on the net. Tap Y for a <b>wrister</b>: quick, accurate and lifted toward the top corners. Hold Y past the click for a <b>slapper</b>: low and much harder, but the circle grows, so it's less accurate.<br>🆕 <b>Manual switch:</b> on defense, push the stick toward a teammate and press X to take him. With the stick centered, X takes the skater nearest the puck. Turn auto-switch off in Settings if you want full control.<br>🆕 <b>Line changes:</b> on Pro and up, skaters tire just by skating. When the bars under the score turn red, press LB (or C) to send out fresh legs on the fly. You can turn automatic changes off in Settings and call every one yourself.<br>🆕 <b>Momentum:</b> the hot-streak meter only fills from real chances, hits, pokes and saves, cools off faster, and empties when you're scored on. A computer team that's behind has to earn its comeback.<br>🆕 <b>Practice Rink:</b> endless shootout drills from the main menu. Every game now ends with a box score and a coach's tip.<br>⭐ <b>New in 2.9, skill moves:</b> hold Y for a slap shot, then tap A to fake it and freeze the goalie. Pull the stick back toward your own end and press X for a drop pass. Playing goalie, press Y to sprawl across the crease. Keyboard: hold Space and tap Q to fake.<br>🔥 <b>Hot streak:</b> shots, hits, pokes and saves fill the orange meter under your score. Fill it and your team is ON FIRE for 14 seconds: faster skating, harder shots. A goal against puts it out.<br>🎥 <b>Replays:</b> goal replays cut from the broadcast camera to a slow-mo net cam, then the sky cam. Press Y (or 🎥) to switch angles yourself.<br>⭐ <b>One-timer:</b> draw the goalie toward you, then pass across the crease. Press Y just before the pass arrives. In co-op the receiving player shoots; with an AI teammate the passer can time the shot. Keyboard/touch: hold Shoot while receiving a pass.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: A punch, stick up + A uppercut, hold B to block, X to dodge (keyboard and touch: Pass, Shoot, Turbo, Deke).<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press Y (SHOOT) while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle</b> unless you change them first. Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
   screen({title:'How to Play',wide:true,html:`${xboxControlsCard()}<h2 style="font-size:17px;margin:4px 0">Detailed Xbox controls</h2>${pad}<h2 style="font-size:17px;margin:4px 0">⌨️ Keyboard & touch</h2>${kb}${tips}`,items:[{l:'← Got it',cls:'primary',act:back}],back});
 }
 
@@ -14431,7 +15141,7 @@ onHook('save',(g,sh,kind)=>{const h=sh&&sh.human;if(Number.isInteger(h)&&TIPS.wa
 const STEP=1/60; let lastT=performance.now(), accT=0;
 function stepOnce(dt){
   if(G.mode!=='attract'&&UI.inGame){
-    for(const p of PL)if(p.on&&G.humans.includes(p.id))pollPlayer(p,dt);
+    for(const p of PL)if(p.on&&G.humans.includes(p.id)){pollPlayer(p,dt);afxLatch(p);} /* 4.7: presses made during a hit-stop */
     if(PL.some(p=>p.on&&G.humans.includes(p.id)&&p.b.pause.p)&&!UI.show&&G.state!=='over'&&G.state!=='goal'){openPause();return;}
   }
   stepGame(dt);
@@ -14451,7 +15161,8 @@ function frame(t){
   if(touchShown&&PL[0].pad!=null)showTouch(false);
   if(G){
     const live=G.mode==='attract'||(UI.inGame&&!UI.paused);
-    if(live){if(G.slowT>0){G.slowT-=dt;accT+=dt*0.3;}else accT+=dt; 
+    if(live){if(G.hitStop>0&&G.mode!=='attract'){G.hitStop-=dt;afxFreezePoll();} /* 4.7: a beat of hit-stop on huge hits */
+      else if(G.slowT>0){G.slowT-=dt;accT+=dt*0.3;}else accT+=dt; 
       let n=0;while(accT>=STEP&&n<5){stepOnce(STEP);accT-=STEP;n++;if(!G||UI.paused)break;}if(n>=5)accT=0;}else accT=0;
     if(UI.show&&live&&G){syncShowSkipLabel();stepShow(dt);}
     if(!live)fxStep(dt); 
@@ -14503,6 +15214,7 @@ requestAnimationFrame(frame);
 </script>
 </body>
 <!-- Third-party artwork: White Plaster Rough 01 by Rob Tuytel (Poly Haven, CC0), adapted into ice micro-grain. Kenney Starter Kit 3D Platformer brick mesh adapted as rink equipment cases.
+Circus Arena HDRI by Oliksiy Yakovlyev (Poly Haven, CC0), reduced and toned into the 3D arena's reflection environment (4.7).
 MIT License
 
 Copyright (c) 2023 Kenney
