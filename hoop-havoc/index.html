@@ -10,7 +10,7 @@
 <meta name="application-name" content="Hoop Havoc">
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#0b1230">
-<title>Hoop Havoc 1.7</title>
+<title>Hoop Havoc 1.8</title>
 <meta name="description" content="2-on-2 arcade basketball: monster dunks, backboards that shatter, a cuckoo clock, Grandpa's driveway and twelve joke teams. 1-2 players on Xbox controllers.">
 <meta property="og:title" content="Hoop Havoc">
 <meta property="og:description" content="2-on-2 arcade basketball with monster dunks, twelve joke teams and Grandpa's driveway. 1-2 players on Xbox controllers.">
@@ -204,6 +204,9 @@ table.box{margin:8px auto 2px;border-collapse:collapse;font-size:13px;min-width:
 @media (min-width:900px) and (min-height:561px){#coachTip.touchy{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 10px);max-width:min(440px,calc(100vw - 600px))}}
 /* LOOK2: one talk element at a time: a coach tip mutes the caption box (the voice still speaks) */
 body:has(#coachTip.on) #ticker{opacity:0!important}
+#rookieStart{position:fixed;z-index:6;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 89px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 28px);text-align:center;pointer-events:none;color:#fff8e2;background:rgba(9,18,33,.94);border:1px solid rgba(255,213,133,.82);border-radius:10px;padding:6px 13px 7px;box-shadow:0 4px 18px #0509149c;font:900 12px/1.1 system-ui,sans-serif;letter-spacing:.08em}
+#rookieStart small{display:block;letter-spacing:0;font-weight:700;color:#ffe2a4;margin-top:3px;font-size:11px}
+@media (orientation:portrait){#rookieStart{top:calc(max(8px,env(safe-area-inset-top)) + 135px)}}
 /* LOOK2: button guide never clips (two players: drop optional items first, stack below 700px) */
 @media (max-width:1100px){#btnGuide.two .opt{display:none}#btnGuide.two .gd{gap:7px;padding:3px 9px 3px 5px}}
 @media (max-width:700px){#btnGuide.two{flex-direction:column;align-items:center;left:50%;right:auto;transform:translateX(-50%);gap:4px}}
@@ -261,7 +264,7 @@ body:has(#coachTip.on) #ticker{opacity:0!important}
 <button id="fsBtn" title="Full screen" aria-label="Full screen">⛶</button>
 <button class="mi small" id="skip">Skip show ▶</button>
 <div id="goalBadge" role="status" aria-atomic="true"></div><div id="rpGoalActions"><button id="rpBtn" title="Watch the last basket">▶ Instant Replay</button><button id="rpNext" title="Skip the celebration">Keep playing →</button></div>
-<div id="rpControllerHint" aria-hidden="true"></div><div id="btnGuide" aria-hidden="true"></div><div id="rpBar"><span id="rpLbl"></span><button id="rpRestart" title="Restart replay">⏮</button><button id="rpPlay" title="Play / pause">⏸</button><input id="rpScrub" type="range" min="0" max="100" value="0" step="1"><button id="rpAngle" title="Camera angle (Xbox Y)">📺</button><button id="rpSpeed" title="Playback speed">1×</button><button id="rpExit" title="Skip replay (Xbox A / Esc)">✕</button></div>
+<div id="rookieStart" role="status" aria-atomic="true" hidden></div><div id="rpControllerHint" aria-hidden="true"></div><div id="btnGuide" aria-hidden="true"></div><div id="rpBar"><span id="rpLbl"></span><button id="rpRestart" title="Restart replay">⏮</button><button id="rpPlay" title="Play / pause">⏸</button><input id="rpScrub" type="range" min="0" max="100" value="0" step="1"><button id="rpAngle" title="Camera angle (Xbox Y)">📺</button><button id="rpSpeed" title="Playback speed">1×</button><button id="rpExit" title="Skip replay (Xbox A / Esc)">✕</button></div>
 <div id="rpWipe"><div class="band"></div><span>REPLAY</span></div>
 <div class="screen" id="scr"></div>
 <script>(function(){if(!/diag/.test(location.hash))return;var L=[];window.addEventListener('error',function(e){L.push('ERR '+e.message+' @'+(e.lineno||''))});
@@ -5225,7 +5228,7 @@ function newGame(o){
   assignHumans();
   if(mode==='driveway')dwStart();
   else if(mode==='practice')practiceInit();
-  else tipSetup(true);
+  else if(!startRookiePossession())tipSetup(true);
   rpInit(G);
   return G;
 }
@@ -5545,8 +5548,13 @@ function ballStep(dt){
   if(B.circle){rimCircle(dt);return;}
   if(B.thru>0){B.thru-=dt;B.vz-=g*dt*0.4;B.z+=B.vz*dt;B.x+=B.vx*dt;B.y+=B.vy*dt;B.vx*=0.9;B.vy*=0.9;if(B.thru<=0){B.vz=-120;}return;}
   if(B.fl){const f=B.fl;f.t+=dt;
+    const tipRec=f.ev==='tipControl'&&B.passTo;
+    if(tipRec){f.tx=tipRec.x+tipRec.fx*8;f.ty=tipRec.y+tipRec.fy*8;}
     if(f.t>=f.T){B.x=f.tx;B.y=f.ty;B.z=f.tz;B.fl=null;flightEvent(f.ev);return;}
-    B.vz-=g*dt;B.x+=B.vx*dt;B.y+=B.vy*dt;B.z+=B.vz*dt;trailPush(B);
+    B.vz-=g*dt;
+    if(tipRec){const reach=Math.min(1,dt/(f.T-f.t+dt));B.x=lerp(B.x,f.tx,reach);B.y=lerp(B.y,f.ty,reach);}
+    else {B.x+=B.vx*dt;B.y+=B.vy*dt;}
+    B.z+=B.vz*dt;trailPush(B);
     if(B.shot&&!B.shot.done)shotBlockCheck();
     return;}
   /* free ball */
@@ -5770,6 +5778,11 @@ function shotFlight(kind,T,s){
 function flightEvent(ev){
   const B=G.ball,sh=B.shot,i=sh?sh.side:0,r=RIMP[i],rim=G.rim[i];
   if(ev==='lob'){lobArrive();return;}
+  if(ev==='tipControl'){const receiver=B.passTo;B.passTo=null;
+    if(receiver?.onCourt&&receiver.down<=0){setOwner(receiver,'catch');}
+    else B.loose=true;
+    return;
+  }
   if(!sh||sh.done){B.loose=true;return;}
   switch(ev){
     case 'swish':shotMade('swish');break;
@@ -6291,6 +6304,30 @@ function inboundStep(dt){
     s.x=clamp(s.x,4,CT.W-4);s.y=clamp(s.y,4,CT.L-4);
   }
 }
+/* ===================== solo rookie opening ===================== */
+function startRookiePossession(){
+  // One controlled player, no ball toss/pass to chase. Seasons, harder modes and multiplayer keep tip-off.
+  const p=PL[0],s=p?.ctrl;
+  if(G.mode!=='exh'||G.versus||G.diff!==0||G.beer||G.humans.length!==1||!s)return false;
+  const side=s.side,own=sideSk(side),other=sideSk(1-side),B=G.ball,dir=adir(side);
+  const place=(q,l,d)=>{if(!q)return;const v=spotXY(side,l,d),f=q.side===side?dir:-dir;
+    Object.assign(q,{x:v.x,y:v.y,z:0,fx:0,fy:f,vx:0,vy:0,vz:0,face:Math.atan2(f,0)});};
+  place(s,-86,172);const r=rimOf(s);[s.fx,s.fy]=norm(r.x-s.x,r.y-s.y);s.face=Math.atan2(s.fy,s.fx);
+  own.filter(t=>t!==s).forEach((t,i)=>place(t,108+i*42,161+i*26));
+  other.forEach((t,i)=>place(t,i%2?171:-211,87+Math.floor(i/2)*37));
+  G.ref.x=CT.W-38;G.ref.y=s.y-dir*132;
+  G.state='live';G.st=0;G.tip=null;G.faceMeter=false;G.dropT=0;G.altPoss=1-side;
+  Object.assign(B,{x:s.x+12,y:s.y+dir*6,z:38*s.ht});
+  setOwner(s,'quiet');G.openingReady=true;
+  return true;
+}
+function rookieOpeningMayStart(){
+  const p=PL[0],s=p?.ctrl,b=p?.b;
+  // Only a fresh gameplay action starts the first possession. Pause and incidental stick drift do not.
+  if(G.humans.length!==1||!s||G.ball.owner!==s||Math.hypot(p.mx||0,p.my||0)>=.17||
+     b?.shoot?.p||b?.pass?.p||b?.deke?.p){G.openingReady=false;return true;}
+  return false;
+}
 /* ===================== tip-off ===================== */
 function tipSetup(first){
   const B=G.ball;G.state='tip';G.st=0;G.faceMeter=false;G.dropT=0;
@@ -6330,13 +6367,16 @@ function tipStep(dt){
       if(j.human>=0)pop(j.x,j.y-50,['PERFECT TIP!','GOOD JUMP','MISTIMED'][T.res[i]],['#7fe08a','#ffb84d','#ff7a7a'][T.res[i]],0.8);}}
   if(G.dropT>=FACE_WINDOW){
     for(let i=0;i<2;i++)if(T.res[i]<0)T.res[i]=2;
-    const w=tipWinner(T.tap,G.faceGreen*FACE_WINDOW),j=T.jumpers[w];T.won=w;G.faceMeter=false;if(T.first)G.altPoss=1-w;
+    const w=tipWinner(T.tap,G.faceGreen*FACE_WINDOW),j=T.jumpers[w],hp=j.human;T.won=w;G.faceMeter=false;if(T.first)G.altPoss=1-w;
     const mate=sideSk(w).find(s=>s!==j)||j;
     G.state='live';G.st=0;
     B.x=CT.CX;B.y=CT.CY;B.z=Math.max(B.z,150);B.last=j;
-    const tx=mate.x,ty=mate.y,Tt=0.55;ballAim(tx,ty,55,Tt);B.passTo=mate;B.loose=true;B.tries=0;B.bounces=0;
-    SFX.catchBall(1);G.st3.fo[w]++;
-    if(j.human>=0)rumbleP0(j,0.3,0.4,100);
+    const tx=mate.x,ty=mate.y;
+    B.passTo=mate;B.loose=true;B.tries=0;B.bounces=0;
+    if(G.versus&&hp>=0&&mate!==j&&mate.human<0){
+      setCtrl(PL[hp],mate);ballFly(tx,ty,55,.34,'tipControl');pop(tx,ty-55,'P'+(hp+1)+' · YOUR BALL','#fff2ad',1.1);
+    }else {ballAim(tx,ty,55,.55);SFX.catchBall(1);}
+    G.st3.fo[w]++;if(hp>=0)rumbleP(hp,.3,.4,100);
   }
 }
 /* ===================== quarters, halftime, overtime, the end ===================== */
@@ -6614,6 +6654,8 @@ function humanStep(p,dt){
   if(G.mode==='driveway'&&G.dw&&!dwHumanCanMove(s)){s.ix=s.iy=0;s.turbo=false;if(B.owner===s&&b.shoot.p&&dwCanShoot(s))startShot(s);return;}
   if(G.mode==='driveway'&&B.owner===s&&b.shoot.p&&!dwSpotOK(s.x,s.y)){pop(s.x,s.y-46,'NEW SPOT! (used it already)','#ffb84d',0.8);return;}
   s.ix=p.mx;s.iy=p.my;
+  // A won tip transfers cleanly even if the losing pad is pressing steal/shove or the winner presses switch.
+  if(B.fl?.ev==='tipControl'){s.turbo=false;return;}
   s.turbo=!!(b.turbo.d&&(s.tb>0.04||s.fire||s.lockT>0)&&(p.mx||p.my));
   const sig=b.line.p||b.back.p;
   if(B.owner===s){
@@ -6653,6 +6695,7 @@ function humanStep(p,dt){
 /* ===================== main step ===================== */
 function stepGame(dt){
   if(!G)return;
+  if(G.openingReady&&G.state==='live'&&!rookieOpeningMayStart())return;
   /* 1.1 hit-stop: the whole game freezes for a heartbeat on a dunk so the slam lands with weight */
   if(G.hitStop>0){G.hitStop-=dt;return;}
   G.time+=dt;G.st+=dt;
@@ -9704,6 +9747,7 @@ function drawBallMarker(){ /* ball off screen -> arrow at the edge; tiny ball ->
   cx.save();cx.lineWidth=3.5;cx.strokeStyle='rgba(13,14,23,.83)';cx.beginPath();cx.arc(q.x,q.y,clamp(rp+3.2,7.5,18),0,Math.PI*2);cx.stroke();cx.lineWidth=1.5;cx.strokeStyle=loose?'#fff1b5':'#ffd592';cx.stroke();cx.restore();
 }
 const _tagR=[];
+function controlledTag(s){return G.humans.length===1?'YOU':'P'+(s.human+1);}
 /* rectangle of the headline text in the middle of the screen (banner or state banner), so player tags can step out of its way */
 function headRect(){const st=G.state;const up=headlineUp()||(st==='tip'&&G.st>0.2&&G.st<2.6&&!G.faceMeter)||st==='qbreak'||(st==='glass'&&G.st<2.5);if(!up)return null;
   const fs=headlineUp()?clamp(VW/13,30,86):clamp(VW/16,24,58),y=banY(fs);return {x0:VW*0.12,x1:VW*0.88,y0:y-fs*0.85,y1:y+fs*1.05};}
@@ -9721,17 +9765,17 @@ function drawTags(){
       cx.lineWidth=withBall?7:5;cx.strokeStyle='rgba(5,9,18,.86)';cx.stroke();
       cx.lineWidth=withBall?3.5:2.3;cx.strokeStyle=withBall?'#fff2b5':humCol(s);cx.stroke();
       cx.font='900 10px system-ui';cx.textBaseline='top';cx.strokeStyle='#111528';cx.lineWidth=3;
-      const tag='P'+(s.human+1);cx.strokeText(tag,f.x,f.y+r*0.47+2);cx.fillStyle='#fff';cx.fillText(tag,f.x,f.y+r*0.47+2);cx.restore();
+      const tag=controlledTag(s);cx.strokeText(tag,f.x,f.y+r*0.47+2);cx.fillStyle='#fff';cx.fillText(tag,f.x,f.y+r*0.47+2);cx.restore();
     }
     const h=P3(s.x,s.y,(s.z||0)+(s.anim==='rimhang'?40:(s.down>0?30:86*(s.ht||1)+4)),{});heads.push(h);}
   /* two human tags close together: both become compact chips instead of stacking upward */
   const crowd=heads.length>1&&heads[0].vis&&heads[1].vis&&Math.abs(heads[0].x-heads[1].x)<150&&Math.abs(heads[0].y-heads[1].y)<60;
   hums.forEach((s,i)=>{const head=heads[i];if(!head.vis||head.x<-80||head.x>VW+80||head.y<-60||head.y>VH+80)return;
     const u=clamp(head.s*1.6,0.5,3),col=humCol(s),pu=swPulse(s),fs=tagFs(u)+2,tw=clamp(6.5*u,6,11)*(1+0.3*pu);
-    const lab='P'+(s.human+1)+(crowd?'':' · '+tagName(s.human));
+    const lab=controlledTag(s)+(crowd||G.humans.length===1?'':' · '+tagName(s.human));
     cx.font=`900 ${fs}px ${HUDF}`;const w=cx.measureText(lab).width+16,hX=head.x,hY=head.y-4,ny=hY-tw*1.3-2,bh=fs+8;
     const inHead=hr&&hX+w/2>hr.x0&&hX-w/2<hr.x1&&ny-bh<hr.y1&&hY>hr.y0;
-    if(inHead){const f=P3(s.x,s.y,0,_q1);if(f.vis){tagChip(f.x,f.y+10,'P'+(s.human+1),col,Math.max(11,fs-2));}return;}
+    if(inHead){const f=P3(s.x,s.y,0,_q1);if(f.vis){tagChip(f.x,f.y+10,controlledTag(s),col,Math.max(11,fs-2));}return;}
     cx.fillStyle=col;cx.strokeStyle='rgba(0,0,0,.7)';cx.lineWidth=1.6;
     cx.beginPath();cx.moveTo(hX,hY);cx.lineTo(hX-tw,hY-tw*1.3);cx.lineTo(hX+tw,hY-tw*1.3);cx.closePath();cx.fill();cx.stroke();
     cx.fillStyle=col;rrPath(cx,hX-w/2,ny-bh,w,bh,6);cx.fill();cx.lineWidth=2;cx.strokeStyle='rgba(0,0,0,.72)';cx.stroke();
@@ -11177,7 +11221,7 @@ try{window.V3.init();}catch(e){try{console.warn('[V3] init failed',e);}catch(_){
 PL[0].kb=2;
 
 const UI={def:null,focus:0,inGame:false,paused:false,lastKbT:0,show:null,started:false,after:null,attractT:0,exh:null,showSeed:null};
-const VERSION='Hoop Havoc 1.7';
+const VERSION='Hoop Havoc 1.8';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const tChip=t=>`<span class="chip" style="background:${t.c1};border-color:${t.c3}"></span>`;
 const PLEN=[2,3,5];
@@ -11347,14 +11391,16 @@ function title(focus){
   const it=[];
   if(today){const opp=today.h===S.team?today.a:today.h;
     it.push({k:'next',l:'▶ Next season game',v:()=>(today.h===S.team?'vs ':'@ ')+TEAMS[opp].em+' '+esc(TEAMS[opp].name),act:rem('next',()=>playSeasonGame(S,today,false))});}
-  it.push({k:'xbox',l:'🎮 Head-to-Head',v:()=>'two Xbox players · against each other',cls:'primary',act:rem('xbox',()=>openXboxLobby(false,false))},
+  it.push({k:'quick',l:'⚡ Quick Game',v:()=>'Rookie · first to 11 · you start with the ball',cls:'primary',act:rem('quick',()=>quickGame())},
+    {k:'xbox',l:'🎮 Head-to-Head',v:()=>'two Xbox players · against each other',act:rem('xbox',()=>openXboxLobby(false,false))},
     {k:'coop',l:'🤝 Co-op vs Computer',v:()=>'two Xbox players · same team',act:rem('coop',()=>openXboxLobby(false,true))},
-    {k:'quick',l:'⚡ Quick Game',v:()=>'1 player · Rookie · first to 11',act:rem('quick',()=>quickGame())},
     {k:'season',l:'🏆 Season + Playoffs',v:()=>(S?(S.phase==='done'?'Results':'Continue'):'New')+(caps?' · 🛞×'+caps:''),act:rem('season',()=>S?seasonHub():newSeasonSetup())},
     {k:'more',l:'More modes & options',act:rem('more',()=>moreMenu())});
   let key=typeof focus==='string'?focus:SET.lastTitle,fi=typeof focus==='number'?focus:it.findIndex(x=>x.k===key);
   if(fi<0&&key==='next')fi=it.findIndex(x=>x.k==='season');
-  if(fi<0)fi=it.findIndex(x=>x.k==='xbox');
+  if(fi<0){const gps=navigator.getGamepads?.()||[],pads=[...gps].filter((g,i)=>g&&g.connected!==false&&!PADX.ghost.has(i)).length;
+    fi=it.findIndex(x=>x.k===(pads>=2?'xbox':'quick'));}
+
   screen({logo:true,html:`<div class="ver">${VERSION}</div>`,items:it,focus:fi,hint:padHint()});
 }
 function quickGame(){
@@ -11595,7 +11641,7 @@ function twoHint(pl){
 }
 function startExhibition(o,quick){
   if(!quick&&o!==UI.h2h)UI.exh=o; SET.lastHome=o.home;SET.lastAway=o.away;saveSet();
-  startMatch({mode:'exh',home:o.home,away:o.away,pl:o.pl,diff:o.diff,plen:plenOk(o.plen),userSide:0,quick:!!quick,cup:o.pl==='vs'&&!!o.cup});
+  startMatch({mode:'exh',home:o.home,away:o.away,pl:o.pl,diff:o.diff,plen:plenOk(o.plen),userSide:0,quick:!!quick,noJersey:!!quick,cup:o.pl==='vs'&&!!o.cup});
 }
 
 /* ---------- jerseys: each human picks a color before tip-off ---------- */
@@ -11784,7 +11830,7 @@ function startMatchNow(m){
   crowdTo(quiet?0.25:0.7); if(!quiet){cheerX(0.8);setTimeout(()=>riff('intro'),400);}
   if(!quiet)setTimeout(()=>{if(G&&G.mode===m.mode&&typeof say==='function')try{say('start',{arena:G.arena,h:G.teams[0].name,a:G.teams[1].name},2);}catch(e){}},900);
   if(m.rival!=null)setTimeout(()=>{if(G&&G.mode===m.mode&&G.state!=='final'){const us=G.teams[m.userSide||0];try{if(typeof say==='function')say('rival',{r:TEAMS[m.rival].name,t:us.name},3);}catch(e){}toast('🔥 RIVALRY GAME · double coins');}},6200);
-  showTouch(isTouch&&PL[0].pad==null);
+  showTouch(isTouch&&PL[0].pad==null);updateRookieStartCue();
   const pads=navigator.getGamepads?[...navigator.getGamepads()].filter((g,k)=>g&&!PADX.ghost.has(k)).length:0;
   if(!two&&pads>=2&&!m.practice)setTimeout(()=>toast('Player 2: press A on your controller to join'),2600);
   emit('match',m);
@@ -11891,7 +11937,7 @@ function howTo(back){
 💥 <b>Monster dunks</b> sometimes shatter the backboard. The janitor will be along shortly. He is not happy.<br>
 🦓 <b>The ref</b> stands where he shouldn’t. Things happen to him. He is fine. Mostly.<br>
 🎪 <b>Halftime</b> brings a show: the Cuckoo Clock Report, the kazoo band, Grandma’s half-court shot, the mascot race, the kiss cam or the T-shirt cannon. Skip it with A, or turn shows off in Settings.<br>
-🏆 <b>Modes:</b> Quick Game (first to 11) · Exhibition (any teams, venues, difficulty) · Two Xbox Players (co-op or head-to-head) · Season + Playoffs for <b>The Golden Hubcap</b> · Franchise (buy the team, earn coins, upgrade players, trade) · Couples’ Cup (best of 7) · Grandpa’s Driveway (H-O-R-S-E, 21, Around the World) · Practice Gym.<br>
+🏆 <b>Modes:</b> Quick Game (first to 11; you start with the ball) · Exhibition (any teams, venues, difficulty) · Two Xbox Players (co-op or head-to-head) · Season + Playoffs for <b>The Golden Hubcap</b> · Franchise (buy the team, earn coins, upgrade players, trade) · Couples’ Cup (best of 7) · Grandpa’s Driveway (H-O-R-S-E, 21, Around the World) · Practice Gym.<br>
 🍼 <b>Rookie</b> is truly easy: you can win a whole season. “Keep games close” (Settings) gives a little help when you fall behind on Rookie and Beer League, and makes the computer play sharper when you run away with it on Rookie, Beer League and Pro. Never in head-to-head.<br>
 🗝️ <b>Secrets:</b> five secret teams and joke venues unlock from the Trophy Case achievements.</div>`;
   screen({title:'🎮 How to Play',wide:true,html:`${xboxControlsCard()}<h2 style="font-size:17px;margin:4px 0">Xbox controller</h2>${pad}<h2 style="font-size:17px;margin:4px 0">⌨️ Keyboard &amp; touch</h2>${kb}${rules}`,items:[{l:'← Got it',cls:'primary',act:back}],back});
@@ -11951,6 +11997,17 @@ function gdDevice(p){
   if(isTouch||(p.id===0&&TOUCH.on))return null;
   return 'kb';
 }
+function updateRookieStartCue(){
+  const el=$('rookieStart'),p=PL[0],s=p?.ctrl;
+  const show=!!(UI.inGame&&!UI.paused&&!UI.show&&G?.openingReady&&G.state==='live'&&G.humans.length===1&&G.ball.owner===s);
+  el.hidden=!show;if(!show)return;
+  const dev=gdDevice(p),mode=rookieTapShot(s)?'tap':'hold',key=dev+mode;
+  if(el._key===key)return;el._key=key;
+  const ctrl=dev==='pad'?(mode==='tap'?'Left stick moves · Tap Y to shoot':'Left stick moves · Hold Y, release on green')
+    :dev==='kb'?(mode==='tap'?'WASD moves · Tap Space to shoot':'WASD moves · Hold Space, release on green')
+    :(mode==='tap'?'Drag to move · Tap SHOOT':'Drag to move · Hold SHOOT, release on green');
+  el.innerHTML='YOU HAVE THE BALL<small>'+ctrl+'</small>';
+}
 function superFull(side){try{if(typeof sigReady==='function')return !!sigReady(side);return !!(G.sigMeter&&G.sigMeter[side]>=1);}catch(e){return false;}}
 const AIR_ANIMS=['jumpshot','layup','dunk','tipjump'];
 /* returns [[key,text,optional]...] for this player right now, or null to show nothing */
@@ -11958,10 +12015,12 @@ function gdItems(p,dev){
   const s=p.ctrl,Bl=G.ball||{},own=Bl.owner,pad=dev==='pad',K=r=>pad?{shoot:'Y',pass:'X',turbo:'B',move:'A',call:'LB'}[r]:kbKey(p,r),mv=pad?'LS':(p.kb===1?'Arrows':'WASD');
   if(typeof padCtx==='function'){try{if(padCtx(p)==='menu')return null;}catch(e){}}
   if(G.state==='tip')return [[K('shoot'),'Jump ball · press on green!']];
+  if(Bl.fl?.ev==='tipControl')return [[mv,Bl.passTo===s?'Your ball · receiving':'Get back on defense']];
   if(G.mode==='practice')return [[mv,'Move',1],[K('shoot'),rookieTapShot(s)?'Tap to shoot · hold for timing':'Shoot · release on green'],[K('turbo'),'Turbo',1]];
   if(G.mode==='driveway')return own===s&&s?[[mv,'Move',1],[K('shoot'),rookieTapShot(s)?'Tap to shoot':'Shoot · release on green'],[K('move'),'Crossover',1]]:[[mv,'Move',1],[K('shoot'),'Jump · block · rebound'],[K('move'),'Bump',1]];
   if(!s)return null;
   if(own===s){
+    if(G.openingReady)return [[mv,'Move'],[K('shoot'),rookieTapShot(s)?'Tap to shoot':'Hold to shoot'],[K('pass'),'Pass']];
     if(s.shooting?.kind==='jump')return [[K('shoot'),'Release on green']];
     if(AIR_ANIMS.includes(s.anim)||(s.z>6&&s.hasBall))return null;
     const quality=shotQuality(dRim(s)/CT.FT,contestOf(s));
@@ -13538,7 +13597,7 @@ function tipLift(){
   e.style.bottom=lift?Math.max(lift,58)+'px':'';
 }
 function tipDone(pid,id){if(pid<0||pid>1)return;TIPS.done[pid][id]=1;if(TIPS.cur&&TIPS.cur.id===id&&TIPS.curP===pid)TIPS.left=Math.min(TIPS.left,0.6);}
-function tipEligible(){return !!(SET.tips&&UI.inGame&&G&&G.mode!=='attract'&&G.mode!=='driveway'&&G.mode!=='practice'&&!UI.paused&&!UI.show&&!UI.xboxLobby&&!(G.rp&&G.rp.playing)&&G.state==='live');}
+function tipEligible(){return !!(SET.tips&&UI.inGame&&G&&G.mode!=='attract'&&G.mode!=='driveway'&&G.mode!=='practice'&&!UI.paused&&!UI.show&&!UI.xboxLobby&&!(G.rp&&G.rp.playing)&&G.state==='live'&&!G.openingReady);}
 function tipTrack(){ /* retire tips once the move shows up in the box score (reads state only) */
   for(const p of PL){if(!p.on||!G.humans.includes(p.id))continue;const t=teamTot(G,p.side),v=TIPS.pv[p.id];
     if(v){if(t.dnk>v.dnk)tipDone(p.id,'dunk');if(t.blk>v.blk)tipDone(p.id,'block');if(t.stl>v.stl||t.shoves>v.shoves)tipDone(p.id,'shove');if(t.reb>v.reb)tipDone(p.id,'rebound');if(t.fgm>v.fgm&&t.fga-v.fga<=1)tipDone(p.id,'meter');}
@@ -13608,7 +13667,7 @@ function frame(t){
     const pad=PL.some(p=>p.on&&p.pad!=null);
     if(b._on!==on){b._on=on;b.classList.toggle('on',on);}
     if(on&&b._pad!==pad){b._pad=pad;$('rpBtn').textContent=pad?'Y · Instant Replay':'▶ Instant Replay';$('rpNext').textContent=pad?'A · Keep playing →':'Keep playing →';}}
-  updatePadHints();
+  updatePadHints();updateRookieStartCue();
   }catch(e){console.error('frame',e);}
   let rp=G&&G.rp&&G.rp.playing;
   if(rp&&!rp.paused){
