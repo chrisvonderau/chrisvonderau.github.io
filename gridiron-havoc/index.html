@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gridiron Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Gridiron Havoc 3.0.4</title>
+<title>Gridiron Havoc 3.0.5</title>
 <meta name="description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
 <meta property="og:title" content="Gridiron Havoc">
 <meta property="og:description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
@@ -6182,6 +6182,13 @@ function v3ApplyQuality(){
 }
 /* ---------- camera ---------- */
 const _cv=new TH.Vector3(),_cl=new TH.Vector3();
+function rookieFrame(you,bx,bz,target,d,throwing,small){
+  const ox=target?.x??bx,oz=target?.z??bz;
+  const spread=Math.max(hyp(you.x-ox,you.z-oz),hyp(you.x-bx,you.z-bz));
+  const x=clamp((you.x+ox)*.5+(throwing?d*3:0),-51,51),z=clamp((you.z+oz)*.5,-24,24);
+  const extra=clamp((spread-8)*.28,0,12);
+  return [[x,31+extra,z+37+extra],[x,0,z],small?49:46];
+}
 function v3Cam(fr,bx,by,bz){
   const rep=G.rp.playing,B=G.ball,d=adir(G.poss),small=v3Small(),wide=innerWidth/Math.max(1,innerHeight)>1.9;
   let tCam,tLook,k=6,fov=wide?40:44,snap=false;
@@ -6202,6 +6209,11 @@ function v3Cam(fr,bx,by,bz){
   else if(G.state==='kick'&&G.kick){const gx=60*d;
     if(!G.kick.locked){tCam=[G.los-d*15,5.2,0.01];tLook=[gx,6,0];}else{tCam=[bx-d*12,4+by*0.6,1.5];tLook=[gx,7,0];}k=4;fov=46;}
   else if(G.koLive&&B.inAir){const tg=B.target||null,tx=tg?tg.x:bx;tCam=[lerp(bx,tx,0.5)-d*22,8+by*0.6,30];tLook=[lerp(bx,tx,0.4),by*0.55,(bz+(tg?tg.z:0))*0.4];k=4;fov=42;}
+  else if(rookieDrive(0)&&['presnap','live'].includes(G.state)&&PL[0].ctrl&&SET.cam!=='classic'){
+    const you=PL[0].ctrl,other=canPass(you)&&you.tgt?you.tgt:(B.inAir&&!B.loose&&B.target?B.target:null);
+    const eye=rookieFrame(you,bx,bz,other,d,canPass(you),small);
+    tCam=eye[0];tLook=eye[1];k=4;fov=eye[2];
+  }
   else if(SET.cam==='classic'){tCam=[bx-d*24,20,bz*0.5];tLook=[bx+d*10,1,bz*0.4];}
   else{
     let fx=bx,fz=bz,zoom=1;const lp=landingPoint();
@@ -6223,7 +6235,7 @@ function v3Cam(fr,bx,by,bz){
   if(V3.camGame!==G){V3.camGame=G;snap=true;}
   for(let i=0;i<3;i++){C[i]=snap?tCam[i]:C[i]+(tCam[i]-C[i])*a;L[i]=snap?tLook[i]:L[i]+(tLook[i]-L[i])*b;}
   // punchy, decaying shake from smooth noise (no per-frame random jitter)
-  const s=Math.min(G.shake||0,14)*0.055,t=V3.t;
+  const s=Math.min(G.shake||0,14)*0.055*(rookieDrive(0)&&!rep&&G.state==='live'?.48:1),t=V3.t;
   const sx=s*(Math.sin(t*31.7)*0.6+Math.sin(t*53.1+1.3)*0.4),sy=s*(Math.sin(t*37.3+2.1)*0.6+Math.sin(t*61.7)*0.4)*0.7,sz=s*(Math.sin(t*29.3+4.2)*0.5+Math.sin(t*47.9+0.3)*0.5);
   const cam=E3.cam;cam.position.set(C[0]+sx,C[1]+sy,C[2]+sz);_cl.set(L[0]+sx*0.6,L[1]+sy*0.6,L[2]+sz*0.6);cam.up.set(0,1,0);cam.lookAt(_cl);
   cam.rotateZ(s*0.012*Math.sin(t*23.1));
@@ -6471,8 +6483,8 @@ function newGame(o){
     for(const r of G.teams[s].roster){const pp=mkPlayer(s,G.teams[s],r,id++);pp.c1=hex2rgb(G.jc[s]);G.pl.push(pp);}
   }
   if(o.rookieOpening){
-    G.openRecv=0;G.rookieFirstSnap=true;G.koLive=false;G.intLive=false;
-    // An untimed, preselected short pass from your own 25. The rest of the match is normal.
+    G.openRecv=0;G.rookieFirstSnap=true;G.rookieDrive=true;G.rookieLessons=0;G.koLive=false;G.intLive=false;
+    // Start at your 25 with a short pass, then offer one untimed run when normal possession permits.
     finishPlayCall();
     return G;
   }
@@ -6557,6 +6569,7 @@ function setCtrl(pl,p){
   if(old)old.human=-1;
   if(other){other.ctrl=old&&old.active?old:null;if(other.ctrl)other.ctrl.human=other.id;}
   pl.ctrl=p;p.human=pl.id;
+  if(old&&G.state==='live'&&rookieDrive(pl.side))pl._rookieCue=G.time+.85;
 }
 
 function humanSides(){const o=[];for(const i of G.humans){const pl=PL[i];if(pl&&pl.on&&!o.includes(pl.side))o.push(pl.side);}return o;}
@@ -6591,6 +6604,13 @@ function enterPlayCall(){
   G.state='playcall';G.playCallT=SET.simple?12:8;G.picked={};G.page={};G.flip={};G.coach={};G.fullPB={};
   G.offPlay=situationalPlay(true);G.defPlay=situationalPlay(false);
   G.koLive=false;G.intLive=false;
+  if(rookieDrive(0)&&G.rookieLessons===1){
+    const run=OFF_PLAYS.find(p=>p.id==='dive');
+    if(run&&G.poss===0&&!G.patPending&&G.down<4&&G.quarter===1){
+      G.offPlay=run;G.rookieFirstSnap=true;finishPlayCall();return;
+    }
+    G.rookieLessons=2; // do not insert a lesson after a turnover or in a scoring/special-teams situation
+  }
   lineUpFormation();
   const hs=G.mode==='attract'?[]:humanSides();
   // AI offense special teams: PAT / FG / punt
@@ -6606,7 +6626,7 @@ function enterPlayCall(){
   if(G.mode==='attract'){G.playCallT=1.2;return;}
   if(!hs.length){G.playCallT=1;return;}
   showPlaybook();
-  if(!SET.tutSeen)showTut();
+  if(!SET.tutSeen&&!rookieDrive(0))showTut();
 }
 const OFFPOS={QB:[-4.5,0],RB:[-7.5,-3],OL1:[-1.2,-2.2],OL2:[-1.2,2.2],TE:[-1.2,5.5],WR1:[-1.5,-16],WR2:[-1.5,16]};
 const DEFPOS={DL1:[1.5,-2.5],DL2:[1.5,2.5],LB1:[4.8,-5.5],LB2:[4.8,5.5],CB1:[5.5,-16],CB2:[5.5,16],S:[13.5,0]};
@@ -6719,6 +6739,8 @@ function finishPlayCall(){
 }
 
 function snapBall(){
+  G.rookieTeaching=G.rookieFirstSnap&&rookieDrive(G.poss);
+  if(G.rookieTeaching)G.rookieLessons=Math.min(2,G.rookieLessons+1);
   G.rookieFirstSnap=false;
   for(const q of G.onField){q.tgt=null;q.tgtLock=false;q.tgtRefresh=0;}
   resetRecording();SFX.hut();G.breakaway=false;G.curPasser=null;
@@ -6737,7 +6759,10 @@ function snapBall(){
     const h=G.humans.find(i=>PL[i].side===G.poss&&PL[i].ctrl===qb);
     if(h!==undefined)setCtrl(PL[h],rb);
   }
-  if(SET.simple&&canPass(qb)&&qb.human>=0){qb.tgt=bestTarget(qb);qb.tgtRefresh=G.time+0.40;}
+  if(SET.simple&&canPass(qb)&&qb.human>=0){
+    qb.tgt=rookieDrive(qb.side)?rookieRead(qb,null):bestTarget(qb);
+    qb.tgtRefresh=G.time+(rookieDrive(qb.side)?0.8:0.4);
+  }
   if(G.mode!=='attract')rumbleAll(0.15,0.2,60);
 }
 
@@ -6882,6 +6907,29 @@ function gD(){return G?clamp(G.diff|0,0,3):0;}
 function gpHum(side){return !!G&&G.mode!=='attract'&&G.humans.some(i=>PL[i]&&PL[i].on&&PL[i].side===side);}
 function gpVsCPU(side){return gpHum(side)&&!gpHum(1-side);} // a human side facing the computer
 function rookieHelp(side){return !!(SET.simple&&G&&G.diff===0&&gpVsCPU(side));}
+function rookieDrive(side){return !!(G?.rookieDrive&&G.humans.length===1&&rookieHelp(side));}
+function rookiePassGrade(qb,r){
+  const dx=r.x-qb.x,dz=r.z-qb.z,dist=hyp(dx,dz);
+  let near=10,lane=9;
+  for(const o of G.onField){
+    if(o.side===qb.side||o.down>0||o.active===false)continue;
+    near=Math.min(near,hyp(o.x-r.x,o.z-r.z));
+    const u=((o.x-qb.x)*dx+(o.z-qb.z)*dz)/Math.max(.01,dist*dist);
+    if(u>.18&&u<.86)lane=Math.min(lane,hyp(o.x-qb.x-dx*u,o.z-qb.z-dz*u));
+  }
+  const gain=(r.x-G.los)*adir(qb.side);
+  return {open:near>=3.2&&lane>=2,score:near*1.25+lane*.36+clamp(gain,-4,10)*.10-Math.max(0,dist-12)*.25-Math.max(0,dist-22)*.18-(lane<1.7?3:0),near,lane};
+}
+function rookieRead(qb,current){
+  const list=passTargets(qb);let best=null,score=-Infinity;
+  const old=current&&list.includes(current)?rookiePassGrade(qb,current):null;
+  for(const r of list){const q=rookiePassGrade(qb,r);if(q.score>score){best=r;score=q.score;}}
+  if(old&&best!==current){
+    const alt=rookiePassGrade(qb,best);
+    if((old.near>=2.5&&old.lane>=1.7)||!alt.open||score<old.score+1.7)return current;
+  }
+  return best;
+}
 // Pick a nearer defender only when the gain is clear. Never take the other person’s skater.
 function rookieDefender(pl,B){
   const p=pl.ctrl;
@@ -7807,11 +7855,12 @@ function simpleInput(pl,p,pi,isQB,isCar,B){
     // Keep the highlighted target long enough to read, and use what was shown
     // before this frame if A is pressed. Never swallow the first new A after the snap.
     const valid=p.tgt&&p.tgt.active!==false&&p.tgt.down<=0&&p.tgt.side===p.side&&p.tgt.icon;
-    if(!valid){p.tgt=bestTarget(p);p.tgtLock=false;p.tgtRefresh=G.time+0.40;}
+    const learn=rookieDrive(p.side),every=learn?.8:.4;
+    if(!valid){p.tgt=learn?rookieRead(p,null):bestTarget(p);p.tgtLock=false;p.tgtRefresh=G.time+every;}
     if(pl.b.x.p)cycleTarget(p);
     if(pl.b.a.p&&p.tgt){const dd=hyp(p.tgt.x-p.x,p.tgt.z-p.z);throwPass(p,p.tgt.icon,dd<22?0.3:0.05);}
     else if(!pl.b.x.p&&!pl.b.b.p&&!p.tgtLock&&G.time>=(p.tgtRefresh||0)){
-      p.tgt=bestTarget(p);p.tgtRefresh=G.time+0.40;
+      p.tgt=learn?rookieRead(p,p.tgt):bestTarget(p);p.tgtRefresh=G.time+every;
     }
     else if(pl.b.b.p){p.scram=true;pop(p.x,p.z,'TUCK & RUN!','#9fe3ff',1.0);SFX.juke();rumbleP(pi,0.2,0.3,70);}
   }else if(isCar){
@@ -8307,6 +8356,18 @@ let GLOW=null;
 function hintsFor(pi){
   const pl=PL[pi];if(!G||!pl||!pl.on)return null;const B=G.ball,p=pl.ctrl,simple=!!SET.simple,off=pl.side===G.poss;
   const rest=[['menu','Pause']];
+  if(rookieDrive(pl.side)){
+    if(off&&G.state==='presnap'&&G.rookieFirstSnap)return [['a',G.offPlay.isRun?'Snap · inside run':'Snap · short pass']];
+    if(G.state==='live'&&p){
+      if(canPass(p))return [['a',p.tgt&&rookiePassGrade(p,p.tgt).open?'Throw to the green A':'Throw when the A turns green']];
+      if(B.owner===p)return G.rookieTeaching&&G.playTimer<3?[['ls','Run with the ball']]:[['ls','Run'],['a','Juke']];
+      if(!off&&!p.gpEng){
+        if(B.inAir&&!B.loose&&!G.koLive)return [['a','Swat the pass']];
+        const c=B.owner,near=c&&c.side!==p.side&&hyp(c.x-p.x,c.z-p.z)<=5;
+        return near?[['a','Tackle now']]:[['ls','Close in on the runner']];
+      }
+    }
+  }
   if(G.state==='presnap')return simple?(off?[['a','Snap the ball']]:[['ls','Get in position'],['x','Switch player']]):(off?[['a','Snap'],['y',G.offPlay.isRun?'Audible: pass':'Audible: run']]:[['x','Switch player'],['y',G.defPlay.rush>=3?'Drop into coverage':'Blitz!']]);
   if(G.state==='kick'){const k=G.kick;return k&&!k.ai&&!k.locked&&off?[['a','Kick in the green']]:rest;}
   if(G.state==='half')return [['a','Skip halftime']];
@@ -8406,6 +8467,9 @@ function render2DHUD(){
       cx.save();cx.beginPath();cx.ellipse(foot.x,foot.y,r,r*.38,0,0,Math.PI*2);
       cx.strokeStyle='#090f1b';cx.lineWidth=8;cx.stroke();cx.strokeStyle=color;cx.lineWidth=4;cx.stroke();cx.restore();
       drawFieldTag(foot.x,foot.y+19,G.humans.length===1?'▼ YOU':'▼ P'+(pi+1),color,'#071521');
+      if(rookieDrive(pl.side)&&G.state==='live'&&G.time<(pl._rookieCue||0)){
+        drawFieldTag(foot.x,foot.y-45,G.ball.owner===p?'YOU HAVE THE BALL':'YOU SWITCHED HERE',color,'#071521');
+      }
     }else if(foot&&!(p===G.ball.owner&&G.state==='live'))drawFieldTag(foot.x,foot.y+30,'P'+(pi+1),pi===0?'#ffda78':'#6ee9ff','#0b1720');
   }
   // Turbo stamina arcs under controlled players
@@ -8419,10 +8483,12 @@ function render2DHUD(){
   if(SET.simple&&canPass(G.ball.owner)&&G.ball.owner.human>=0&&!G.rp.playing){
     const qb=G.ball.owner,tg=qb.tgt;
     for(const p of G.onField){if(p.side!==G.poss||!p.icon)continue;const pt=E3.project(p.x,3.6,p.z);if(!pt)continue;
-      if(p===tg){const pul=1+Math.sin(G.time*10)*0.12;cx.save();cx.beginPath();cx.arc(pt.x,pt.y,24*pul,0,7);cx.lineWidth=5;cx.strokeStyle='#3dff7a';cx.shadowColor='#3dff7a';cx.shadowBlur=14;cx.stroke();cx.shadowBlur=0;
-        cx.beginPath();cx.arc(pt.x,pt.y,17,0,7);cx.fillStyle='#4cbb17';cx.fill();cx.lineWidth=2.5;cx.strokeStyle='#fff';cx.stroke();
+      if(p===tg){const learn=rookieDrive(qb.side),opened=!learn||rookiePassGrade(qb,p).open;
+        const pul=learn?1:1+Math.sin(G.time*10)*0.12,col=opened?'#3dff7a':'#ffcc6a',label=opened?'A · THROW HERE':'COVERED';
+        cx.save();cx.beginPath();cx.arc(pt.x,pt.y,24*pul,0,7);cx.lineWidth=5;cx.strokeStyle=col;cx.shadowColor=col;cx.shadowBlur=14;cx.stroke();cx.shadowBlur=0;
+        cx.beginPath();cx.arc(pt.x,pt.y,17,0,7);cx.fillStyle=opened?'#4cbb17':'#ffcc6a';cx.fill();cx.lineWidth=2.5;cx.strokeStyle='#fff';cx.stroke();
         cx.fillStyle='#111';cx.font='900 18px sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText('A',pt.x,pt.y+1);
-        cx.font='900 11px sans-serif';cx.lineWidth=3;cx.strokeStyle='rgba(0,0,0,.8)';cx.strokeText('A · THROW HERE',pt.x,pt.y-32);cx.fillStyle='#3dff7a';cx.fillText('A · THROW HERE',pt.x,pt.y-32);cx.restore();}
+        cx.font='900 11px sans-serif';cx.lineWidth=3;cx.strokeStyle='rgba(0,0,0,.8)';cx.strokeText(label,pt.x,pt.y-32);cx.fillStyle=col;cx.fillText(label,pt.x,pt.y-32);cx.restore();}
       else{cx.save();cx.beginPath();cx.arc(pt.x,pt.y,7,0,7);cx.fillStyle='rgba(255,255,255,.75)';cx.fill();cx.lineWidth=2;cx.strokeStyle='rgba(0,0,0,.6)';cx.stroke();cx.restore();}
     }
   }
@@ -8538,7 +8604,7 @@ function showMainMenu(){
   showScr(`
     <div class="panel">
       <h1 class="logo">GRIDIRON<span>HAVOC</span></h1>
-      <div class="ver">VERSION 3.0.4 · 7v7 3D ARCADE FOOTBALL</div>
+      <div class="ver">VERSION 3.0.5 · 7v7 3D ARCADE FOOTBALL</div>
       <div class="tag" style="color:#ffd66b">${SET.simple?'Guided Xbox: left stick to move · A does the next action':'Classic Xbox: receiver buttons · full playbook'}</div>
       <div class="tag">10 Carolina Joke Teams · Xbox 1–2P Co-Op &amp; Versus · Smart AI Teammates</div>
       <div class="mlist">
