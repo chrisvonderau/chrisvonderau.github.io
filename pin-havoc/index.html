@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Pin Havoc v1.4 — 3D Ten-Pin Bowling</title>
+<title>Pin Havoc v1.5 — 3D Ten-Pin Bowling</title>
 <style>
 :root {
   --bg: #0a0e17;
@@ -114,6 +114,9 @@ body:has(#hud.active) .gp-badge { top: calc(122px + var(--safe-top)); } /* keep 
 .sb-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; margin-bottom: 4px; color: var(--muted); }
 .sb-bowler-name { color: var(--accent); font-weight: 800; font-size: 0.9rem; }
 .sb-frames { display: grid; grid-template-columns: repeat(9, 1fr) 1.35fr; gap: 2px; }
+.sb-frames.showdown-frames {grid-template-columns:repeat(2,minmax(0,1fr));}
+#pin-map-coach {color:#fef3c7;font-size:.69rem;line-height:1.2;margin-top:4px;}
+.spare-practice[hidden], #pin-map-coach[hidden] {display:none!important;}
 .sb-frame {
   border: 1px solid rgba(255,255,255,0.15); border-radius: 4px; background: rgba(255,255,255,0.03);
   text-align: center; font-size: 0.72rem; overflow: hidden;
@@ -347,11 +350,12 @@ input[type="text"] {
     <div class="logo-wrap">
       <div class="logo-title">PIN HAVOC</div>
       <div class="logo-sub">Pro Ten-Pin Bowling Championship</div>
-      <div class="title-ver">v1.4 · See the spare · Replay the big shots</div>
+      <div class="title-ver">v1.5 · Tenth-Frame Showdown · Practice This Spare</div>
     </div>
     <div style="width:min(760px,100%)">
       <div class="title-menu">
         <button class="btn primary" data-action="open-setup">Quick Play</button>
+        <button class="btn" data-action="start-showdown" title="Two players, tied at 72, one frame">Tenth-Frame Showdown <small>· 2 Players</small></button>
         <button class="btn cyan" data-action="open-career">Career Tour</button>
         <button class="btn" data-action="open-challenges">Challenges</button>
         <button class="btn" data-action="open-practice">Practice</button>
@@ -439,6 +443,7 @@ input[type="text"] {
       <div id="practice-pins" class="pin-picker"></div>
       <div class="btn-row">
         <button class="btn primary" data-action="start-practice">Launch Practice</button>
+        <button class="btn cyan spare-practice" data-action="practice-spare" hidden>Practice This Spare</button>
       </div>
     </div>
   </div>
@@ -528,6 +533,7 @@ input[type="text"] {
       <div id="res-unlocks" style="margin-bottom:12px;color:#fde68a;font-weight:700;"></div>
       <div class="btn-row">
         <button class="btn primary" data-action="restart">Play Again</button>
+        <button class="btn cyan spare-practice" data-action="practice-spare" hidden>Practice This Spare</button>
         <button class="btn" data-action="quit-title">Main Menu</button>
       </div>
     </div>
@@ -546,7 +552,7 @@ input[type="text"] {
     </div>
 
     <button id="replay-tag" type="button" aria-label="Skip replay"><span id="replay-title">SLOW-MOTION REPLAY</span><span class="skip-hint">Tap here, or press A or B, to skip</span></button>
-    <div id="standing-deck" hidden><div id="pin-map-title"></div><svg id="pin-map" viewBox="0 0 116 70" role="img"></svg><div id="pin-map-sub"></div></div>
+    <div id="standing-deck" hidden><div id="pin-map-title"></div><svg id="pin-map" viewBox="0 0 116 70" role="img"></svg><div id="pin-map-sub"></div><div id="pin-map-coach" hidden></div></div>
     <div id="roll-readout" hidden role="status"></div>
     <div id="challenge-hud"></div>
     <div id="announcer-box"></div>
@@ -797,6 +803,7 @@ const Storage = {
     return {
       settings: { quality:'High', alley:'Classic', diff:'Easy', throwStyle:'Stick', guide:true, btnGuide:true, musicVol:0.45, sfxVol:0.8, voice:true, foulRule:true },
       highScore: 0,
+      lastSpare: null,
       careerWon: [],
       challenges: {},
       unlocks: { balls:['house','inferno','venom','obsidian'], shirts:['Classic Navy','Crimson Red','Emerald','Sunset Gold'] }
@@ -1911,6 +1918,7 @@ class BowlingPhysics {
     b.x = x; b.y = BALL_R; b.z = z;
     b.vx = 0; b.vy = 0; b.vz = 0;
     b.rev = 0; b.active = false; b.inGutter = false; b.inPit = false; b.hitPin = false;
+    this.firstPinContact = null;
     b.quat.identity();
     this.settleTimer = 0;
     this.impactTime = 0;
@@ -1926,6 +1934,7 @@ class BowlingPhysics {
     b.mass = (ballDef.weight || 14) * 0.4536;
     b.hookFactor = ballDef.hook || 1.0;
     b.active = true; b.inGutter = false; b.inPit = false; b.hitPin = false; b.hitObstacle = false;
+    this.firstPinContact = null;
     this.settleTimer = 0;
     this.impactTime = 0;
     // Standing pins start each roll at rest
@@ -2126,7 +2135,11 @@ class BowlingPhysics {
             if (d2 < r * r && d2 > 1e-10) {
               const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, nz = dz / d;
               this._wake(p);
-              if (!b.hitPin) { b.hitPin = true; this.impactTime = performance.now(); }
+              if (!b.hitPin) {
+                b.hitPin = true;
+                this.impactTime = performance.now();
+                this.firstPinContact = { pin: p.id, ballX: b.x, pinX: p.x };
+              }
               this._addContact(p, b, b.x + nx * BALL_R, BALL_R + ny * BALL_R, b.z + nz * BALL_R, nx, ny, nz, r - d, 0.55, 0.12, 1);
             }
           }
@@ -4057,6 +4070,8 @@ const GameApp = {
       else if (act === 'back-title' || act === 'quit-title') { this.quitToTitle(); }
       else if (act === 'toggle-fullscreen') this.toggleFullscreen();
       else if (act === 'start-quick') this.startQuickMatch();
+      else if (act === 'start-showdown') this.startShowdown();
+      else if (act === 'practice-spare') this.startSparePractice();
       else if (act === 'start-practice') this.startPracticeMatch();
       else if (act === 'resume') this.resumeFromPause();
       else if (act === 'restart') this.restartCurrentMatch();
@@ -4180,6 +4195,7 @@ const GameApp = {
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     document.getElementById('hud').classList.remove('active');
     this.activeScreen = id;
+    this.updateSpareButtons();
     if (id === 'hud') {
       document.getElementById('hud').classList.add('active');
     } else {
@@ -4466,6 +4482,48 @@ const GameApp = {
   },
 
   /* ---------- MATCH LAUNCHERS ---------- */
+  previousSpare() {
+    const q = Storage.data.lastSpare;
+    if (!q || !Array.isArray(q.leave) || q.leave.length < 1 || q.leave.length > 9
+      || new Set(q.leave).size !== q.leave.length || q.leave.some(n=>!Number.isInteger(n)||n<1||n>10)
+      || !Object.hasOwn(DIFFICULTIES,q.diff) || !BALLS.some(b=>b.id===q.ball)
+      || !['Classic','Cosmic'].includes(q.alley) || !['R','L'].includes(q.hand)
+      || !['Stick','Meters'].includes(q.style) || !Number.isFinite(q.x) || Math.abs(q.x) > .5
+      || !Number.isFinite(q.angle) || Math.abs(q.angle) > .5 || typeof q.name !== 'string') return null;
+    return q;
+  },
+  updateSpareButtons() {
+    const q = this.previousSpare();
+    document.querySelectorAll('.spare-practice').forEach(el => {
+      el.hidden = !q;
+      el.textContent = q ? 'Practice This Spare · ' + q.leave.join('–') : 'Practice This Spare';
+    });
+  },
+  startSparePractice() {
+    const q = this.previousSpare();
+    if (!q) return;
+    this.startPracticeMatch({ ...q, leave:[...q.leave] });
+  },
+  startShowdown() {
+    this.matchType = 'showdown';
+    this.careerEvent = null;
+    this.challenge = null;
+    this.matchTeams = false;
+    this.sparePractice = null;
+    const balls = BALLS.filter(b=>b.unlocked), shirts = SHIRTS.filter(sh=>sh.unlocked);
+    this.bowlers = [0,1].map(i => {
+      const profile = this.setup.slots.find(sl=>!sl.isAI && sl.padIndex===i);
+      const scorer = new BowlingScorer();
+      // Tied opening scores consist only of completed open frames, so no phantom bonuses carry in.
+      for(let frame=0;frame<9;frame++){ scorer.recordRoll(8); scorer.recordRoll(0); }
+      return {name: profile?.name || 'Player ' + (i+1), isAI:false, padIndex:i, soloPad:false, team:null,
+        ballIdx: BALLS.indexOf(balls[(profile?.ballIdx ?? i+1)%balls.length]),
+        shirt: shirts[(profile?.shirtIdx ?? i)%shirts.length].color, ai:null,
+        hand: this.slotHand(profile ? this.setup.slots.indexOf(profile) : i), scorer};
+    });
+    this.beginMatch(Storage.data.settings.alley, Storage.data.settings.diff);
+    this.banner('FINAL FRAME · TIED AT 72', '#fde68a');
+  },
   startQuickMatch() {
     this.matchType = 'quick';
     this.careerEvent = null;
@@ -4528,15 +4586,17 @@ const GameApp = {
     this.beginMatch(ch.id === 'target' ? 'Cosmic' : Storage.data.settings.alley, Storage.data.settings.diff);
   },
 
-  startPracticeMatch() {
+  startPracticeMatch(spare = null) {
+    this.sparePractice = spare;
+    this.practiceLastContact = undefined;
     this.matchType = 'practice';
     this.careerEvent = null;
     this.challenge = null;
     this.matchTeams = false;
     this.bowlers = [
-      { name:'Practice', isAI:false, padIndex:0, soloPad:true, team:null, ballIdx:1, shirt:'#1d4ed8', ai:null, scorer:new BowlingScorer() }
+      { name:spare?.name || 'Practice', isAI:false, padIndex:0, soloPad:true, team:null, ballIdx:spare ? BALLS.findIndex(b=>b.id===spare.ball) : 1, shirt:'#1d4ed8', ai:null, hand:spare?.hand, scorer:new BowlingScorer() }
     ];
-    this.beginMatch(Storage.data.settings.alley, Storage.data.settings.diff);
+    this.beginMatch(spare?.alley || Storage.data.settings.alley, spare?.diff || Storage.data.settings.diff);
   },
 
   beginMatch(alley, diffName) {
@@ -4544,6 +4604,8 @@ const GameApp = {
     this.replay.active = false;
     document.getElementById('replay-tag').style.display = 'none';
     this.matchDiff = diffName;
+    this.matchAlley = alley;
+    if(this.matchType!=='practice') this.sparePractice = null;
     this.oil = DIFFICULTIES[diffName] || DIFFICULTIES.Easy;
     this.sceneMgr.applyTheme(alley === 'Cosmic');
     this.curBowlerIdx = 0;
@@ -4557,7 +4619,8 @@ const GameApp = {
   restartCurrentMatch() {
     if (this.matchType === 'career' && this.careerEvent) this.startCareerEvent(this.careerEvent);
     else if (this.matchType === 'challenge' && this.challenge) this.startChallenge(this.challenge.def);
-    else if (this.matchType === 'practice') this.startPracticeMatch();
+    else if (this.matchType === 'practice') this.startPracticeMatch(this.sparePractice || null);
+    else if (this.matchType === 'showdown') this.startShowdown();
     else this.startQuickMatch();
   },
 
@@ -4662,6 +4725,7 @@ const GameApp = {
     }
   },
   getThrowStyle() {
+    if(this.matchType==='practice' && this.sparePractice) return this.sparePractice.style;
     if (Storage.data.settings.throwStyle) return Storage.data.settings.throwStyle;
     return 'Stick';
   },
@@ -4675,7 +4739,8 @@ const GameApp = {
 
     // Pin setup per mode
     if (this.matchType === 'practice') {
-      this.physics.resetPins(this.practiceMask);
+      const spare=this.sparePractice;
+      this.physics.resetPins(spare ? PIN_LAYOUT.map(p=>spare.leave.includes(p.id)) : this.practiceMask);
     } else if (this.matchType === 'challenge') {
       const cid = this.challenge.def.id;
       const r = this.challenge.round;
@@ -4703,10 +4768,16 @@ const GameApp = {
     this.aimX = 0.14 * hs;
     // Default line: a medium-speed straight ball that finds the pocket (1-3 righty, 1-2 lefty)
     this.aimAngle = this.solveAim(this.aimX, 0.065 * hs, 8.6, 0, BALLS[b.ballIdx] || BALLS[0]);
+    if(this.matchType==='practice' && this.sparePractice){
+      this.aimX=this.sparePractice.x;
+      this.aimAngle=this.sparePractice.angle;
+      b.ballIdx=BALLS.findIndex(ball=>ball.id===this.sparePractice.ball);
+      this.sceneMgr.setBallAppearance(BALLS[b.ballIdx]);
+    }
     this.physics.placeBall(this.aimX, 0.25);
     this.sceneMgr.bowlerAnim = { state:'idle', t:0, startX: this.aimX };
     this.meter = { stage:0, t:0, aim:0, power:0.82, spin:0 };
-    this.aimTouched = false; this._quickCache = null;
+    this.aimTouched = this.matchType==='practice' && !!this.sparePractice; this._quickCache = null;
     document.getElementById('roll-readout').hidden = true;
     Input.resetSwing();
     Input.touch.active = false;
@@ -4899,7 +4970,12 @@ const GameApp = {
     const b = this.getCurrentBowler();
     this.physics.launchBall({ x: this.aimX, aimAngle: pt.aimAngle, speed: pt.speed, revRate: pt.rev, ballDef: pt.ballDef, oil: this.oil });
     this.state = 'rolling';
-    this.pinsBeforeRoll = this.physics.getStandingIds().length;
+    const leave = this.physics.getStandingIds();
+    this.pinsBeforeRoll = leave.length;
+    this.spareAttempt = !b.isAI && ['quick','showdown','career'].includes(this.matchType)
+      && !b.scorer.isStrikeChance() && leave.length>0 && leave.length<10
+      ? {leave, alley:this.matchAlley, diff:this.matchDiff, ball:pt.ballDef.id,
+         hand:this.handOf(b), name:b.name, style:this.getThrowStyle(), x:this.aimX, angle:pt.aimAngle} : null;
     if (!b.isAI) this.rumbleBowler(b, 0.25, 0.18, 90);
     if (this.pendingFoul) {
       this.foulEndT = 1.1;  // the ball is pulled back almost at once: no long walk to zero
@@ -4922,11 +4998,17 @@ const GameApp = {
       return;
     }
     if (this.matchType === 'practice') {
+      if(this.sparePractice) this.practiceLastContact=this.physics.firstPinContact;
       this.banner(standing.length === 0 ? 'CLEAN SWEEP!' : `${knocked} PINS`, standing.length === 0 ? '#22c55e' : '#38bdf8');
       this.sceneMgr.triggerSweep(() => this.setupTurn(true));
       return;
     }
 
+    if(this.spareAttempt && !isFoul && standing.length>0){
+      Storage.data.lastSpare = {...this.spareAttempt, contact:this.physics.firstPinContact};
+      Storage.save();
+    }
+    this.spareAttempt = null;
     const wasBall1 = b.scorer.isStrikeChance();
     const isSplit = wasBall1 && !isFoul && isSplitLeave(standing);
     const wasSplitBefore = !wasBall1 && b.scorer.frames[b.scorer.curFrame].split;
@@ -5091,7 +5173,7 @@ const GameApp = {
 
     // Save high score for human bowlers
     this.bowlers.forEach(b => {
-      if (!b.isAI && b.scorer.getScore() > Storage.data.highScore) {
+      if (this.matchType!=='showdown' && !b.isAI && b.scorer.getScore() > Storage.data.highScore) {
         Storage.data.highScore = b.scorer.getScore();
       }
     });
@@ -5131,7 +5213,7 @@ const GameApp = {
         <span style="color:var(--accent);font-weight:900;font-size:1.1rem;">${b.scorer.getScore()}</span>
       </div>`
     ).join('');
-    document.getElementById('res-unlocks').textContent = unlockMsg;
+    document.getElementById('res-unlocks').textContent = this.matchType==='showdown' ? 'Showdown only · regular high scores unaffected' : unlockMsg;
     Storage.save();
     this.showScreen('results');
   },
@@ -5163,13 +5245,25 @@ const GameApp = {
     const ids=new Set(stand),title=isSplitLeave(stand)?'SPLIT · ':'';
     document.getElementById('pin-map-title').textContent=title+stand.length+' LEFT';
     const svg=document.getElementById('pin-map');
-    svg.setAttribute('aria-label','Standing pins: '+stand.join(', '));
-    if(svg.dataset.pins!==stand.join(',')){
-      svg.dataset.pins=stand.join(',');
+    const practice=this.matchType==='practice' && this.sparePractice;
+    const coach=document.getElementById('pin-map-coach');
+    coach.hidden=!practice;
+    const prior=practice ? this.sparePractice.contact : null;
+    const retried=practice && this.practiceLastContact!==undefined;
+    const hit=retried ? this.practiceLastContact : prior;
+    const solid=hit && stand.includes(hit.pin) && Number.isFinite(hit.ballX);
+    const impact=solid ? PIN_LAYOUT.find(q=>q.id===hit.pin) : null;
+    const summary=(c)=>!c || !Number.isFinite(c.ballX) || !Number.isFinite(c.pinX)
+      ? 'missed all pins' : '#' + c.pin + (Math.abs(c.ballX-c.pinX)<.025 ? ' head-on' : c.ballX<c.pinX ? ' on its left' : ' on its right');
+    if(practice) coach.textContent='Original: '+summary(prior)+(retried ? ' · Retry: '+summary(hit) : '');
+    svg.setAttribute('aria-label','Standing pins: '+stand.join(', ')+(practice ? '. '+coach.textContent : ''));
+    const key=stand.join(',')+(impact ? '|'+impact.id+'|'+hit.ballX : '|');
+    if(svg.dataset.pins!==key){
+      svg.dataset.pins=key;
       svg.innerHTML=PIN_LAYOUT.map(q=>{
         const x=58+q.x*99,y=59+(q.z+LANE_LEN)*58,on=ids.has(q.id);
         return '<circle cx="'+x+'" cy="'+y+'" r="8" fill="'+(on?'#ffe5a2':'#1f2d49')+'"/><text fill="'+(on?'#172436':'#98adc9')+'" x="'+x+'" y="'+(y+3)+'" text-anchor="middle" font-size="8" font-weight="900">'+q.id+'</text>';
-      }).join('');
+      }).join('')+(impact ? '<circle aria-hidden="true" cx="'+(58+Math.max(-.52,Math.min(.52,hit.ballX))*99)+'" cy="'+(59+(impact.z+LANE_LEN)*58+6)+'" r="3.1" fill="#50e7ff" stroke="#112038" stroke-width="1.1"/>' : '');
     }
     const note=this.getThrowStyle()==='Meters'?'Aim, power, then spin':this.quickPlan(b,BALLS[b.ballIdx]||BALLS[0]).note;
     document.getElementById('pin-map-sub').textContent=note;
@@ -5181,7 +5275,8 @@ const GameApp = {
     document.getElementById('hud-bowler').textContent = b.name + (b.isAI ? ' (CPU)' : (multiHuman ? ` · Pad ${this.padSlotFor(b) + 1}` : '')) + (b.team ? ` · ${b.team}` : '');
     if (this.handOf(b) === 'L') { const hb = document.getElementById('hud-bowler'); hb.innerHTML = escHtml(hb.textContent) + '<span class="hand-tag" title="Left-handed">L</span>'; }
     document.getElementById('hud-match-info').textContent =
-      `Frame ${Math.min(10, b.scorer.curFrame + 1)} · Ball ${b.scorer.ballInFrame + 1} · ${this.matchDiff}`;
+      this.matchType==='practice' && this.sparePractice ? 'SPARE PRACTICE · '+this.matchDiff :
+      `${this.matchType==='showdown' ? 'FINAL FRAME' : 'Frame '+Math.min(10,b.scorer.curFrame+1)} · Ball ${b.scorer.ballInFrame+1} · ${this.matchDiff}`;
     const score=b.scorer.getScore(), scoreEl=document.getElementById('hud-score');
     scoreEl.textContent=String(score);
     document.getElementById('current-points').title='Running total; strike and spare bonuses appear when earned';
@@ -5193,7 +5288,11 @@ const GameApp = {
 
     // Render 10-frame scoreboard
     const fWrap = document.getElementById('hud-frames');
-    fWrap.innerHTML = b.scorer.frames.map((fr, idx) => {
+    const showdown=this.matchType==='showdown';
+    fWrap.classList.toggle('showdown-frames',showdown);
+    const renderedFrames=showdown ? [b.scorer.frames[9]] : b.scorer.frames;
+    fWrap.innerHTML = (showdown ? '<div class="sb-frame"><div class="sb-fnum">FRAMES 1–9</div><div class="sb-total">72</div></div>' : '') + renderedFrames.map((fr, i) => {
+      const idx=showdown ? 9 : i;
       const rollsHtml = fr.symbols.map((sym, ri) => {
         const cls = sym === 'X' ? 'strike' : sym === '/' ? 'spare' : sym === 'F' ? 'foul' : (ri === 0 && fr.split ? 'split' : '');
         return `<span class="sb-roll ${cls}">${sym}</span>`;

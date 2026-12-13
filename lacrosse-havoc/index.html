@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lacrosse Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Lacrosse Havoc 3.6 — Cape Fear Derby</title>
+<title>Lacrosse Havoc 3.7 — Cape Fear Derby</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#07131d;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -4009,7 +4009,7 @@ void main() {
 <div class="screen dim on" id="scrTitle">
   <div class="panel">
     <h1 class="logo">LACROSSE<span>HAVOC</span></h1>
-    <div class="ver">3.6 • CAPE FEAR DERBY • 10v10 FIELD LACROSSE</div>
+    <div class="ver">3.7 • CAPE FEAR DERBY • 10v10 FIELD LACROSSE</div>
 
     <!-- Andrew "Wolfy" Standard Hero Card -->
     <div class="hero-banner">
@@ -4056,7 +4056,7 @@ void main() {
       </div>
       <div class="grid2">
         <button class="mi" onclick="openSeason()"><span>SEASON + PLAYOFFS</span><span class="v" id="seasonTag">NEW</span></button>
-        <button class="mi" onclick="openSkills()"><span>SHOOTOUT &amp; GB DRILL</span><span class="v">SKILLS</span></button>
+        <button class="mi" onclick="openSkills()"><span>PRACTICE &amp; SKILLS</span><span class="v">SKILLS</span></button>
       </div>
       <div class="grid3">
         <button class="mi small" onclick="cycleOpponent()"><span>OPPONENT</span><span class="v" id="oppLabel">CAPE FEAR</span></button>
@@ -4102,6 +4102,7 @@ void main() {
     <h2>SHOOTOUT &amp; SKILLS ARENA</h2>
     <div class="tag">Dial in Andrew "Wolfy"'s lefty rip from X, beat the goalie's read without fakes, and dominate 50/50 scrums.</div>
     <div class="mlist">
+      <button class="mi primary" onclick="startSkills('basics')">QUICK START: PASS, SHOOT &amp; SCOOP</button>
       <button class="mi primary" onclick="startSkills('shootout')">PENALTY SHOOTOUT (5 ROUNDS vs GOALIE)</button>
       <button class="mi coop" onclick="startSkills('gbdrill')">TIMED GROUND-BALL SCRUM DRILL (60s)</button>
       <button class="mi" onclick="showScreen('scrTitle')">BACK TO TITLE</button>
@@ -4893,6 +4894,7 @@ function createRoster(teamIdx, teamObj) {
 function setupMatch(mode) {
   if(mode!=='vs'&&mode!=='coop')lockedPads=false;
   G.mode = mode;
+  G.defensePlan=null;G.lesson=null;
   G.homeTeam = TEAMS[G.homeIdx];
   G.awayTeam = TEAMS[G.oppIdx];
   G.isRivalry = !!G.awayTeam.rival;
@@ -4923,6 +4925,8 @@ function setupMatch(mode) {
     G.players[1].x=GOAL_X-12;G.players[1].z=-12;
     G.ball.owner=p;G.ball.x=p.x;G.ball.z=p.z;G.lastPossTeam=p.team;
     announce('DUSTY','Wolfy gets the first look. Nobody wins a derby at the controller diagram.',true,true);
+  } else if(mode==='basics'){
+    G.lesson={step:0,flight:0};G.state='play';resetBasicsPass();
   } else if (mode === 'shootout') {
     G.skillsRound = 1; G.skillsScore = 0;
     setupShootoutRep();
@@ -4940,7 +4944,7 @@ function setupMatch(mode) {
 }
 
 function startFaceoff() {
-  G.state = 'faceoff';
+  G.state = 'faceoff';G.defensePlan=null;
   G.drawTrials=[null,null];G.drawNeutral=[false,false];G.replayFrames=[];G.replaySample=0;
   G.faceoffTimer = 1.65; G.faceoffRing = 1.0;
   G.shotClock = 80; G.clearingTeam = -1;
@@ -4956,6 +4960,20 @@ function startFaceoff() {
   SFX.whistle('faceoff');
 }
 
+function resetBasicsPass(){
+  const [p,m]=G.players;
+  for(const q of G.players)Object.assign(q,{x:-FIELD_W,z:FIELD_H,vx:0,vz:0,windup:0,catchBeat:0});
+  Object.assign(p,{x:GOAL_X-19,z:-5,rotY:1.57});
+  Object.assign(m,{x:GOAL_X-13,z:0,rotY:1.57});
+  G.p1Idx=p.id;
+  Object.assign(G.ball,{owner:p,x:p.x,z:p.z,y:1.65,vx:0,vy:0,vz:0,isPass:false,isShot:false,launch:null,intendedReceiver:null,lastPasser:null,lastTeam:0,trail:[],shotHeat:0});
+}
+function startBasicsScoop(){
+  const p=G.players[1];G.lesson.step=2;G.p1Idx=p.id;
+  const bx=Math.max(-FIELD_W/2+3,Math.min(FIELD_W/2-3,p.x+5)),bz=Math.max(-FIELD_H/2+3,Math.min(FIELD_H/2-3,p.z+(p.z<0?4:-4)));
+  Object.assign(G.ball,{owner:null,x:bx,z:bz,y:.26,vx:0,vy:0,vz:0,isPass:false,isShot:false,launch:null,intendedReceiver:null,trail:[],shotHeat:0});
+  G.goalShooter=null;
+}
 function setupShootoutRep() {
   G.state = 'play';
   G.players.forEach(p => { p.x=-FIELD_W; p.z=FIELD_H; });
@@ -5428,7 +5446,7 @@ function playerPassAim(inp){
   return Math.hypot(inp.ax,inp.az)>.2?[inp.ax,inp.az]:[inp.mx,inp.mz];
 }
 function choosePass(p,aimX,aimZ,manual){
-  const mates = G.players.filter(m => m.team === p.team && m !== p && m.inBox <= 0 && m.stunTimer<=0);
+  const mates = G.players.filter(m => m.team === p.team && m !== p && m.inBox <= 0 && m.stunTimer<=0 && (!G.lesson||m.id===1));
   const aLen = Math.hypot(aimX, aimZ);
   const dxA = aLen > 0.2 ? aimX / aLen : Math.sin(p.rotY);
   const dzA = aLen > 0.2 ? aimZ / aLen : Math.cos(p.rotY);
@@ -5540,6 +5558,7 @@ function replayPose(replay,age){
   })};
 }
 function scoreGoal(scoringTeam) {
+  if(G.lesson){startBasicsScoop();return;}
   G.score[scoringTeam]++;
   G.runCount[scoringTeam]++; G.runCount[1 - scoringTeam] = 0;
   G.momentum = Math.max(-1, Math.min(1, G.momentum + (scoringTeam === 0 ? 0.36 : -0.36)));
@@ -5590,7 +5609,7 @@ function attackingHalf(team,x){ return team===0 ? x>0 : x<0; }
 // Midfield guard puts the team-count constraint into movement without slowing
 // down casual matches with a whistle every time somebody learns the field.
 function legalRunX(p,nextX,human){
-  if(G.mode==='shootout'||G.mode==='gbdrill'||Math.sign(p.x)===Math.sign(nextX)||nextX===0)return nextX;
+  if(G.mode==='shootout'||G.mode==='gbdrill'||G.lesson||Math.sign(p.x)===Math.sign(nextX)||nextX===0)return nextX;
   const destAttack=attackingHalf(p.team,nextX);
   const limit=destAttack?6:7;
   const present=G.players.filter(q=>q.team===p.team&&q!==p&&
@@ -5652,7 +5671,11 @@ function drawPlayMarkers(){
   const p=G.players[G.p1Idx],b=G.ball.owner;
   const hot=G.usingGamepad[0], touch=isTouch&&!hot,pass=hot?'X':touch?'PASS':'E',shot=hot?'Y':touch?'SHOOT':'Space',check=hot?'LT':touch?'CHECK':'R';
   let msg;
-  if(G.mode==='shootout')msg=(hot?'Y':'Space')+' Shoot  •  Hold for power  •  '+(hot?'Right stick':'Move to better angle');
+  if(G.lesson){
+    if(G.lesson.step===0)msg='1 / 3  •  '+pass+' Pass to your teammate';
+    else if(G.lesson.step===1)msg='2 / 3  •  Tap '+shot+' to shoot, or hold and release for power';
+    else msg='3 / 3  •  Move through the loose ball to scoop it';
+  }else if(G.mode==='shootout')msg=(hot?'Y':'Space')+' Shoot  •  Hold for power  •  '+(hot?'Right stick':'Move to better angle');
   else if(G.mode==='gbdrill')msg='Run through the loose ball to scoop it';
   else if(G.opening)msg=(hot||touch?'Left stick':'WASD')+' Move   ·   '+pass+' Pass   ·   '+shot+' Shoot';
   else if(G.mode==='vs'||G.mode==='coop')msg=hot||G.usingGamepad[1]?'Xbox: Y Shoot  •  X Pass/Switch  •  A Dodge  •  B Sprint':touch?'SHOOT to fire  •  PASS to pass or switch':'P1: Space Shoot / E Pass  •  P2: Enter Shoot / Period Pass';
@@ -5797,11 +5820,20 @@ function update(dt) {
     return;
   }
 
+  // Quick-start practice uses the real input and ball physics without a game clock.
+  if(G.lesson&&G.lesson.step===1&&G.ball.isShot){
+    G.lesson.flight+=dt;
+    if(G.lesson.flight>=.9){startBasicsScoop();return;}
+  }
+  if(G.lesson&&G.lesson.step===0&&!G.ball.owner){
+    G.lesson.flight+=dt;
+    if(G.lesson.flight>=1.7){resetBasicsPass();G.lesson.flight=0;return;}
+  }
   // Clocks
   if (G.mode === 'gbdrill') {
     G.skillsTimer -= dt;
     if (G.skillsTimer <= 0) { endMatch(); return; }
-  } else if (G.mode !== 'shootout') {
+  } else if (G.mode !== 'shootout'&&!G.lesson) {
     if (!G.isOT) {
       G.clock -= dt;
       if (G.clock <= 0) {
@@ -5866,8 +5898,10 @@ function update(dt) {
   const diffSpd = G.mode==='rookieQuick'?.76:G.diff==='rookie'?.84:G.diff==='allstar'?1.12:1;
   const turfBonus = G.field === 'turf' ? 1.08 : 1.0;
 
+  refreshDefensePlan(dt);
   G.passHint=[null,null];
   G.players.forEach((p, idx) => {
+    if(G.lesson&&idx!==G.p1Idx)return;
     if(p.inBox>0){p.inBox-=dt;
       if(p.inBox<=0){p.x=p.boxX??p.homeX;p.z=p.boxZ??p.homeZ;}
       else{p.x=0;p.z=FIELD_H/2+3;}
@@ -5885,7 +5919,7 @@ function update(dt) {
     if (hasBall && ((p.team === 0 && p.x > GOAL_X - 1) || (p.team === 1 && p.x < -GOAL_X + 1))) p.fromX = true;
 
     // Crease violation
-    if (p.role !== 'G' && hasBall) {
+    if (p.role !== 'G' && hasBall && !G.lesson) {
       const oppGx = p.team === 0 ? GOAL_X : -GOAL_X;
       if (Math.hypot(p.x - oppGx, p.z) < 2.8) {
         restartPossession(1-p.team,p.x,p.z,false);
@@ -5935,8 +5969,8 @@ function update(dt) {
         }
       } else {
         p.windup=0;
-        if (inp.check && !p._prevCheck) attemptCheck(p);
-        if (inp.pass && !p._prevPass) {
+        if (inp.check && !p._prevCheck && !G.lesson) attemptCheck(p);
+        if (inp.pass && !p._prevPass && !G.lesson) {
           let best = idx, bd = 999;
           G.players.forEach((m, mi) => {
             if (m.team === p.team && m.role !== 'G' && mi !== (isP1 ? G.p2Idx : G.p1Idx)) {
@@ -5985,6 +6019,7 @@ function update(dt) {
 
     // Pipe Clang & Goal Scoring
     if (G.mode !== 'gbdrill') {
+      let basicsGoal=false;
       [GOAL_X, -GOAL_X].forEach((gx, ti) => {
         const intoGoal=ti===0?oldX<gx&&G.ball.x>=gx:oldX>gx&&G.ball.x<=gx;
         if(!intoGoal)return;
@@ -5998,12 +6033,13 @@ function update(dt) {
           announce('DUSTY', 'PING! Off the iron pipe! The crowd groans!');
           return;
         }
-        if (absZ < 1.72 && goalY < 3.02) scoreGoal(ti);
+        if (absZ < 1.72 && goalY < 3.02){basicsGoal=!!G.lesson;scoreGoal(ti);}
       });
-      if (G.state === 'goalcam') return;
+      if (G.state === 'goalcam'||basicsGoal) return;
     }
 
     if(Math.abs(G.ball.x)>FIELD_W*.5||Math.abs(G.ball.z)>FIELD_H*.5){
+      if(G.lesson){if(G.lesson.step===0){resetBasicsPass();G.lesson.flight=0;}else startBasicsScoop();return;}
       if(G.mode==='shootout'){announce('DUSTY','Wide of the cage. That one owes the fence an apology.');nextShootoutRound();return;}
       if(G.mode==='gbdrill'){dropGroundBall();return;}
       restartOutOfBounds(oldX,oldZ);return;
@@ -6012,7 +6048,7 @@ function update(dt) {
     // Resolve contest by distance, not roster order.
     const distance=p=>Math.hypot(p.x-G.ball.x,p.z-G.ball.z);
     for (const p of [...G.players].sort((a,b)=>distance(a)-distance(b))) {
-      if (p.inBox > 0 || p.stunTimer > 0) continue;
+      if (p.inBox > 0 || p.stunTimer > 0 || (G.lesson&&(p.id!==1||G.lesson.step===1))) continue;
       if(G.ball.launch&&p===G.ball.launch&&G.ball.flightAge<.46)continue;
       if(G.ball.isShot&&p.role!=='G'&&G.ball.flightAge<.13)continue;
       if(G.mode==='shootout' && (p.role!=='G' || p.team===0))continue;
@@ -6054,6 +6090,10 @@ function update(dt) {
         }
 
         const wasGB = G.ball.y < 0.85 && !G.ball.isPass;
+        if(G.lesson){
+          if(G.lesson.step===0&&G.ball.isPass){G.lesson.step=1;G.lesson.flight=0;}
+          else if(G.lesson.step===2&&wasGB){hapticGroundBall(p);endMatch();return;}
+        }
         G.ball.owner = p; G.ball.shotHeat = 0;G.ball.isShot=false;G.ball.launch=null;G.ball.isPass=false;
         if (wasGB) {
           p.stats.gb++;
@@ -6073,12 +6113,57 @@ function update(dt) {
     }
   }
 
-  if(G.state==='play')captureReplayFrame(dt);
+  if(G.state==='play'&&!G.lesson)captureReplayFrame(dt);
   for (let i = G.divots.length - 1; i >= 0; i--) { G.divots[i].life -= dt; if (G.divots[i].life <= 0) G.divots.splice(i, 1); }
   for (let i = G.flashes.length - 1; i >= 0; i--) { G.flashes[i].life -= dt; if (G.flashes[i].life <= 0) G.flashes.splice(i, 1); }
 }
 
-// CHANGE 6: Lacrosse-IQ AI (Real Cuts, Carrier Dodges, Defensive Slides Leaving Open Man)
+// Refresh team-wide assignments at 5 Hz. Roles stay stable between refreshes,
+ // but targets track the live carrier/marks every frame.
+function refreshDefensePlan(dt){
+  const c=G.ball.owner,old=G.defensePlan;
+  if(!c||G.lesson||G.mode==='shootout'||G.mode==='gbdrill'){G.defensePlan=null;return;}
+  const live=p=>p&&p.role!=='G'&&p.inBox<=0&&p.stunTimer<=0;
+  const humans=[G.p1Idx,G.p2Idx];
+  if(old?.carrier===c&&(old.time-=dt)>0&&old.humans[0]===humans[0]&&old.humans[1]===humans[1]&&
+      (!old.primary||live(old.primary))&&(!old.helper||live(old.helper)))return;
+  const last=old?.carrier?.team===c.team?old:null;
+  const defenders=G.players.filter(p=>p.team!==c.team&&live(p));
+  const dir=c.team===0?1:-1, goal=dir*GOAL_X;
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  // A human naturally in checking distance counts as pressure. The AI never
+  // tells the human where to move and immediately fills if they move away.
+  const primaryPool=defenders.filter(d=>!humans.includes(d.id)||dist(d,c)<4.5);
+  const sameHalf=d=>d.x*c.x>=0||Math.abs(c.x)<7;
+  const pressCost=d=>dist(d,c)+(sameHalf(d)?0:10)+((d.x-c.x)*dir<0?2:0)-(last?.primary===d?2:0);
+  primaryPool.sort((a,b)=>pressCost(a)-pressCost(b)||a.id-b.id);
+  const primary=primaryPool[0]||null;
+  const retreating=primary&&(c.x-primary.x)*dir>2.5;
+  const drive=Math.hypot(c.x-goal,c.z)<20&&(c.dodgeTimer>0||retreating);
+  const helper=drive?defenders.filter(d=>d!==primary&&!humans.includes(d.id)&&sameHalf(d)&&
+      (d.role==='DEF'||d.role==='MID')&&dist(d,c)<13.5)
+    .sort((a,b)=>(dist(a,c)-(last?.helper===a?2:0))-(dist(b,c)-(last?.helper===b?2:0))||a.id-b.id)[0]||null:null;
+  const targets=G.players.filter(p=>p.team===c.team&&p!==c&&live(p));
+  const marks=new Map(),taken=new Set(),choices=[];
+  for(const d of defenders){
+    if(d===primary||d===helper)continue;
+    for(const m of targets){
+      // Stay goal-side; prioritize crease threats and allow a weak-side rotate.
+      // Avoid asking people on the wrong unit to cross midfield unnecessarily.
+      const cost=dist(d,m)+.24*Math.hypot(m.x-goal,m.z)+(m.x*d.x<0?8:0)-
+        (last?.marks.get(d.id)===m?3.2:0)+(humans.includes(d.id)?(dist(d,m)>4.5?25:0):0);
+      choices.push({d,m,cost});
+    }
+  }
+  choices.sort((a,b)=>a.cost-b.cost||a.d.id-b.d.id||a.m.id-b.m.id);
+  for(const {d,m} of choices){
+    if(marks.has(d.id)||taken.has(m.id)||(humans.includes(d.id)&&dist(d,m)>4.5))continue;
+    marks.set(d.id,m);taken.add(m.id);
+  }
+  G.defensePlan={carrier:c,primary,helper,marks,humans,time:.19};
+}
+
+// CHANGE 6: coordinated pressure, one help slide, and unique off-ball marks
 function updateAI(p, dt, diffSpd, turfBonus) {
   const dir = p.team === 0 ? 1 : -1;
   if (p.role === 'G') {
@@ -6158,18 +6243,20 @@ function updateAI(p, dt, diffSpd, turfBonus) {
       }
     }
   } else {
-    // Defense: Primary on-ball + Active Help Slide when carrier beats his man!
-    const c = G.ball.owner;
-    const distToC = Math.hypot(p.x - c.x, p.z - c.z);
-    const carrierBeating = c.dodgeTimer > 0 || Math.hypot(c.x - (-dir * GOAL_X), c.z) < 15;
-    if (distToC < 15 || (carrierBeating && distToC < 21 && p.role === 'DEF')) {
-      tx = c.x - dir * 1.1; tz = c.z;
-      if (distToC < 2.9 && (G.openingAssist<=0||c.team!==0) && Math.random() < dt * 1.25 * diffSpd) attemptCheck(p);
-    } else {
-      // Shadow nearest off-ball attacker
-      const opps = G.players.filter(o => o.team !== p.team && o.role !== 'G' && o !== c);
-      opps.sort((a, b) => Math.hypot(a.x - p.homeX, a.z - p.homeZ) - Math.hypot(b.x - p.homeX, b.z - p.homeZ));
-      if (opps[0]) { tx = opps[0].x - dir * 2.5; tz = opps[0].z; }
+    const c=G.ball.owner,plan=G.defensePlan;
+    const distToC=Math.hypot(p.x-c.x,p.z-c.z);
+    const primary=plan?.carrier===c&&plan.primary===p;
+    const help=plan?.carrier===c&&plan.helper===p;
+    if(primary||help){
+      tx=c.x-dir*(primary?1.35:3.2);
+      tz=c.z+(help?(p.z<c.z?-1:1)*2.1:0);
+      if(primary&&distToC<2.9&&(G.openingAssist<=0||c.team!==0)&&Math.random()<dt*1.25*diffSpd)attemptCheck(p);
+    }else{
+      const m=plan?.carrier===c?plan.marks.get(p.id):null;
+      if(m&&m.inBox<=0){tx=m.x-dir*2.4;tz=m.z+(c.z-m.z)*.14;}
+      else if(p.role==='DEF'||p.role==='MID'){
+        tx=p.homeX*.79-dir*3;tz=p.homeZ*.70+c.z*.17;
+      }
     }
   }
 
@@ -6341,12 +6428,12 @@ function renderHUD() {
   const mins = Math.floor(Math.max(0, G.mode === 'gbdrill' ? G.skillsTimer : G.clock) / 60);
   const secs = String(Math.floor(Math.max(0, G.mode === 'gbdrill' ? G.skillsTimer : G.clock) % 60)).padStart(2, '0');
   hctx.textAlign = 'center'; hctx.fillStyle = '#ffd66b'; hctx.font = '800 16px -apple-system,sans-serif';
-  const qTxt = G.mode === 'gbdrill' ? `GBs: ${G.skillsScore}` : (G.mode === 'shootout' ? `RD ${G.skillsRound}/5` : (G.isOT ? 'GOLDEN GOAL OT' : `Q${G.quarter}  ${mins}:${secs}`));
+  const qTxt = G.lesson?('PRACTICE '+(G.lesson.step+1)+'/3'):G.mode === 'gbdrill' ? `GBs: ${G.skillsScore}` : (G.mode === 'shootout' ? `RD ${G.skillsRound}/5` : (G.isOT ? 'GOLDEN GOAL OT' : `Q${G.quarter}  ${mins}:${secs}`));
   hctx.fillText(qTxt, bx + bw / 2, by + 24);
 
   hctx.font = '700 11.5px -apple-system,sans-serif';
   hctx.fillStyle = G.shotClock < 15 ? '#fb7185' : '#94e2c6';
-  let subTxt = `SHOT: ${Math.ceil(G.shotClock)}s`;
+  let subTxt = G.lesson?'PASS  •  SHOOT  •  SCOOP':`SHOT: ${Math.ceil(G.shotClock)}s`;
   if (G.clearingTeam !== -1) subTxt += `  •  CLEAR: ${Math.ceil(G.clearClock)}s`;
   if (G.manUp[0] > 0) subTxt += `  •  MAN-UP ${Math.ceil(G.manUp[0])}s`;
   hctx.fillText(subTxt, bx + bw / 2, by + 46, bw * .45);
@@ -6564,7 +6651,12 @@ function endMatch() {
   if (G.mode === 'season') recordSeasonResult(won);
 
   const tbl = document.getElementById('boxScoreTbl');
-  if (G.mode === 'shootout') {
+  if(G.lesson){
+    document.getElementById('postTitle').textContent='QUICK START COMPLETE';
+    document.getElementById('postScore').textContent='3 / 3 SKILLS';
+    document.getElementById('postMvp').textContent='You’re ready for Play the Computer or Head-to-Head.';
+    tbl.innerHTML='';
+  } else if (G.mode === 'shootout') {
     document.getElementById('postTitle').textContent = 'SHOOTOUT COMPLETE';
     document.getElementById('postScore').textContent = `${G.skillsScore} / 5 GOALS`;
     document.getElementById('postMvp').textContent = `${HEROES[G.heroIdx].name} Dialed In!`;

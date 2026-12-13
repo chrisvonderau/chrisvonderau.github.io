@@ -10,7 +10,7 @@
 <meta name="application-name" content="Hoop Havoc">
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#0b1230">
-<title>Hoop Havoc 1.5</title>
+<title>Hoop Havoc 1.6</title>
 <meta name="description" content="2-on-2 arcade basketball: monster dunks, backboards that shatter, a cuckoo clock, Grandpa's driveway and twelve joke teams. 1-2 players on Xbox controllers.">
 <meta property="og:title" content="Hoop Havoc">
 <meta property="og:description" content="2-on-2 arcade basketball with monster dunks, twelve joke teams and Grandpa's driveway. 1-2 players on Xbox controllers.">
@@ -5172,7 +5172,7 @@ function gameTeam(team,side,o){if(o.versus!==true||o.kits)return team;return {..
 function newGame(o){
   let mode=o.mode||'exh'; if(o.pond||o.dw&&mode!=='practice'&&(o.mode==='driveway'||o.dw.kind))mode='driveway'; if(o.practice)mode='practice';
   const quick=(mode==='exh')&&!!o.quick, dSel=o.diff??SET.diff;
-  G={mode,quick,versus:o.versus===true,diff:diffBase(dSel),beer:(dSel|0)===4,dSel:dSel|0,plen:quick?1.5:clamp(+(o.plen??SET.plen)||3,1,12),
+  G={mode,quick,targetScore:quick?11:0,targetWinner:-1,elapsedLive:0,versus:o.versus===true,diff:diffBase(dSel),beer:(dSel|0)===4,dSel:dSel|0,plen:quick?1.5:clamp(+(o.plen??SET.plen)||3,1,12),
      teams:[gameTeam(o.homeTeam||TEAMS[o.home??0],0,o),gameTeam(o.awayTeam||TEAMS[o.away??1],1,o)],home:o.home,away:o.away,
      sk:[],score:[0,0],shots:[0,0],hits:[0,0],period:1,clock:0,shotClock:24,state:'tip',st:0,time:0,poss:-1,altPoss:1,
      humans:(o.humans||[]).slice(),fx:{pops:[],parts:[],slams:[],hats:[],gear:[],e3:[]},shake:0,heat:[0,0],fire:[null,null],slowT:0,slowLbl:null,ckLast:0,ck:null,goalLight:0,goalSide:0,
@@ -5560,13 +5560,17 @@ function boardCollide(B){
   }
 }
 /* ---------- picking up a loose ball, catching passes, rebounds, interceptions ---------- */
+function readyToCatch(s){return !!(s.onCourt&&s.down<=0&&s.pickCD<=0&&!s.dunk&&s.anim!=='rimhang');}
+function catchDistance(s,x,y,z){
+  const hd=hyp(x-s.x,y-s.y);
+  return hd<=26&&z<=reach(s)+12&&z>=s.z-6?hd:Infinity;
+}
 function ballPickups(){
   const B=G.ball;if(B.owner||B.fl||B.circle||B.thru>0)return;
   let best=null,bs=1e9;
-  for(const s of G.sk){if(!s.onCourt||s.down>0||s.pickCD>0||s.dunk||s.anim==='rimhang')continue;
+  for(const s of G.sk){if(!readyToCatch(s))continue;
     if(G.mode==='driveway'&&G.dw&&!dwCanTouch(s))continue;
-    const hd=hyp(B.x-s.x,B.y-s.y);if(hd>26)continue;
-    const top=reach(s)+12,bot=s.z-6;if(B.z>top||B.z<bot)continue;
+    const hd=catchDistance(s,B.x,B.y,B.z);if(!Number.isFinite(hd))continue;
     if(B.passTo&&B.passTo!==s){/* interception: one try per defender per pass */
       if(!isOpp(s,B.last))continue;const bit=1<<(s.id&31);if(B.tries&bit)continue;B.tries|=bit;
       const K=kOf(s)||{aggr:1};let ch=0.14+0.035*(s.rt.stl-5)+(s.lockT>0?0.6:0)+(B.z<20?0.05:0);if(s.human<0)ch*=0.5+0.4*K.aggr;else ch+=dpick([0.08,0.03,0,0])-0.06*leadK(s.side);
@@ -5649,6 +5653,10 @@ function contestOf(s){
     c+=(1-d/95)*(o.z>8?1.45:1)*(0.85+o.ht*0.15)*(o.lockT>0?1.5:1);}
   return clamp(c,0,1);
 }
+const HEAVE_FT=40,HARD_CONTEST=.55;
+function shotQuality(distance,contest,layup=false){
+  return !layup&&distance>HEAVE_FT?'TOO FAR':contest>=HARD_CONTEST?'CONTESTED':'OPEN';
+}
 function makeChance(s,dFt,tq,contest,type){
   const K=kOf(s)||{acc:0};let p;
   if(type==='layup')p=0.84+(s.rt.dnk-5)*0.012-contest*0.32+(contest<0.5?0.15:0);/* 1.2b: an open layup should go in */
@@ -5662,7 +5670,7 @@ function makeChance(s,dFt,tq,contest,type){
   {const l=leadK(s.side);if(l)p-=(s.human>=0?0.14:0.08)*l;}
   p+=0.04*hcapOf(s);
   if(!G.arcade)p*=1-0.08*clamp((s.fat-0.4)/0.6,0,1);
-  if(dFt>40)p=Math.min(p,tq===0?0.14:0.04);
+  if(dFt>HEAVE_FT)p=Math.min(p,tq===0?0.14:0.04);
   return clamp(p,0.02,0.97);
 }
 function pumpFake(s){
@@ -5695,14 +5703,14 @@ function releaseShot(s,v){
   s.meter.on=false;s.meter.res=res;s.meter.resT=0.9;
   if(res==='green'&&s.human>=0){rumbleP0(s,0.25,0.5,90);}
   const pts=layup?2:(isThree(side,s.x,s.y)?3:2),contest=contestOf(s);
-  const type=layup?'layup':dFt>40?'heave':'jump';
+  const type=layup?'layup':dFt>HEAVE_FT?'heave':'jump',quality=shotQuality(dFt,contest,layup);
   let p=makeChance(s,dFt,tq,contest,layup?'layup':'jump');
   if(s.sigShot)p=1;
   const make=Math.random()<p;
   B.owner=null;s.hasBall=false;B.last=s;B.passTo=null;B.loose=true;B.tries=0;B.rimHit=false;B.bounces=0;B.ast=B.ast&&G.time-B.astT<4?B.ast:null;
   B.x=s.x+s.fx*8;B.y=s.y+s.fy*8;B.z=s.z+REACH*s.ht;B.trail.length=0;
   const kind=shotKind(s,make,tq,dFt,layup,contest);
-  B.shot={by:s,side,pts,type,make,kind,from:{x:s.x,y:s.y},t:G.time,done:false,tries:0,res,sig:!!s.sigShot,buzzer:G.clock<=0.05&&G.mode!=='driveway'&&G.mode!=='practice'};
+  B.shot={by:s,side,pts,type,make,kind,from:{x:s.x,y:s.y},t:G.time,done:false,tries:0,res,quality,sig:!!s.sigShot,buzzer:G.clock<=0.05&&G.mode!=='driveway'&&G.mode!=='practice'};
   B.onFire=!!s.fire||!!s.sigShot;s.sigShot=false;
   s.st.fga++;if(pts===3)s.st.tpa++;if(G.mode!=='driveway'){G.shots[side]++;G.tstat[side].fga++;if(pts===3)G.tstat[side].tpa++;}
   G.lastShotT=G.time;
@@ -5769,6 +5777,10 @@ function shotDead(){
   const B=G.ball,sh=B.shot;if(!sh||sh.done)return;sh.done=true;B.rebAvail=true;
   if(G.mode==='driveway')dwShotResult(sh,false);
   else if(G.practice&&sh.by.human>=0)practiceResult(sh,false);
+  else if(SET.guide&&sh.by.human>=0&&!sh.make){
+    const reason=sh.quality!=='OPEN'?sh.quality:sh.res==='early'?'EARLY RELEASE':sh.res==='late'?'LATE RELEASE':null;
+    if(reason)pop(sh.by.x,sh.by.y-68,reason,'#ffd09b',0.95);
+  }
 }
 /* a shot is blocked while it is still going up (or on the way down: goaltending is legal here) */
 function shotBlockCheck(){
@@ -5946,19 +5958,34 @@ function glassStep(dt){
   if(J.t<1.4){J.phase='walk';const u=J.t/1.4;J.x=lerp(CT.CX+150,ux,u);J.y=lerp(J.side===0?-20:CT.L+20,uy,u);}
   else if(J.t<3.2){J.phase='sweep';J.x=ux+Math.sin(J.t*5)*16;J.y=uy;}
   else if(J.t<4.5){J.phase='hang';J.x=CT.CX;J.y=uy;if(G.glass[J.side].broken&&J.t>4.1){G.glass[J.side].broken=false;SFX.board(0.6);claps(5,0.2);}}
-  else{J.phase='done';G.glass[J.side].broken=false;G.janitor=null;setupInbound(1-J.side,'score');return;}
+  else{J.phase='done';G.glass[J.side].broken=false;G.janitor=null;if(G.targetWinner>=0)endGame();else setupInbound(1-J.side,'score');return;}
   for(const s of G.sk)if(s.onCourt){s.ix=s.iy=0;if(s.celebrate>0&&s.z<=0&&s.anim!=='rimhang'){if(s.anim!=='celebrate'&&s.anim!=='dance')setAnim(s,pick(['celebrate','dance']),1.2);}movePlayer(s,dt);}
 }
 /* ===================== passing, alley-oops ===================== */
+function passPlan(s,to,opt){
+  let tx=to.x,ty=to.y;const d0=hyp(tx-s.x,ty-s.y),lead=clamp(d0/PASS_V,0.18,0.9);
+  if(!opt?.inbound){tx+=to.vx*lead*0.75;ty+=to.vy*lead*0.75;}
+  tx=clamp(tx,12,CT.W-12);ty=clamp(ty,12,CT.L-12);if(G.mode==='driveway')ty=Math.min(ty,CT.HOOP_IN+520);
+  const x=s.x+s.fx*10,y=s.y+s.fy*10,z=Math.max(G.ball.z,46*s.ht+s.z);
+  return {x,y,z,tx,ty,tz:50*to.ht,T:Math.max(0.16,hyp(tx-x,ty-y)/PASS_V)};
+}
+function riskyPass(s,to,plan){
+  // Snapshot, not a promise: sample the actual fixed-step flight until reception; players can move.
+  const opp=G.sk.filter(o=>isOpp(o,s)&&readyToCatch(o));
+  if(!opp.length)return false;
+  const {x,y,z,tx,ty,tz,T}=plan,g=BGRAV*G.vp.grav,vz=(tz-z+0.5*g*T*T)/T;
+  for(let t=STEP;t<=T+STEP;t+=STEP){
+    const f=t/T,bx=lerp(x,tx,f),by=lerp(y,ty,f),bz=z+vz*t-0.5*g*t*(t+STEP);
+    if(readyToCatch(to)&&catchDistance(to,bx,by,bz)!==Infinity)return false;
+    if(opp.some(o=>catchDistance(o,bx,by,bz)!==Infinity))return true;
+  }
+  return false;
+}
 function pass(s,to,opt){
   const B=G.ball;if(!to||B.owner!==s||s.shooting||s.dunk)return false;
-  opt=opt||{};
-  let tx=to.x,ty=to.y;const d0=hyp(tx-s.x,ty-s.y),T=clamp(d0/PASS_V,0.18,0.9);
-  if(!opt.inbound){tx+=to.vx*T*0.75;ty+=to.vy*T*0.75;}
-  tx=clamp(tx,12,CT.W-12);ty=clamp(ty,12,CT.L-12);if(G.mode==='driveway')ty=Math.min(ty,CT.HOOP_IN+520);
+  const {x,y,z,tx,ty,tz,T}=passPlan(s,to,opt);
   B.owner=null;s.hasBall=false;B.held=false;B.last=s;B.passTo=to;B.tries=0;B.loose=true;B.bounces=0;B.fl=null;B.shot=null;B.trail.length=0;
-  B.x=s.x+s.fx*10;B.y=s.y+s.fy*10;B.z=Math.max(B.z,46*s.ht+s.z);
-  const T2=hyp(tx-B.x,ty-B.y)/PASS_V;ballAim(tx,ty,50*to.ht,Math.max(0.16,T2));
+  B.x=x;B.y=y;B.z=z;ballAim(tx,ty,tz,T);
   s.pickCD=0.35;setAnim(s,'pass',0.25);to.ai.recvT=G.time;
   if(near(s))SFX.pass();
   return true;
@@ -6136,8 +6163,10 @@ function scoreBasket(side,s,pts,type,info){
   G.tstat[side].fgm++;if(pts===3){G.tstat[side].tpm++;sigGain(side,0.12);}
   B.ast=null;
   /* a go-ahead basket late in Q4/OT is only a "game winner" if nobody answers: decided in endGame() */
+  const targetWinner=G.targetScore>0&&G.score[side]>=G.targetScore;
+  if(targetWinner)G.targetWinner=side;
   const goAhead=G.period>=4&&G.clock<5&&G.score[side]>G.score[1-side]&&prev<=G.score[1-side];
-  const winner=goAhead&&G.clock<=0.05;
+  const winner=targetWinner||(goAhead&&G.clock<=0.05);
   const highlight=hoopHighlight(type,info,goAhead,winner),big=!!highlight;
   if(big){G.tstat[side].big++;G.st3.big[side]++;}
   G.goals.push({side,by:s?nm(s):'?',byObj:s,sc:s?nm(s):'?',ast:ast?nm(ast):null,pts,type,t:G.clock,clock:G.clock,period:G.period,per:G.period,monster:!!info.monster,goAhead,winner,called:winner});
@@ -6182,6 +6211,7 @@ function scoreStep(dt){
     afterScore();}
 }
 function afterScore(){
+  if(G.targetWinner>=0){endGame();return;}
   if(G.clock<=0&&G.mode!=='practice'){endQuarter();return;}
   if(G.ot&&G.score[0]!==G.score[1]&&G.clock<=0){endGame();return;}
   setupInbound(1-G.scored,'score');
@@ -6332,7 +6362,7 @@ function endGame(){
   const w=G.score[0]>G.score[1]?0:1;
   for(const s of G.sk)if(s.onCourt&&s.side===w)s.celebrate=6;
   const lg=G.goals&&G.goals[G.goals.length-1];
-  if(G.mode!=='driveway'&&lg&&G.lastGoAhead===G.goals.length-1&&lg.side===w){lg.winner=true;G.gameWinner=lg;
+  if(G.mode!=='driveway'&&lg&&(G.targetWinner===w||G.lastGoAhead===G.goals.length-1)&&lg.side===w){lg.winner=true;G.gameWinner=lg;
     if(!lg.called&&lg.byObj&&G.mode!=='attract')setTimeout(()=>{if(G&&G.state==='final')say('winner',{p:lastNm(lg.byObj),t:G.teams[w].name},3);},1600);
     emit('gameWinner',lg.byObj,lg);}
   if(G.mode!=='driveway')say('final',{w:G.teams[w].name,a:Math.max(...G.score),b:Math.min(...G.score)},3);
@@ -6624,7 +6654,7 @@ function stepGame(dt){
 function ballIdle(dt){const B=G.ball;if(B.owner){B.owner.hasBall=false;B.owner=null;}B.vx*=0.98;B.vy*=0.98;ballStep(dt);}
 function liveStep(dt){
   const B=G.ball,timed=G.mode!=='practice'&&G.mode!=='driveway';
-  if(timed&&!G.buzzerPend){G.clock-=dt;if(B.owner&&G.poss>=0&&!(B.shot&&!B.shot.done))G.shotClock-=dt;}
+  if(timed&&!G.buzzerPend){G.elapsedLive+=dt;if(!G.targetScore)G.clock-=dt;if(B.owner&&G.poss>=0&&!(B.shot&&!B.shot.done))G.shotClock-=dt;}
   for(const p of PL){if(!p.on||!G.humans.includes(p.id))continue;
     if(!p.ctrl||!p.ctrl.onCourt){const c=G.sk.find(t=>t.side===p.side&&t.onCourt&&t.human<0&&(G.mode!=='driveway'||t.dwHum===p.id));if(c)setCtrl(p,c);}
     humanStep(p,dt);}
@@ -9325,8 +9355,8 @@ function build(opts){
 
   /* ---------------- scoreboard text (jumbotron ring, shot clocks, driveway chalkboard) ---------------- */
   A.setScore=function(G){if(!G||!G.teams)return;
-    const sc=G.score||[0,0],t=Math.max(0,Math.ceil(G.clock||0)),clk=Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
-    const p=G.period||1,per=p>4?'OT'+(p>5?p-4:''):'Q'+p,shot=G.shotClock!=null?Math.max(0,Math.ceil(G.shotClock)):null;
+    const sc=G.score||[0,0],t=Math.max(0,Math.ceil(G.clock||0)),clk=G.targetScore?'TO '+G.targetScore:Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+    const p=G.period||1,per=G.targetScore?'QUICK':p>4?'OT'+(p>5?p-4:''):'Q'+p,shot=G.shotClock!=null?Math.max(0,Math.ceil(G.shotClock)):null;
     const key=sc[0]+'|'+sc[1]+'|'+clk+'|'+per+'|'+shot+'|'+(G.state||'');if(key===S.scoreKey)return;S.scoreKey=key;
     const tA=G.teams[0],tB=G.teams[1];
     if(S.scoreC){const g=S.scoreC.getContext('2d');g.fillStyle='#05070b';g.fillRect(0,0,1024,140);
@@ -9656,11 +9686,13 @@ function drawPassLane(){
   if(!who||who.human<0||who.shooting||who.dunk||who.gatherT>0)return;
   const mate=passTarget(who),p=PL[who.human];
   if(!mate||!p)return;
-  const a=P3(who.x,who.y,3,{}),b=P3(mate.x,mate.y,3,{});
-  if(!a.vis||!b.vis||hyp(a.x-b.x,a.y-b.y)<40||b.x<35||b.x>VW-35||b.y>VH-55||b.y<85)return;
-  const ink=who.human===0?'#aadeff':'#ffbfcc',dev=gdDevice(p),key=dev==='pad'?'X':dev==='kb'?kbKey(p,'pass'):'';
-  cx.save();cx.beginPath();cx.moveTo(a.x,a.y);cx.lineTo(b.x,b.y);cx.setLineDash([6,7]);cx.strokeStyle=ink;cx.globalAlpha=.56;cx.lineWidth=2.5;cx.stroke();cx.setLineDash([]);
-  cx.globalAlpha=.95;tagChip(b.x,b.y+18,(key?key+' ':'')+'PASS', '#162440',11);cx.restore();
+  const lobbed=mate.human>=0&&G.time-(mate.ai.callOop??-9)<1.3&&oopOK(who,mate);
+  const plan=passPlan(who,mate),risky=!lobbed&&riskyPass(who,mate,plan);
+  const a=P3(plan.x,plan.y,3,{}),b=P3(lobbed?mate.x:plan.tx,lobbed?mate.y:plan.ty,3,{});
+  if(!a.vis||!b.vis||hyp(a.x-b.x,a.y-b.y)<40||b.x<44||b.x>VW-44||b.y>VH-55||b.y<85)return;
+  const ink=risky?'#ffad68':who.human===0?'#aadeff':'#ffbfcc',dev=gdDevice(p),key=dev==='pad'?'X':dev==='kb'?kbKey(p,'pass'):'';
+  cx.save();cx.beginPath();cx.moveTo(a.x,a.y);cx.lineTo(b.x,b.y);cx.setLineDash(risky?[3,7]:[]);cx.strokeStyle=ink;cx.globalAlpha=.7;cx.lineWidth=risky?3:2.5;cx.stroke();cx.setLineDash([]);
+  cx.globalAlpha=.95;tagChip(b.x,b.y+18,(key?key+' ':'')+(lobbed?'LOB':risky?'RISKY':'CLEAR'),risky?'#582914':'#162440',11);cx.restore();
 }
 /* shot meter beside the shooter (humans only): fill v, green window g0..g1, result flash */
 function drawShotMeters(){
@@ -9892,8 +9924,8 @@ function drawScoreBug(k,btnR){
   const mx=x0+tw+cw/2;
   cx.fillStyle='rgba(255,255,255,.06)';cx.fillRect(x0+tw,y0,cw,h);
   cx.textAlign='center';cx.textBaseline='middle';
-  cx.font=`800 ${Math.round(11*k+1)}px ${HUDF}`;cx.fillStyle='#9fc6ea';cx.fillText(perLabel(),mx,y0+h*0.24);
-  const low=G.clock<=10&&G.state==='live';cx.font=`900 ${Math.round(21*k)}px ${HUDF}`;cx.fillStyle=low?'#ff5a4a':'#ffffff';cx.fillText(fmtClock(G.clock),mx,y0+h*0.62);
+  cx.font=`800 ${Math.round(11*k+1)}px ${HUDF}`;cx.fillStyle='#9fc6ea';cx.fillText(G.targetScore?'QUICK GAME':perLabel(),mx,y0+h*0.24);
+  const low=G.clock<=10&&G.state==='live';cx.font=`900 ${Math.round(21*k)}px ${HUDF}`;cx.fillStyle=low?'#ff5a4a':'#ffffff';cx.fillText(G.targetScore?'TO '+G.targetScore:fmtClock(G.clock),mx,y0+h*0.62);
   if(G.shotClock!=null&&G.state!=='final'&&G.state!=='half'){const sc=Math.max(0,G.shotClock),bw=36*k,bh=18*k,bx=mx-bw/2,by=y0+h-2*k;
     cx.fillStyle='#0a0b0e';rrPath(cx,bx,by,bw,bh,4*k);cx.fill();cx.strokeStyle=sc<=5?'#ff3b2a':'rgba(255,138,26,.6)';cx.lineWidth=1.2;cx.stroke();
     cx.font=`900 ${Math.round(13*k)}px "Courier New",monospace`;cx.fillStyle=sc<=5?'#ff3b2a':'#ff8a1a';cx.fillText(sc<5&&sc>0?sc.toFixed(1):String(Math.ceil(sc)),mx,by+bh/2+1);}
@@ -11077,7 +11109,7 @@ try{window.V3.init();}catch(e){try{console.warn('[V3] init failed',e);}catch(_){
 PL[0].kb=2;
 
 const UI={def:null,focus:0,inGame:false,paused:false,lastKbT:0,show:null,started:false,after:null,attractT:0,exh:null,showSeed:null};
-const VERSION='Hoop Havoc 1.5';
+const VERSION='Hoop Havoc 1.6';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const tChip=t=>`<span class="chip" style="background:${t.c1};border-color:${t.c3}"></span>`;
 const PLEN=[2,3,5];
@@ -11249,7 +11281,7 @@ function title(focus){
     it.push({k:'next',l:'▶ Next season game',v:()=>(today.h===S.team?'vs ':'@ ')+TEAMS[opp].em+' '+esc(TEAMS[opp].name),act:rem('next',()=>playSeasonGame(S,today,false))});}
   it.push({k:'xbox',l:'🎮 Head-to-Head',v:()=>'two Xbox players · against each other',cls:'primary',act:rem('xbox',()=>openXboxLobby(false,false))},
     {k:'coop',l:'🤝 Co-op vs Computer',v:()=>'two Xbox players · same team',act:rem('coop',()=>openXboxLobby(false,true))},
-    {k:'quick',l:'⚡ Quick Game',v:()=>'1 player · Rookie',act:rem('quick',()=>quickGame())},
+    {k:'quick',l:'⚡ Quick Game',v:()=>'1 player · Rookie · first to 11',act:rem('quick',()=>quickGame())},
     {k:'season',l:'🏆 Season + Playoffs',v:()=>(S?(S.phase==='done'?'Results':'Continue'):'New')+(caps?' · 🛞×'+caps:''),act:rem('season',()=>S?seasonHub():newSeasonSetup())},
     {k:'more',l:'More modes & options',act:rem('more',()=>moreMenu())});
   let key=typeof focus==='string'?focus:SET.lastTitle,fi=typeof focus==='number'?focus:it.findIndex(x=>x.k===key);
@@ -11704,7 +11736,7 @@ function openPause(){
   let head;
   if(G.mode==='practice'){const P=G.practice||{};head=`<div class="big">🏀 ${P.g|0} / ${P.a|0}</div><div class="tag">${esc(pracLine())} · Best streak ${P.best|0}</div>`;}
   else if(G.mode==='driveway')head=`<div class="big">👴</div><div class="tag">${esc(dwStatus())}</div>`;
-  else head=`<div class="big">${G.teams[0].em} ${G.score[0]} – ${G.score[1]} ${G.teams[1].em}</div><div class="tag">${qName(G.period)} · ${clk(G.clock)} left</div>`;
+  else head=`<div class="big">${G.teams[0].em} ${G.score[0]} – ${G.score[1]} ${G.teams[1].em}</div><div class="tag">${G.targetScore?'First to '+G.targetScore:qName(G.period)+' · '+clk(G.clock)+' left'}</div>`;
   screen({title:'Paused',html:head+btnMap(),items,back:resume,startIsBack:true});
 }
 function openPauseAgain(){UI.paused=false;openPause();}
@@ -11774,9 +11806,9 @@ function typeName(i){if(typeof prompt!=='function')return;const k=i?'p2name':'p1
   if(v!=null){const c=cleanName(v);if(c){SET[k]=c;saveSet();toast('Player '+(i+1)+' is now '+c);}}}
 function howTo(back){
   const Y='<b style="color:#e3b341">Y</b>',X='<b style="color:#3b8eea">X</b>',B='<b style="color:#f85149">B</b>',A='<b style="color:#3fb950">A</b>';
-  const pad=`<div class="ctrl"><b>Left stick</b><span>Run. Point it where you want a pass or a drive to go.</span>
+  const pad=`<div class="ctrl"><b>Left stick</b><span>Run. Aim your drive with the stick; X passes to your teammate.</span>
 <b style="color:#e3b341">Y · shoot</b><span>Hold ${Y} to jump, let go at the very top of the jump. A meter grows next to your player: let go while it is <b style="color:#5df08a">green</b> for a perfect release. Early = short, late = off the back iron. Close to the rim, ${Y} dunks or lays it in automatically. Hold turbo while you drive and you can take off from the free-throw line for a monster dunk.</span>
-<b style="color:#3b8eea">X · pass</b><span>Passes to your teammate. Press ${X} then quickly ${Y} and your teammate catches it in the air: <b>alley-oop</b>.</span>
+<b style="color:#3b8eea">X · pass</b><span>Passes to your teammate. The court line shows CLEAR or RISKY based on defenders in the passing lane. Press ${X} then quickly ${Y} and your teammate catches it in the air: <b>alley-oop</b>.</span>
 <b style="color:#f85149">B · turbo</b><span>Hold to sprint (RT and LT work too). The turbo bar refills when you let go. Turbo makes shoves and dunks bigger.</span>
 <b style="color:#3fb950">A · crossover</b><span>With the ball: crossover or spin. Do it right in front of a defender to break his ankles. He falls down. Everyone gasps.</span>
 <b>Defense</b><span>${Y} jump to block or grab a rebound (goaltending is legal, swat away!) · ${A} swipe for a steal (time it: mashing gets you nothing but a stumble) · hold ${B} and press ${A} to shove (knocks him down) · ${X} switch to your teammate nearest the ball · ${B} turbo.</span>
@@ -11785,13 +11817,13 @@ function howTo(back){
 <b>Tip-off</b><span>A needle sweeps across the meter: press ${Y} while it is in the green to win the jump ball.</span>
 <b>Menus</b><span>${A} select · ${B} back · D-pad or stick to move · Menu button pauses. Both controllers use the same layout.</span></div>`;
   const kb=`<div class="ctrl"><b>P1 keyboard</b><span>WASD move · Space shoot · E pass · Left Shift turbo · Q crossover / shove · C call for ball / super move · Esc pause</span><b>P2 keyboard</b><span>Arrows move · Enter shoot · / pass · Right Shift turbo · . crossover / shove · N call for ball / super move</span><b>Touch</b><span>Drag on the left to run. SHOOT (hold, let go at the top), PASS, TURBO and MOVE (crossover) on the right. PASS then SHOOT quickly = alley-oop. Double-tap MOVE for your super move when the meter is full.</span><b>Coaching tips</b><span>Short tips pop up near the bottom of the screen with your own buttons. Each one stops once you have done that move. Turn them off in Settings → Coaching tips.</span></div>`;
-  const rules=`<div class="hint" style="text-align:left">🏀 <b>The rules, such as they are:</b> 2-on-2, full court, four quarters. Twos and threes count like real basketball. No fouls, no traveling, no backcourt, and goaltending is perfectly legal. The only whistle is the 24-second shot clock. After a basket the other team inbounds automatically.<br>
+  const rules=`<div class="hint" style="text-align:left">🏀 <b>The rules, such as they are:</b> 2-on-2, full court, four quarters (or first to 11 in Quick Game). Twos and threes count like real basketball. No fouls, no traveling, no backcourt, and goaltending is perfectly legal. The only whistle is the 24-second shot clock. After a basket the other team inbounds automatically.<br>
 🔥 <b>On Fire:</b> one player makes three baskets in a row without the other team scoring, and he catches fire: better shots, harder dunks, flaming ball. It ends after four more baskets or when the other team scores.<br>
 ⭐ <b>Super moves:</b> dunks, blocks and steals fill your team’s super meter. Full meter + LB = your player’s signature move.<br>
 💥 <b>Monster dunks</b> sometimes shatter the backboard. The janitor will be along shortly. He is not happy.<br>
 🦓 <b>The ref</b> stands where he shouldn’t. Things happen to him. He is fine. Mostly.<br>
 🎪 <b>Halftime</b> brings a show: the Cuckoo Clock Report, the kazoo band, Grandma’s half-court shot, the mascot race, the kiss cam or the T-shirt cannon. Skip it with A, or turn shows off in Settings.<br>
-🏆 <b>Modes:</b> Quick Game · Exhibition (any teams, venues, difficulty) · Two Xbox Players (co-op or head-to-head) · Season + Playoffs for <b>The Golden Hubcap</b> · Franchise (buy the team, earn coins, upgrade players, trade) · Couples’ Cup (best of 7) · Grandpa’s Driveway (H-O-R-S-E, 21, Around the World) · Practice Gym.<br>
+🏆 <b>Modes:</b> Quick Game (first to 11) · Exhibition (any teams, venues, difficulty) · Two Xbox Players (co-op or head-to-head) · Season + Playoffs for <b>The Golden Hubcap</b> · Franchise (buy the team, earn coins, upgrade players, trade) · Couples’ Cup (best of 7) · Grandpa’s Driveway (H-O-R-S-E, 21, Around the World) · Practice Gym.<br>
 🍼 <b>Rookie</b> is truly easy: you can win a whole season. “Keep games close” (Settings) gives a little help when you fall behind on Rookie and Beer League, and makes the computer play sharper when you run away with it on Rookie, Beer League and Pro. Never in head-to-head.<br>
 🗝️ <b>Secrets:</b> five secret teams and joke venues unlock from the Trophy Case achievements.</div>`;
   screen({title:'🎮 How to Play',wide:true,html:`${xboxControlsCard()}<h2 style="font-size:17px;margin:4px 0">Xbox controller</h2>${pad}<h2 style="font-size:17px;margin:4px 0">⌨️ Keyboard &amp; touch</h2>${kb}${rules}`,items:[{l:'← Got it',cls:'primary',act:back}],back});
@@ -11864,7 +11896,8 @@ function gdItems(p,dev){
   if(own===s){
     if(s.shooting?.kind==='jump')return [[K('shoot'),'Release on green']];
     if(AIR_ANIMS.includes(s.anim)||(s.z>6&&s.hasBall))return null;
-    const it=[[K('shoot'),rookieTapShot(s)?'Tap to shoot':'Shoot'],[K('pass'),'Pass']];
+    const quality=shotQuality(dRim(s)/CT.FT,contestOf(s));
+    const it=[[K('shoot'),(rookieTapShot(s)?'Tap to shoot':'Shoot')+' · '+quality.toLowerCase()],[K('pass'),'Pass']];
     it.push(superFull(p.side)?[K('call'),'Super']:[K('turbo'),'Turbo',1]);
     return it;}
   if(own&&own.side===p.side)return [[mv,'Get open'],[K('pass'),'Call for ball']];
@@ -12355,7 +12388,7 @@ function practiceMenu(){
   const o=UI.prac=UI.prac||{drill:'free'};
   const P=()=>PRAC.find(p=>p.id===o.drill)||PRAC[0];
   const meter=`<div class="meterdemo" aria-label="Shot meter: early, green, late"><span class="e">EARLY · short</span><span class="g">GREEN · let go!</span><span class="l">LATE · brick</span></div>`;
-  screen({title:'🏀 Practice Gym',wide:true,html:`<div class="tag"><b>The shot meter, explained:</b> hold Y (Space) to jump. A meter fills next to your player as you rise. Let go while it is in the <b style="color:#5df08a">green</b>, right at the top of your jump, for a perfect release. Too early and it falls short; too late and it clangs off the back of the rim. Defenders close to you shrink the green. Turbo and being on fire make it bigger.</div>${meter}<div class="tag"><b>${P().em} ${P().n}:</b> ${esc(P().d)}</div>`,items:[
+  screen({title:'🏀 Practice Gym',wide:true,html:`<div class="tag"><b>The shot meter, explained:</b> hold Y (Space) to jump. A meter fills next to your player as you rise. Let go while it is in the <b style="color:#5df08a">green</b>, right at the top of your jump, for a perfect release. Too early and it falls short; too late and it clangs off the back of the rim. A defender between you and the basket can make even a well-timed shot miss. Look for OPEN before you shoot.</div>${meter}<div class="tag"><b>${P().em} ${P().n}:</b> ${esc(P().d)}</div>`,items:[
     {l:'Drill',v:()=>P().em+' '+P().n,adj:d=>{const i=PRAC.indexOf(P());o.drill=PRAC[(i+d+PRAC.length)%PRAC.length].id;practiceMenu();}},
     {l:'🏀 Hit the gym',cls:'primary',act:()=>{const L=LEAGUE(),h=L.includes(SET.lastHome)?SET.lastHome:L[0];startMatch({mode:'practice',practice:{drill:o.drill},home:h,away:L.find(i=>i!==h),pl:'1',diff:0,plen:3,userSide:0,noJersey:true});}},
     {l:'← Back',cls:'small',act:()=>moreMenu('prac')}
@@ -12747,7 +12780,7 @@ function trScore(side,by,pts,type,info){
     if(type==='alley'){T.ev.alley++;st.alleys++;}
     if(type==='heave'){T.ev.heave++;st.heaves++;}
     if(info.monster){T.ev.monster++;st.monsters++;}
-    if(G.period===1&&T.firstScore==null){const el=plenOk(G.plen)*60-(G.clock||0);T.firstScore=el;if(el>=0&&el<60)st.fast=st.fast==null?Math.round(el*10)/10:Math.min(st.fast,Math.round(el*10)/10);}
+    if(G.period===1&&T.firstScore==null){const el=G.elapsedLive;T.firstScore=el;if(el>=0&&el<60)st.fast=st.fast==null?Math.round(el*10)/10:Math.min(st.fast,Math.round(el*10)/10);}
     if(G.rinkMod&&G.rinkMod.id==='moon')st.moonB++;
     /* first-ever dunk / three / basket pop their achievement right away; credited back out at the end */
     if((type==='dunk'||type==='alley')&&!st.dunks){st.dunks=1;T.cred.dunks++;}

@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gridiron Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Gridiron Havoc 3.0.5</title>
+<title>Gridiron Havoc 3.0.6</title>
 <meta name="description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
 <meta property="og:title" content="Gridiron Havoc">
 <meta property="og:description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
@@ -6949,11 +6949,19 @@ function rookieDefender(pl,B){
   return p;
 }
 function rookieTackle(p,B){
-  const car=B.owner;if(!rookieHelp(p.side)||!car||car.side===p.side||B.inAir||car.down>0||p.down>0)return false;
+  const car=rookieCarrier(p,B);if(!rookieHelp(p.side)||!car)return false;
   const x=car.x-p.x,z=car.z-p.z,d=hyp(x,z);
-  if(d>5)return false;
+  if(d>ROOKIE_TACKLE_RANGE)return false;
   if(d<=2.7){tackle(p,car);return true;}
   p.dive=.38;p.fx=x/d;p.fz=z/d;p.vx=p.fx*13;p.vz=p.fz*13;SFX.juke();return true;
+}
+const ROOKIE_TACKLE_RANGE=5;
+function rookieCarrier(p,B){
+  const car=B.owner;
+  return p&&p.active!==false&&!(p.down>0)&&car&&car.active!==false&&car.side!==p.side&&!B.inAir&&!(car.down>0)?car:null;
+}
+function rookieCanTackle(p,car){
+  return !!car&&!p.gpEng&&!(p.dive>0)&&hyp(car.x-p.x,car.z-p.z)<=ROOKIE_TACKLE_RANGE;
 }
 function gpRunSpd(p){return 10.8*spdK(p.side)*(gpHum(p.side)?1:[0.82,0.96,1.06,1.14][gD()]);}
 function gpNearOpp(p,r,front){
@@ -8359,12 +8367,12 @@ function hintsFor(pi){
   if(rookieDrive(pl.side)){
     if(off&&G.state==='presnap'&&G.rookieFirstSnap)return [['a',G.offPlay.isRun?'Snap · inside run':'Snap · short pass']];
     if(G.state==='live'&&p){
-      if(canPass(p))return [['a',p.tgt&&rookiePassGrade(p,p.tgt).open?'Throw to the green A':'Throw when the A turns green']];
+      if(canPass(p))return p.tgt&&rookiePassGrade(p,p.tgt).open?[['a','Throw to the green A']]:[['b','Tuck & run']];
       if(B.owner===p)return G.rookieTeaching&&G.playTimer<3?[['ls','Run with the ball']]:[['ls','Run'],['a','Juke']];
       if(!off&&!p.gpEng){
         if(B.inAir&&!B.loose&&!G.koLive)return [['a','Swat the pass']];
-        const c=B.owner,near=c&&c.side!==p.side&&hyp(c.x-p.x,c.z-p.z)<=5;
-        return near?[['a','Tackle now']]:[['ls','Close in on the runner']];
+        const car=rookieCarrier(p,B);
+        if(car)return rookieCanTackle(p,car)?[['a','Tackle now']]:[['ls','Follow the ball arrow']];
       }
     }
   }
@@ -8428,6 +8436,29 @@ function updateGuide(){
 // Guided prompts stay large during play. Only the older Classic layout compacts on phones.
 function isPhone(){return Math.min(innerWidth,innerHeight)<=500;}
 function hudMini(){return !!(!SET.simple&&G&&isPhone()&&(G.state==='live'||G.state==='whistle')&&!G.rp.playing);}
+// Keep the Rookie chase cue readable without taking over the camera or the controls.
+function rookieChaseMarker(over,foot,car,p,w,h){
+  const mx=35,top=96,bottom=64;
+  if(over&&over.x>=mx&&over.x<=w-mx&&over.y-40>=top&&over.y-40<=h-bottom)
+    return {x:over.x,y:over.y-40,angle:Math.PI*.5,edge:false};
+  const ox=w*.5,oy=(top+h-bottom)*.5;
+  const dx=over?over.x-ox:foot?foot.x-ox:(car.x-p.x);
+  const dy=over?over.y-oy:foot?foot.y-oy:h*.5;
+  if(!Number.isFinite(dx)||!Number.isFinite(dy)||(!dx&&!dy))return null;
+  const sx=dx===0?Infinity:(w*.5-mx)/Math.abs(dx);
+  const sy=dy===0?Infinity:(h-top-bottom)*.5/Math.abs(dy);
+  const t=Math.min(sx,sy);
+  return {x:ox+dx*t,y:oy+dy*t,angle:Math.atan2(dy,dx),edge:true};
+}
+function drawRookieChase(mark,ready){
+  const {x,y,angle,edge}=mark;
+  const s=ready?1.13+Math.sin(G.time*10)*.08:1;
+  cx.save();cx.translate(x,y);cx.rotate(angle);cx.scale(s,s);
+  cx.beginPath();cx.moveTo(11,0);cx.lineTo(-6,-8);cx.lineTo(-2,0);cx.lineTo(-6,8);cx.closePath();
+  cx.lineJoin='round';cx.lineWidth=4;cx.strokeStyle='#090f1b';cx.stroke();
+  cx.fillStyle=ready?'#55ffaf':'#ffda78';cx.fill();cx.restore();
+  if(edge)drawFieldTag(x,y+20,'BALL','#ffda78','#171009');
+}
 function render2DHUD(){
   cx.clearRect(0,0,VW,VH);
   if(!G)return;
@@ -8454,16 +8485,20 @@ function render2DHUD(){
       cx.save();cx.beginPath();cx.ellipse(foot.x,foot.y,14,6,0,0,Math.PI*2);
       cx.strokeStyle='#17110b';cx.lineWidth=6;cx.stroke();cx.strokeStyle='#ffd166';cx.lineWidth=3;cx.stroke();cx.restore();
     }
-    if(over){
+    const defender=PL[0].ctrl,chase=defender&&rookieDrive(defender.side)&&rookieCarrier(defender,G.ball);
+    const mark=chase&&rookieChaseMarker(over,foot,p,defender,VW,VH);
+    if(over&&!(mark&&mark.edge)){
       const label=p.human>=0?'P'+(p.human+1)+' · BALL':'BALL';
       drawFieldTag(over.x,over.y-13,label,'#ffda78','#171009');
     }
+    if(mark)drawRookieChase(mark,rookieCanTackle(defender,p));
   }
   if((G.state==='live'||G.state==='presnap')&&!G.rp.playing)for(const pi of G.humans){
     const pl=PL[pi],p=pl.ctrl;if(!p)continue;
     const foot=E3.project(p.x,0.15,p.z),help=rookieHelp(p.side);
     if(foot&&help){
-      const color=pi===0?'#ffe467':'#71f1ff',r=24+(G.time<(pl._rookieFlash||0)?4:0);
+      const tackleReady=rookieDrive(pl.side)&&G.state==='live'&&rookieCanTackle(p,rookieCarrier(p,G.ball));
+      const color=tackleReady?'#55ffaf':pi===0?'#ffe467':'#71f1ff',r=24+(G.time<(pl._rookieFlash||0)?4:0)+(tackleReady?2+Math.sin(G.time*10)*2:0);
       cx.save();cx.beginPath();cx.ellipse(foot.x,foot.y,r,r*.38,0,0,Math.PI*2);
       cx.strokeStyle='#090f1b';cx.lineWidth=8;cx.stroke();cx.strokeStyle=color;cx.lineWidth=4;cx.stroke();cx.restore();
       drawFieldTag(foot.x,foot.y+19,G.humans.length===1?'▼ YOU':'▼ P'+(pi+1),color,'#071521');
@@ -8604,7 +8639,7 @@ function showMainMenu(){
   showScr(`
     <div class="panel">
       <h1 class="logo">GRIDIRON<span>HAVOC</span></h1>
-      <div class="ver">VERSION 3.0.5 · 7v7 3D ARCADE FOOTBALL</div>
+      <div class="ver">VERSION 3.0.6 · 7v7 3D ARCADE FOOTBALL</div>
       <div class="tag" style="color:#ffd66b">${SET.simple?'Guided Xbox: left stick to move · A does the next action':'Classic Xbox: receiver buttons · full playbook'}</div>
       <div class="tag">10 Carolina Joke Teams · Xbox 1–2P Co-Op &amp; Versus · Smart AI Teammates</div>
       <div class="mlist">
