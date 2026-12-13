@@ -1,0 +1,2573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>Ice Fishing Havoc v1.2.1 — Greenfield Lake Edition</title>
+<style>
+  :root {
+    --bg-dark: #09131f;
+    --panel: rgba(10, 22, 36, 0.86);
+    --panel-border: rgba(135, 206, 250, 0.28);
+    --accent: #38bdf8;
+    --accent-warm: #f59e0b;
+    --danger: #ef4444;
+    --good: #22c55e;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --p1: #3b82f6;
+    --p2: #f97316;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg-dark); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    touch-action: none;
+  }
+  #gameCanvas {
+    position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+    background: linear-gradient(180deg, #1b2d47 0%, #0d1b2a 100%);
+  }
+  .hidden { display: none !important; }
+
+  /* HUD Layer */
+  #hud {
+    position: fixed; inset: 0; pointer-events: none; z-index: 10;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: env(safe-area-inset-top, 8px) env(safe-area-inset-right, 10px) env(safe-area-inset-bottom, 8px) env(safe-area-inset-left, 10px);
+  }
+  .top-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    flex-wrap: wrap; pointer-events: auto;
+  }
+  .pill {
+    background: var(--panel); border: 1px solid var(--panel-border);
+    border-radius: 12px; padding: 6px 12px; backdrop-filter: blur(8px);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+    display: flex; align-items: center; gap: 8px; font-size: 13px;
+  }
+  .pill strong { color: #fff; font-weight: 700; }
+  .squall-badge {
+    background: linear-gradient(135deg, #0284c7, #38bdf8);
+    color: #fff; font-weight: 800; padding: 3px 8px; border-radius: 8px;
+    font-size: 11px; letter-spacing: 0.5px; animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.8; transform: scale(1.04); } }
+
+  .top-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .icon-btn {
+    background: var(--panel); border: 1px solid var(--panel-border); color: var(--text);
+    border-radius: 10px; padding: 7px 10px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: transform 0.1s, background 0.15s;
+  }
+  .icon-btn:hover { background: rgba(56, 189, 248, 0.22); }
+  .icon-btn:active { transform: scale(0.95); }
+
+  /* Player HUD Cards */
+  .players-row {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 10px; margin-top: 6px; width: 100%;
+  }
+  .p-card {
+    background: var(--panel); border: 1px solid var(--panel-border);
+    border-radius: 14px; padding: 8px 11px; width: 255px; max-width: 46vw;
+    backdrop-filter: blur(8px); box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+    pointer-events: auto;
+  }
+  .p-card.p1 { border-left: 4px solid var(--p1); }
+  .p-card.p2 { border-left: 4px solid var(--p2); }
+  .p-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 4px; }
+  .p-name { font-weight: 800; letter-spacing: 0.3px; }
+  .p-score { color: var(--accent-warm); font-weight: 800; font-size: 13px; }
+  .p-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 5px; gap: 6px; flex-wrap: wrap; }
+  .p-state { font-size: 11px; font-weight: 700; color: #e2e8f0; margin-bottom: 4px; min-height: 15px; }
+
+  .meter-wrap { margin-top: 4px; }
+  .meter-label { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-bottom: 2px; }
+  .meter-track {
+    height: 9px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; position: relative;
+  }
+  .meter-fill { height: 100%; width: 0%; border-radius: 99px; transition: width 0.05s linear; }
+  .tension-zones {
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(90deg, rgba(239,68,68,0.45) 0%, rgba(239,68,68,0.45) 14%, rgba(34,197,94,0.22) 14%, rgba(34,197,94,0.22) 78%, rgba(239,68,68,0.5) 78%, rgba(239,68,68,0.5) 100%);
+  }
+  .steer-hint {
+    margin-top: 5px; padding: 4px 7px; border-radius: 8px;
+    background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.4);
+    font-size: 11px; font-weight: 700; text-align: center; color: #bae6fd;
+  }
+  .steer-hint.good { background: rgba(34, 197, 94, 0.22); border-color: rgba(34, 197, 94, 0.55); color: #bbf7d0; }
+
+  /* Non-blocking 2P Catch Toast Cards */
+  .catch-toast {
+    position: fixed; top: 150px; width: 270px; max-width: 46vw; z-index: 25;
+    background: linear-gradient(180deg, rgba(15, 32, 54, 0.96), rgba(9, 19, 31, 0.96));
+    border: 2px solid var(--accent-warm); border-radius: 16px; padding: 11px 12px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.55); pointer-events: auto;
+    animation: popIn 0.18s ease-out;
+  }
+  .catch-toast.left { left: 10px; }
+  .catch-toast.right { right: 10px; }
+  @keyframes popIn { from { opacity: 0; transform: translateY(-10px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  .catch-title { font-size: 14px; font-weight: 800; color: #fde68a; margin-bottom: 2px; }
+  .catch-sub { font-size: 12px; color: #cbd5e1; margin-bottom: 8px; }
+  .catch-btns { display: flex; gap: 6px; }
+  .catch-btns button {
+    flex: 1; border: none; border-radius: 9px; padding: 8px 6px; font-size: 11px; font-weight: 800; cursor: pointer;
+  }
+  .btn-keep { background: var(--good); color: #052e16; }
+  .btn-rel { background: var(--accent); color: #082f49; }
+
+  /* Lake Radar Minimap */
+  #radarWrap {
+    position: fixed; right: 10px; bottom: 84px; z-index: 12; pointer-events: none;
+    background: rgba(8, 18, 30, 0.82); border: 1px solid var(--panel-border);
+    border-radius: 14px; padding: 6px; backdrop-filter: blur(6px);
+  }
+  #radarCanvas { width: 124px; height: 96px; display: block; border-radius: 9px; }
+  .radar-lbl { font-size: 9px; text-align: center; color: var(--muted); margin-top: 3px; letter-spacing: 0.4px; }
+
+  /* Captions-Only Announcer Booth */
+  #captionsBar {
+    align-self: center; max-width: 680px; width: 92%;
+    background: rgba(7, 15, 26, 0.86); border: 1px solid rgba(245, 158, 11, 0.38);
+    border-radius: 14px; padding: 8px 14px; text-align: center;
+    font-size: 13px; line-height: 1.35; backdrop-filter: blur(8px);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.4); margin-bottom: 4px;
+  }
+  .speaker-trey { color: #38bdf8; font-weight: 800; }
+  .speaker-buck { color: #fbbf24; font-weight: 800; }
+  .speaker-sys { color: #f87171; font-weight: 800; }
+
+  /* Touch Controls */
+  #touchControls {
+    display: none; pointer-events: auto;
+    justify-content: space-between; align-items: flex-end; gap: 10px;
+    padding: 4px 2px 2px 2px;
+  }
+  .touch-dpad {
+    display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 42px); gap: 5px;
+  }
+  .t-btn {
+    background: rgba(15, 31, 50, 0.86); border: 1px solid rgba(148, 163, 184, 0.35);
+    color: #fff; border-radius: 12px; font-weight: 800; font-size: 12px;
+    display: flex; align-items: center; justify-content: center;
+    min-width: 44px; min-height: 42px; padding: 6px 10px;
+  }
+  .t-btn:active, .t-btn.active { background: rgba(56, 189, 248, 0.45); border-color: #7dd3fc; }
+  .touch-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 60%; }
+  .t-btn.primary { background: rgba(34, 197, 94, 0.35); border-color: #4ade80; }
+  .t-btn.warn { background: rgba(245, 158, 11, 0.32); border-color: #fbbf24; }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 40;
+    background: rgba(4, 10, 18, 0.78); backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center; padding: 14px;
+  }
+  .modal-card {
+    background: linear-gradient(180deg, #102136 0%, #091422 100%);
+    border: 1px solid rgba(125, 211, 252, 0.32); border-radius: 20px;
+    width: 100%; max-width: 720px; max-height: 90vh; overflow-y: auto;
+    padding: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+  }
+  .modal-card h1, .modal-card h2 { margin: 0 0 6px 0; }
+  .subtitle { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+  .box {
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 14px; padding: 12px;
+  }
+  .btn-primary, .btn-secondary, .btn-danger {
+    border: none; border-radius: 12px; padding: 11px 16px; font-weight: 800; font-size: 14px;
+    cursor: pointer; transition: transform 0.1s, filter 0.15s;
+  }
+  .btn-primary { background: linear-gradient(135deg, #0284c7, #38bdf8); color: #041524; }
+  .btn-secondary { background: rgba(255,255,255,0.1); color: #f8fafc; border: 1px solid rgba(255,255,255,0.18); }
+  .btn-danger { background: linear-gradient(135deg, #dc2626, #f97316); color: #fff; }
+  .btn-primary:hover, .btn-secondary:hover, .btn-danger:hover { filter: brightness(1.08); }
+  .btn-primary:active, .btn-secondary:active, .btn-danger:active { transform: scale(0.97); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  select, input[type="range"] {
+    width: 100%; background: #0b1828; color: #fff; border: 1px solid rgba(148,163,184,0.35);
+    border-radius: 10px; padding: 8px 10px; font-size: 13px;
+  }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: left; }
+  th { color: var(--accent); }
+  .badge {
+    display: inline-block; padding: 2px 7px; border-radius: 99px; font-size: 10px; font-weight: 700;
+    background: rgba(56,189,248,0.18); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35);
+  }
+  .badge.gold { background: rgba(245,158,11,0.2); color: #fde68a; border-color: rgba(245,158,11,0.45); }
+
+  /* Mobile / Narrow Viewport Adjustments */
+  @media (max-width: 768px) {
+    .p-card { width: 210px; padding: 6px 8px; }
+    .p-card.mobile-hide { display: none !important; }
+    #radarWrap { bottom: 136px; right: 8px; }
+    #radarCanvas { width: 96px; height: 74px; }
+    #captionsBar { font-size: 11px; padding: 6px 10px; }
+    .catch-toast { top: 128px; width: 230px; }
+  }
+  .touch-mode #touchControls { display: flex; }
+ 
+  #frontHint{padding:9px 12px;margin:-4px 0 12px;color:#b9d9f0;border-radius:8px;background:#102b3e;font-size:13px}
+  #replayCard{position:fixed;z-index:15;left:50%;bottom:8%;transform:translateX(-50%);width:min(85vw,480px);text-align:center;padding:13px 14px;
+    border:1px solid #f9cb71;background:linear-gradient(145deg,#10283df2,#08121df5);border-radius:14px;color:#fef5db;cursor:pointer;box-shadow:0 9px 48px #070f1b}
+  #replayCard small,#replayCard span{display:block;color:#f3d599;font-weight:800;letter-spacing:.12em;font-size:10px}
+  #replayCard strong{display:block;font-size:clamp(17px,4vw,29px);line-height:1.15;margin:6px 0}
+  .holeCue{position:fixed;z-index:6;pointer-events:none;transform:translate(-50%,-115%);background:#102334ee;border:1px solid #63d9ff;color:white;
+    border-radius:14px;padding:5px 8px;font-size:clamp(11px,1.45vw,15px);font-weight:900;text-shadow:0 1px 5px black;white-space:nowrap;}
+  .holeCue.bite{background:#ffe18b;color:#18202b;border-color:#fff0af;text-shadow:none;box-shadow:0 0 20px #ffc94c85;}
+  #webglFallback{position:fixed;inset:25% 10% auto;z-index:50;background:#101e2d;border:1px solid #7db5e5;padding:24px;border-radius:12px;}
+  .trophy-mode #catchToast0,.trophy-mode #catchToast1,.trophy-mode #radarWrap{visibility:hidden}
+  #p1Score,#p2Score{font-size:clamp(16px,3vw,25px);font-variant-numeric:tabular-nums;white-space:nowrap}
+  @media(max-height:480px){#titleModal .modal-card{padding:10px 14px}#titleModal h1{font-size:22px}#titleModal table{font-size:11px}#replayCard{bottom:10%}}
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="replayCard" class="hidden" role="status"><small>GREENFIELD LAKE • TROPHY REPLAY</small><strong id="replayFish"></strong><span>A / Space to skip • Tap here</span></div>
+<div id="hook0" class="holeCue hidden"></div><div id="hook1" class="holeCue hidden"></div>
+<div id="webglFallback" class="hidden" role="alert">This game needs WebGL. Try opening the downloaded HTML in Safari or Chrome with graphics acceleration on.</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div>
+    <div class="top-bar">
+      <div class="pill">
+        <strong id="hudMode">ROOKIE</strong>
+        <span>|</span>
+        <span id="hudClock">03:00</span>
+        <span>|</span>
+        <span id="hudWeather">Golden Dusk</span>
+        <span id="hudSquall" class="squall-badge hidden">3X SNOW SQUALL</span>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="btnTackle">Tackle (B)</button>
+        <button class="icon-btn" id="btnQuality">Q: HIGH</button>
+        <button class="icon-btn" id="btnMute">SFX: ON</button>
+        <button class="icon-btn" id="btnGuide">Controls</button>
+        <button class="icon-btn" id="btnFullscreen">Fullscreen</button>
+        <button class="icon-btn" id="btnPause">Pause</button>
+      </div>
+    </div>
+
+    <div class="players-row">
+      <!-- P1 Card -->
+      <div class="p-card p1" id="p1Card">
+        <div class="p-head">
+          <span class="p-name">#17 LEFTY (P1)</span>
+          <span class="p-score" id="p1Score">0.00 lb</span>
+        </div>
+        <div class="p-meta">
+          <span id="p1Zone">Main Basin • 16ft</span>
+          <span id="p1Ice">Ice: 6.2"</span>
+        </div>
+        <div class="p-meta">
+          <span id="p1Bait">Minnow (8)</span>
+          <span id="p1Drag">Drag: 55%</span>
+        </div>
+        <div class="p-state" id="p1State">Walk to ice & press E / Drill</div>
+        <div class="meter-wrap">
+          <div class="meter-label"><span>Tension</span><span id="p1TensTxt">0%</span></div>
+          <div class="meter-track">
+            <div class="tension-zones"></div>
+            <div class="meter-fill" id="p1TensBar" style="background:#38bdf8;"></div>
+          </div>
+        </div>
+        <div class="meter-wrap hidden" id="p1FishWrap">
+          <div class="meter-label"><span id="p1FishLbl">Fish Depth</span><span id="p1FishPct">100%</span></div>
+          <div class="meter-track"><div class="meter-fill" id="p1FishBar" style="background:#f59e0b;"></div></div>
+        </div>
+        <div class="steer-hint hidden" id="p1Steer">PULL LEFT!</div>
+      </div>
+
+      <!-- P2 Card -->
+      <div class="p-card p2" id="p2Card">
+        <div class="p-head">
+          <span class="p-name" id="p2Name">#88 RIVAL (AI)</span>
+          <span class="p-score" id="p2Score">0.00 lb</span>
+        </div>
+        <div class="p-meta">
+          <span id="p2Zone">Main Basin • 15ft</span>
+          <span id="p2Ice">Ice: 6.0"</span>
+        </div>
+        <div class="p-meta">
+          <span id="p2Bait">Waxworm (8)</span>
+          <span id="p2Drag">Drag: 55%</span>
+        </div>
+        <div class="p-state" id="p2State">Scouting ice...</div>
+        <div class="meter-wrap">
+          <div class="meter-label"><span>Tension</span><span id="p2TensTxt">0%</span></div>
+          <div class="meter-track">
+            <div class="tension-zones"></div>
+            <div class="meter-fill" id="p2TensBar" style="background:#fb923c;"></div>
+          </div>
+        </div>
+        <div class="meter-wrap hidden" id="p2FishWrap">
+          <div class="meter-label"><span id="p2FishLbl">Fish Depth</span><span id="p2FishPct">100%</span></div>
+          <div class="meter-track"><div class="meter-fill" id="p2FishBar" style="background:#f59e0b;"></div></div>
+        </div>
+        <div class="steer-hint hidden" id="p2Steer">PULL RIGHT!</div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div id="captionsBar">
+      <span class="speaker-trey">TREY:</span> Welcome to Frozen Greenfield Lake in Wilmington, NC! Brought to you by Vonderau Law!
+    </div>
+
+    <!-- Touch Controls -->
+    <div id="touchControls">
+      <div class="touch-dpad">
+        <div></div>
+        <button class="t-btn" data-t="up">▲</button>
+        <div></div>
+        <button class="t-btn" data-t="left">◀</button>
+        <button class="t-btn" data-t="down">▼</button>
+        <button class="t-btn" data-t="right">▶</button>
+      </div>
+      <div class="touch-actions">
+        <button class="t-btn" data-t="drill">DRILL</button>
+        <button class="t-btn" data-t="jig">JIG</button>
+        <button class="t-btn primary" data-t="strike">STRIKE</button>
+        <button class="t-btn primary" data-t="reel">REEL</button>
+        <button class="t-btn" data-t="slack">SLACK</button>
+        <button class="t-btn warn" data-t="shoo">SHOO</button>
+        <button class="t-btn" id="btnTouchP">P1</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Lake Radar Minimap -->
+<div id="radarWrap" class="hidden">
+  <canvas id="radarCanvas" width="140" height="108"></canvas>
+  <div class="radar-lbl">GREENFIELD RADAR</div>
+</div>
+
+<!-- Non-Blocking 2P Catch Toast Cards -->
+<div id="catchToast0" class="catch-toast left hidden">
+  <div class="catch-title" id="ct0Title">Striped Bass — 12.40 lb</div>
+  <div class="catch-sub" id="ct0Sub">Scored: 12.40 lb • New PB!</div>
+  <div class="catch-btns">
+    <button class="btn-keep" id="ct0Keep">KEEP (A / Space)</button>
+    <button class="btn-rel" id="ct0Rel">RELEASE +15% (B)</button>
+  </div>
+</div>
+<div id="catchToast1" class="catch-toast right hidden">
+  <div class="catch-title" id="ct1Title">Crappie — 2.10 lb</div>
+  <div class="catch-sub" id="ct1Sub">Scored: 2.10 lb</div>
+  <div class="catch-btns">
+    <button class="btn-keep" id="ct1Keep">KEEP (A / O)</button>
+    <button class="btn-rel" id="ct1Rel">RELEASE +15% (B)</button>
+  </div>
+</div>
+
+<!-- Title & 2P Xbox Lobby Modal -->
+<div id="titleModal" class="modal-backdrop">
+  <div class="modal-card">
+    <div class="row" style="justify-content:space-between;">
+      <div>
+        <h1>ICE FISHING HAVOC <span class="badge">v1.2.1</span></h1>
+        <div class="subtitle">Greenfield Lake Edition • Wilmington, NC • Sponsored by Vonderau Law</div>
+      </div>
+      <div class="badge gold" id="titleUnlocks">Trophies: 0/7</div>
+    </div>
+
+    <div class="row" style="margin-bottom:14px;">
+      <button class="btn-primary" id="btnQuickStart" style="flex:1; font-size:16px; padding:14px;">
+        FISH SOLO
+      </button>
+      <button class="btn-secondary" id="btnDuoStart" style="flex:1; min-height:48px; font-size:15px;">TWO XBOX PLAYERS</button>
+    </div>
+    <div id="frontHint" aria-live="polite">Controller: press A to join, then A to fish solo or X for two-player.</div>
+    <div class="grid-2" style="margin-bottom:14px;">
+      <div class="box">
+        <label for="selMode">Game Mode</label>
+        <select id="selMode">
+          <option value="rookie">Rookie Quick-Start (3 min)</option>
+          <option value="vs">Exhibition VS (P1 vs P2/AI)</option>
+          <option value="coop">Exhibition 2P Co-Op (Shared Bag)</option>
+          <option value="tournament">Tournament (5-Fish Limit + Big Fish)</option>
+          
+          <option value="crappie">Slab Crappie Derby</option>
+          <option value="ultralight">2-lb Ultralight Challenge</option>
+          <option value="oldman">Hunt Old Man Greenfield</option>
+          <option value="practice">Practice (No Timer)</option>
+        </select>
+        <div style="margin-top:8px;">
+          <label for="selP2">Player 2 Mode</label>
+          <select id="selP2">
+            <option value="ai">AI Rival (#88)</option>
+            <option value="human">2-Player Couch (Gamepad / IJKL)</option>
+          </select>
+        </div>
+        <button class="btn-secondary" id="btnCustomStart" style="width:100%; margin-top:10px;">
+          Launch Selected Mode
+        </button>
+      </div>
+
+      <div class="box">
+        <div style="font-weight:800; font-size:13px; margin-bottom:6px;">2P Xbox Controller Lobby</div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:8px;">
+          Press <strong>A</strong> on each pad to join. When both slots show READY, press <strong>A</strong> again to fish together. <strong>X</strong> opens Duo; <strong>Y</strong> switches Versus / Co-op in the Duo lobby.
+        </div>
+        <div class="pill" style="margin-bottom:6px; justify-content:space-between;">
+          <span>P1 Slot (#17 Lefty)</span>
+          <strong id="lobbyP1Pad">Keyboard / Touch</strong>
+        </div>
+        <div class="pill" style="justify-content:space-between;">
+          <span>P2 Slot (#88 Rival)</span>
+          <strong id="lobbyP2Pad">AI / Unclaimed</strong>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <button class="icon-btn" id="btnTitleGuide" style="flex:1;">Controls & Duo Guide</button>
+          <button class="icon-btn" id="btnTitleFS" style="flex:1;">Fullscreen</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="box">
+      <div style="font-weight:800; font-size:13px; margin-bottom:6px;">Greenfield Lake Leaderboard (Beat SUSAN!)</div>
+      <table>
+        <thead><tr><th>#</th><th>Angler</th><th>Catch</th><th>Weight</th></tr></thead>
+        <tbody id="leaderboardBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Bait & Tackle Modal -->
+<div id="tackleModal" class="modal-backdrop hidden">
+  <div class="modal-card" style="max-width:560px;">
+    <h2>Bait & Tackle Box</h2>
+    <div class="subtitle">Configure rig for <strong id="tackleWho">P1 (#17 Lefty)</strong>. Walk to the South Shore Pickup Cooler to restock empty bait!</div>
+    <div class="grid-2" style="margin-bottom:12px;">
+      <div class="box">
+        <label for="selBait">Bait / Lure</label>
+        <select id="selBait"></select>
+        <div style="margin-top:10px;">
+          <label for="rngDepth">Target Depth: <strong id="lblDepth">14 ft</strong></label>
+          <input type="range" id="rngDepth" min="2" max="28" value="14" />
+        </div>
+      </div>
+      <div class="box">
+        <label for="selLine">Line Weight</label>
+        <select id="selLine">
+          <option value="2">2 lb Ultralight (+28% Bites, Fragile)</option>
+          <option value="4">4 lb Finesse (+15% Bites)</option>
+          <option value="6" selected>6 lb All-Round (Balanced)</option>
+          <option value="8">8 lb Heavy (-8% Bites, Strong)</option>
+          <option value="12">12 lb Trophy Braid (-18% Bites, Tough)</option>
+        </select>
+        <div style="margin-top:12px; display:flex; align-items:center; gap:8px;">
+          <input type="checkbox" id="chkLeader" style="width:auto;" />
+          <label for="chkLeader" style="margin:0; color:#fff;">Steel Wire Leader (Stops Longnose Gar bite-offs)</label>
+        </div>
+      </div>
+    </div>
+    <div class="row" style="justify-content:flex-end;">
+      <button class="btn-secondary" id="btnSwitchTackleP">Switch P1 / P2</button>
+      <button class="btn-primary" id="btnCloseTackle">Apply & Fish</button>
+    </div>
+  </div>
+</div>
+
+<!-- Controls & Duo Guide Modal -->
+<div id="guideModal" class="modal-backdrop hidden">
+  <div class="modal-card" style="max-width:620px;">
+    <h2>Controls & Duo Guide</h2>
+    <div class="subtitle">Zero external dependencies • 4 control schemes • Counter-steer fights</div>
+    <div class="grid-2" style="margin-bottom:12px;">
+      <div class="box">
+        <strong>Keyboard & Mouse</strong>
+        <ul style="font-size:12px; color:#cbd5e1; padding-left:18px; line-height:1.6;">
+          <li><strong>P1 Move:</strong> WASD or Arrow Keys</li>
+          <li><strong>P1 Drill / Jig / Strike:</strong> E / V or Shift / Space</li>
+          <li><strong>P1 Reel / Slack:</strong> R or Left-Click / Alt</li>
+          <li><strong>P1 Drag Clutch:</strong> Q (Down) / Z (Up)</li>
+          <li><strong>P1 Shoo / Tackle / FS:</strong> G / B / F</li>
+          <li><strong>P2 (Couch):</strong> IJKL Move, U Drill, Y Jig, O Strike, P Reel, H Shoo</li>
+        </ul>
+      </div>
+      <div class="box">
+        <strong>Xbox Controllers & Touch</strong>
+        <ul style="font-size:12px; color:#cbd5e1; padding-left:18px; line-height:1.6;">
+          <li><strong>Left Stick:</strong> Walk / Counter-Steer Fish</li>
+          <li><strong>Right Stick:</strong> Free-look (P1 only); Menu button: Pause / Resume</li>
+          <li><strong>A / X / Y / B:</strong> Drill or hook / Hold to jig / Shoo / Tackle or release a catch</li>
+          <li><strong>RT / LT:</strong> Reel / Give Slack</li>
+          <li><strong>LB / RB:</strong> Drag Clutch Down / Up</li>
+          <li><strong>Touch:</strong> On-screen buttons + Swipe Up on lake to Strike!</li>
+        </ul>
+      </div>
+    </div>
+    <div class="box" style="font-size:12px; color:#cbd5e1; margin-bottom:12px;">
+      <strong>Pro Tips:</strong> During a fight, steer <strong>opposite</strong> the fish's pull direction to tire it faster! Watch for <strong>Captain Snacks</strong> swooping toward unattended holes. Thin ice (&lt;3.2") at the <strong>East Inlet</strong> holds monster fish—risk a 5.5s Coast Guard rescue!
+    </div>
+    <div class="row" style="justify-content:flex-end;">
+      <button class="btn-primary" id="btnCloseGuide">Got It</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pause / Disconnect / Weigh-In Modal -->
+<div id="endModal" class="modal-backdrop hidden">
+  <div class="modal-card" style="max-width:560px;">
+    <h2 id="endTitle">Match Paused</h2>
+    <div class="subtitle" id="endSubtitle">Greenfield Lake — Wilmington, NC</div>
+    <div id="endStats" class="box" style="margin-bottom:12px; font-size:13px; line-height:1.6;"></div>
+    <div class="row" style="justify-content:flex-end;">
+      <button class="btn-primary hidden" id="btnResumeMatch">Resume Match</button>
+      <button class="btn-secondary" id="btnRestartMatch">Play Again</button>
+      <button class="btn-danger" id="btnReturnTitle">Title & Lobby</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================================
+     1. COMPACT INLINED WEBGL1 3D ENGINE (FIXED NORMAL MATRIX + STENCIL SHADOWS)
+     ========================================================================= */
+  const Mat4 = {
+    create() { const m = new Float32Array(16); m[0]=m[5]=m[10]=m[15]=1; return m; },
+    identity(m) { m.fill(0); m[0]=m[5]=m[10]=m[15]=1; return m; },
+    multiply(out, a, b) {
+      const r = new Float32Array(16);
+      for (let c = 0; c < 4; c++) {
+        for (let row = 0; row < 4; row++) {
+          r[c*4+row] = a[0*4+row]*b[c*4+0] + a[1*4+row]*b[c*4+1] + a[2*4+row]*b[c*4+2] + a[3*4+row]*b[c*4+3];
+        }
+      }
+      out.set(r); return out;
+    },
+    perspective(out, fovy, aspect, near, far) {
+      const f = 1.0 / Math.tan(fovy * 0.5);
+      out.fill(0);
+      out[0] = f / aspect; out[5] = f;
+      out[10] = (far + near) / (near - far); out[11] = -1;
+      out[14] = (2 * far * near) / (near - far);
+      return out;
+    },
+    lookAt(out, eye, target, up) {
+      let zx = eye[0]-target[0], zy = eye[1]-target[1], zz = eye[2]-target[2];
+      let len = Math.hypot(zx, zy, zz) || 1; zx/=len; zy/=len; zz/=len;
+      let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+      len = Math.hypot(xx, xy, xz) || 1; xx/=len; xy/=len; xz/=len;
+      let yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+      out[0]=xx; out[1]=yx; out[2]=zx; out[3]=0;
+      out[4]=xy; out[5]=yy; out[6]=zy; out[7]=0;
+      out[8]=xz; out[9]=yz; out[10]=zz; out[11]=0;
+      out[12]=-(xx*eye[0]+xy*eye[1]+xz*eye[2]);
+      out[13]=-(yx*eye[0]+yy*eye[1]+yz*eye[2]);
+      out[14]=-(zx*eye[0]+zy*eye[1]+zz*eye[2]);
+      out[15]=1; return out;
+    },
+    compose(out, pos, rot, scl) {
+      const cx=Math.cos(rot.x), sx=Math.sin(rot.x);
+      const cy=Math.cos(rot.y), sy=Math.sin(rot.y);
+      const cz=Math.cos(rot.z), sz=Math.sin(rot.z);
+      // YXZ Euler
+      const m00 = cy*cz + sy*sx*sz, m01 = cz*sy*sx - cy*sz, m02 = cx*sy;
+      const m10 = cx*sz,            m11 = cx*cz,            m12 = -sx;
+      const m20 = cy*sx*sz - cz*sy, m21 = cy*cz*sx + sy*sz, m22 = cx*cy;
+      out[0]=m00*scl.x; out[1]=m10*scl.x; out[2]=m20*scl.x; out[3]=0;
+      out[4]=m01*scl.y; out[5]=m11*scl.y; out[6]=m21*scl.y; out[7]=0;
+      out[8]=m02*scl.z; out[9]=m12*scl.z; out[10]=m22*scl.z; out[11]=0;
+      out[12]=pos.x;    out[13]=pos.y;    out[14]=pos.z;    out[15]=1;
+      return out;
+    },
+    // Proper inverse-transpose of upper 3x3 for non-uniformly scaled normals
+    normalMatrix3(out9, m) {
+      const a00=m[0], a01=m[1], a02=m[2];
+      const a10=m[4], a11=m[5], a12=m[6];
+      const a20=m[8], a21=m[9], a22=m[10];
+      const b01 = a22*a11 - a12*a21;
+      const b11 = -a22*a10 + a12*a20;
+      const b21 = a21*a10 - a11*a20;
+      let det = a00*b01 + a01*b11 + a02*b21;
+      if (Math.abs(det) < 1e-8) {
+        out9.set([1,0,0, 0,1,0, 0,0,1]); return out9;
+      }
+      det = 1.0 / det;
+      out9[0] = b01 * det;
+      out9[1] = (-a22*a01 + a02*a21) * det;
+      out9[2] = (a12*a01 - a02*a11) * det;
+      out9[3] = b11 * det;
+      out9[4] = (a22*a00 - a02*a20) * det;
+      out9[5] = (-a12*a00 + a02*a10) * det;
+      out9[6] = b21 * det;
+      out9[7] = (-a21*a00 + a01*a20) * det;
+      out9[8] = (a11*a00 - a01*a10) * det;
+      return out9;
+    }
+  };
+
+  class Vec3 {
+    constructor(x=0,y=0,z=0){ this.x=x; this.y=y; this.z=z; }
+    set(x,y,z){ this.x=x; this.y=y; this.z=z; return this; }
+  }
+  class Node3D {
+    constructor() {
+      this.position = new Vec3();
+      this.rotation = new Vec3();
+      this.scale = new Vec3(1,1,1);
+      this.children = [];
+      this.visible = true;
+      this.castShadow = false;
+      this.worldMatrix = Mat4.create();
+      this.localMatrix = Mat4.create();
+    }
+    add(c) { this.children.push(c); return this; }
+    updateWorld(parentMat) {
+      Mat4.compose(this.localMatrix, this.position, this.rotation, this.scale);
+      if (parentMat) Mat4.multiply(this.worldMatrix, parentMat, this.localMatrix);
+      else this.worldMatrix.set(this.localMatrix);
+      for (let i=0;i<this.children.length;i++) this.children[i].updateWorld(this.worldMatrix);
+    }
+  }
+  class Mesh extends Node3D {
+    constructor(geo, mat) { super(); this.geo = geo; this.mat = mat; this.isMesh = true; }
+  }
+  class Line3D extends Node3D {
+    constructor(positions, color=[0.9,0.95,1], opacity=0.9) {
+      super(); this.positions = new Float32Array(positions); this.color = color; this.opacity = opacity; this.isLine = true;
+    }
+  }
+  class Points3D extends Node3D {
+    constructor(positions, color=[1,1,1], size=3.5, opacity=0.85) {
+      super(); this.positions = new Float32Array(positions); this.color = color; this.size = size; this.opacity = opacity; this.isPoints = true;
+    }
+  }
+
+  // Geometry Builders
+  const Geo = {
+    box(w=1,h=1,d=1) {
+      const hw=w/2, hh=h/2, hd=d/2;
+      const faces = [
+        { n:[0,0,1],  v:[[-hw,-hh,hd],[hw,-hh,hd],[hw,hh,hd],[-hw,hh,hd]] },
+        { n:[0,0,-1], v:[[hw,-hh,-hd],[-hw,-hh,-hd],[-hw,hh,-hd],[hw,hh,-hd]] },
+        { n:[0,1,0],  v:[[-hw,hh,hd],[hw,hh,hd],[hw,hh,-hd],[-hw,hh,-hd]] },
+        { n:[0,-1,0], v:[[-hw,-hh,-hd],[hw,-hh,-hd],[hw,-hh,hd],[-hw,-hh,hd]] },
+        { n:[1,0,0],  v:[[hw,-hh,hd],[hw,-hh,-hd],[hw,hh,-hd],[hw,hh,hd]] },
+        { n:[-1,0,0], v:[[-hw,-hh,-hd],[-hw,-hh,hd],[-hw,hh,hd],[-hw,hh,-hd]] }
+      ];
+      const pos=[], nor=[], uv=[], idx=[];
+      faces.forEach((f, fi) => {
+        const base = fi*4;
+        f.v.forEach((p, vi) => {
+          pos.push(...p); nor.push(...f.n);
+          uv.push(vi===1||vi===2?1:0, vi>=2?1:0);
+        });
+        idx.push(base,base+1,base+2, base,base+2,base+3);
+      });
+      return { pos:new Float32Array(pos), nor:new Float32Array(nor), uv:new Float32Array(uv), idx:new Uint16Array(idx) };
+    },
+    plane(w=1,h=1) {
+      const hw=w/2, hh=h/2;
+      return {
+        pos: new Float32Array([-hw,0,hh, hw,0,hh, hw,0,-hh, -hw,0,-hh]),
+        nor: new Float32Array([0,1,0, 0,1,0, 0,1,0, 0,1,0]),
+        uv:  new Float32Array([0,1, 1,1, 1,0, 0,0]),
+        idx: new Uint16Array([0,1,2, 0,2,3])
+      };
+    },
+    cylinder(rt=0.5, rb=0.5, h=1, seg=12) {
+      const pos=[], nor=[], uv=[], idx=[];
+      const hh=h/2;
+      for (let i=0;i<=seg;i++) {
+        const a = (i/seg)*Math.PI*2, ca=Math.cos(a), sa=Math.sin(a);
+        pos.push(ca*rt, hh, sa*rt, ca*rb, -hh, sa*rb);
+        nor.push(ca,0,sa, ca,0,sa);
+        uv.push(i/seg,1, i/seg,0);
+      }
+      for (let i=0;i<seg;i++) {
+        const k=i*2; idx.push(k,k+1,k+3, k,k+3,k+2);
+      }
+      // Top cap
+      const topCenter = pos.length/3;
+      pos.push(0,hh,0); nor.push(0,1,0); uv.push(0.5,0.5);
+      for (let i=0;i<=seg;i++) {
+        const a=(i/seg)*Math.PI*2;
+        pos.push(Math.cos(a)*rt, hh, Math.sin(a)*rt); nor.push(0,1,0); uv.push(0.5,0.5);
+      }
+      for (let i=0;i<seg;i++) idx.push(topCenter, topCenter+1+i+1, topCenter+1+i);
+      return { pos:new Float32Array(pos), nor:new Float32Array(nor), uv:new Float32Array(uv), idx:new Uint16Array(idx) };
+    },
+    sphere(r=0.5, wSeg=12, hSeg=8) {
+      const pos=[], nor=[], uv=[], idx=[];
+      for (let y=0;y<=hSeg;y++) {
+        const v=y/hSeg, phi=v*Math.PI;
+        for (let x=0;x<=wSeg;x++) {
+          const u=x/wSeg, theta=u*Math.PI*2;
+          const nx=Math.cos(theta)*Math.sin(phi), ny=Math.cos(phi), nz=Math.sin(theta)*Math.sin(phi);
+          pos.push(nx*r, ny*r, nz*r); nor.push(nx,ny,nz); uv.push(u,v);
+        }
+      }
+      for (let y=0;y<hSeg;y++) {
+        for (let x=0;x<wSeg;x++) {
+          const a=y*(wSeg+1)+x, b=a+wSeg+1;
+          idx.push(a,b,a+1, b,b+1,a+1);
+        }
+      }
+      return { pos:new Float32Array(pos), nor:new Float32Array(nor), uv:new Float32Array(uv), idx:new Uint16Array(idx) };
+    },
+    ring(rIn=0.3, rOut=0.5, seg=18) {
+      const pos=[], nor=[], uv=[], idx=[];
+      for (let i=0;i<=seg;i++) {
+        const a=(i/seg)*Math.PI*2, ca=Math.cos(a), sa=Math.sin(a);
+        pos.push(ca*rIn,0,sa*rIn, ca*rOut,0,sa*rOut);
+        nor.push(0,1,0, 0,1,0);
+        uv.push(i/seg,0, i/seg,1);
+      }
+      for (let i=0;i<seg;i++) { const k=i*2; idx.push(k,k+1,k+3, k,k+3,k+2); }
+      return { pos:new Float32Array(pos), nor:new Float32Array(nor), uv:new Float32Array(uv), idx:new Uint16Array(idx) };
+    }
+  };
+
+  class WebGLRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.gl = canvas.getContext('webgl', { antialias: true, alpha: false, stencil: true, powerPreference: 'high-performance' });
+      this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      this.shadowsEnabled = true;
+      this.initShaders();
+      this.bufCache = new WeakMap();
+      this.texCache = new WeakMap();
+      this.dynLineBuf = this.gl.createBuffer();
+      this.dynPtBuf = this.gl.createBuffer();
+    }
+    compile(type, src) {
+      const gl = this.gl, s = gl.createShader(type);
+      gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+      return s;
+    }
+    link(vs, fs) {
+      const gl = this.gl, p = gl.createProgram();
+      gl.attachShader(p, this.compile(gl.VERTEX_SHADER, vs));
+      gl.attachShader(p, this.compile(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(p);
+      return p;
+    }
+    initShaders() {
+      const gl = this.gl;
+      this.meshProg = this.link(`
+        attribute vec3 aPos;
+        attribute vec3 aNor;
+        attribute vec2 aUv;
+        uniform mat4 uProj, uView, uModel;
+        uniform mat3 uNormalMat;
+        varying vec3 vNor, vWorld;
+        varying vec2 vUv;
+        void main() {
+          vec4 wp = uModel * vec4(aPos, 1.0);
+          vWorld = wp.xyz;
+          vNor = normalize(uNormalMat * aNor);
+          vUv = aUv;
+          gl_Position = uProj * uView * wp;
+        }
+      `, `
+        precision mediump float;
+        varying vec3 vNor, vWorld;
+        varying vec2 vUv;
+        uniform vec3 uColor, uEmissive, uAmbient, uDirCol, uDirDir, uFogCol, uCamPos;
+        uniform vec3 uPtPos0, uPtPos1, uPtPos2, uPtCol0, uPtCol1, uPtCol2;
+        uniform float uOpacity, uFogDensity, uHasTex, uSpec;
+        uniform sampler2D uTex;
+        void main() {
+          vec4 base = vec4(uColor, uOpacity);
+          if (uHasTex > 0.5) {
+            vec4 t = texture2D(uTex, vUv);
+            base.rgb *= t.rgb;
+            base.a *= t.a;
+          }
+          vec3 N = normalize(vNor);
+          vec3 L = normalize(uDirDir);
+          float diff = max(dot(N, L), 0.0);
+          vec3 lit = base.rgb * (uAmbient + uDirCol * diff);
+          // Specular highlight for glossy ice / wet fish
+          if (uSpec > 0.01) {
+            vec3 V = normalize(uCamPos - vWorld);
+            vec3 H = normalize(L + V);
+            float sp = pow(max(dot(N, H), 0.0), 28.0) * uSpec;
+            lit += uDirCol * sp;
+          }
+          // 3 dynamic point lights (lanterns / shanty glow)
+          vec3 d0 = uPtPos0 - vWorld; float a0 = 1.0 / (1.0 + 0.045 * dot(d0, d0));
+          lit += base.rgb * uPtCol0 * a0 * max(dot(N, normalize(d0)), 0.25);
+          vec3 d1 = uPtPos1 - vWorld; float a1 = 1.0 / (1.0 + 0.045 * dot(d1, d1));
+          lit += base.rgb * uPtCol1 * a1 * max(dot(N, normalize(d1)), 0.25);
+          vec3 d2 = uPtPos2 - vWorld; float a2 = 1.0 / (1.0 + 0.03 * dot(d2, d2));
+          lit += base.rgb * uPtCol2 * a2 * max(dot(N, normalize(d2)), 0.25);
+
+          lit += uEmissive;
+          float dist = length(uCamPos - vWorld);
+          float fog = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
+          vec3 col = mix(lit, uFogCol, clamp(fog, 0.0, 1.0));
+          gl_FragColor = vec4(col, base.a);
+        }
+      `);
+
+      // Planar shadow shader (rendered with stencil test = 0 so overlapping limbs NEVER double-blend)
+      this.shadowProg = this.link(`
+        attribute vec3 aPos;
+        uniform mat4 uProj, uView, uModel;
+        uniform vec3 uLightDir;
+        void main() {
+          vec4 wp = uModel * vec4(aPos, 1.0);
+          float h = max(wp.y - 0.03, 0.0);
+          wp.x -= (uLightDir.x / max(uLightDir.y, 0.35)) * h;
+          wp.z -= (uLightDir.z / max(uLightDir.y, 0.35)) * h;
+          wp.y = 0.032;
+          gl_Position = uProj * uView * wp;
+        }
+      `, `
+        precision mediump float;
+        void main() { gl_FragColor = vec4(0.02, 0.05, 0.1, 0.34); }
+      `);
+
+      this.simpleProg = this.link(`
+        attribute vec3 aPos;
+        uniform mat4 uProj, uView;
+        uniform float uSize;
+        void main() {
+          gl_PointSize = uSize;
+          gl_Position = uProj * uView * vec4(aPos, 1.0);
+        }
+      `, `
+        precision mediump float;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        void main() { gl_FragColor = vec4(uColor, uOpacity); }
+      `);
+    }
+    getBuffers(geo) {
+      let b = this.bufCache.get(geo);
+      if (b) return b;
+      const gl = this.gl;
+      b = { pos: gl.createBuffer(), nor: gl.createBuffer(), uv: gl.createBuffer(), idx: gl.createBuffer(), count: geo.idx.length };
+      gl.bindBuffer(gl.ARRAY_BUFFER, b.pos); gl.bufferData(gl.ARRAY_BUFFER, geo.pos, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, b.nor); gl.bufferData(gl.ARRAY_BUFFER, geo.nor, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, b.uv);  gl.bufferData(gl.ARRAY_BUFFER, geo.uv, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.idx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geo.idx, gl.STATIC_DRAW);
+      this.bufCache.set(geo, b);
+      return b;
+    }
+    getTexture(canvas) {
+      let t = this.texCache.get(canvas);
+      if (t) return t;
+      const gl = this.gl;
+      t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+      this.texCache.set(canvas, t);
+      return t;
+    }
+    resize() {
+      const w = Math.max(1, Math.floor(window.innerWidth * this.pixelRatio));
+      const h = Math.max(1, Math.floor(window.innerHeight * this.pixelRatio));
+      if (this.canvas.width !== w || this.canvas.height !== h) {
+        this.canvas.width = w; this.canvas.height = h;
+      }
+      this.gl.viewport(0, 0, w, h);
+      return w / h;
+    }
+    render(root, cam, env) {
+      const gl = this.gl;
+      const aspect = this.resize();
+      const proj = Mat4.perspective(Mat4.create(), cam.fov * Math.PI / 180, aspect, 0.2, 220);
+      const view = Mat4.lookAt(Mat4.create(), cam.pos, cam.target, [0,1,0]);
+
+      root.updateWorld(null);
+      gl.clearColor(env.sky[0], env.sky[1], env.sky[2], 1);
+      gl.clearStencil(0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+      const opaques = [], transparents = [], lines = [], points = [], casters = [];
+      const collect = (n) => {
+        if (!n.visible) return;
+        if (n.isMesh) {
+          if ((n.mat.opacity ?? 1) < 0.99 || n.mat.transparent) transparents.push(n);
+          else opaques.push(n);
+          if (n.castShadow) casters.push(n);
+        } else if (n.isLine) lines.push(n);
+        else if (n.isPoints) points.push(n);
+        for (let i=0;i<n.children.length;i++) collect(n.children[i]);
+      };
+      collect(root);
+
+      // 1. Opaque meshes
+      const drawMeshes = (list, writeDepth) => {
+        gl.useProgram(this.meshProg);
+        gl.depthMask(writeDepth);
+        const p = this.meshProg;
+        gl.uniformMatrix4fv(gl.getUniformLocation(p,'uProj'), false, proj);
+        gl.uniformMatrix4fv(gl.getUniformLocation(p,'uView'), false, view);
+        gl.uniform3fv(gl.getUniformLocation(p,'uAmbient'), env.ambient);
+        gl.uniform3fv(gl.getUniformLocation(p,'uDirCol'), env.dirCol);
+        gl.uniform3fv(gl.getUniformLocation(p,'uDirDir'), env.dirDir);
+        gl.uniform3fv(gl.getUniformLocation(p,'uFogCol'), env.sky);
+        gl.uniform3fv(gl.getUniformLocation(p,'uCamPos'), cam.pos);
+        gl.uniform1f(gl.getUniformLocation(p,'uFogDensity'), env.fogDensity);
+        for (let i=0;i<3;i++) {
+          gl.uniform3fv(gl.getUniformLocation(p,'uPtPos'+i), env.ptPos[i]);
+          gl.uniform3fv(gl.getUniformLocation(p,'uPtCol'+i), env.ptCol[i]);
+        }
+        const aPos = gl.getAttribLocation(p,'aPos');
+        const aNor = gl.getAttribLocation(p,'aNor');
+        const aUv  = gl.getAttribLocation(p,'aUv');
+        const uModel = gl.getUniformLocation(p,'uModel');
+        const uNormalMat = gl.getUniformLocation(p,'uNormalMat');
+        const uColor = gl.getUniformLocation(p,'uColor');
+        const uEmissive = gl.getUniformLocation(p,'uEmissive');
+        const uOpacity = gl.getUniformLocation(p,'uOpacity');
+        const uHasTex = gl.getUniformLocation(p,'uHasTex');
+        const uSpec = gl.getUniformLocation(p,'uSpec');
+        const nMat = new Float32Array(9);
+
+        for (let i=0;i<list.length;i++) {
+          const m = list[i], b = this.getBuffers(m.geo);
+          gl.uniformMatrix4fv(uModel, false, m.worldMatrix);
+          Mat4.normalMatrix3(nMat, m.worldMatrix);
+          gl.uniformMatrix3fv(uNormalMat, false, nMat);
+          gl.uniform3fv(uColor, m.mat.color || [1,1,1]);
+          gl.uniform3fv(uEmissive, m.mat.emissive || [0,0,0]);
+          gl.uniform1f(uOpacity, m.mat.opacity ?? 1);
+          gl.uniform1f(uSpec, m.mat.spec ?? 0.08);
+          if (m.mat.map) {
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, this.getTexture(m.mat.map));
+            gl.uniform1f(uHasTex, 1);
+          } else {
+            gl.uniform1f(uHasTex, 0);
+          }
+          gl.bindBuffer(gl.ARRAY_BUFFER, b.pos); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+          gl.bindBuffer(gl.ARRAY_BUFFER, b.nor); gl.enableVertexAttribArray(aNor); gl.vertexAttribPointer(aNor, 3, gl.FLOAT, false, 0, 0);
+          gl.bindBuffer(gl.ARRAY_BUFFER, b.uv);  gl.enableVertexAttribArray(aUv);  gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.idx);
+          gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_SHORT, 0);
+        }
+      };
+
+      drawMeshes(opaques, true);
+
+      // 2. Stencil-protected planar ice shadows (single-pass alpha, zero dark blotch stacking)
+      if (this.shadowsEnabled && casters.length) {
+        gl.enable(gl.STENCIL_TEST);
+        gl.stencilFunc(gl.EQUAL, 0, 0xFF);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+        gl.depthMask(false);
+        gl.useProgram(this.shadowProg);
+        const sp = this.shadowProg;
+        gl.uniformMatrix4fv(gl.getUniformLocation(sp,'uProj'), false, proj);
+        gl.uniformMatrix4fv(gl.getUniformLocation(sp,'uView'), false, view);
+        gl.uniform3fv(gl.getUniformLocation(sp,'uLightDir'), env.dirDir);
+        const aPos = gl.getAttribLocation(sp,'aPos');
+        const uModel = gl.getUniformLocation(sp,'uModel');
+        for (let i=0;i<casters.length;i++) {
+          const m = casters[i], b = this.getBuffers(m.geo);
+          gl.uniformMatrix4fv(uModel, false, m.worldMatrix);
+          gl.bindBuffer(gl.ARRAY_BUFFER, b.pos); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.idx);
+          gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_SHORT, 0);
+        }
+        gl.disable(gl.STENCIL_TEST);
+        gl.depthMask(true);
+      }
+
+      // 3. Transparent meshes (ice surface, breath puffs, under-ice shadows)
+      drawMeshes(transparents, false);
+
+      // 4. Lines & Snow Points
+      gl.useProgram(this.simpleProg);
+      const lp = this.simpleProg;
+      gl.uniformMatrix4fv(gl.getUniformLocation(lp,'uProj'), false, proj);
+      gl.uniformMatrix4fv(gl.getUniformLocation(lp,'uView'), false, view);
+      const aPos = gl.getAttribLocation(lp,'aPos');
+      const uCol = gl.getUniformLocation(lp,'uColor');
+      const uOp  = gl.getUniformLocation(lp,'uOpacity');
+      const uSz  = gl.getUniformLocation(lp,'uSize');
+
+      for (let i=0;i<lines.length;i++) {
+        const ln = lines[i];
+        gl.uniform3fv(uCol, ln.color); gl.uniform1f(uOp, ln.opacity); gl.uniform1f(uSz, 1);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.dynLineBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, ln.positions, gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.LINE_STRIP, 0, ln.positions.length / 3);
+      }
+      for (let i=0;i<points.length;i++) {
+        const pt = points[i];
+        gl.uniform3fv(uCol, pt.color); gl.uniform1f(uOp, pt.opacity); gl.uniform1f(uSz, pt.size);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.dynPtBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, pt.positions, gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.POINTS, 0, pt.positions.length / 3);
+      }
+      gl.depthMask(true);
+    }
+  }
+
+  /* =========================================================================
+     2. PROCEDURAL WEBAUDIO SYNTHESIZER (ZERO EXTERNAL FILES, ZERO TTS)
+     ========================================================================= */
+  class SoundFX {
+    constructor() { this.ctx = null; this.muted = false; this.musicTimer = 0; this.musicStep = 0; }
+    unlock() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(()=>{});
+    }
+    tone(freq, dur, type='sine', vol=0.12, slideTo=null) {
+      if (this.muted || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(this.ctx.destination);
+      o.start(t); o.stop(t + dur);
+    }
+    augerTick() { this.tone(95 + Math.random()*35, 0.08, 'sawtooth', 0.09, 60); }
+    plip() { this.tone(540, 0.09, 'sine', 0.11, 240); }
+    strike() { this.tone(180, 0.18, 'triangle', 0.2, 420); }
+    dragClick(tension) { this.tone(520 + tension*650, 0.035, 'square', 0.055); }
+    snap() { this.tone(920, 0.16, 'sawtooth', 0.18, 120); }
+    splash() { this.tone(240, 0.26, 'sawtooth', 0.12, 70); }
+    creak() { this.tone(130 + Math.random()*50, 0.24, 'sawtooth', 0.1, 85); }
+    gull() { this.tone(1150, 0.16, 'triangle', 0.09, 680); }
+    fanfare() {
+      [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.22, 'triangle', 0.12), i*95));
+    }
+    updateMusic(dt, inFight) {
+      if (this.muted || !this.ctx) return;
+      this.musicTimer -= dt;
+      if (this.musicTimer > 0) return;
+      this.musicTimer = inFight ? 0.28 : 0.72;
+      const calmNotes = [220, 261.6, 293.7, 329.6, 293.7, 261.6];
+      const fightNotes = [146.8, 174.6, 196.0, 220.0, 196.0, 164.8];
+      const arr = inFight ? fightNotes : calmNotes;
+      const n = arr[this.musicStep++ % arr.length];
+      this.tone(n, inFight ? 0.18 : 0.45, inFight ? 'triangle' : 'sine', inFight ? 0.035 : 0.022);
+    }
+  }
+  const sfx = new SoundFX();
+
+  /* =========================================================================
+     3. SAVE DATA, LEADERBOARD, SPECIES & BAIT CATALOG
+     ========================================================================= */
+  const SAVE_KEY = 'ice_fishing_havoc_save_v1';
+  const DEFAULT_LEADERBOARD = [
+    { name: 'SUSAN', fish: 'Striped Bass', weight: 19.84 },
+    { name: 'OLD MAN GREENFIELD', fish: 'Largemouth Bass', weight: 14.20 },
+    { name: 'CAPT. CAPE FEAR', fish: 'Blue Catfish', weight: 12.65 },
+    { name: 'THE RIVERWALK RANGER', fish: 'Longnose Gar', weight: 10.40 },
+    { name: 'CAPTAIN SNACKS', fish: 'Stolen Minnow Bucket', weight: 6.15 }
+  ];
+  let saveData = {
+    quality: 'HIGH', muted: false, goldenAuger: false, seasonStage: 1,
+    trophies: { first_fish:false, hat_trick:false, limit_out:false, ten_lb:false, snacks_10:false, ice_survivor:false, old_man:false },
+    snacksShooed: 0,
+    leaderboard: DEFAULT_LEADERBOARD.map(x => ({...x}))
+  };
+  function loadSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        saveData = { ...saveData, ...parsed, trophies: { ...saveData.trophies, ...(parsed.trophies||{}) } };
+        // Restore the original emailed game's save fields without resetting records.
+        const quality = typeof saveData.quality === 'string' ? saveData.quality.toUpperCase() : '';
+        saveData.quality = quality === 'MEDIUM' ? 'MED' :
+          (['LOW', 'MED', 'HIGH'].includes(quality) ? quality : 'HIGH');
+        const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+        saveData.snacksShooed = Math.max(count(saveData.snacksShooed), count(parsed.snacksFoiled));
+        const rows = Array.isArray(saveData.leaderboard) ? saveData.leaderboard
+          .filter(r => r && typeof r.name === 'string' && Number.isFinite(r.weight))
+          .map(r => ({ ...r, fish: (typeof r.fish === 'string' && r.fish.trim()) ? r.fish :
+            ((typeof r.species === 'string' && r.species.trim()) ? r.species : 'Unknown fish') })) : [];
+        saveData.leaderboard = rows.length ? rows : DEFAULT_LEADERBOARD.map(x => ({...x}));
+      }
+    } catch(e) {}
+  }
+  function persistSave() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(saveData)); } catch(e) {}
+  }
+  loadSave();
+
+  const BAITS = [
+    { id:'minnow', name:'Live Minnow', mult:1.15, glow:false, pref:['Striped Bass','Largemouth Bass','Longnose Gar','Crappie'] },
+    { id:'waxworm', name:'Waxworm', mult:1.25, glow:false, pref:['Bluegill','Yellow Perch','Crappie'] },
+    { id:'jig', name:'Tungsten Jig', mult:1.10, glow:false, pref:['Crappie','Yellow Perch','Largemouth Bass'] },
+    { id:'glow', name:'Glow Jig (Night +35%)', mult:1.05, glow:true, pref:['Crappie','Blue Catfish','Striped Bass'] },
+    { id:'cutbait', name:'Shad Cutbait', mult:1.0, glow:false, pref:['Blue Catfish','Striped Bass','Old Man Greenfield'] },
+    { id:'spoon', name:'Cape Fear Spoon', mult:1.08, glow:false, pref:['Striped Bass','Largemouth Bass','Chain Pickerel'] },
+    { id:'prawn', name:'Golden River Prawn (Trophy)', mult:1.35, glow:true, unlock:true, pref:['Old Man Greenfield','Striped Bass','Blue Catfish'] }
+  ];
+
+  const SPECIES = [
+    { name:'Bluegill', minW:0.4, maxW:1.4, minD:2, maxD:14, fight:0.55, color:[0.25,0.58,0.72], zones:['stumps','basin'] },
+    { name:'Yellow Perch', minW:0.6, maxW:2.1, minD:6, maxD:18, fight:0.65, color:[0.86,0.72,0.22], zones:['basin','stumps'] },
+    { name:'Crappie', minW:0.8, maxW:3.4, minD:8, maxD:20, fight:0.75, color:[0.72,0.8,0.85], zones:['stumps','basin','deep'] },
+    { name:'Chain Pickerel', minW:1.8, maxW:5.5, minD:4, maxD:15, fight:0.95, color:[0.32,0.55,0.34], zones:['stumps','inlet'] },
+    { name:'Largemouth Bass', minW:2.2, maxW:9.8, minD:5, maxD:20, fight:1.15, color:[0.26,0.48,0.28], zones:['stumps','basin','inlet'] },
+    { name:'Longnose Gar', minW:3.5, maxW:11.5, minD:4, maxD:16, fight:1.2, toothy:true, color:[0.48,0.52,0.35], zones:['inlet','stumps'] },
+    { name:'Blue Catfish', minW:4.0, maxW:16.5, minD:16, maxD:28, fight:1.35, color:[0.38,0.46,0.58], zones:['deep','basin'] },
+    { name:'Striped Bass', minW:5.0, maxW:21.5, minD:12, maxD:28, fight:1.48, color:[0.75,0.82,0.9], zones:['deep','inlet'] },
+    { name:'Old Man Greenfield', minW:16.5, maxW:24.8, minD:20, maxD:28, fight:1.75, legendary:true, color:[0.88,0.72,0.32], zones:['deep','inlet'] }
+  ];
+
+  /* =========================================================================
+     4. PROCEDURAL TEXTURES (ICE, SIGNAGE, JERSEYS)
+     ========================================================================= */
+  function makeIceTexture() {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(256, 256, 30, 256, 256, 260);
+    grad.addColorStop(0, '#9ad1ec'); grad.addColorStop(0.65, '#7cb8da'); grad.addColorStop(1, '#588fb3');
+    g.fillStyle = grad; g.fillRect(0,0,512,512);
+
+    // Dark recessed 28ft Deep Hole (North-Center)
+    const deep = g.createRadialGradient(256, 145, 8, 256, 145, 78);
+    deep.addColorStop(0, 'rgba(10, 28, 52, 0.78)'); deep.addColorStop(1, 'rgba(10, 28, 52, 0)');
+    g.fillStyle = deep; g.fillRect(150, 50, 210, 190);
+
+    // Dark thin ice at East Inlet
+    const thin = g.createRadialGradient(410, 256, 10, 410, 256, 82);
+    thin.addColorStop(0, 'rgba(15, 42, 68, 0.72)'); thin.addColorStop(1, 'rgba(15, 42, 68, 0)');
+    g.fillStyle = thin; g.fillRect(320, 160, 180, 190);
+
+    // Snow drifts
+    for (let i=0;i<65;i++) {
+      g.fillStyle = `rgba(240, 249, 255, ${0.12 + Math.random()*0.22})`;
+      g.beginPath();
+      g.ellipse(Math.random()*512, Math.random()*512, 14+Math.random()*42, 6+Math.random()*18, Math.random()*Math.PI, 0, Math.PI*2);
+      g.fill();
+    }
+    // Ice cracks & trapped bubbles
+    g.strokeStyle = 'rgba(225, 245, 255, 0.45)'; g.lineWidth = 1.2;
+    for (let i=0;i<24;i++) {
+      let x = Math.random()*512, y = Math.random()*512;
+      g.beginPath(); g.moveTo(x,y);
+      for (let s=0;s<4;s++) { x += (Math.random()-0.5)*50; y += (Math.random()-0.5)*50; g.lineTo(x,y); }
+      g.stroke();
+    }
+    const rng=(()=>{let x=8441;return()=>((x=(Math.imul(1664525,x)+1013904223)>>>0)/4294967296)})();
+    for(let i=0;i<9500;i++){
+      const a=rng(),x=rng()*512,y=rng()*512;
+      g.fillStyle=a>.55?'rgba(215,237,249,.10)':'rgba(9,32,53,.12)';
+      g.fillRect(x,y,1+rng()*4,1+rng());
+    }
+    for(let j=0;j<12;j++){
+      let x=rng()*512,y=rng()*512;const pts=[[x,y]];
+      for(let k=0;k<15;k++){x+=(rng()-.46)*22;y+=7+rng()*12;pts.push([x,y]);}
+      for(const [ox,w,col] of [[1.1,2.25,'rgba(12,43,67,.39)'],[0,.75,'rgba(223,249,255,.66)']]){
+        g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x+ox,y):g.moveTo(x+ox,y));g.lineWidth=w;g.strokeStyle=col;g.stroke();
+      }
+      for(let i=3;i<pts.length-1;i+=3){const [x,y]=pts[i];g.beginPath();g.moveTo(x,y);g.lineTo(x+(rng()-.5)*27,y+7);g.stroke();}
+    }
+    return c;
+  }
+
+  function makeSignTexture(line1, line2, bg='#0f2942', fg='#fbbf24') {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+    const g = c.getContext('2d');
+    g.translate(0,96);g.scale(1,-1);
+    g.fillStyle = bg; g.fillRect(0,0,256,96);
+    g.strokeStyle = fg; g.lineWidth = 5; g.strokeRect(4,4,248,88);
+    g.fillStyle = fg; g.font = 'bold 26px sans-serif'; g.textAlign = 'center';
+    g.fillText(line1, 128, 44);
+    g.fillStyle = '#f8fafc'; g.font = 'bold 16px sans-serif';
+    g.fillText(line2, 128, 72);
+    return c;
+  }
+
+  /* =========================================================================
+     5. SCENE CONSTRUCTION — FROZEN GREENFIELD LAKE & WILMINGTON SKYLINE
+     ========================================================================= */
+  const canvas = document.getElementById('gameCanvas');
+  let renderer;
+  try { renderer = new WebGLRenderer(canvas); }
+  catch (err) { document.getElementById('titleModal').classList.add('hidden');document.getElementById('webglFallback').classList.remove('hidden');return; }
+  const scene = new Node3D();
+
+  // Lake water bed underneath translucent ice
+  const bedMesh = new Mesh(Geo.plane(68, 56), { color:[0.05, 0.14, 0.24], spec:0.02 });
+  bedMesh.position.set(0, -0.45, 0);
+  scene.add(bedMesh);
+
+  // Swimming fish shadows gliding beneath translucent ice
+  const underShadows = [];
+  const shadowGeo = Geo.sphere(0.45, 8, 6);
+  for (let i=0;i<14;i++) {
+    const f = new Mesh(shadowGeo, { color:[0.03,0.08,0.14], opacity:0.55, transparent:true });
+    f.scale.set(0.45, 0.14, 1.35);
+    const ang = Math.random()*Math.PI*2, rad = 4 + Math.random()*14;
+    f.position.set(Math.cos(ang)*rad, -0.18, Math.sin(ang)*rad*0.75);
+    f.userData = { ang, rad, spd: (0.18 + Math.random()*0.25)*(Math.random()<0.5?1:-1) };
+    scene.add(f); underShadows.push(f);
+  }
+
+  // Translucent Frozen Lake Surface
+  const iceMesh = new Mesh(Geo.plane(60, 46), { color:[0.92,0.97,1], map:makeIceTexture(), opacity:0.93, transparent:true, spec:0.92 });
+  iceMesh.position.set(0, 0, 0);
+  scene.add(iceMesh);
+
+  // Snowy Shorelines
+  const shoreMat = { color:[0.70,0.82,0.94], spec:0.11 };
+  [
+    [0, -0.05, -26, 76, 1.2, 10],
+    [0, -0.05,  26, 76, 1.2, 10],
+    [-33, -0.05, 0, 10, 1.2, 56],
+    [ 33, -0.05, 0, 10, 1.2, 56]
+  ].forEach(([x,y,z,w,h,d]) => {
+    const m = new Mesh(Geo.box(w,h,d), shoreMat); m.position.set(x,y,z); scene.add(m);
+  });
+
+  // West Stump Field (visible cypress stump tops)
+  const barkMat = { color:[0.32, 0.23, 0.16] };
+  [[-16,-4],[-19,2],[-14,5],[-21,-6],[-17,8],[-13,-8]].forEach(([x,z]) => {
+    const st = new Mesh(Geo.cylinder(0.32, 0.52, 1.15, 8), barkMat);
+    st.position.set(x, 0.45, z); st.castShadow = true; scene.add(st);
+  });
+
+  // East Inlet Thin Ice Red Warning Flag Stakes
+  const flagMat = { color:[0.92, 0.18, 0.18], emissive:[0.18,0.02,0.02] };
+  [[14,-6],[18,-5],[21,0],[18,6],[14,5]].forEach(([x,z]) => {
+    const pole = new Mesh(Geo.cylinder(0.04,0.04,1.5,6), { color:[0.8,0.8,0.8] });
+    pole.position.set(x, 0.75, z); scene.add(pole);
+    const fl = new Mesh(Geo.box(0.5,0.28,0.05), flagMat);
+    fl.position.set(x+0.25, 1.32, z); scene.add(fl);
+  });
+
+  // Wooden Pier + Vonderau Law Sponsor Sign (South-West)
+  const pier = new Mesh(Geo.box(4.5, 0.35, 8.5), { color:[0.38,0.26,0.17] });
+  pier.position.set(-10, 0.42, 19.5); pier.castShadow = true; scene.add(pier);
+  const pierSign = new Mesh(Geo.box(3.8, 1.3, 0.14), { map:makeSignTexture('VONDERAU LAW', 'WILMINGTON, NC') });
+  pierSign.position.set(-10, 1.75, 16.0); scene.add(pierSign);
+
+  // Vonderau Law Warming Shanty + Second Shanty
+  function addShanty(x, z, col, signText) {
+    const g = new Node3D(); g.position.set(x, 0, z);
+    const body = new Mesh(Geo.box(3.4, 2.5, 3.0), { color:col });
+    body.position.set(0, 1.25, 0); body.castShadow = true; g.add(body);
+    const roof = new Mesh(Geo.box(3.8, 0.35, 3.4), { color:[0.9,0.95,1] });
+    roof.position.set(0, 2.6, 0); g.add(roof);
+    const win = new Mesh(Geo.box(0.9, 0.75, 0.1), { color:[1,0.85,0.45], emissive:[0.65,0.45,0.12] });
+    win.position.set(0, 1.4, 1.52); g.add(win);
+    const trim={color:[0.08,0.13,0.20]};
+    for(const dx of [-.48,0,.48]){const m=new Mesh(Geo.box(.075,.82,.1),trim);m.position.set(dx,1.4,1.58);g.add(m);}
+    const cross=new Mesh(Geo.box(1,.06,.105),trim);cross.position.set(0,1.4,1.58);g.add(cross);
+    for(const dx of [-1.55,1.55]){const m=new Mesh(Geo.box(.16,2.5,.11),trim);m.position.set(dx,1.24,1.54);g.add(m);}
+    const chimney=new Mesh(Geo.box(.35,.65,.35),trim);chimney.position.set(-1.11,2.99,-.55);g.add(chimney);
+    const halo=document.createElement('canvas');halo.width=128;halo.height=128;const hx=halo.getContext('2d');
+    hx.translate(64,64);hx.scale(.55,1);
+    const glow=hx.createRadialGradient(0,-20,1,0,0,63);
+    glow.addColorStop(0,'rgba(255,191,98,.60)');glow.addColorStop(.23,'rgba(237,149,64,.33)');glow.addColorStop(1,'rgba(210,126,57,0)');
+    hx.fillStyle=glow;hx.fillRect(-115,-64,230,128);
+    const refl=new Mesh(Geo.plane(5,9),{map:halo,transparent:true,opacity:.66,emissive:[.15,.08,.015]});
+    refl.position.set(x,.045,z+5.0);scene.add(refl);
+    if (signText) {
+      const sg = new Mesh(Geo.box(2.8, 0.9, 0.1), { map:makeSignTexture(signText, 'WARMING SHANTY') });
+      sg.position.set(0, 2.2, 1.55); g.add(sg);
+    }
+    scene.add(g);
+  }
+  addShanty(-7, -14, [0.15,0.3,0.48], 'VONDERAU LAW');
+  addShanty(11, -15, [0.55,0.2,0.18], null);
+
+  // South Shore Parked Pickup Truck + Red Cooler (Bait Restock Station)
+  const truck = new Node3D(); truck.position.set(2, 0.55, 22.8);
+  const cab = new Mesh(Geo.box(4.6, 1.3, 2.2), { color:[0.14,0.28,0.44] }); cab.position.set(0, 0.85, 0); truck.add(cab);
+  const topCab = new Mesh(Geo.box(2.2, 0.9, 2.0), { color:[0.18,0.34,0.52] }); topCab.position.set(-0.6, 1.85, 0); truck.add(topCab);
+  const cooler = new Mesh(Geo.box(1.1, 0.75, 0.75), { color:[0.85,0.15,0.15], emissive:[0.12,0.02,0.02] });
+  cooler.position.set(1.5, 1.55, 0); truck.add(cooler);
+  scene.add(truck);
+
+  // Cypress Trees with Draping Spanish Moss
+  const mossMat = { color:[0.44, 0.5, 0.42] };
+  [[-26,-16],[-22,-22],[-14,-24],[18,-23],[25,-18],[26,14],[-25,16]].forEach(([x,z]) => {
+    const tr = new Mesh(Geo.cylinder(0.32, 0.65, 5.5, 7), barkMat);
+    tr.position.set(x, 2.7, z); scene.add(tr);
+    const cr = new Mesh(Geo.sphere(2.2, 8, 6), { color:[0.16, 0.28, 0.2] });
+    cr.position.set(x, 5.8, z); scene.add(cr);
+    const moss = new Mesh(Geo.cylinder(0.15, 0.45, 2.1, 6), mossMat);
+    moss.position.set(x+0.9, 4.1, z+0.4); scene.add(moss);
+  });
+
+  // Wilmington Skyline (North Horizon): Cotton Exchange, Thalian Hall, Cape Fear Memorial Bridge, Riverwalk Lights
+  const cottonTower = new Mesh(Geo.box(6.5, 7.5, 3.5), { color:[0.56, 0.24, 0.18] });
+  cottonTower.position.set(-14, 3.8, -32); scene.add(cottonTower);
+  const cottonSpire = new Mesh(Geo.cylinder(0.1, 1.4, 3.8, 6), { color:[0.3,0.35,0.4] });
+  cottonSpire.position.set(-14, 9.4, -32); scene.add(cottonSpire);
+  const cottonSign = new Mesh(Geo.box(5.6, 1.2, 0.2), { map:makeSignTexture('COTTON EXCHANGE', 'DOWNTOWN WILMINGTON', '#3b1510', '#fde68a') });
+  cottonSign.position.set(-14, 5.6, -30.1); scene.add(cottonSign);
+
+  // Thalian Hall Dome
+  const thalian = new Mesh(Geo.box(7.0, 4.8, 4.0), { color:[0.72, 0.68, 0.62] });
+  thalian.position.set(-2, 2.4, -33); scene.add(thalian);
+  const thalianDome = new Mesh(Geo.sphere(2.4, 10, 8), { color:[0.42, 0.56, 0.54] });
+  thalianDome.position.set(-2, 5.2, -33); scene.add(thalianDome);
+
+  // Cape Fear Memorial Bridge Silhouette
+  const brMat = { color:[0.22, 0.28, 0.36] };
+  const brDeck = new Mesh(Geo.box(24, 0.55, 1.2), brMat); brDeck.position.set(14, 4.2, -35); scene.add(brDeck);
+  const brT1 = new Mesh(Geo.box(1.1, 10.5, 1.1), brMat); brT1.position.set(8, 5.2, -35); scene.add(brT1);
+  const brT2 = new Mesh(Geo.box(1.1, 10.5, 1.1), brMat); brT2.position.set(20, 5.2, -35); scene.add(brT2);
+
+  // Riverwalk String Lights
+  const rwLights = [];
+  for (let i=-12;i<=12;i+=3) {
+    const bulb = new Mesh(Geo.sphere(0.18, 6, 5), { color:[1,0.9,0.55], emissive:[0.9,0.72,0.25] });
+    bulb.position.set(i, 2.5 + Math.sin(i*0.5)*0.25, -22.5);
+    scene.add(bulb); rwLights.push(bulb);
+  }
+
+  // Snow Particles
+  const MAX_SNOW = 360;
+  const snowPos = new Float32Array(MAX_SNOW * 3);
+  for (let i=0;i<MAX_SNOW;i++) {
+    snowPos[i*3]   = (Math.random()-0.5)*64;
+    snowPos[i*3+1] = Math.random()*18;
+    snowPos[i*3+2] = (Math.random()-0.5)*50;
+  }
+  const snowPoints = new Points3D(snowPos, [0.95, 0.98, 1.0], 3.2, 0.8);
+  scene.add(snowPoints);
+
+  /* =========================================================================
+     6. ANGLER RIGS, RODS, HOLES, BOBBERS, FISH & CAPTAIN SNACKS (GULLS)
+     ========================================================================= */
+  function createAngler(idx, jerseyColor, isLefty) {
+    const root = new Node3D();
+    const torso = new Mesh(Geo.box(0.82, 1.05, 0.52), { color:jerseyColor });
+    torso.position.set(0, 1.32, 0); torso.castShadow = true; root.add(torso);
+    const hood=new Mesh(Geo.sphere(.34,10,7),{color:jerseyColor});
+    hood.scale.set(1,.94,.8);hood.position.set(0,2.0,-.13);root.add(hood);
+    for(const side of [-1,1]){
+      const sleeve=new Mesh(Geo.cylinder(.14,.12,.73,8),{color:jerseyColor});sleeve.position.set(.50*side,1.29,.05);sleeve.rotation.z=.28*side;sleeve.rotation.x=.22;root.add(sleeve);
+      const glove=new Mesh(Geo.sphere(.12,8,6),{color:[.08,.1,.15]});glove.position.set(side*.60,.97,.14);root.add(glove);
+      const boot=new Mesh(Geo.box(.30,.25,.56),{color:[.08,.10,.13],spec:.11});boot.position.set(side*.24,.14,.09);root.add(boot);
+    }
+    const zipper=new Mesh(Geo.box(.035,.83,.028),{color:[.82,.86,.91]});zipper.position.set(0,1.32,.27);root.add(zipper);
+    const stripe=new Mesh(Geo.box(.72,.085,.035),{color:idx?[1,.83,.69]:[.72,.92,1]});stripe.position.set(0,1.55,.275);root.add(stripe);
+    const legs = new Mesh(Geo.box(0.68, 0.85, 0.42), { color:[0.14,0.18,0.24] });
+    legs.position.set(0, 0.44, 0); legs.castShadow = true; root.add(legs);
+    const head = new Mesh(Geo.sphere(0.28, 10, 8), { color:[0.94,0.78,0.66] });
+    head.position.set(0, 2.12, 0); head.castShadow = true; root.add(head);
+    const beanie = new Mesh(Geo.sphere(0.3, 10, 6), { color:jerseyColor });
+    beanie.scale.set(1.02, 0.72, 1.02); beanie.position.set(0, 2.26, 0); root.add(beanie);
+
+    // Lantern at feet (glows at night)
+    const lantern = new Mesh(Geo.cylinder(0.14,0.16,0.34,8), { color:[1,0.85,0.4], emissive:[0.2,0.15,0.05] });
+    lantern.position.set(isLefty ? 0.65 : -0.65, 0.17, 0.25); root.add(lantern);
+
+    // Bait Bucket
+    const bucket = new Mesh(Geo.cylinder(0.24,0.2,0.42,8), { color:[0.88,0.22,0.2] });
+    bucket.position.set(isLefty ? 0.65 : -0.65, 0.21, -0.35); root.add(bucket);
+
+    // Breath fog puff
+    const breath = new Mesh(Geo.sphere(0.16, 6, 5), { color:[0.95,0.98,1], opacity:0.35, transparent:true });
+    breath.position.set(0, 2.08, 0.38); root.add(breath);
+
+    // Dynamic 7-segment quadratic bending ice rod + fishing line
+    const rodLine = new Line3D(new Float32Array(7 * 3), [0.18,0.22,0.28], 1.0);
+    const fishLine = new Line3D(new Float32Array(2 * 3), [0.85,0.95,1.0], 0.9);
+    scene.add(rodLine); scene.add(fishLine);
+
+    // Ice Hole + Slush Ring + Bobber
+    const holeGroup = new Node3D(); holeGroup.visible = false;
+    const holeDark = new Mesh(Geo.cylinder(0.42,0.42,0.04,14), { color:[0.03,0.09,0.16] });
+    holeDark.position.set(0, 0.02, 0); holeGroup.add(holeDark);
+    const slush = new Mesh(Geo.ring(0.42, 0.64, 16), { color:[0.9,0.95,1], opacity:0.85, transparent:true });
+    slush.position.set(0, 0.03, 0); holeGroup.add(slush);
+    const bobber = new Mesh(Geo.sphere(0.16, 10, 8), { color:[0.95,0.18,0.18], emissive:[0.2,0.02,0.02] });
+    bobber.position.set(0, 0.09, 0); holeGroup.add(bobber);
+    scene.add(holeGroup);
+
+    // Emerging 3D Fish Mesh
+    const fishMesh = new Mesh(Geo.sphere(0.32, 10, 8), { color:[0.75,0.82,0.9], spec:0.55 });
+    fishMesh.scale.set(0.45, 0.65, 1.6); fishMesh.visible = false;
+    scene.add(fishMesh);
+
+    scene.add(root);
+
+    return {
+      idx, isLefty, root, lantern, breath, rodLine, fishLine, holeGroup, bobber, fishMesh,
+      x: idx === 0 ? -3.5 : 4.5, z: idx === 0 ? 4.0 : 3.0, yaw: Math.PI,
+      holeX: 0, holeZ: 0, hasHole: false,
+      state: 'WALK', // WALK, DRILL, FISHING, BITE, FIGHT, RESCUE
+      stateTimer: 0, biteTimer: 0, biteWindow: 0, jigEnergy: 0,
+      baitId: idx === 0 ? 'minnow' : 'waxworm', baitCount: 8,
+      depth: 14, lineLb: 6, wireLeader: false, drag: 55,
+      tension: 0, slackTimer: 0, overTimer: 0,
+      hookedFish: null, fishDepth: 12, fishStamina: 1, fishPullDir: 1, circleAng: 0,
+      catches: [], totalScore: 0, pendingCatch: null,
+      // dt-safe accumulators (120Hz safe)
+      augerTickAcc: 0, dragTickAcc: 0, creakAcc: 0, aiReactAcc: 0, aiShooAcc: 0,
+      isAI: idx === 1
+    };
+  }
+
+  const players = [
+    createAngler(0, [0.16, 0.46, 0.88], true),
+    createAngler(1, [0.9, 0.38, 0.14], false)
+  ];
+
+  // Captain Snacks + Second Seagull
+  function createGull(isCaptain) {
+    const g = new Node3D();
+    const body = new Mesh(Geo.sphere(isCaptain ? 0.36 : 0.28, 8, 6), { color:[0.95,0.96,0.98] });
+    body.scale.set(0.85, 0.72, 1.4); body.castShadow = true; g.add(body);
+    const wingL = new Mesh(Geo.box(1.15, 0.06, 0.35), { color:[0.82,0.86,0.9] }); wingL.position.set(-0.6, 0.05, 0); g.add(wingL);
+    const wingR = new Mesh(Geo.box(1.15, 0.06, 0.35), { color:[0.82,0.86,0.9] }); wingR.position.set( 0.6, 0.05, 0); g.add(wingR);
+    if (isCaptain) {
+      const cap = new Mesh(Geo.cylinder(0.18, 0.22, 0.18, 8), { color:[0.08,0.12,0.2] });
+      cap.position.set(0, 0.32, 0.22); g.add(cap);
+    }
+    scene.add(g);
+    return {
+      node: g, wingL, wingR, isCaptain,
+      x: isCaptain ? 12 : -14, y: 6.5, z: -8,
+      ang: Math.random()*Math.PI*2, state: 'ORBIT', targetIdx: -1, swoopTimer: 8 + Math.random()*8
+    };
+  }
+  const gulls = [createGull(true), createGull(false)];
+
+  /* =========================================================================
+     7. LAKE ZONES, ICE THICKNESS & ANNOUNCER BOOTH (CAPTIONS ONLY)
+     ========================================================================= */
+  function getZoneInfo(x, z) {
+    const distDeep = Math.hypot(x - 0, z + 6.5);
+    const distInlet = Math.hypot(x - 17, z - 0);
+    const distStumps = Math.hypot(x + 17, z - 0);
+    if (distDeep < 7.5)  return { id:'deep',   name:'28ft Deep Hole', maxD:28, ice:5.4 };
+    if (distInlet < 7.5) return { id:'inlet',  name:'East Inlet (Thin)', maxD:22, ice:2.6 + (distInlet/7.5)*1.0 };
+    if (distStumps < 8)  return { id:'stumps', name:'West Stump Field', maxD:14, ice:5.8 };
+    return { id:'basin', name:'Main Basin', maxD:18, ice:6.4 };
+  }
+
+  let captionTimeout = null;
+  function say(speaker, text) {
+    const el = document.getElementById('captionsBar');
+    const cls = speaker === 'TREY' ? 'speaker-trey' : (speaker === 'BUCK' ? 'speaker-buck' : 'speaker-sys');
+    el.innerHTML = `<span class="${cls}">${speaker}:</span> ${text}`;
+    clearTimeout(captionTimeout);
+    captionTimeout = setTimeout(() => {}, 6000);
+  }
+
+  /* =========================================================================
+     8. INPUT MANAGER (KEYBOARD/MOUSE, TOUCH, DUAL XBOX GAMEPADS + SAFARI FILTER)
+     ========================================================================= */
+  const keys = {};
+  const touchState = { up:false, down:false, left:false, right:false, drill:false, jig:false, strike:false, reel:false, slack:false, shoo:false };
+  let touchTargetPlayer = 0;
+  let mouseReel = false;
+  const padSlots = [null, null]; // strict index mapping [P1_padIndex, P2_padIndex]
+  const prevPadBtns = [{}, {}];
+
+  window.addEventListener('keydown', e => {
+    sfx.unlock();
+    keys[e.code] = true;
+    if (e.code === 'KeyF') toggleFullscreen();
+    if (game.replayTimer>0 && (e.code==='Space'||e.code==='Escape')){keys[e.code]=false;endReplay();return;}
+    if (e.code === 'Escape') togglePause();
+    if (e.code === 'KeyB' && game.running && !game.paused) openTackleModal(0);
+    if (e.code === 'KeyQ' && game.running && !game.paused) adjustDrag(players[0], -10);
+    if (e.code === 'KeyZ' && game.running && !game.paused) adjustDrag(players[0],  10);
+    if (e.code === 'Space' && players[0].pendingCatch) resolvePendingCatch(0, true);
+    if (e.code === 'KeyO'  && players[1].pendingCatch) resolvePendingCatch(1, true);
+  });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+  canvas.addEventListener('mousedown', e => { sfx.unlock(); if (e.button === 0) mouseReel = true; });
+  window.addEventListener('mouseup', () => { mouseReel = false; });
+
+  // Touch Swipe-Up to Strike
+  let touchStartY = null;
+  canvas.addEventListener('touchstart', e => {
+    sfx.unlock();
+    document.body.classList.add('touch-mode');
+    if (e.touches.length) touchStartY = e.touches[0].clientY;
+  }, { passive: true });
+  canvas.addEventListener('touchend', e => {
+    if (touchStartY !== null && e.changedTouches.length) {
+      const dy = touchStartY - e.changedTouches[0].clientY;
+      if (dy > 45 && game.running && !game.paused) {
+        triggerStrike(players[touchTargetPlayer]);
+      }
+    }
+    touchStartY = null;
+  }, { passive: true });
+
+  document.querySelectorAll('[data-t]').forEach(btn => {
+    const k = btn.getAttribute('data-t');
+    const on = (e) => { e.preventDefault(); sfx.unlock(); touchState[k] = true; btn.classList.add('active'); };
+    const off = (e) => { e.preventDefault(); touchState[k] = false; btn.classList.remove('active'); };
+    btn.addEventListener('touchstart', on, { passive:false });
+    btn.addEventListener('touchend', off, { passive:false });
+    btn.addEventListener('mousedown', on);
+    btn.addEventListener('mouseup', off);
+    btn.addEventListener('mouseleave', off);
+  });
+  document.getElementById('btnTouchP').addEventListener('click', () => {
+    touchTargetPlayer = 1 - touchTargetPlayer;
+    document.getElementById('btnTouchP').textContent = touchTargetPlayer === 0 ? 'P1' : 'P2';
+  });
+
+  // Mac Safari Duplicate / Ghost Gamepad Filter
+  function getCleanGamepads() {
+    const raw = navigator.getGamepads ? navigator.getGamepads() : [];
+    const out = [];
+    const seenIds = new Set();
+    for (let i=0;i<raw.length;i++) {
+      const p = raw[i];
+      if (!p || !p.connected || p.buttons.length < 10) continue;
+      // Filter Safari ghost duplicate entries with identical id+timestamp
+      const sig = `${p.id}_${p.index}`;
+      if (seenIds.has(sig)) continue;
+      seenIds.add(sig);
+      out.push(p);
+    }
+    return out;
+  }
+
+  const padPrev = new Map(), padFrame = new Map();
+  const ui = {duo:false,coop:false,owner:0};
+  function rumbleSlot(slotIdx, weak, strong, durMs) {
+    const padIdx = padSlots[slotIdx];
+    if (padIdx === null) return;
+    const raw = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pad = raw[padIdx];
+    if (!pad || !pad.connected) return;
+    try {
+      const actuator = pad.vibrationActuator || (pad.hapticActuators || [])[0];
+      if (!actuator) return;
+      if (typeof actuator.playEffect === 'function') {
+        Promise.resolve(actuator.playEffect('dual-rumble', {startDelay:0,duration:durMs,weakMagnitude:weak,strongMagnitude:strong}))
+          .catch(()=>{ if(typeof actuator.pulse==='function') Promise.resolve(actuator.pulse(Math.max(weak,strong),durMs)).catch(()=>{}); }).catch(()=>{});
+      } else if(typeof actuator.pulse==='function') Promise.resolve(actuator.pulse(Math.max(weak,strong),durMs)).catch(()=>{});
+    } catch (_) { /* unsupported browser / actuator */ }
+  }
+
+  const shown=id=>!document.getElementById(id).classList.contains('hidden');
+  const hint=t=>document.getElementById('frontHint').textContent=t;
+  const setDuo=()=>{
+    ui.duo=true;
+    hint('2P '+(ui.coop?'CO-OP':'VERSUS')+' • Each player presses A to join. Both ready? A starts • Y switches mode.');
+  };
+  function pollGamepadsLobbyAndDisconnect() {
+    const pads=getCleanGamepads(), active=new Set(pads.map(p=>p.index));
+    padFrame.clear();
+    for(const k of padPrev.keys()) if(!active.has(k)) padPrev.delete(k);
+    for(let i=0;i<2;i++) if(padSlots[i]!==null && !active.has(padSlots[i])){
+      padSlots[i]=null;
+      if(game.running && (!game.paused || shown('tackleModal'))) {
+        document.getElementById('tackleModal').classList.add('hidden');
+        pauseWithReason('P'+(i+1)+' disconnected. Press A on the replacement pad, then Menu to resume.');
+      }
+    }
+    for(const p of pads) {
+      const now=Array.from({length:17},(_,j)=>!!p.buttons[j]?.pressed),old=padPrev.get(p.index)||[];
+      padPrev.set(p.index,now);padFrame.set(p.index,now.map((v,j)=>v&&!old[j]));
+    }
+    const title=shown('titleModal'), bothAtStart=padSlots.every(i=>i!==null);
+    // Unclaimed devices can join only by A; a join press never leaks into play.
+    for(const p of pads){
+      const f=padFrame.get(p.index);
+      if(padSlots.includes(p.index)||!f[0]) continue;
+      const slot=padSlots.indexOf(null);
+      if(slot<0)continue;
+      padSlots[slot]=p.index;f.fill(false);
+      rumbleSlot(slot,0.27,0.42,85);
+      if(title && slot===1)setDuo();
+      if(!title && slot===1 && game.running && players[1].isAI){
+        players[1].isAI=false;document.getElementById('p2Name').textContent='#88 RIVAL (P2)';
+        say('TREY','Player 2 joined on Xbox. Susan’s record is in trouble.');
+      }
+    }
+    for(let slot=0;slot<2;slot++){
+      const f=padFrame.get(padSlots[slot]);
+      if(!f)continue;
+      if(shown('guideModal')){if(f[0]||f[1])document.getElementById('btnCloseGuide').click();f.fill(false);continue;}
+      if(title){
+        if(f[2])setDuo();
+        if(f[3]&&ui.duo){ui.coop=!ui.coop;setDuo();}
+        if(f[1]&&ui.duo){ui.duo=false;hint('A to fish solo • X for two Xbox players.');}
+        if(f[0]){
+          if(ui.duo || bothAtStart){
+            if(bothAtStart){startMatch(ui.coop?'coop':'vs',true);for(const k of padFrame.values())k.fill(false);break;}
+            else setDuo();
+          } else if(slot===0){startMatch('rookie',false);f.fill(false);break;}
+        }
+        f.fill(false);continue;
+      }
+      if(game.replayTimer>0){
+        if(f[0]||f[9]){endReplay();for(const e of padFrame.values())e.fill(false);break;}
+        f.fill(false);continue;
+      }
+      if(shown('tackleModal')){
+        if(slot===tackleSlot){
+          if(f[4]||f[5]){const e=document.getElementById('selBait');e.selectedIndex=(e.selectedIndex+(f[4]?-1:1)+e.length)%e.length;}
+          if(f[12]||f[13]){const e=document.getElementById('rngDepth');e.value=+e.value+(f[12]?1:-1);e.dispatchEvent(new Event('input'));}
+          if(f[2]){const e=document.getElementById('selLine');e.selectedIndex=(e.selectedIndex+1)%e.length;}
+          if(f[3]){const e=document.getElementById('chkLeader');e.checked=!e.checked;}
+          if(f[0]||f[1])document.getElementById('btnCloseTackle').click();
+        }
+        f.fill(false);continue;
+      }
+      if(shown('endModal')){
+        if(game.running){if(f[9] && padSlots[0]!==null && (players[1].isAI||padSlots[1]!==null))togglePause();}
+        else if(f[0])document.getElementById('btnRestartMatch').click();
+        else if(f[1])document.getElementById('btnReturnTitle').click();
+        f.fill(false);continue;
+      }
+      if(!game.running)continue;
+      if(f[9]){togglePause();for(const k of padFrame.values())k.fill(false);break;}
+      if(f[1]&&!players[slot].pendingCatch){openTackleModal(slot);for(const k of padFrame.values())k.fill(false);break;}
+    }
+    for(let i=0;i<2;i++)document.getElementById('lobbyP'+(i+1)+'Pad').textContent=padSlots[i]!==null
+      ?'READY • Xbox Pad #'+(padSlots[i]+1):(i===0?'Press A / Keyboard':'Press A / AI');
+  }
+
+  function readPlayerInput(slotIdx) {
+    const inp = { mx:0, mz:0, drill:false, jig:false, strike:false, reel:0, slack:0, shoo:false, dragD:false, dragU:false, keep:false, rel:false, rx:0, ry:0 };
+    if (slotIdx === 0) {
+      if (keys['KeyA'] || keys['ArrowLeft'])  inp.mx -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) inp.mx += 1;
+      if (keys['KeyW'] || keys['ArrowUp'])    inp.mz -= 1;
+      if (keys['KeyS'] || keys['ArrowDown'])  inp.mz += 1;
+      if (keys['KeyE']) inp.drill = true;
+      if (keys['KeyV'] || keys['ShiftLeft'] || keys['ShiftRight']) inp.jig = true; // NO KeyJ collision!
+      if (keys['Space']) inp.strike = true;
+      if (keys['KeyR'] || mouseReel) inp.reel = 1;
+      if (keys['AltLeft'] || keys['AltRight']) inp.slack = 1;
+      if (keys['KeyG']) inp.shoo = true;
+    } else {
+      if (keys['KeyJ']) inp.mx -= 1;
+      if (keys['KeyL']) inp.mx += 1;
+      if (keys['KeyI']) inp.mz -= 1;
+      if (keys['KeyK']) inp.mz += 1;
+      if (keys['KeyU']) inp.drill = true;
+      if (keys['KeyY']) inp.jig = true;
+      if (keys['KeyO']) inp.strike = true;
+      if (keys['KeyP']) inp.reel = 1;
+      if (keys['KeyH']) inp.shoo = true;
+    }
+
+    if (touchTargetPlayer === slotIdx) {
+      if (touchState.left)  inp.mx -= 1;
+      if (touchState.right) inp.mx += 1;
+      if (touchState.up)    inp.mz -= 1;
+      if (touchState.down)  inp.mz += 1;
+      if (touchState.drill)  inp.drill = true;
+      if (touchState.jig)    inp.jig = true;
+      if (touchState.strike) inp.strike = true;
+      if (touchState.reel)   inp.reel = 1;
+      if (touchState.slack)  inp.slack = 1;
+      if (touchState.shoo)   inp.shoo = true;
+    }
+
+    // Strict per-slot Xbox Controller with rising-edge tracking on face buttons
+    const padIdx = padSlots[slotIdx];
+    if (padIdx !== null) {
+      const pad = navigator.getGamepads()[padIdx];
+      if (pad) {
+        const dz = (v) => Math.abs(v) < 0.16 ? 0 : v;
+        inp.mx += dz(pad.axes[0] || 0);
+        inp.mz += dz(pad.axes[1] || 0);
+        inp.rx = dz(pad.axes[2] || 0);
+        inp.ry = dz(pad.axes[3] || 0);
+        const edge = j=>!!padFrame.get(padIdx)?.[j];
+        const aEdge = edge(0), bEdge = edge(1), xEdge = edge(2), yEdge = edge(3);
+        const lbEdge = edge(4), rbEdge = edge(5);
+        if (aEdge) { inp.drill = true; inp.strike = true; inp.keep = true; }
+        if (bEdge) { inp.rel = true; }
+        if (pad.buttons[2]?.pressed) { inp.jig = true; }
+        if (yEdge) { inp.shoo = true; }
+        if (lbEdge) inp.dragD = true;
+        if (rbEdge) inp.dragU = true;
+        inp.reel  = Math.max(inp.reel,  pad.buttons[7] ? pad.buttons[7].value : 0);
+        inp.slack = Math.max(inp.slack, pad.buttons[6] ? pad.buttons[6].value : 0);
+      }
+    }
+    return inp;
+  }
+
+  /* =========================================================================
+     9. CORE GAME STATE, TENSION/FIGHT PHYSICS & SCORING
+     ========================================================================= */
+  const game = {
+    running: false, paused: false, mode: 'rookie',
+    timeLeft: 180, elapsed: 0, squallActive: false, squallTimer: 55,
+    replayTimer: 0, replayTarget: null, freeYaw: 0, freePitch: 0
+  };
+
+  function adjustDrag(p, delta) {
+    p.drag = Math.max(25, Math.min(90, p.drag + delta));
+  }
+
+  function spawnFishForPlayer(p) {
+    const z = getZoneInfo(p.x, p.z);
+    const bait = BAITS.find(b => b.id === p.baitId) || BAITS[0];
+    let pool = SPECIES.filter(s => p.depth >= s.minD - 3 && p.depth <= s.maxD + 3);
+    if (game.mode === 'crappie') pool = SPECIES.filter(s => s.name === 'Crappie' || s.name === 'Bluegill');
+    if (game.mode === 'oldman' && z.id === 'deep' && Math.random() < 0.45) {
+      pool = SPECIES.filter(s => s.legendary);
+    }
+    if (!pool.length) pool = [SPECIES[0], SPECIES[1], SPECIES[2]];
+    // Favor fish that inhabit this zone without making other catches impossible.
+    const weights=pool.map(sp=>((sp.zones.includes(z.id)?1.7:1) * (bait.pref.includes(sp.name)?1.26:1)));
+    let pick=Math.random()*weights.reduce((a,b)=>a+b,0),which=0;
+    while(which<pool.length-1&&pick>=weights[which])pick-=weights[which++];
+    const sp=pool[which];
+    let w = sp.minW + Math.random() * (sp.maxW - sp.minW);
+    if (z.ice < 3.4) w *= 1.25; // Thin ice risk-reward bonus
+    if (bait.pref.includes(sp.name)) w *= 1.12;
+    return {
+      species: sp,
+      weight: Number(w.toFixed(2)),
+      scoredWeight: 0 // stamped at catch time!
+    };
+  }
+
+  function triggerStrike(p) {
+    if (p.state === 'BITE') {
+      p.state = 'FIGHT';
+      p.fightFrames=[]; p.frameCount=0;
+      p.hookedFish = spawnFishForPlayer(p);
+      p.fishDepth = Math.max(6, Math.min(26, p.depth));
+      p.fishStamina = 1.0;
+      p.tension = 0.42;
+      p.slackTimer = 0; p.overTimer = 0;
+      p.fishPullDir = Math.random() < 0.5 ? -1 : 1;
+      p.fishMesh.visible = true;
+      p.fishMesh.mat.color = p.hookedFish.species.color;
+      sfx.strike();
+      rumbleSlot(p.idx, 0.5, 0.7, 160);
+      say('TREY', `FISH ON for ${p.idx===0 ? '#17 Lefty' : '#88 Rival'}! Counter-steer opposite the pull!`);
+    } else if (p.state === 'FISHING') {
+      // Early strike burns bait
+      p.baitCount = Math.max(0, p.baitCount - 1);
+      sfx.plip();
+      if (p.baitCount === 0) {
+        p.state = 'WALK';
+        say('BUCK', `Out of ${p.baitId}! Switch bait in Tackle (B) or walk to the South Shore Pickup Cooler!`);
+      }
+    }
+  }
+
+  function resolvePendingCatch(slotIdx, keepIt) {
+    const p = players[slotIdx];
+    const c = p.pendingCatch;
+    if (!c) return;
+    p.pendingCatch = null;
+    document.getElementById(`catchToast${slotIdx}`).classList.add('hidden');
+
+    let finalPts = c.scoredWeight;
+    if (!keepIt) finalPts = Number((finalPts * 1.15).toFixed(2));
+    c.finalPts = finalPts;
+    c.kept = keepIt;
+    p.catches.push(c);
+
+    // Tournament 5-fish limit (keep top 5)
+    if (game.mode === 'tournament') {
+      const sorted = [...p.catches].sort((a,b) => b.finalPts - a.finalPts).slice(0, 5);
+      p.totalScore = Number(sorted.reduce((s,x)=>s+x.finalPts, 0).toFixed(2));
+    } else {
+      p.totalScore = Number((p.totalScore + finalPts).toFixed(2));
+    }
+
+    // Unlock trophies
+    if (slotIdx === 0) {
+      saveData.trophies.first_fish = true;
+      if (p.catches.length >= 3) saveData.trophies.hat_trick = true;
+      if (p.catches.length >= 5) saveData.trophies.limit_out = true;
+      if (c.weight >= 10) { saveData.trophies.ten_lb = true; saveData.goldenAuger = true; }
+      if (c.species.legendary) saveData.trophies.old_man = true;
+      updateLeaderboard(c);
+      persistSave();
+    }
+    say(keepIt ? 'TREY' : 'BUCK',
+      `${slotIdx===0?'Lefty':'Rival'} ${keepIt?'kept':'released (+15%!)'} a ${c.weight.toFixed(2)} lb ${c.species.name} (${finalPts.toFixed(2)} pts)!`
+    );
+  }
+
+  function updateLeaderboard(catchObj) {
+    saveData.leaderboard.push({ name: 'YOU (#17 LEFTY)', fish: catchObj.species.name, weight: catchObj.weight });
+    saveData.leaderboard.sort((a,b) => b.weight - a.weight);
+    saveData.leaderboard = saveData.leaderboard.slice(0, 6);
+  }
+
+  function updatePlayer(p, dt) {
+    const inp = p.isAI ? computeAIInput(p, dt) : readPlayerInput(p.idx);
+
+    if (inp.dragD) adjustDrag(p, -10);
+    if (inp.dragU) adjustDrag(p,  10);
+    if (p.pendingCatch) {
+      if (inp.keep) resolvePendingCatch(p.idx,true);
+      else if(inp.rel)resolvePendingCatch(p.idx,false);
+      if(p.pendingCatch || inp.keep || inp.rel)return;
+    }
+
+    if (p.idx === 0) {
+      game.freeYaw   += inp.rx * dt * 1.4;
+      game.freePitch  = Math.max(-0.35, Math.min(0.45, game.freePitch + inp.ry * dt * 1.0));
+    }
+
+    // Shoo gulls
+    if (inp.shoo) {
+      gulls.forEach(g => {
+        if (Math.hypot(g.x - p.x, g.z - p.z) < 11) {
+          g.state = 'FLEE'; g.swoopTimer = 10 + Math.random()*8;
+          sfx.gull();
+          if (p.idx === 0) {
+            saveData.snacksShooed++;
+            if (saveData.snacksShooed >= 10) saveData.trophies.snacks_10 = true;
+            persistSave();
+          }
+          say('BUCK', g.isCaptain ? 'Shooed Captain Snacks right off the ice!' : 'Seagull scared off!');
+        }
+      });
+    }
+
+    const zInfo = getZoneInfo(p.x, p.z);
+
+    // Thin ice creaks & 5.5s Coast Guard Rescue
+    if (zInfo.ice < 3.2 && p.state !== 'RESCUE') {
+      p.creakAcc -= dt;
+      if (p.creakAcc <= 0) {
+        p.creakAcc = 1.6;
+        sfx.creak();
+        rumbleSlot(p.idx, 0.35, 0.2, 120);
+        if (Math.random() < 0.16) {
+          p.state = 'RESCUE'; p.stateTimer = 5.5;
+          p.hookedFish = null; p.fishMesh.visible = false;
+          sfx.splash();
+          if (p.idx === 0) { saveData.trophies.ice_survivor = true; persistSave(); }
+          say('TREY', `BREAKTHROUGH! Coast Guard rescue sled pulling ${p.idx===0?'Lefty':'Rival'} back to safe ice (5.5s)!`);
+          return;
+        }
+      }
+    }
+
+    if (p.state === 'RESCUE') {
+      p.stateTimer -= dt;
+      if (p.stateTimer <= 0) {
+        p.x = p.idx === 0 ? -4 : 4; p.z = 6; p.state = 'WALK';
+      }
+      return;
+    }
+
+    if (p.state === 'WALK') {
+      const spd=5.4;
+      const co=Math.cos(game.freeYaw),si=Math.sin(game.freeYaw);
+      const wx=inp.mx*co+inp.mz*si,wz=inp.mz*co-inp.mx*si;
+      const len=Math.hypot(wx,wz);
+      if (len > 0.05) {
+        p.x = Math.max(-24, Math.min(24, p.x + (wx/len)*spd*dt));
+        p.z = Math.max(-18, Math.min(20, p.z + (wz/len)*spd*dt));
+        p.yaw = Math.atan2(wx,wz);
+      }
+      // Restock bait at South Shore Pickup Cooler
+      if (Math.hypot(p.x - 2, p.z - 20) < 4.2 && p.baitCount < 8) {
+        p.baitCount = 8;
+        sfx.fanfare();
+        say('BUCK', 'Restocked bait at the South Shore pickup cooler!');
+      }
+      if (inp.drill) {
+        if (p.baitCount <= 0) {
+          say('SYS', 'Out of bait! Walk to the South Shore Pickup Cooler or switch bait in Tackle (B).');
+        } else {
+          p.state = 'DRILL';
+          p.stateTimer = saveData.goldenAuger && p.idx === 0 ? 1.0 : 1.7;
+          p.holeX = p.x + Math.sin(p.yaw)*1.3;
+          p.holeZ = p.z + Math.cos(p.yaw)*1.3;
+        }
+      }
+    } else if (p.state === 'DRILL') {
+      p.stateTimer -= dt;
+      p.augerTickAcc -= dt;
+      if (p.augerTickAcc <= 0) {
+        p.augerTickAcc = 0.11; // 120Hz-safe dt accumulator
+        sfx.augerTick();
+        rumbleSlot(p.idx, 0.45, 0.35, 70);
+      }
+      if (p.stateTimer <= 0) {
+        p.hasHole = true;
+        p.holeGroup.visible = true;
+        p.holeGroup.position.set(p.holeX, 0, p.holeZ);
+        p.state = 'FISHING';
+        const bait = BAITS.find(b => b.id === p.baitId) || BAITS[0];
+        const lightBonus = p.lineLb <= 4 ? 0.78 : (p.lineLb >= 12 ? 1.2 : 1.0);
+        p.biteTimer = (game.mode==='rookie'&&!p.catches.length&&!p.isAI? (2.9+Math.random()*0.5) : (5+Math.random()*5.5))*lightBonus/(bait.mult*(bait.glow&&game.elapsed>110?1.35:1));
+        sfx.plip();
+      }
+    } else if (p.state === 'FISHING') {
+      // Allow walking away
+      if (Math.hypot(inp.mx, inp.mz) > 0.65) { p.state = 'WALK'; return; }
+      if (inp.jig) {
+        p.jigEnergy = Math.min(1, p.jigEnergy + dt * 1.4);
+        p.biteTimer -= dt * 1.6; // Active jigging drives pace!
+      } else {
+        p.jigEnergy = Math.max(0, p.jigEnergy - dt * 0.8);
+      }
+      p.biteTimer -= dt;
+      if (p.biteTimer <= 0) {
+        p.state = 'BITE';
+        p.biteWindow = game.mode==='rookie' ? 3.0 : 1.9;
+        sfx.plip();
+        rumbleSlot(p.idx, 0.35, 0.58, 130);
+      }
+    } else if (p.state === 'BITE') {
+      p.biteWindow -= dt;
+      if (inp.strike) { triggerStrike(p); return; }
+      if (p.biteWindow <= 0) {
+        p.state = 'FISHING';
+        p.biteTimer = 5.5 + Math.random()*4.5;
+      }
+    } else if (p.state === 'FIGHT') {
+      const fish = p.hookedFish;
+      if (!fish) { p.state = 'FISHING'; return; }
+
+      // Longnose Gar bite-off check if no Steel Wire Leader
+      if (fish.species.toothy && !p.wireLeader && Math.random() < dt * 0.14) {
+        sfx.snap(); p.hookedFish = null; p.fishMesh.visible = false; p.state = 'FISHING'; p.biteTimer = 6;
+        say('BUCK', 'BITE-OFF! A Longnose Gar sheared the line! Equip the Steel Wire Leader in Tackle (B)!');
+        return;
+      }
+
+      // Fish circling & directional pull
+      p.circleAng += dt * (1.5 + fish.species.fight * 0.6) * p.fishPullDir;
+      if (Math.random() < dt * 0.35) p.fishPullDir *= -1;
+
+      // Counter-steering: steering opposite fishPullDir tires fish faster & boosts lift
+      const counterSteer = (inp.mx * p.fishPullDir) < -0.25;
+      const surge = Math.sin(game.elapsed * 3.1 + p.idx) > 0.68 ? 1.35 : 0.85;
+
+      // FIXED Tension & Drag Physics:
+      // Idle floor sits safely at ~0.22 (above 0.14 slack-loss) so releasing RT doesn't instantly drop hook
+      const dragCap = p.drag / 100; // true stepped clutch
+      let targetTension = 0.22;
+      if (inp.slack > 0.2) targetTension = 0.08;
+      else if (inp.reel > 0.05) {
+        const lineFactor = 6 / p.lineLb;
+        targetTension = Math.min(dragCap + (surge > 1 ? 0.18 : 0.04), 0.32 + inp.reel * 0.45 * fish.species.fight * surge * lineFactor * (counterSteer ? 0.84 : 1.0));
+      }
+      p.tension += (targetTension - p.tension) * Math.min(1, dt * 6.5);
+
+      // Drag clicks & rumble (120Hz-safe dt accumulator)
+      if (inp.reel > 0.1 && p.tension > 0.45) {
+        p.dragTickAcc -= dt;
+        if (p.dragTickAcc <= 0) {
+          p.dragTickAcc = Math.max(0.06, 0.22 - p.tension * 0.16);
+          sfx.dragClick(p.tension);
+          rumbleSlot(p.idx, p.tension * 0.6, p.tension > 0.78 ? 0.75 : 0.15, 65);
+        }
+      }
+
+      // Lift / Stamina
+      const liftRate = (inp.reel > 0.1 ? (2.6 + (counterSteer ? 1.5 : 0)) : -0.6)
+        * (1.25 - fish.species.fight * 0.25) * (1+0.45*(1-p.fishStamina))
+        * (game.mode==='rookie'&&!p.catches.length&&!p.isAI?1.48:1);
+      p.fishDepth = Math.max(0, Math.min(28, p.fishDepth - liftRate * dt));
+      p.fishStamina = Math.max(0, p.fishStamina - dt * (counterSteer ? 0.16 : 0.08));
+
+      // Slack / Snap checks
+      if (p.tension < 0.14) p.slackTimer += dt; else p.slackTimer = Math.max(0, p.slackTimer - dt*1.5);
+      if (p.tension > 0.90) p.overTimer  += dt; else p.overTimer  = Math.max(0, p.overTimer  - dt*1.5);
+
+      if (p.slackTimer > 1.35) {
+        sfx.plip(); p.hookedFish = null; p.fishMesh.visible = false; p.state = 'FISHING'; p.biteTimer = 6;
+        say('BUCK', 'Too much slack—the fish threw the hook!');
+        return;
+      }
+      if (p.overTimer > 1.15) {
+        sfx.snap(); p.hookedFish = null; p.fishMesh.visible = false; p.state = 'FISHING'; p.biteTimer = 6;
+        say('TREY', 'SNAP! Line broke under tension—dial back that drag clutch!');
+        return;
+      }
+
+      // Landed fish!
+      if (p.fishDepth <= 0.2) {
+        // Stamp squall 3x bonus AT CATCH TIME
+        fish.scoredWeight = Number((fish.weight * (game.squallActive ? 3.0 : 1.0)).toFixed(2));
+        p.hookedFish = null; p.fishMesh.visible = false; p.state = 'FISHING'; p.biteTimer = 6.5;
+        p.baitCount = Math.max(0, p.baitCount - 1);
+        sfx.fanfare();
+        p.tension=0;
+        rumbleSlot(p.idx,fish.weight>=8?0.73:0.36,fish.weight>=8?0.95:0.61,fish.weight>=8?265:135);
+        if (fish.weight >= 8.0 && !p.isAI) beginReplay(p,fish);
+        if (p.isAI) {
+          p.pendingCatch = fish;
+          resolvePendingCatch(p.idx, true);
+        } else {
+          showCatchToast(p.idx, fish);
+        }
+      }
+    }
+  }
+
+  function showCatchToast(slotIdx, fish) {
+    players[slotIdx].pendingCatch = fish;
+    document.getElementById(`ct${slotIdx}Title`).textContent = `${fish.species.name} — ${fish.weight.toFixed(2)} lb`;
+    document.getElementById(`ct${slotIdx}Sub`).textContent = `Scored: ${fish.scoredWeight.toFixed(2)} lb${game.squallActive ? ' (3X SQUALL!)' : ''}`;
+    document.getElementById(`catchToast${slotIdx}`).classList.remove('hidden');
+  }
+
+  function computeAIInput(p, dt) {
+    const inp = { mx:0, mz:0, drill:false, jig:false, strike:false, reel:0, slack:0, shoo:false, dragD:false, dragU:false, keep:false, rel:false, rx:0, ry:0 };
+    p.aiShooAcc -= dt;
+    if (p.aiShooAcc <= 0) {
+      p.aiShooAcc = 1.2;
+      if (gulls.some(g => Math.hypot(g.x-p.x, g.z-p.z) < 7)) inp.shoo = true;
+    }
+    if (p.state === 'WALK') {
+      if (p.baitCount <= 0) {
+        const dx = 2 - p.x, dz = 20 - p.z;
+        inp.mx = Math.sign(dx); inp.mz = Math.sign(dz);
+      } else {
+        inp.drill = true;
+      }
+    } else if (p.state === 'FISHING') {
+      inp.jig = Math.sin(game.elapsed * 2.5) > 0.5;
+    } else if (p.state === 'BITE') {
+      p.aiReactAcc -= dt;
+      if (p.aiReactAcc <= 0) { p.aiReactAcc = 0.45; inp.strike = true; }
+    } else if (p.state === 'FIGHT') {
+      inp.reel = p.tension < 0.72 ? 0.85 : 0.1;
+      inp.mx = -p.fishPullDir * 0.8;
+    }
+    return inp;
+  }
+
+  function updateGulls(dt) {
+    gulls.forEach((g, gi) => {
+      const flap = Math.sin(game.elapsed * 9 + gi) * 0.45;
+      g.wingL.rotation.z = flap; g.wingR.rotation.z = -flap;
+
+      if (g.state === 'ORBIT') {
+        g.ang += dt * 0.45;
+        g.x = Math.cos(g.ang) * (14 + gi*4);
+        g.z = Math.sin(g.ang) * 11;
+        g.y = 6.2 + Math.sin(game.elapsed*1.8 + gi)*0.6;
+        g.swoopTimer -= dt;
+        if (g.swoopTimer <= 0) {
+          // Fair gull economy: pause theft while player is actively in FIGHT in solo mode
+          const candidates = players.filter(p => p.baitCount > 0 && (game.mode === 'coop' || p.state !== 'FIGHT'));
+          if (candidates.length) {
+            const t = candidates[Math.floor(Math.random()*candidates.length)];
+            g.targetIdx = t.idx; g.state = 'SWOOP';
+            sfx.gull();
+            if (g.isCaptain) say('BUCK', 'HEADS UP! Captain Snacks is swooping for the bait bucket—press G / Y to shoo!');
+          } else {
+            g.swoopTimer = 5;
+          }
+        }
+      } else if (g.state === 'SWOOP') {
+        const t = players[g.targetIdx];
+        if (!t || (game.mode !== 'coop' && t.state === 'FIGHT')) { g.state = 'FLEE'; return; }
+        const dx = t.x - g.x, dz = t.z - g.z, dy = 1.2 - g.y;
+        const d = Math.hypot(dx, dy, dz) || 1;
+        g.x += (dx/d)*9.5*dt; g.y += (dy/d)*6.5*dt; g.z += (dz/d)*9.5*dt;
+        if (d < 1.1) {
+          t.baitCount = Math.max(0, t.baitCount - 1);
+          g.state = 'FLEE'; g.swoopTimer = 14 + Math.random()*8;
+          sfx.gull();
+          say('TREY', `Captain Snacks swiped bait from ${t.idx===0?'Lefty':'Rival'}! (${t.baitCount} left)`);
+        }
+      } else if (g.state === 'FLEE') {
+        g.y += dt * 4.5; g.x += dt * 6;
+        if (g.y > 7.5) g.state = 'ORBIT';
+      }
+      g.node.position.set(g.x, g.y, g.z);
+      g.node.rotation.y = Math.atan2(Math.cos(g.ang), -Math.sin(g.ang));
+    });
+  }
+
+  function updateVisuals(dt) {
+    // Under-ice swimming shadows
+    underShadows.forEach(f => {
+      f.userData.ang += dt * f.userData.spd;
+      f.position.x = Math.cos(f.userData.ang) * f.userData.rad;
+      f.position.z = Math.sin(f.userData.ang) * f.userData.rad * 0.72;
+      f.rotation.y = -f.userData.ang;
+    });
+
+    // Snow particles
+    const snowCount = saveData.quality === 'LOW' ? 90 : (saveData.quality === 'MED' ? 200 : MAX_SNOW);
+    const wind = game.squallActive ? 10.5 : 1.6;
+    for (let i=0;i<snowCount;i++) {
+      snowPos[i*3]   += wind * dt;
+      snowPos[i*3+1] -= (game.squallActive ? 5.2 : 1.8) * dt;
+      if (snowPos[i*3+1] < 0) { snowPos[i*3+1] = 17; snowPos[i*3] = (Math.random()-0.5)*64; }
+      if (snowPos[i*3] > 32) snowPos[i*3] = -32;
+    }
+
+    // Anglers, 7-segment bending ice rods, bobbers & circling fish
+    players.forEach(p => {
+      p.root.position.set(p.x, p.state === 'RESCUE' ? -0.9 : 0, p.z);
+      p.root.rotation.y = p.yaw;
+      p.breath.scale.set(1 + Math.sin(game.elapsed*3+p.idx)*0.25, 1, 1);
+
+      // Night lantern glow
+      const nightAmt = Math.min(1, game.elapsed / 120);
+      p.lantern.mat.emissive = [0.85*nightAmt, 0.62*nightAmt, 0.18*nightAmt];
+
+      // 7-segment quadratic bending rod
+      const handSide = p.isLefty ? -0.45 : 0.45;
+      const sx = p.x + Math.cos(p.yaw)*handSide + Math.sin(p.yaw)*0.35;
+      const sy = 1.42 + (p.state === 'FISHING' ? Math.sin(game.elapsed*8)*0.08*p.jigEnergy : 0);
+      const sz = p.z - Math.sin(p.yaw)*handSide + Math.cos(p.yaw)*0.35;
+      const bend = p.state === 'FIGHT' ? (0.45 + p.tension * 0.95) : 0.08;
+      const ex = sx + Math.sin(p.yaw)*1.35, ey = sy + 0.55 - bend, ez = sz + Math.cos(p.yaw)*1.35;
+      const cx = (sx+ex)*0.5, cy = sy + 0.55 - bend*0.25, cz = (sz+ez)*0.5;
+      const rp = p.rodLine.positions;
+      for (let i=0;i<7;i++) {
+        const t = i/6, omt = 1-t;
+        rp[i*3]   = omt*omt*sx + 2*omt*t*cx + t*t*ex;
+        rp[i*3+1] = omt*omt*sy + 2*omt*t*cy + t*t*ey;
+        rp[i*3+2] = omt*omt*sz + 2*omt*t*cz + t*t*ez;
+      }
+      // Fishing line from rod tip to bobber
+      const fl = p.fishLine.positions;
+      p.fishLine.visible = p.hasHole && (p.state === 'FISHING' || p.state === 'BITE' || p.state === 'FIGHT');
+      if (p.fishLine.visible) {
+        const bobY = p.state === 'BITE' ? (-0.06 + Math.sin(game.elapsed*26)*0.08) : (p.state === 'FIGHT' ? -0.08 : 0.08);
+        p.bobber.position.y = bobY;
+        p.bobber.scale.set(p.state==='BITE'?1.45:1,p.state==='BITE'?1.45:1,p.state==='BITE'?1.45:1);
+        p.bobber.mat.emissive=p.state==='BITE'?[.72,.21,.045]:[.22,.04,.02];
+        fl[0]=ex; fl[1]=ey; fl[2]=ez;
+        fl[3]=p.holeX; fl[4]=bobY+0.05; fl[5]=p.holeZ;
+      }
+      // Circling fish under hole during fight
+      if (p.state === 'FIGHT' && p.fishMesh.visible) {
+        const rad = 0.45 + (p.fishDepth / 28) * 1.1;
+        p.fishMesh.position.set(
+          p.holeX + Math.cos(p.circleAng)*rad,
+          Math.max(-0.35, 0.25 - p.fishDepth*0.03),
+          p.holeZ + Math.sin(p.circleAng)*rad
+        );
+        p.fishMesh.rotation.y = -p.circleAng;
+        recordFightFrame(p,dt);
+      }
+    });
+  }
+
+  function updateHUDAndRadar() {
+    const mins = Math.floor(Math.max(0, game.timeLeft) / 60);
+    const secs = Math.floor(Math.max(0, game.timeLeft) % 60);
+    document.getElementById('hudClock').textContent = game.mode === 'practice' ? 'PRACTICE' : `${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
+    const phase = game.elapsed < 60 ? 'Blue Hour' : (game.elapsed < 120 ? 'Last Light' : 'Lantern Night');
+    document.getElementById('hudWeather').textContent = phase;
+    document.getElementById('hudSquall').classList.toggle('hidden', !game.squallActive);
+
+    // Collapse P2 card on mobile in 1P mode
+    const isSingleHuman = players[1].isAI && window.innerWidth <= 768;
+    document.getElementById('p2Card').classList.toggle('mobile-hide', isSingleHuman);
+
+    players.forEach((p, i) => {
+      const n = i + 1;
+      const z = getZoneInfo(p.x, p.z);
+      const bait = BAITS.find(b => b.id === p.baitId) || BAITS[0];
+      document.getElementById(`p${n}Score`).textContent = `${p.totalScore.toFixed(2)} lb`;
+      document.getElementById(`p${n}Zone`).textContent = `${z.name} • ${p.depth}ft`;
+      document.getElementById(`p${n}Ice`).textContent = `Ice: ${z.ice.toFixed(1)}"`;
+      document.getElementById(`p${n}Bait`).textContent = `${bait.name.split(' ')[0]} (${p.baitCount})`;
+      document.getElementById(`p${n}Drag`).textContent = `Drag: ${p.drag}%`;
+
+      const stateTxt = {
+        WALK: p.baitCount===0 ? 'Cooler or Tackle for bait' : (padSlots[i]!==null?'A · Drill here':'E · Drill here'),
+        DRILL: 'Drilling ice hole...',
+        FISHING: padSlots[i]!==null?'Hold X to jig • Wait for bite':'Hold V to jig • Wait for bite',
+        BITE: padSlots[i]!==null?'BITE! A · Hook it!':'BITE! Space · Hook it!',
+        FIGHT: (p.tension>0.80?'Ease off the reel':(padSlots[i]!==null?'Hold RT to reel':'Hold R to reel'))+' • '+(p.hookedFish?.species.name||''),
+        RESCUE: `Coast Guard Rescue (${p.stateTimer.toFixed(1)}s)`
+      }[p.state];
+      document.getElementById(`p${n}State`).textContent = p.pendingCatch ? 'A Keep • B Release (+15%)' : stateTxt;
+
+      const tPct = Math.round(p.tension * 100);
+      document.getElementById(`p${n}TensTxt`).textContent = `${tPct}%`;
+      const bar = document.getElementById(`p${n}TensBar`);
+      bar.style.width = `${tPct}%`;
+      bar.style.background = tPct > 80 || (p.state==='FIGHT' && tPct < 14) ? '#ef4444' : '#22c55e';
+
+      const fw = document.getElementById(`p${n}FishWrap`);
+      const st = document.getElementById(`p${n}Steer`);
+      if (p.state === 'FIGHT') {
+        fw.classList.remove('hidden'); st.classList.remove('hidden');
+        const pct = Math.max(0, Math.min(100, Math.round((1 - p.fishDepth/28)*100)));
+        document.getElementById(`p${n}FishPct`).textContent = `${p.fishDepth.toFixed(1)}ft`;
+        document.getElementById(`p${n}FishBar`).style.width = `${pct}%`;
+        st.textContent = p.fishPullDir > 0 ? '◀ COUNTER-STEER LEFT!' : 'COUNTER-STEER RIGHT! ▶';
+      } else {
+        fw.classList.add('hidden'); st.classList.add('hidden');
+      }
+    });
+
+    // Draw Lake Radar Minimap
+    const rc = document.getElementById('radarCanvas');
+    const rg = rc.getContext('2d');
+    rg.fillStyle = '#091829'; rg.fillRect(0,0,rc.width,rc.height);
+    const mx = (x) => ((x + 28) / 56) * rc.width;
+    const mz = (z) => ((z + 22) / 44) * rc.height;
+    // Zones
+    rg.fillStyle = 'rgba(14, 165, 233, 0.35)'; rg.beginPath(); rg.arc(mx(0), mz(-6.5), 16, 0, Math.PI*2); rg.fill(); // Deep
+    rg.fillStyle = 'rgba(239, 68, 68, 0.35)';  rg.beginPath(); rg.arc(mx(17), mz(0), 15, 0, Math.PI*2); rg.fill();  // Thin
+    rg.fillStyle = 'rgba(161, 98, 7, 0.45)';   rg.beginPath(); rg.arc(mx(-17), mz(0), 14, 0, Math.PI*2); rg.fill(); // Stumps
+    // Cooler
+    rg.fillStyle = '#ef4444'; rg.fillRect(mx(2)-3, mz(21)-3, 6, 6);
+    // Players
+    rg.fillStyle = '#3b82f6'; rg.beginPath(); rg.arc(mx(players[0].x), mz(players[0].z), 4.5, 0, Math.PI*2); rg.fill();
+    rg.fillStyle = '#f97316'; rg.beginPath(); rg.arc(mx(players[1].x), mz(players[1].z), 4.5, 0, Math.PI*2); rg.fill();
+  }
+
+  /* =========================================================================
+     10. MAIN LOOP, CAMERA & DYNAMIC WEATHER
+     ========================================================================= */
+  const cam = { fov: 50, pos: [0, 11, 20], target: [0, 1, 0] };
+  let lastTs = 0;
+  const trophyFish=new Node3D();trophyFish.visible=false;scene.add(trophyFish);
+  const trophyBody=new Mesh(Geo.sphere(.58,20,12),{color:[.56,.74,.81],spec:1.2});
+  trophyBody.scale.set(.53,.65,1.66);trophyFish.add(trophyBody);
+  const belly=new Mesh(Geo.sphere(.42,14,9),{color:[.8,.88,.84],spec:.65});
+  belly.position.y=-.15;belly.scale.set(.65,.55,1.9);trophyFish.add(belly);
+  const tailGeo=Geo.sphere(.37,12,7);
+  for(const d of [-1,1]){
+    const lobe=new Mesh(tailGeo,{color:[.21,.39,.47],spec:.26});
+    lobe.scale.set(.21,.51,1.1);lobe.rotation.x=d*.48;lobe.position.set(0,d*.15,-1.09);trophyFish.add(lobe);
+  }
+  const dorsal=new Mesh(tailGeo,{color:[.30,.49,.51],opacity:.90,spec:.25});
+  dorsal.position.set(0,.34,-.17);dorsal.scale.set(.23,.76,1.21);dorsal.rotation.x=.15;trophyFish.add(dorsal);
+  const snout=new Mesh(Geo.sphere(.30,14,9),{color:[.35,.57,.63],spec:.80});snout.scale.set(.38,.37,1);snout.position.set(0,-.03,.79);trophyFish.add(snout);
+  for(const side of [-1,1]){
+    const eye=new Mesh(Geo.sphere(.077,10,7),{color:[.065,.08,.12],spec:.9});
+    eye.position.set(side*.205,.12,.58);trophyFish.add(eye);
+  }
+  const waterRing=new Mesh(Geo.ring(.56,.62,36),{color:[.63,.89,1],opacity:.46,transparent:true,emissive:[.1,.19,.23]});
+  waterRing.visible=false;scene.add(waterRing);
+  let reelReplay=null;
+  function recordFightFrame(p,dt) {
+    p.frameCount=(p.frameCount||0)+dt;
+    if(p.frameCount<.07)return;p.frameCount=0;
+    if(!p.fightFrames)p.fightFrames=[];
+    p.fightFrames.push({x:p.fishMesh.position.x,y:p.fishMesh.position.y,z:p.fishMesh.position.z,turn:p.fishMesh.rotation.y,
+      rod:Array.from(p.rodLine.positions),line:Array.from(p.fishLine.positions)});
+    if(p.fightFrames.length>26)p.fightFrames.shift();
+  }
+  function beginReplay(p,fish) {
+    if(!p.fightFrames?.length || game.replayTimer>0)return;
+    reelReplay={p,frames:p.fightFrames.slice(),elapsed:0,baseRod:Array.from(p.rodLine.positions),baseLine:Array.from(p.fishLine.positions)};
+    game.replayTimer=3.25;game.replayTarget=p;
+    trophyBody.mat.color=fish.species.color.map(c=>Math.min(1,c*.75+.28));
+    snout.scale.z=fish.species.toothy?1.70:.82;snout.position.z=fish.species.toothy?1.0:.76;
+    trophyFish.scale.set(1.16,1.16,1.16);
+    document.body.classList.add('trophy-mode');
+    trophyFish.visible=true;waterRing.visible=true;
+    document.getElementById('replayFish').textContent=fish.weight.toFixed(2)+' lb '+fish.species.name;
+    document.getElementById('replayCard').classList.remove('hidden');
+  }
+  function endReplay(){
+    if(reelReplay){
+      reelReplay.p.rodLine.positions.set(reelReplay.baseRod);
+      reelReplay.p.fishLine.positions.set(reelReplay.baseLine);
+    }
+    document.body.classList.remove('trophy-mode');
+    reelReplay=null;game.replayTimer=0;game.replayTarget=null;trophyFish.visible=false;waterRing.visible=false;
+    document.getElementById('replayCard').classList.add('hidden');
+  }
+  document.getElementById('replayCard').addEventListener('click',endReplay);
+  function renderReplay(dt){
+    const r=reelReplay;
+    if(!r)return;
+    r.elapsed+=dt;game.replayTimer-=dt;
+    if(game.replayTimer<=0){ endReplay();return; }
+    const a=Math.min(r.frames.length-1,(r.elapsed/1.64)*(r.frames.length-1)),i=Math.floor(a),f=r.frames[i],g=r.frames[Math.min(i+1,r.frames.length-1)],q=a-i;
+    const lift=Math.max(0,Math.min(1,(r.elapsed-1.35)/.95));
+    trophyFish.position.set(f.x+(g.x-f.x)*q,f.y+(g.y-f.y)*q+Math.sin(lift*Math.PI*.63)*1.77,f.z+(g.z-f.z)*q);
+    trophyFish.rotation.y=f.turn+lift*1.4;
+    trophyFish.rotation.x=-lift*.63;
+    waterRing.position.set(r.p.holeX,.069,r.p.holeZ);
+    const spread=1+2.6*lift; waterRing.scale.set(spread,1,spread);
+    waterRing.mat.opacity=.64*(1-lift*.75);
+    r.p.rodLine.positions.set(f.rod);
+    r.p.fishLine.positions.set(f.line);
+  }
+  function pointAt(x,y,z) {
+    const a=Mat4.perspective(Mat4.create(),cam.fov*Math.PI/180,innerWidth/innerHeight,.2,220);
+    const b=Mat4.lookAt(Mat4.create(),cam.pos,cam.target,[0,1,0]),m=Mat4.multiply(Mat4.create(),a,b);
+    const w=m[3]*x+m[7]*y+m[11]*z+m[15];if(w<=0)return null;
+    return [(m[0]*x+m[4]*y+m[8]*z+m[12])/w,(m[1]*x+m[5]*y+m[9]*z+m[13])/w];
+  }
+  function renderCues(){
+    for(const p of players){
+      const el=document.getElementById('hook'+p.idx);
+      const show=game.running&&!game.paused&&!p.isAI&&!reelReplay&&(p.state==='BITE'||p.state==='FIGHT');
+      const pt=show&&pointAt(p.holeX,.72,p.holeZ);
+      el.classList.toggle('hidden',!pt||Math.abs(pt[0])>.91||Math.abs(pt[1])>.89);
+      if(!pt)continue;
+      el.style.left=(pt[0]+1)*50+'%';el.style.top=(1-pt[1])*50+'%';
+      el.classList.toggle('bite',p.state==='BITE');
+      el.textContent=p.state==='BITE'?(padSlots[p.idx]!==null?'P'+(p.idx+1)+' · A HOOK NOW':'HOOK NOW')
+        : (p.tension>.8?'EASE OFF':(p.fishPullDir>0?'◀ STEER LEFT':'STEER RIGHT ▶'));
+    }
+  }
+
+  function animate(ts) {
+    requestAnimationFrame(animate);
+    const rawDt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+    lastTs = ts;
+
+    pollGamepadsLobbyAndDisconnect();
+
+    if(game.replayTimer>0)renderReplay(rawDt);
+    else if (game.running && !game.paused) {
+      const dt=rawDt;
+      game.elapsed += dt;
+      if (game.mode !== 'practice') {
+        game.timeLeft -= dt;
+        if (game.timeLeft <= 0) { finishMatch(); return; }
+      }
+      // Snow Squall trigger
+      game.squallTimer -= dt;
+      if (game.squallTimer <= 0) {
+        game.squallActive = !game.squallActive;
+        game.squallTimer = game.squallActive ? 28 : 50;
+        if (game.squallActive) say('TREY', 'SNOW SQUALL HITTING GREENFIELD LAKE! 3X POINTS ON EVERY CATCH!');
+        else say('BUCK', 'Squall is clearing out—back to crisp Wilmington winter air.');
+      }
+
+      players.forEach(p => updatePlayer(p, dt));
+      updateGulls(dt);
+      updateVisuals(dt);
+      updateHUDAndRadar();
+      sfx.updateMusic(rawDt, players.some(p => p.state === 'FIGHT'));
+    }
+
+    // Smooth camera framing (shared 2P or trophy slow-mo replay + right-stick free-look)
+    let tx = (players[0].x + players[1].x) * 0.5;
+    let tz = (players[0].z + players[1].z) * 0.5;
+    let dist = Math.max(13, Math.hypot(players[0].x - players[1].x, players[0].z - players[1].z) * 1.15 + 8);
+    if (players[1].isAI) { tx = players[0].x; tz = players[0].z; dist = players[0].state === 'FIGHT' ? 9.5 : 12.5; }
+    if (game.replayTimer > 0 && game.replayTarget) {
+      tx = game.replayTarget.holeX; tz = game.replayTarget.holeZ; dist = 4.1;
+    }
+    const viewYaw=game.replayTimer>0?(game.replayTarget.idx===0?1.23:-1.23)+(reelReplay?.elapsed||0)*.15:game.freeYaw;
+    const desiredPos = [
+      tx + Math.sin(viewYaw) * dist,
+      (game.replayTimer>0 ? 3.05 : 7.2) + game.freePitch * 6,
+      tz + Math.cos(viewYaw) * dist
+    ];
+    for (let i=0;i<3;i++) {
+      cam.pos[i]    += (desiredPos[i] - cam.pos[i]) * Math.min(1, rawDt * 4.5);
+      cam.target[i] += ([tx, 1.1, tz][i] - cam.target[i]) * Math.min(1, rawDt * 5.0);
+    }
+
+    // Dynamic Dusk -> Blue Hour -> Starry Lantern Night lighting
+    const tNight = Math.min(1, game.elapsed / 130);
+    const sq = game.squallActive ? 1 : 0;
+    const env = {
+      sky: [
+        0.12*(1-tNight) + 0.034*tNight + sq*0.35,
+        0.22*(1-tNight) + 0.075*tNight + sq*0.38,
+        0.37*(1-tNight) + 0.16*tNight + sq*0.42
+      ],
+      ambient: [0.34*(1-tNight*0.45), 0.38*(1-tNight*0.4), 0.48*(1-tNight*0.3)],
+      dirCol:  [0.95*(1-tNight*0.55), 0.72*(1-tNight*0.45), 0.52 + tNight*0.25],
+      dirDir:  [0.55, 0.75, 0.35],
+      fogDensity: game.squallActive ? 0.036 : 0.012,
+      ptPos: [
+        [players[0].x, 0.8, players[0].z],
+        [players[1].x, 0.8, players[1].z],
+        [-7, 2.0, -12.5]
+      ],
+      ptCol: [
+        [0.95*tNight, 0.72*tNight, 0.25*tNight],
+        [0.95*tNight, 0.72*tNight, 0.25*tNight],
+        [0.9, 0.68, 0.28]
+      ]
+    };
+    renderCues();
+    renderer.render(scene, cam, env);
+  }
+
+  /* =========================================================================
+     11. UI WIRING, MODALS, QUALITY & FULLSCREEN
+     ========================================================================= */
+  function refreshTitleUI() {
+    const unlocked = Object.values(saveData.trophies).filter(Boolean).length;
+    document.getElementById('titleUnlocks').textContent = `Trophies: ${unlocked}/7${saveData.goldenAuger ? ' • Golden Auger' : ''}`;
+    const tb = document.getElementById('leaderboardBody');
+    tb.innerHTML = saveData.leaderboard.map((r, i) =>
+      `<tr><td>${i+1}</td><td><strong>${r.name}</strong></td><td>${r.fish}</td><td>${r.weight.toFixed(2)} lb</td></tr>`
+    ).join('');
+  }
+
+  function startMatch(mode, p2Human) {
+    sfx.unlock();
+    endReplay();
+    game.freeYaw=0;game.freePitch=0;
+    game.mode = mode; game.running = true; game.paused = false;
+    game.elapsed = 0; game.squallActive = false; game.squallTimer = 45;
+    game.timeLeft = mode === 'rookie' ? 180 : (mode === 'tournament' ? 240 : 210);
+
+    players.forEach((p, i) => {
+      p.x = i === 0 ? -3.5 : 4.5; p.z = i === 0 ? 4.0 : 3.0;
+      p.state = 'WALK'; p.yaw=Math.PI;p.fightFrames=[]; p.hookedFish=null;p.fishStamina=1;p.jigEnergy=0;
+      p.hasHole = false; p.holeGroup.visible = false; p.fishMesh.visible = false;
+      p.catches = []; p.totalScore = 0; p.pendingCatch = null; p.baitCount = 8; p.tension = 0;
+      p.lineLb = mode === 'ultralight' ? 2 : 6;
+      p.isAI = i === 1 && !p2Human;
+      document.getElementById(`catchToast${i}`).classList.add('hidden');
+    });
+    document.getElementById('p2Name').textContent = players[1].isAI ? '#88 RIVAL (AI)' : '#88 RIVAL (P2)';
+    document.getElementById('hudMode').textContent = mode.toUpperCase();
+    document.getElementById('titleModal').classList.add('hidden');
+    document.getElementById('endModal').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('radarWrap').classList.remove('hidden');
+    say('TREY', `Lines down on Frozen Greenfield Lake! Mode: ${mode.toUpperCase()}. Beat Susan's 19.84 lb Striped Bass!`);
+  }
+
+  function pauseWithReason(reason) {
+    game.paused = true;
+    document.getElementById('endTitle').textContent = 'Match Paused';
+    document.getElementById('endSubtitle').textContent = reason || 'Greenfield Lake — Wilmington, NC';
+    document.getElementById('endStats').innerHTML = `<strong>P1 (#17 Lefty):</strong> ${players[0].totalScore.toFixed(2)} lb (${players[0].catches.length} fish)<br><strong>P2 (#88 Rival):</strong> ${players[1].totalScore.toFixed(2)} lb (${players[1].catches.length} fish)`;
+    document.getElementById('btnResumeMatch').classList.remove('hidden');
+    document.getElementById('endModal').classList.remove('hidden');
+  }
+
+  function finishMatch() {
+    players.forEach((p,i)=>{if(p.pendingCatch)resolvePendingCatch(i,true);});
+    endReplay(); game.running = false; game.paused = true;
+    const p1 = players[0].totalScore, p2 = players[1].totalScore;
+    const winner = game.mode === 'coop' ? `Co-Op Bag: ${(p1+p2).toFixed(2)} lb` : (p1===p2?'TIE AT THE SCALES':p1>p2?'#17 LEFTY WINS!':'#88 RIVAL WINS!');
+    document.getElementById('endTitle').textContent = `Weigh-In Complete — ${winner}`;
+    document.getElementById('endSubtitle').textContent = 'Vonderau Law Official Scales • Greenfield Lake';
+    document.getElementById('endStats').innerHTML = `<strong>#17 Lefty (P1):</strong> ${p1.toFixed(2)} lb (${players[0].catches.length} fish)<br><strong>#88 Rival (P2):</strong> ${p2.toFixed(2)} lb (${players[1].catches.length} fish)`;
+    document.getElementById('btnResumeMatch').classList.add('hidden');
+    document.getElementById('endModal').classList.remove('hidden');
+    sfx.fanfare();
+  }
+
+  function togglePause() {
+    if (!game.running) return;
+    if (game.paused) { game.paused = false; document.getElementById('endModal').classList.add('hidden'); }
+    else pauseWithReason('Paused');
+  }
+
+  let tackleSlot = 0;
+  function openTackleModal(slotIdx) {
+    tackleSlot = slotIdx;
+    game.paused = true;
+    const p = players[slotIdx];
+    document.getElementById('tackleWho').textContent = (slotIdx===0?'P1 (#17 Lefty)':'P2 (#88 Rival)')+' • LB/RB Bait, ↑/↓ Depth, X Line, Y Leader, A Done';
+    const sel = document.getElementById('selBait');
+    sel.innerHTML = BAITS.filter(b => !b.unlock || saveData.trophies.first_fish)
+      .map(b => `<option value="${b.id}" ${b.id===p.baitId?'selected':''}>${b.name}</option>`).join('');
+    document.getElementById('rngDepth').value = p.depth;
+    document.getElementById('lblDepth').textContent = `${p.depth} ft`;
+    document.getElementById('selLine').value = String(p.lineLb);
+    document.getElementById('chkLeader').checked = p.wireLeader;
+    document.getElementById('tackleModal').classList.remove('hidden');
+  }
+
+  function toggleFullscreen() {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      if (el.requestFullscreen) el.requestFullscreen().catch(()=>{});
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else if (canvas.webkitEnterFullscreen) canvas.webkitEnterFullscreen();
+      else say('SYS', 'iPhone Safari tip: Tap Share → "Add to Home Screen" for full-screen arcade mode!');
+    } else {
+      if (document.exitFullscreen) document.exitFullscreen().catch(()=>{});
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    }
+  }
+
+  function applyQuality(q) {
+    saveData.quality = q;
+    renderer.pixelRatio = q === 'LOW' ? 1 : (q === 'MED' ? Math.min(window.devicePixelRatio||1, 1.35) : Math.min(window.devicePixelRatio||1, 2));
+    renderer.shadowsEnabled = q !== 'LOW';
+    document.getElementById('btnQuality').textContent = `Q: ${q}`;
+    persistSave();
+  }
+
+  // Button Bindings
+  document.getElementById('btnQuickStart').addEventListener('click', () => startMatch('rookie', false));
+  document.getElementById('btnDuoStart').addEventListener('click',()=>{if(padSlots.every(x=>x!==null))startMatch(ui.coop?'coop':'vs',true);else setDuo();});
+  document.getElementById('btnCustomStart').addEventListener('click', () => startMatch(document.getElementById('selMode').value, document.getElementById('selP2').value === 'human'));
+  document.getElementById('btnTackle').addEventListener('click', () => openTackleModal(0));
+  document.getElementById('btnSwitchTackleP').addEventListener('click', () => openTackleModal(1 - tackleSlot));
+  document.getElementById('rngDepth').addEventListener('input', e => { document.getElementById('lblDepth').textContent = `${e.target.value} ft`; });
+  document.getElementById('btnCloseTackle').addEventListener('click', () => {
+    const p = players[tackleSlot];
+    p.baitId = document.getElementById('selBait').value;
+    p.depth = Number(document.getElementById('rngDepth').value);
+    if (game.mode !== 'ultralight') p.lineLb = Number(document.getElementById('selLine').value);
+    p.wireLeader = document.getElementById('chkLeader').checked;
+    if (p.baitCount === 0) p.baitCount = 4;
+    document.getElementById('tackleModal').classList.add('hidden');
+    game.paused = false;
+  });
+  document.getElementById('btnGuide').addEventListener('click', () => { game.paused = true; document.getElementById('guideModal').classList.remove('hidden'); });
+  document.getElementById('btnTitleGuide').addEventListener('click', () => document.getElementById('guideModal').classList.remove('hidden'));
+  document.getElementById('btnCloseGuide').addEventListener('click', () => { document.getElementById('guideModal').classList.add('hidden'); if (game.running) game.paused = false; });
+  document.getElementById('btnFullscreen').addEventListener('click', toggleFullscreen);
+  document.getElementById('btnTitleFS').addEventListener('click', toggleFullscreen);
+  document.getElementById('btnPause').addEventListener('click', togglePause);
+  document.getElementById('btnResumeMatch').addEventListener('click', togglePause);
+  document.getElementById('btnRestartMatch').addEventListener('click', () => startMatch(game.mode, !players[1].isAI));
+  document.getElementById('btnReturnTitle').addEventListener('click', () => {
+    ui.duo=false;ui.coop=false;hint('Controller: press A to join, then A to fish solo or X for two-player.');
+    game.running = false; game.paused = false;
+    document.getElementById('endModal').classList.add('hidden');
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('radarWrap').classList.add('hidden');
+    document.getElementById('titleModal').classList.remove('hidden');
+    refreshTitleUI();
+  });
+  document.getElementById('btnQuality').addEventListener('click', () => {
+    const order = ['HIGH', 'MED', 'LOW'];
+    applyQuality(order[(order.indexOf(saveData.quality)+1) % 3]);
+  });
+  document.getElementById('btnMute').addEventListener('click', () => {
+    sfx.muted = !sfx.muted; saveData.muted = sfx.muted;
+    document.getElementById('btnMute').textContent = sfx.muted ? 'SFX: OFF' : 'SFX: ON';
+    persistSave();
+  });
+  document.getElementById('ct0Keep').addEventListener('click', () => resolvePendingCatch(0, true));
+  document.getElementById('ct0Rel').addEventListener('click',  () => resolvePendingCatch(0, false));
+  document.getElementById('ct1Keep').addEventListener('click', () => resolvePendingCatch(1, true));
+  document.getElementById('ct1Rel').addEventListener('click',  () => resolvePendingCatch(1, false));
+
+  // Init
+  sfx.muted = !!saveData.muted;
+  document.getElementById('btnMute').textContent = sfx.muted ? 'SFX: OFF' : 'SFX: ON';
+  applyQuality(saveData.quality || 'HIGH');
+  refreshTitleUI();
+  window.onload = () => { requestAnimationFrame(animate); };
+})();
+</script>
+</body>
+</html>
