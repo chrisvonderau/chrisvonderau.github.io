@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lacrosse Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Lacrosse Havoc 4.0 — Cape Fear Derby</title>
+<title>Lacrosse Havoc 4.1 — Cape Fear Derby</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#07131d;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -4013,7 +4013,7 @@ void main() {
 <div class="screen dim on" id="scrTitle">
   <div class="panel">
     <h1 class="logo">LACROSSE<span>HAVOC</span></h1>
-    <div class="ver">4.0 • CAPE FEAR DERBY • STADIUM NIGHTS</div>
+    <div class="ver">4.1 • CAPE FEAR DERBY • STADIUM NIGHTS</div>
 
     <button class="mi primary easy-start" id="easyStart" onclick="startEasy()"><span>Easy Game vs Computer</span><span class="v">START HERE</span></button>
     <p class="tag easy-note">Start with the ball. Move, then tap Shoot. No faceoff timing.</p>
@@ -6690,8 +6690,9 @@ function renderHUD() {
   if (G.state === 'title') return;
 
   const w = hudCanvas.width, h = hudCanvas.height;
-  // Scoreboard
-  const bw = Math.min(500, w - 24), bx = (w - bw) / 2, by = 10;
+  // Scoreboard (4.1: big DOM scoreboard takes over when LH_SB_ON)
+  const bw = Math.min(500, w - 24), bx = (w - bw) / 2, by = window.LH_SB_ON ? Math.max(10, (window.LH_SB_BOTTOM||66) - 58) : 10;
+  if (!window.LH_SB_ON) {
   hctx.fillStyle = 'rgba(8,20,34,0.88)';
   hctx.beginPath(); hctx.roundRect(bx, by, bw, 56, 14); hctx.fill();
   hctx.strokeStyle = 'rgba(120,210,180,0.42)'; hctx.lineWidth = 1.5; hctx.stroke();
@@ -6716,6 +6717,7 @@ function renderHUD() {
   if (G.clearingTeam !== -1&&!G.easy) subTxt += `  •  CLEAR: ${Math.ceil(G.clearClock)}s`;
   if (G.manUp[0] > 0) subTxt += `  •  MAN-UP ${Math.ceil(G.manUp[0])}s`;
   hctx.fillText(subTxt, bx + bw / 2, by + 46, bw * .45);
+  }
 
   // Crowd Momentum Meter
   const mw = Math.min(260, bw - 20), mx = (w - mw) / 2, my = by + 64;
@@ -6765,14 +6767,14 @@ function renderHUD() {
   if (G.state === 'goalcam') {
     const replaying=G.goalReplay&&G.goalElapsed>=G.goalReplay.lead;
     const side=G.goalTeam===1?G.awayTeam.short:G.homeTeam.short;
-    const barW=Math.min(w-24,420),x=(w-barW)/2;
-    hctx.fillStyle='#081523';hctx.beginPath();hctx.roundRect(x,106,barW,71,10);hctx.fill();
+    const barW=Math.min(w-24,420),x=(w-barW)/2,gy=window.LH_SB_ON?Math.max(0,(window.LH_SB_BOTTOM||66)+40-106):0;
+    hctx.fillStyle='#081523';hctx.beginPath();hctx.roundRect(x,106+gy,barW,71,10);hctx.fill();
     hctx.strokeStyle='#ffd66b';hctx.lineWidth=2;hctx.stroke();
     hctx.fillStyle='#ffd66b';hctx.font='900 '+(w<550?20:26)+'px system-ui';hctx.textAlign='center';
-    hctx.fillText(replaying?'SLOW-MOTION REPLAY':'GOAL!  '+side,w/2,134,barW-12);
+    hctx.fillText(replaying?'SLOW-MOTION REPLAY':'GOAL!  '+side,w/2,134+gy,barW-12);
     const name=G.goalReplay?.name||G.goalShooter?.name||side;
-    hctx.font='700 12px system-ui';hctx.fillText(name+'  ·  A / Space to skip',w/2,155,barW-14);
-    if(replaying){hctx.fillStyle='#7fffd1';hctx.fillRect(x+9,166,(barW-18)*Math.min(1,(G.goalElapsed-G.goalReplay.lead)/G.goalReplay.duration),3);}
+    hctx.font='700 12px system-ui';hctx.fillText(name+'  ·  A / Space to skip',w/2,155+gy,barW-14);
+    if(replaying){hctx.fillStyle='#7fffd1';hctx.fillRect(x+9,166+gy,(barW-18)*Math.min(1,(G.goalElapsed-G.goalReplay.lead)/G.goalReplay.duration),3);}
   }
 }
 
@@ -10580,6 +10582,222 @@ W.LHF_state = S; // debug / tests
     }
     requestAnimationFrame(tick);
   }
+})();
+
+</script>
+<script>
+// 80_hud.js — Lacrosse Havoc 4.1: one-tap full screen + big always-on scoreboard
+'use strict';
+(function(){
+  const D = document, DE = D.documentElement;
+  const getG = () => { try { return typeof G !== 'undefined' ? G : null; } catch(e){ return null; } };
+
+  // ---------- styles ----------
+  const css = D.createElement('style');
+  css.textContent = `
+#lhFs{position:fixed;z-index:60;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));
+ display:flex;align-items:center;gap:7px;padding:9px 13px;border-radius:12px;border:2px solid #ffd66b;
+ background:rgba(7,19,29,.92);color:#fff;font:900 14px/1 system-ui,-apple-system,sans-serif;letter-spacing:.04em;
+ cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.55);-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#lhFs:hover{background:#13304a}#lhFs:active{transform:scale(.96)}
+#lhFs svg{width:20px;height:20px;flex:none}
+#lhFs .k{font-weight:800;font-size:11px;color:#ffd66b;opacity:.9}
+#lhFsTip{position:fixed;z-index:61;top:calc(max(8px,env(safe-area-inset-top)) + 52px);left:max(8px,env(safe-area-inset-left));
+ max-width:min(360px,86vw);padding:11px 13px;border-radius:12px;border:1px solid #ffd66b;background:rgba(7,19,29,.96);
+ color:#eaf8ff;font:700 13px/1.35 system-ui,-apple-system,sans-serif;display:none;box-shadow:0 6px 20px rgba(0,0,0,.6)}
+#lhFsTip.on{display:block}
+#lhSB{position:fixed;z-index:55;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+ width:min(780px,calc(100vw - 2 * var(--lhSide,150px)));display:none;align-items:stretch;pointer-events:none;
+ border-radius:14px;overflow:hidden;border:2px solid rgba(255,255,255,.85);box-shadow:0 6px 22px rgba(0,0,0,.65);
+ font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#06111b}
+#lhSB.on{display:flex}
+#lhSB .side{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:10px;padding:6px 12px;color:#fff}
+#lhSB .side.a{flex-direction:row-reverse;text-align:right}
+#lhSB .nm{min-width:0;flex:1 1 auto;line-height:1.05}
+#lhSB .city{display:block;font-weight:800;font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.92;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px #000}
+#lhSB .nick{display:block;font-weight:950;font-size:clamp(17px,2.3vw,27px);text-transform:uppercase;letter-spacing:.01em;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 3px rgba(0,0,0,.8)}
+#lhSB .sc{flex:none;min-width:1.25em;text-align:center;font-weight:950;font-size:clamp(34px,4.6vw,54px);line-height:1;
+ color:#fff;text-shadow:0 3px 4px rgba(0,0,0,.85);font-variant-numeric:tabular-nums}
+#lhSB .sc.pop{animation:lhPop .7s ease-out}
+@keyframes lhPop{0%{transform:scale(1.7);color:#ffd66b}100%{transform:scale(1);color:#fff}}
+#lhSB .mid{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 12px;
+ background:#030a10;color:#ffd66b;min-width:96px;border-left:2px solid rgba(255,255,255,.25);border-right:2px solid rgba(255,255,255,.25)}
+#lhSB .clk{font-weight:900;font-size:clamp(16px,1.9vw,22px);font-variant-numeric:tabular-nums;white-space:nowrap}
+#lhSB .sub{font-weight:800;font-size:11px;color:#9ff0d2;white-space:nowrap;margin-top:3px}
+#lhSB .sub.hot{color:#ff8a9a}
+@media(max-width:820px),(max-height:520px){
+ #lhSB{border-radius:10px}
+ #lhSB .side{padding:3px 8px;gap:6px}
+ #lhSB .city{font-size:9.5px;letter-spacing:.08em}
+ #lhSB .nick{font-size:clamp(14px,2.4vw,19px)}
+ #lhSB .sc{font-size:clamp(28px,4.4vw,38px)}
+ #lhSB .mid{min-width:74px;padding:2px 7px}
+ #lhSB .clk{font-size:15px}#lhSB .sub{font-size:9.5px;margin-top:1px}
+ #lhFs{padding:8px 10px;font-size:12px}#lhFs .t,#lhFs .k{display:none}
+}
+@media(max-width:700px){#lhSB .nick{font-size:14px;letter-spacing:-.01em}#lhSB .sc{font-size:28px}}
+body.lh-sb .screen{padding-top:calc(var(--lhSBB,70px) + 8px)!important}
+body.lh-sb .screen .panel{max-height:calc(100dvh - var(--lhSBB,70px) - 18px)!important}
+body.lh-sb .playguide{top:calc(var(--lhSBB,70px) + 50px)!important}
+body.lh-sb .duo-guide{top:calc(var(--lhSBB,70px) + 52px)!important}
+`;
+  D.head.appendChild(css);
+
+  // ---------- full screen ----------
+  const canFs = !!(D.fullscreenEnabled || D.webkitFullscreenEnabled ||
+    (DE.requestFullscreen && !/iPhone|iPod/.test(navigator.userAgent)));
+  const isStandalone = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) ||
+    (window.matchMedia && matchMedia('(display-mode: fullscreen)').matches));
+  const isFs = () => !!(D.fullscreenElement || D.webkitFullscreenElement);
+
+  const icoOn = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  const icoOff = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+
+  const btn = D.createElement('button');
+  btn.id = 'lhFs'; btn.type = 'button';
+  const tip = D.createElement('div'); tip.id = 'lhFsTip';
+  let tipTimer = 0;
+  function showTip(html, ms){ tip.innerHTML = html; tip.classList.add('on'); clearTimeout(tipTimer); tipTimer = setTimeout(()=>tip.classList.remove('on'), ms||6000); }
+
+  function label(){
+    if (!canFs) { btn.innerHTML = icoOn + '<span class="t">FULL SCREEN</span>'; btn.setAttribute('aria-label','Full screen'); return; }
+    const on = isFs();
+    btn.innerHTML = (on ? icoOff : icoOn) + '<span class="t">' + (on ? 'EXIT FULL SCREEN' : 'FULL SCREEN') + '</span><span class="k">F</span>';
+    btn.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+    btn.title = (on ? 'Exit full screen' : 'Full screen') + ' (F key or controller View button)';
+  }
+
+  function iphoneFill(){
+    // iPhone Safari can't put a web page in true full screen. Fill the viewport and nudge the address bar away.
+    try { window.scrollTo(0, 1); } catch(e){}
+    showTip('<b style="color:#ffd66b">iPhone tip</b><br>iPhone Safari doesn’t let web games go fully full screen. For the full-screen version: tap <b>Share</b>, then <b>Add to Home Screen</b>, and open Lacrosse Havoc from your Home Screen. Turning your phone sideways also hides most of the bars.', 9000);
+  }
+
+  function fsToggle(fromPad){
+    if (!canFs) { iphoneFill(); return; }
+    try {
+      if (!isFs()) {
+        const r = DE.requestFullscreen ? DE.requestFullscreen({navigationUI:'hide'}) : (DE.webkitRequestFullscreen && DE.webkitRequestFullscreen());
+        if (r && r.catch) r.catch(()=>{ if (fromPad) showTip('Your browser needs one tap, click or the <b>F</b> key to go full screen. After that the controller’s <b>View</b> button can turn it off and on.', 5000); });
+      } else {
+        const r = D.exitFullscreen ? D.exitFullscreen() : (D.webkitExitFullscreen && D.webkitExitFullscreen());
+        if (r && r.catch) r.catch(()=>{});
+      }
+    } catch(e){}
+  }
+  // Every existing "FULLSCREEN" control and the F key now use the same toggle
+  try { window.toggleFullscreen = () => fsToggle(false); } catch(e){}
+  try { toggleFullscreen = () => fsToggle(false); } catch(e){}
+
+  btn.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); fsToggle(false); btn.blur(); });
+  btn.addEventListener('pointerdown', e => e.stopPropagation());
+  btn.addEventListener('touchstart', e => e.stopPropagation(), {passive:true});
+  D.addEventListener('fullscreenchange', label); D.addEventListener('webkitfullscreenchange', label);
+
+  // Controller: View / Back button (index 8) toggles full screen
+  const prev8 = {};
+  function padPoll(){
+    try {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (const p of pads) {
+        if (!p || !p.connected) continue;
+        const b = p.buttons[8]; const down = !!(b && (b.pressed || b.value > .5));
+        if (down && !prev8[p.index]) fsToggle(true);
+        prev8[p.index] = down;
+      }
+    } catch(e){}
+  }
+
+  // ---------- scoreboard ----------
+  const sb = D.createElement('div'); sb.id = 'lhSB'; sb.setAttribute('aria-live','polite');
+  sb.innerHTML = '<div class="side h"><div class="nm"><span class="city"></span><span class="nick"></span></div><div class="sc">0</div></div>' +
+    '<div class="mid"><div class="clk">Q1 0:00</div><div class="sub"></div></div>' +
+    '<div class="side a"><div class="nm"><span class="city"></span><span class="nick"></span></div><div class="sc">0</div></div>';
+  const el = {
+    h: sb.querySelector('.side.h'), a: sb.querySelector('.side.a'),
+    hc: sb.querySelector('.side.h .city'), hn: sb.querySelector('.side.h .nick'), hs: sb.querySelector('.side.h .sc'),
+    ac: sb.querySelector('.side.a .city'), an: sb.querySelector('.side.a .nick'), as: sb.querySelector('.side.a .sc'),
+    clk: sb.querySelector('.clk'), sub: sb.querySelector('.sub')
+  };
+  const CITIES = ['Myrtle Beach','Outer Banks','Cape Fear',"Wolfy's",'Wilmington','Fayetteville','Raleigh','Charlotte','Asheville','Durham','Boone'];
+  function split(name){
+    for (const c of CITIES) if (name.startsWith(c + ' ')) return [c, name.slice(c.length + 1)];
+    const i = name.lastIndexOf(' '); return i > 0 ? [name.slice(0,i), name.slice(i+1)] : ['', name];
+  }
+  function hexToRgb(h){ h = String(h||'#335').replace('#',''); if (h.length===3) h=h.split('').map(c=>c+c).join(''); const n=parseInt(h,16)||0; return [n>>16&255,n>>8&255,n&255]; }
+  function shade(h, k){ const [r,g,b]=hexToRgb(h); const f=v=>Math.max(0,Math.min(255,Math.round(v*k))); return `rgb(${f(r)},${f(g)},${f(b)})`; }
+  function paint(side, team, home){
+    const col = team.col || '#335', sec = team.sec || '#fff';
+    side.style.background = `linear-gradient(${home?'90deg':'270deg'}, ${shade(col,.55)} 0%, ${shade(col,.9)} 70%, ${col} 100%)`;
+    side.style.boxShadow = `inset ${home?'6px':'-6px'} 0 0 ${sec}`;
+  }
+  let lastKey = '', lastScore = [-1,-1];
+  function fmtClock(g){
+    const t = Math.max(0, g.mode === 'gbdrill' ? (g.skillsTimer||0) : (g.clock||0));
+    const m = Math.floor(t/60), s = String(Math.floor(t%60)).padStart(2,'0');
+    if (g.lesson) return 'PRACTICE ' + ((g.lesson.step||0)+1) + '/3';
+    if (g.mode === 'gbdrill') return 'GBs ' + (g.skillsScore||0) + ' · ' + m + ':' + s;
+    if (g.mode === 'shootout') return 'ROUND ' + (g.skillsRound||1) + '/5';
+    if (g.isOT) return 'GOLDEN GOAL';
+    return 'Q' + (g.quarter||1) + '  ' + m + ':' + s;
+  }
+  function subText(g){
+    if (g.state === 'post') return ['FINAL', false];
+    if (g.paused) return ['PAUSED', false];
+    if (g.easy) return [g.opening ? 'YOUR BALL' : 'EASY GAME', false];
+    if (g.lesson) return ['PASS · SHOOT · SCOOP', false];
+    let t = 'SHOT ' + Math.ceil(g.shotClock||0) + 's', hot = (g.shotClock||99) < 15;
+    if (g.manUp && g.manUp[0] > 0) t += ' · MAN-UP';
+    return [t, hot];
+  }
+  function layoutVars(){
+    const bw = btn.getBoundingClientRect().width || 120;
+    const tu = D.getElementById('topUtil');
+    const tuw = (tu && tu.classList.contains('on') && getComputedStyle(tu).position === 'fixed' && tu.getBoundingClientRect().top < 60) ? tu.getBoundingClientRect().width : 0;
+    const side = Math.max(bw, tuw) + 20;
+    DE.style.setProperty('--lhSide', Math.round(side) + 'px');
+    const r = sb.getBoundingClientRect();
+    if (r.height) { DE.style.setProperty('--lhSBB', Math.round(r.bottom) + 'px'); window.LH_SB_BOTTOM = Math.round(r.bottom); }
+  }
+  let frame = 0;
+  function tick(){
+    requestAnimationFrame(tick);
+    padPoll();
+    const g = getG(); if (!g) return;
+    const seasonOn = !!D.querySelector('#scrSeason.on');
+    const show = g.state && g.state !== 'title' && g.homeTeam && g.awayTeam && !seasonOn;
+    sb.classList.toggle('on', !!show); D.body.classList.toggle('lh-sb', !!show);
+    window.LH_SB_ON = !!show;
+    if ((frame++ % 15) === 0) layoutVars();
+    if (!show) return;
+    const key = g.homeTeam.id + '|' + g.awayTeam.id;
+    if (key !== lastKey) {
+      lastKey = key; lastScore = [-1,-1];
+      const [hc, hn] = split(g.homeTeam.name), [ac, an] = split(g.awayTeam.name);
+      el.hc.textContent = hc; el.hn.textContent = hn; el.ac.textContent = ac; el.an.textContent = an;
+      paint(el.h, g.homeTeam, true); paint(el.a, g.awayTeam, false);
+      layoutVars();
+    }
+    const s = g.score || [0,0];
+    if (s[0] !== lastScore[0]) { el.hs.textContent = s[0]; if (lastScore[0] >= 0 && s[0] > lastScore[0]) { el.hs.classList.remove('pop'); void el.hs.offsetWidth; el.hs.classList.add('pop'); } }
+    if (s[1] !== lastScore[1]) { el.as.textContent = s[1]; if (lastScore[1] >= 0 && s[1] > lastScore[1]) { el.as.classList.remove('pop'); void el.as.offsetWidth; el.as.classList.add('pop'); } }
+    lastScore = [s[0], s[1]];
+    el.clk.textContent = fmtClock(g);
+    const [st, hot] = subText(g); el.sub.textContent = st; el.sub.classList.toggle('hot', hot);
+  }
+
+  function mount(){
+    if (isStandalone && !canFs) { /* Home Screen app on iPhone is already full screen */ }
+    else { D.body.appendChild(btn); D.body.appendChild(tip); }
+    D.body.appendChild(sb);
+    // the old top-bar FULLSCREEN button is replaced by the new one
+    try { D.querySelectorAll('#topUtil .ubtn').forEach(b => { if (/FULLSCREEN/i.test(b.textContent)) b.remove(); }); } catch(e){}
+    label(); layoutVars(); requestAnimationFrame(tick);
+  }
+  if (D.body) mount(); else D.addEventListener('DOMContentLoaded', mount);
+  window.LH_HUD = { fsToggle, canFs };
 })();
 
 </script>
