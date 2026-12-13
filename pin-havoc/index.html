@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Pin Havoc v1.5 — 3D Ten-Pin Bowling</title>
+<title>Pin Havoc v1.6 — 3D Ten-Pin Bowling</title>
 <style>
 :root {
   --bg: #0a0e17;
@@ -350,7 +350,7 @@ input[type="text"] {
     <div class="logo-wrap">
       <div class="logo-title">PIN HAVOC</div>
       <div class="logo-sub">Pro Ten-Pin Bowling Championship</div>
-      <div class="title-ver">v1.5 · Tenth-Frame Showdown · Practice This Spare</div>
+      <div class="title-ver">v1.6 · Two alleys, new lighting and lane sound</div>
     </div>
     <div style="width:min(760px,100%)">
       <div class="title-menu">
@@ -1145,8 +1145,8 @@ const TextureFactory = {
       [[0, splice, 0], [splice, deckD, 1], [deckD, L, 2]].forEach(([d0, d1, kind]) => {
         let r, g, bl;
         if (cosmic) { const s = 26 + v * 6 + kind * 5; r = s * 0.9; g = s * 0.75 + 4; bl = s * 1.9 + 24; }
-        else if (kind === 1) { r = 214 + v * 12; g = 152 + v * 11; bl = 84 + v * 9; }
-        else if (kind === 0) { r = 228 + v * 10; g = 178 + v * 9; bl = 112 + v * 9; }
+        else if (kind === 1) { r = 207 + v * 12; g = 151 + v * 11; bl = 98 + v * 9; }
+        else if (kind === 0) { r = 229 + v * 10; g = 189 + v * 9; bl = 137 + v * 9; }
         else { r = 236 + v * 6; g = 206 + v * 6; bl = 156 + v * 6; }
         ctx.fillStyle = `rgb(${r | 0},${g | 0},${bl | 0})`;
         ctx.fillRect(x0, Y(d1), bw + 0.6, Y(d0) - Y(d1));
@@ -1154,7 +1154,12 @@ const TextureFactory = {
       // Long grain streaks
       for (let k = 0; k < (cosmic ? 10 : 28); k++) {
         ctx.fillStyle = cosmic ? 'rgba(130,150,255,0.05)' : `rgba(${(105 + rnd() * 45) | 0},${(55 + rnd() * 25) | 0},18,${0.05 + rnd() * 0.08})`;
-        ctx.fillRect(x0 + 1 + rnd() * (bw - 2), rnd() * H, 0.7 + rnd() * 1.3, 60 + rnd() * 420);
+        const gx=x0+1+rnd()*(bw-2), gy=rnd()*H, len=60+rnd()*420;
+        if(cosmic) ctx.fillRect(gx,gy,.7+rnd()*1.1,len);
+        else {ctx.beginPath();ctx.lineWidth=.45+rnd()*.7;ctx.strokeStyle=ctx.fillStyle;ctx.moveTo(gx,gy);
+          ctx.bezierCurveTo(gx+(rnd()-.5)*3,gy+len*.3,gx+(rnd()-.5)*2,gy+len*.72,gx,gy+len);ctx.stroke();}
+        if(!cosmic && k===23){const join=gy+14;ctx.fillStyle='rgba(65,32,15,.15)';ctx.fillRect(x0+.3,join,bw-.7,1.1);
+          ctx.fillStyle='rgba(255,238,197,.21)';ctx.fillRect(x0+.4,join+1,bw-.9,1);}
       }
       ctx.fillStyle = cosmic ? 'rgba(0,0,0,0.55)' : 'rgba(85,45,15,0.38)';
       ctx.fillRect(x0, 0, 1, H);
@@ -1171,6 +1176,30 @@ const TextureFactory = {
     eg.addColorStop(0, 'rgba(60,30,10,0.18)'); eg.addColorStop(0.06, 'rgba(60,30,10,0)');
     eg.addColorStop(0.94, 'rgba(60,30,10,0)'); eg.addColorStop(1, 'rgba(60,30,10,0.18)');
     ctx.fillStyle = eg; ctx.fillRect(0, 0, W, H);
+    // Practical ceiling strips reflected in lacquer. Painted in before the markings for unambiguous aiming.
+    for(const [u,color] of (cosmic ? [[.18,'52,183,255'],[.80,'224,83,255']] : [[.23,'255,239,207'],[.76,'255,246,221']])){
+      const x=W*u, w=cosmic?45:54;
+      const r=ctx.createLinearGradient(x-w,0,x+w,0);
+      r.addColorStop(0,`rgba(${color},0)`);r.addColorStop(.32,`rgba(${color},.02)`);
+      r.addColorStop(.48,`rgba(${color},${cosmic?.40:.28})`);r.addColorStop(.52,`rgba(${color},${cosmic?.42:.30})`);
+      r.addColorStop(.68,`rgba(${color},.02)`);r.addColorStop(1,`rgba(${color},0)`);
+      for(let d=1.45;d<17.5;d+=2.47){
+        const top=Y(d+1.47),height=Y(d)-top;
+        const fade=ctx.createLinearGradient(0,top,0,top+height);
+        fade.addColorStop(0,'rgba(255,255,255,0)');fade.addColorStop(.22,'rgba(255,255,255,1)');
+        fade.addColorStop(.78,'rgba(255,255,255,.85)');fade.addColorStop(1,'rgba(255,255,255,0)');
+        ctx.fillStyle=r;ctx.fillRect(x-w,top,w*2,height);
+        ctx.save();ctx.globalCompositeOperation='source-over';
+        // Feather the brightest center without blurring the physical board divisions.
+        ctx.fillStyle=`rgba(${color},${cosmic?.14:.11})`;
+        ctx.fillRect(x-2,top+height*.14,4,height*.7);ctx.restore();
+      }
+    }
+    const light=ctx.createLinearGradient(0,Y(LANE_LEN+0.9),0,Y(LANE_LEN-3.15));
+    light.addColorStop(0,cosmic?'rgba(35,203,250,.18)':'rgba(255,244,215,.29)');
+    light.addColorStop(.33,cosmic?'rgba(35,203,250,.08)':'rgba(255,242,208,.16)');
+    light.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=light;ctx.fillRect(0,0,W,Y(LANE_LEN-3.15));
     this.laneMarks(ctx, W, H, cosmic ? 'cosmic' : 'normal');
     return c;
   },
@@ -1684,44 +1713,45 @@ const AudioEngine = {
     this.rollGain.gain.setTargetAtTime(vol, t, 0.05);
     this.rollFilter.frequency.setTargetAtTime(inGutter ? 95 : 140 + speed * 28, t, 0.05);
   },
+  deckNoise(type,t,level) {
+    const ctx=this.ctx;
+    const all=this._deckNoise||(this._deckNoise={});
+    if(!all[type]){
+      const cfg={crack:[.057,43,1490,.82],rattle:[.12,24,960,.96],release:[.10,27,405,.85],gutter:[.28,12,245,.46],return:[.20,16,560,.70]}[type];
+      const [length,decay]=cfg, rate=ctx.sampleRate, buf=ctx.createBuffer(1,Math.round(length*rate),rate), out=buf.getChannelData(0);
+      let last=0;
+      for(let i=0;i<out.length;i++){const d=i/rate;last=.46*last+.54*(Math.random()*2-1);out[i]=(last+.24*Math.sin(d*550)*Math.exp(-d*40))*Math.min(1,d*1600)*Math.exp(-d*decay);}
+      all[type]={buf,freq:cfg[2],q:cfg[3]};
+    }
+    const source=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(),clip=all[type];
+    source.buffer=clip.buf;f.type='bandpass';f.frequency.value=clip.freq;f.Q.value=clip.q;
+    g.gain.value=level;source.connect(f);f.connect(g);g.connect(this.sfxGain);source.start(t);
+  },
+  deckBody(t,f,goal,dur,amp) {
+    const o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type='sine';
+    o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(goal,t+dur*.76);
+    g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(amp,t+.004);
+    g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(this.sfxGain);o.start(t);o.stop(t+dur+.016);
+  },
+  playRelease() {
+    if(!this.started)return;
+    try { const t=this.ctx.currentTime;this.deckNoise('release',t,.23);this.deckBody(t,130,67,.074,.14); } catch(e){}
+  },
   playPinHit(intensity = 1) {
-    if (!this.started) return;
-    try {
-      const t = this.ctx.currentTime;
-      const layers = Math.min(5, Math.max(1, Math.round(intensity * 3)));
-      for (let i = 0; i < layers; i++) {
-        const delay = i * 0.025 * Math.random();
-        const osc = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        osc.type = i % 2 === 0 ? 'triangle' : 'square';
-        const baseF = 340 + Math.random() * 520;
-        osc.frequency.setValueAtTime(baseF, t + delay);
-        osc.frequency.exponentialRampToValueAtTime(110 + Math.random() * 80, t + delay + 0.11);
-        g.gain.setValueAtTime(Math.min(0.32, 0.12 * intensity), t + delay);
-        g.gain.exponentialRampToValueAtTime(0.001, t + delay + 0.13);
-        osc.connect(g); g.connect(this.sfxGain);
-        osc.start(t + delay); osc.stop(t + delay + 0.14);
-      }
-      // Crisp wooden crack noise
-      const nbuf = this.ctx.createBuffer(1, 2200, this.ctx.sampleRate);
-      const nd = nbuf.getChannelData(0);
-      for (let i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * Math.exp(-i / 450);
-      const nsrc = this.ctx.createBufferSource(); nsrc.buffer = nbuf;
-      const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1400;
-      const ng = this.ctx.createGain(); ng.gain.value = Math.min(0.4, 0.18 * intensity);
-      nsrc.connect(bp); bp.connect(ng); ng.connect(this.sfxGain);
-      nsrc.start(t);
-    } catch(e) {}
+    if(!this.started)return;
+    try{
+      const t=this.ctx.currentTime, power=Math.min(1,Math.max(.08,intensity/2));
+      // First crack, lower body, then separate lighter wood clacks as pins fall.
+      this.deckNoise('crack',t,.12+power*.38);
+      this.deckBody(t,154,92,.082,.07+power*.16);
+      if(power>.20)this.deckNoise('rattle',t+.035,power*.25);
+      if(power>.63){this.deckNoise('rattle',t+.091,power*.16);this.deckNoise('crack',t+.16,.09);}
+    }catch(e){}
   },
   playGutter() {
-    if (!this.started) return;
-    try {
-      const t = this.ctx.currentTime;
-      const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.25);
-      g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
-      o.connect(g); g.connect(this.sfxGain); o.start(t); o.stop(t + 0.3);
-    } catch(e) {}
+    if(!this.started)return;
+    try {const t=this.ctx.currentTime;this.deckNoise('gutter',t,.42);this.deckBody(t,97,48,.19,.16);}
+    catch(e){}
   },
   playPinsetter() {
     if (!this.started) return;
@@ -1736,14 +1766,9 @@ const AudioEngine = {
     } catch(e) {}
   },
   playReturn() {
-    if (!this.started) return;
-    try {
-      const t = this.ctx.currentTime;
-      const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(420, t + 0.25);
-      g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
-      o.connect(g); g.connect(this.sfxGain); o.start(t); o.stop(t + 0.28);
-    } catch(e) {}
+    if(!this.started)return;
+    try { const t=this.ctx.currentTime;this.deckNoise('return',t,.20);this.deckBody(t+.069,109,62,.11,.09); }
+    catch(e){}
   },
   playCrowd(type) {
     if (!this.started) return;
@@ -2414,6 +2439,7 @@ class SceneManager {
     this.initRenderer();
     this.buildEnvironment();
     this.buildPinsAndBall();
+    this.buildLaneReflections();
     this.buildBowler();
     this.buildPinsetter();
     this.buildExtras();
@@ -2505,7 +2531,7 @@ class SceneManager {
     const HALL = 8.82, CEIL = 4.3, BACK_Z = -LANE_LEN - 1.6, FRONT_Z = 9;
 
     // ---- Lane surface (glossy maple/pine boards with real markings) ----
-    this.laneMat = reg(std({ map: TextureFactory.lane(false), roughness: 0.16, metalness: 0.0, emissive: 0x000000, color: 0xeee6dc }, 0.55),
+    this.laneMat = reg(std({ map: TextureFactory.lane(false), roughness: 0.23, metalness: 0.0, emissive: 0x000000, color: 0xfff4e5 }, 0.76),
       c => TextureFactory.lane(c), 1.0);
     this.laneMat.userData.glowTex = () => TextureFactory.laneGlow();
     const laneGeo = new THREE.PlaneGeometry(LANE_HALF_W * 2, LEN);
@@ -2590,7 +2616,13 @@ class SceneManager {
     add(trimGeo, this.maskStripMat, 0, 0.98, -LANE_LEN + 0.57);
     add(trimGeo, this.maskStripMat, 0, 2.34, -LANE_LEN + 0.57);
     const deckLightGeo = new THREE.PlaneGeometry(HALL, 0.12); deckLightGeo.rotateX(Math.PI / 2);
-    add(deckLightGeo, new THREE.MeshBasicMaterial({ color: 0xfff3d6 }), 0, 0.948, -LANE_LEN + 0.2);
+    this.deckLampFace=col(new THREE.MeshBasicMaterial({color:0xfff3d6}),0xfff3d6,0x79eaff);
+    add(deckLightGeo,this.deckLampFace,0,0.948,-LANE_LEN+0.2);
+    const fascia=col(std({color:0x263641,roughness:.32,metalness:.45},.8),0x263641,0x1c163d);
+    const badge=col(new THREE.MeshBasicMaterial({color:0xffd18b}),0xffd18b,0xc58bff);
+    add(new THREE.BoxGeometry(HALL,.20,.10),fascia,0,.84,-LANE_LEN+.56);
+    inst(new THREE.BoxGeometry(1.43,.035,.045),this.deckLampFace,LANES.map(x=>[x,.833,-LANE_LEN+.62]));
+    inst(new THREE.BoxGeometry(.12,.052,.046),badge,LANES.flatMap(x=>[-.52,.52].map(o=>[x+o,.899,-LANE_LEN+.62])));
 
     // ---- Room shell: back wall, side walls, ceiling with light rows ----
     this.backWallMat = col(new THREE.MeshLambertMaterial({ color: 0x0f1628 }), 0x0f1628, 0x05020e);
@@ -2608,6 +2640,14 @@ class SceneManager {
     inst(new THREE.BoxGeometry(0.07, 0.03, wallLen - 4), this.ceilStripMat,
       [-5.1, -2.55, -0.85, 0.85, 2.55, 5.1].map(x => [x, CEIL - 0.03, wallZ + 1.5]));
 
+    // Practical luminaires suspended over the lane gaps. Same lights become neon fixtures in Cosmic.
+    const casMat=col(std({color:0x324150,roughness:.43,metalness:.35},.62),0x324150,0x14112c);
+    const practical=col(new THREE.MeshBasicMaterial({color:0xffebba}),0xffebba,0x734bff);
+    const practicalB=col(new THREE.MeshBasicMaterial({color:0xfff3d6}),0xfff3d6,0x23d3ee);
+    const fixtures=[-2.55,-.84,.84,2.55].flatMap(x=>[1.1,-2.1,-5.3,-8.5,-11.7,-14.9,-18.1].map(z=>[x,CEIL-.18,z]));
+    inst(new THREE.BoxGeometry(.21,.115,1.88),casMat,fixtures);
+    inst(new THREE.BoxGeometry(.145,.019,1.76),practical,fixtures.filter(v=>v[0]>0).map(v=>[v[0],v[1]-.063,v[2]]));
+    inst(new THREE.BoxGeometry(.145,.019,1.76),practicalB,fixtures.filter(v=>v[0]<0).map(v=>[v[0],v[1]-.063,v[2]]));
     // ---- Carpet (kept out of the pit) ----
     this.carpetMat = reg(new THREE.MeshLambertMaterial({ map: TextureFactory.carpet(false) }), c => TextureFactory.carpet(c), 0.9);
     const floorLen = 14 - (-LANE_LEN + 0.6);
@@ -2686,6 +2726,45 @@ class SceneManager {
     this.trailMat = new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85 });
     this.trailLine = new THREE.Line(trailGeo, this.trailMat);
     this.scene.add(this.trailLine);
+  }
+  buildLaneReflections() {
+    const c = TextureFactory.makeCanvas(128,256), g=c.getContext('2d');
+    const fade=g.createLinearGradient(0,0,0,256);
+    fade.addColorStop(0,'rgba(255,255,255,0)');fade.addColorStop(.16,'rgba(255,255,255,.83)');
+    fade.addColorStop(.64,'rgba(255,255,255,.7)');fade.addColorStop(1,'rgba(255,255,255,0)');
+    g.fillStyle=fade;g.filter='blur(7px)';TextureFactory.pinShape(g,64,246,217);g.fill();
+    g.fillStyle='rgba(208,62,48,.45)';g.fillRect(51,93,26,13);
+    const gloss=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),color:0xfff0d1,transparent:true,
+      opacity:.43,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,side:THREE.DoubleSide});
+    const b=TextureFactory.makeCanvas(64,64),bg=b.getContext('2d'),grad=bg.createRadialGradient(32,30,0,32,32,30);
+    grad.addColorStop(0,'rgba(255,255,255,.64)');grad.addColorStop(.5,'rgba(255,255,255,.4)');grad.addColorStop(1,'rgba(255,255,255,0)');
+    bg.fillStyle=grad;bg.fillRect(0,0,64,64);
+    const ballMat=gloss.clone();ballMat.map=new THREE.CanvasTexture(b);ballMat.opacity=.34;
+    const geo=new THREE.PlaneGeometry(1,1);geo.rotateX(-Math.PI/2);
+    this.laneReflections=Array.from({length:11},(_,i)=>{
+      const m=new THREE.Mesh(geo,i===10?ballMat:gloss);m.visible=false;m.renderOrder=1;
+      this.scene.add(m);return m;
+    });
+    this.pinGloss=gloss;this.ballGloss=ballMat;
+  }
+  updateLaneReflections(physics) {
+    const camera=this.camera.position, deck=-LANE_LEN-.90;
+    const dh=Math.max(.18,camera.y);
+    this.laneReflections.forEach((m,i)=>{
+      const p=i===10?physics.ball:physics.pins[i];
+      m.visible=this.highQuality && Math.abs(p.x)<LANE_HALF_W-.034 && p.z<-.07 && p.z>deck+.03 &&
+        (i===10 ? !p.inGutter&&!p.inPit&&p.active : !p.removed&&!p.fallen&&p.y<.10);
+      if(!m.visible)return;
+      const k=(i===10?.19:.34)/(dh+(i===10?.19:.34));
+      const dx=(camera.x-p.x)*k,dz=(camera.z-p.z)*k;
+      const mag=Math.hypot(dx,dz);
+      // A diffuse reflection only runs across the lacquered boards, not the gutter.
+      const x=Math.min(LANE_HALF_W-.045,Math.max(-LANE_HALF_W+.045,p.x+dx*.5));
+      m.position.set(x,.006+i*.00004,Math.min(-.05,p.z+dz*.48));
+      m.rotation.y=Math.atan2(dx,dz);
+      const edge=Math.min(.22,Math.max(.05,(LANE_HALF_W-Math.abs(x))*1.32));
+      m.scale.set(Math.min(edge,i===10?.22:.128),1,Math.min(i===10?.61:1.52,Math.max(.15,mag)));
+    });
   }
   createSimpleCharacter(shirtHex, opts) {
     // Stylised cartoon bowler built from smooth, shared low-poly parts (lathe capsules + spheres).
@@ -3252,11 +3331,15 @@ class SceneManager {
     });
     (this.envMats || []).forEach(m => { m.envMapIntensity = (m.userData.envAmt || 1) * (cosmic ? 0.35 : 1); });
     if (this.sweepMat) { this.sweepMat.map = TextureFactory.sweep(cosmic); this.sweepMat.needsUpdate = true; }
+    this.pinGloss.color.setHex(cosmic?0x8ce7ff:0xfff1d4);this.pinGloss.opacity=cosmic?.67:.46;
+    this.ballGloss.color.setHex(cosmic?0x67ddff:0xffdfad);
+    this.ballGloss.opacity=cosmic?.58:.36;
     this.scene.background = new THREE.Color(cosmic ? 0x050212 : 0x0c101c);
     this.scene.fog.color.setHex(cosmic ? 0x050212 : 0x0c101c);
     this.hemi.intensity = cosmic ? 0.25 : 0.88;
     this.dirLight.intensity = cosmic ? 0.22 : 1.05;
-    this.deckSpot.color.setHex(cosmic ? 0x38bdf8 : 0xffffff);
+    this.deckSpot.color.setHex(cosmic ? 0xa7e8ff : 0xfff1d9);
+    this.deckSpot.intensity=cosmic?1.95:1.58;
     this.cosmicLights.forEach((l, i) => { l.color.setHex(this.cosmicBase[i]); l.intensity = cosmic ? 1.8 : 0; });
     this._fxDirty = false;
     if (this.screens) this.screens.forEach(s => { s.timer = 0; });
@@ -3612,6 +3695,7 @@ class SceneManager {
     }
     this.bowler.visible = !(e < 0.7 && cam.position.y < 1.95);
     cam.lookAt(this._camLook);
+    this.updateLaneReflections(physics);
   }
   render() {
     try { this.renderer.render(this.scene, this.camera); } catch(e) {}
@@ -4970,6 +5054,7 @@ const GameApp = {
     const b = this.getCurrentBowler();
     this.physics.launchBall({ x: this.aimX, aimAngle: pt.aimAngle, speed: pt.speed, revRate: pt.rev, ballDef: pt.ballDef, oil: this.oil });
     this.state = 'rolling';
+    if(!this.pendingFoul)AudioEngine.playRelease();
     const leave = this.physics.getStandingIds();
     this.pinsBeforeRoll = leave.length;
     this.spareAttempt = !b.isAI && ['quick','showdown','career'].includes(this.matchType)
