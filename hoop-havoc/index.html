@@ -10,7 +10,7 @@
 <meta name="application-name" content="Hoop Havoc">
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#0b1230">
-<title>Hoop Havoc</title>
+<title>Hoop Havoc 1.5</title>
 <meta name="description" content="2-on-2 arcade basketball: monster dunks, backboards that shatter, a cuckoo clock, Grandpa's driveway and twelve joke teams. 1-2 players on Xbox controllers.">
 <meta property="og:title" content="Hoop Havoc">
 <meta property="og:description" content="2-on-2 arcade basketball with monster dunks, twelve joke teams and Grandpa's driveway. 1-2 players on Xbox controllers.">
@@ -4286,7 +4286,7 @@ function crowdFor(side){if(!G)return side===0;if(G.mode!=='attract'&&humSide(0)&
 
 /* ---------- settings & save (hoh_ keys only: the hockey game shares this website) ---------- */
 const SKEY='hoh_settings_v1', SSAVE='hoh_season_v1';
-const SET=Object.assign({guide:1,music:6,tips:1,autoSw:1,autoLines:1,diff:0,plen:3,fights:1,pens:1,voice:1,vol:8,rumble:1,shows:1,twoMode:'vs',quality:1,zoom:2,cam:'broadcast',p1name:'CHRISTOPHER',p2name:'SUSAN',shotMeter:1,rookieTap:1,replays:1,dwKind:'horse',captions:1,comeback:1,crowd:8,chatter:1,mateShoots:1,hcap:[0,0]},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
+const SET=Object.assign({guide:1,music:6,tips:1,autoSw:1,autoLines:1,diff:0,plen:3,fights:1,pens:1,voice:0,vol:8,rumble:1,shows:1,twoMode:'vs',quality:1,zoom:2,cam:'broadcast',p1name:'CHRISTOPHER',p2name:'SUSAN',shotMeter:1,rookieTap:1,replays:1,dwKind:'horse',captions:1,comeback:1,crowd:8,chatter:1,mateShoots:1,hcap:[0,0]},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
 if(SET.p1name==='CHRIS')SET.p1name='CHRISTOPHER';
 if(![2,3,5].includes(+SET.plen))SET.plen=3;
 function pname(i){const n=String((i===1?SET.p2name:SET.p1name)||'').trim().toUpperCase().slice(0,12);return n||('PLAYER '+(i+1));}
@@ -4445,64 +4445,9 @@ const RIFFS={
 };
 function playRiff(name,bpm){const d=organ(RIFFS[name],bpm||(name==='waltz'?170:150));if(AU.ctx&&d>0)MUS.riffUntil=Math.max(MUS.riffUntil,now()+d+0.25);return d;}
 
-/* ---------- speech (announcer voice) ---------- */
-const VOICE={v:null,v2:null,ok:'speechSynthesis' in window,busy:0,prio:0,until:0,cur:null,color:null};
-/* 4.2: rank system voices: natural/neural/enhanced/premium/Siri first, en-US then en-GB; skip novelty voices */
-const VNOVEL=/^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Pipe Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Kathy|Deranged|Hysterical)\b/i;
-/* 4.4.2: real broadcaster first. Apple Premium / Enhanced / Siri-quality voices, then Alex, Daniel, Samantha and the
-   other good built-ins, then browser network voices. Novelty and compact voices are never used. */
-function voiceScore(v){
-  if(!v||!/^en/i.test(v.lang||''))return -999; const n=v.name||''; if(VNOVEL.test(n))return -500; if(/compact/i.test(n))return -300;
-  let s=0;
-  if(/^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/i.test(n))s-=40;
-  if(/premium/i.test(n))s+=80; else if(/enhanced/i.test(n))s+=70;
-  if(/natural|neural/i.test(n))s+=60;
-  if(/siri/i.test(n))s+=55;
-  if(/^(Evan|Nathan|Tom|Aaron|Alex|Daniel|Arthur|Oliver|Lee|Jamie|Gordon)\b/i.test(n))s+=18;
-  else if(/^(Samantha|Ava|Zoe|Allison|Susan|Karen|Moira|Serena|Tessa|Fiona|Kate|Noelle|Joelle)\b/i.test(n))s+=12;
-  if(/^Google/i.test(n))s+=4;
-  if(/^Microsoft .*Online/i.test(n))s+=8;
-  s+=/^en[-_]US/i.test(v.lang)?20:/^en[-_]GB/i.test(v.lang)?14:6;
-  if(v.localService)s+=4;
-  return s;
-}
-function voiceList(){let vs=[];try{vs=speechSynthesis.getVoices()||[];}catch(e){}
-  return vs.map(v=>[voiceScore(v),v]).filter(x=>x[0]>-100).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);}
-function pickVoice(){if(!VOICE.ok)return;const r=voiceList();if(!r.length)return;
-  const want=SET.voiceName&&r.find(v=>v.name===SET.voiceName);
-  VOICE.v=want||r[0]; VOICE.v2=null;
-  const base=s=>(s.name||'').split(/[\s(]/)[0].toLowerCase(),b0=base(VOICE.v),s0=voiceScore(VOICE.v);
-  for(const v of r){if(v!==VOICE.v&&base(v)!==b0&&voiceScore(v)>=s0-45){VOICE.v2=v;break;}}}
-function voiceNice(v){return v?(v.name||'').replace(/\s*\((English|en)[^)]*\)/i,'').trim():'None';}
-function voiceIsTop(v){return !!v&&/premium|enhanced|natural|neural|siri/i.test(v.name||'');}
-function cycleVoice(d){const r=voiceList().slice(0,14),names=['auto',...r.map(v=>v.name)];
-  let k=names.indexOf(SET.voiceName||'auto');if(k<0)k=0;k=(k+(d<0?-1:1)+names.length)%names.length;
-  SET.voiceName=names[k]==='auto'?'':names[k];saveSet();pickVoice();
-  if(SET.voice)setTimeout(()=>speak(pick(['He rises up, and SLAMS it home!','From downtown! Bang!','And the crowd goes wild!']),3,{ex:0.8}),80);}
-if(VOICE.ok){pickVoice();speechSynthesis.onvoiceschanged=pickVoice;}
-const VEMOJI=/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu;
-/* speak(text, prio, {ex: excitement 0..1, color: second voice}) — never queues: a busy higher/equal call wins, stale ones are cancelled */
-function speak(text,prio=1,o){
-  if(!VOICE.ok||!SET.voice||SET.vol===0)return false;
-  try{
-    const ss=speechSynthesis,t=performance.now()/1000,col=!!(o&&o.color);
-    if(ss.speaking||ss.pending){if(t<VOICE.until&&prio<=VOICE.prio)return false;ss.cancel();}
-    if(!col)VOICE.color=null;
-    const clean=String(text).replace(VEMOJI,'').replace(/\s+/g,' ').trim(); if(!clean)return false;
-    const u=new SpeechSynthesisUtterance(clean);
-    const ex=o&&o.ex!=null?o.ex:prio>=3?0.85:prio>=2?0.5:prio>=1?0.25:0.1;
-    const bang=Math.min(2,(clean.match(/!/g)||[]).length)*0.025;
-    /* 4.4.2: no pitch tricks (they made the Mac voices tinny and robotic); excitement comes from pace only */
-    let rate=1.0+0.12*ex+bang+rnd(-0.015,0.015), pitch=1, v=VOICE.v;
-    if(col){v=VOICE.v2||VOICE.v;rate=0.96+rnd(-0.015,0.015);}
-    else if(G&&G.mode==='driveway')rate-=0.05;
-    if(v){u.voice=v;u.lang=v.lang;}
-    u.rate=clamp(rate,0.88,1.18); u.pitch=pitch; u.volume=Math.min(1,SET.vol/8);
-    VOICE.prio=prio; VOICE.cur=u; VOICE.until=t+1.0+clean.length*0.07/u.rate;
-    u.onend=u.onerror=()=>{if(VOICE.cur!==u)return;VOICE.cur=null;VOICE.prio=0;VOICE.until=0;colorNext();};
-    ss.speak(u); return true;
-  }catch(e){return false;}
-}
+/* ---------- announcer: captions only (no text-to-speech) ---------- */
+const VOICE={v:null,v2:null,ok:false,busy:0,prio:0,until:0,cur:null,color:null,unlocked:1};
+function speak(){return false;}
 /* @@MODULE_AUDIO: 4.2 music + announcer upgrades go here */
 /* --- 4.2 MUSIC: original procedural themes on AU.music (warm, no piercing highs) --- */
 const MUS={state:'',theme:null,want:null,lvl:0,tgt:0,step:0,next:0,loop:0,timer:0,riffUntil:0,stingUntil:0,duckOn:-1,lastTgt:-1,log:0,bus:null};
@@ -4859,12 +4804,11 @@ function quipText(txt){
   if(!G||G.mode==='attract')return;
   if(!VOICE.ok||!SET.voice||SET.vol===0){setTimeout(()=>tickerShow(BOOTH.color+': '+txt),2800);return;}
   VOICE.color={txt,t:performance.now()/1000};
-  if(!(speechSynthesis.speaking&&performance.now()/1000<VOICE.until))colorNext();
+  colorNext();
 }
 function colorNext(){const q=VOICE.color;if(!q)return;VOICE.color=null;
   if(performance.now()/1000-q.t>(q.txt.length>90?12:5))return;
   setTimeout(()=>{if(!G||G.mode==='attract'||uiPaused())return;
-    if(speechSynthesis.speaking&&performance.now()/1000<VOICE.until&&VOICE.prio>=1.5)return;
     tickerShow(BOOTH.color+': '+q.txt);speak(q.txt,1.5,{color:1});},320);}
 function say(key,v={},prio=1,chance=1){
   if(Math.random()>chance)return;
@@ -4944,7 +4888,7 @@ function auBoot(){
     const win=G.mode==='driveway'?!!(G.dw&&G.dw.winner!=null&&G.sk.some(s=>s.id===G.dw.winner&&s.human>=0)):(humSide(w)||!humSide(1-w));
     musSting(win); setTimeout(()=>quip('cEnd',{},0.4),900);});
 }
-function unlockSpeech(){if(!VOICE.ok||VOICE.unlocked)return;VOICE.unlocked=1;if(!VOICE.v)pickVoice();try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);}catch(e){}}
+function unlockSpeech(){}
 
 /* ---------- input ---------- */
 const KB={};
@@ -5997,6 +5941,7 @@ function shatterGlass(side,s){
 }
 function glassStep(dt){
   const J=G.janitor;if(!J){G.state='live';return;}J.t+=dt;
+  if(J.t>=.84&&autoHoopReplay())return;
   const r=RIMP[J.side],ux=CT.CX+30,uy=r.y+(J.side===0?20:-20);
   if(J.t<1.4){J.phase='walk';const u=J.t/1.4;J.x=lerp(CT.CX+150,ux,u);J.y=lerp(J.side===0?-20:CT.L+20,uy,u);}
   else if(J.t<3.2){J.phase='sweep';J.x=ux+Math.sin(J.t*5)*16;J.y=uy;}
@@ -6169,6 +6114,17 @@ function fireCheck(side,s,info){
 }
 function fireOutFx(o,self){if(!G)return;emit('fire',o.side,false,o);pop(o.x,o.y-50,"FIRE'S OUT",'#9fe3ff',1);setTimeout(()=>{if(G&&G.state!=='final')say('fireOff',{p:lastNm(o),o:G.teams[1-o.side].name},1.5,0.8);},self?1200:2800);}
 /* ===================== scoring ===================== */
+function hoopHighlight(type,info,goAhead,winner){
+  return winner?'GAME WINNER':info.buzzer?'BUZZER BEATER':goAhead?'GO-AHEAD BASKET':info.glass?'SHATTERED GLASS':
+    info.alley||type==='alley'?'ALLEY-OOP':info.sig?'SIGNATURE MOVE':info.monster?'MONSTER DUNK':type==='dunk'?'SLAM DUNK':null;
+}
+function autoHoopReplay(){
+  if(!G.bigReplay||G.goalReplaySkipped||!SET.replays||G.mode==='attract'||!goalReplayAvailable())return false;
+  const urgent=!!G.goalCard?.clutch;
+  if(!urgent&&((G.replayN|0)>=4||G.time-G.lastReplayT<24))return false;
+  G.bigReplay=false;G.lastReplayT=G.time;G.replayN=(G.replayN|0)+1;
+  return !!watchGoal();
+}
 function scoreBasket(side,s,pts,type,info){
   info=info||{};
   if(G.state!=='live'&&G.state!=='dunkcam'&&!(G.buzzerPend&&G.state==='live'))return;
@@ -6182,11 +6138,11 @@ function scoreBasket(side,s,pts,type,info){
   /* a go-ahead basket late in Q4/OT is only a "game winner" if nobody answers: decided in endGame() */
   const goAhead=G.period>=4&&G.clock<5&&G.score[side]>G.score[1-side]&&prev<=G.score[1-side];
   const winner=goAhead&&G.clock<=0.05;
-  const big=info.monster||info.alley||info.glass||info.buzzer||winner||info.sig;
+  const highlight=hoopHighlight(type,info,goAhead,winner),big=!!highlight;
   if(big){G.tstat[side].big++;G.st3.big[side]++;}
   G.goals.push({side,by:s?nm(s):'?',byObj:s,sc:s?nm(s):'?',ast:ast?nm(ast):null,pts,type,t:G.clock,clock:G.clock,period:G.period,per:G.period,monster:!!info.monster,goAhead,winner,called:winner});
   if(goAhead)G.lastGoAhead=G.goals.length-1;
-  G.goalCard={team:G.teams[side].name,by:s?nm(s):'',score:G.score.join(' – '),pts,type};
+  G.goalCard={team:G.teams[side].name,by:s?nm(s):'',score:G.score.join(' – '),pts,type,big:highlight,clutch:!!(info.buzzer||goAhead||winner),side};
   G.goalLight=2;G.goalSide=side;G.goalReplaySkipped=false;
   fireCheck(side,s,info);
   if(s)s.celebrate=big?2.4:1.4;
@@ -6205,17 +6161,13 @@ function scoreBasket(side,s,pts,type,info){
   auScore(side,s,ast,{pts,type,monster:info.monster,alley:info.alley,glass:info.glass,buzzer:info.buzzer,winner,swish:info.swish,sig:info.sig,d:nearestOpp(s)});
   emit('goal',side,s,ast,false,type,pts);
   emit('score',side,s,pts,type,ast,{monster:!!info.monster,swish:!!info.swish,bank:!!info.bank,shatter:!!info.glass,dunkStyle:info.style??null,buzzer:!!info.buzzer,alley:!!info.alley,winner,goAhead,sig:!!info.sig});
-  /* auto replay only for the true highlights (shatter, buzzer beater, game winner, the first alley-oop), max 3 a game;
-     other big plays offer an on-demand replay prompt (G.replayPrompt) during the dead ball */
-  G.bigReplay=false;G.replayPrompt=null;
-  if(big){rpMark((winner?'GAME WINNER':info.glass?'SHATTERED GLASS':info.alley?'ALLEY-OOP':info.buzzer?'BUZZER BEATER':(DUNKS[info.style]||'MONSTER JAM'))+' — '+(s?nm(s):'?')+' · '+G.teams[side].abbr,true);
-    const firstOop=info.alley&&!G.oopReplayed;
-    if(info.glass||info.buzzer||winner||firstOop){G.bigReplay=true;if(firstOop)G.oopReplayed=true;}
-    else G.replayPrompt={t:G.time,until:G.time+3,label:info.alley?'ALLEY-OOP':info.monster?'MONSTER DUNK':info.sig?'SUPER MOVE':'BIG PLAY'};}
-  else if(pts===3||type==='dunk')rpMark((pts===3?'THREE':'SLAM')+' — '+(s?nm(s):'?'),false);
+  // A routine basket neither opens a replay nor inherits the previous highlight's clip.
+  G.bigReplay=big;G.replayPrompt=null;
+  if(G.rp){G.rp.lastGoal=null;G.rp.pendingGoal=null;}
+  if(big)rpMark(highlight+' — '+(s?nm(s):'?')+' · '+G.teams[side].abbr,true);
   if(info.glass){shatterGlass(side,s);return;}
-  G.state='score';G.st=0;G.scoreDur=big?1.9:type==='dunk'||type==='alley'?1.15:0.85;G.scored=side;
-  if(info.buzzer||G.buzzerPend){G.buzzerPend=false;G.scoreDur=1.6;}
+  G.state='score';G.st=0;G.scoreDur=big?1.08:0.78;G.scored=side;
+  if(info.buzzer||G.buzzerPend){G.buzzerPend=false;G.scoreDur=1.16;}
 }
 function nearestOpp(s){if(!s)return null;let b=null,bd=1e9;for(const o of G.sk){if(!o.onCourt||!isOpp(o,s))continue;const d=hyp(o.x-s.x,o.y-s.y);if(d<bd){bd=d;b=o;}}return b;}
 function scoreStep(dt){
@@ -6226,7 +6178,7 @@ function scoreStep(dt){
     else{const p=PL[s.human];s.ix=p?p.mx:0;s.iy=p?p.my:0;}
     movePlayer(s,dt);}
   if(G.st>=G.scoreDur){
-    if(G.bigReplay&&SET.replays&&G.mode!=='attract'&&(G.replayN|0)<3&&G.time-G.lastReplayT>(G.clock<=0.05?20:120)&&typeof goalReplayAvailable==='function'&&typeof watchGoal==='function'&&!G.goalReplaySkipped&&goalReplayAvailable()){G.lastReplayT=G.time;G.replayN=(G.replayN|0)+1;G.bigReplay=false;watchGoal();return;}
+    if(autoHoopReplay())return;
     afterScore();}
 }
 function afterScore(){
@@ -6291,7 +6243,7 @@ function tipSetup(first){
   for(const s of G.sk){s.shooting=null;s.gatherT=0;s.dunk=null;s.z=0;s.vz=0;s.down=0;s.hasBall=false;s.meter.on=false;s.fire=s.fire&&!first;s.ai.oop=null;if(s.onCourt)setAnim(s,'idle');}
   B.owner=null;B.shot=null;B.fl=null;B.passTo=null;B.circle=null;B.thru=0;B.trail.length=0;B.pin=0;
   const jp=[];for(let side=0;side<2;side++){const t=sideSk(side);let j=t.find(s=>s.human>=0)||t.slice().sort((a,b)=>b.ht*10+b.rt.blk-(a.ht*10+a.rt.blk))[0];jp.push(j);}
-  G.tip={t:0,toss:false,jumpers:jp,res:[-1,-1],pressT:[-1,-1],won:-1,first:!!first};
+  G.tip={t:0,toss:false,jumpers:jp,res:[-1,-1],pressT:[-1,-1],tap:[null,null],won:-1,first:!!first};
   for(const s of G.sk){if(!s.onCourt)continue;const own=-adir(s.side);
     if(jp.includes(s)){s.tx=CT.CX;s.ty=CT.CY+own*15;}else{s.tx=CT.CX+(s.side===0?-1:1)*95;s.ty=CT.CY+own*110;}
     if(first){s.x=s.tx;s.y=s.ty;}s.fx=0;s.fy=adir(s.side);}
@@ -6302,6 +6254,10 @@ function tipSetup(first){
 }
 function faceQuality(){const needle=clamp(G.dropT/FACE_WINDOW,0,1),d=Math.abs(needle-(G.faceGreen??0.5));return d<=FACE_GREEN_W/2?0:d<=FACE_GREEN_W/2+FACE_YELLOW_W?1:2;}
 function tipQualityAt(t){const n=clamp(t/FACE_WINDOW,0,1),d=Math.abs(n-G.faceGreen);return d<=FACE_GREEN_W/2?0:d<=FACE_GREEN_W/2+FACE_YELLOW_W?1:2;}
+function tipWinner(taps,center,rng=Math.random){
+  const a=taps[0]==null?Infinity:Math.abs(taps[0]-center),b=taps[1]==null?Infinity:Math.abs(taps[1]-center);
+  return a===b||Math.abs(a-b)<.004?(rng()<.5?0:1):a<b?0:1;
+}
 function tipStep(dt){
   const T=G.tip,B=G.ball;T.t+=dt;
   for(const s of G.sk){if(!s.onCourt)continue;if(!T.jumpers.includes(s)||!T.toss){s.x=lerp(s.x,s.tx,Math.min(1,dt*4));s.y=lerp(s.y,s.ty,Math.min(1,dt*4));}s.vx=s.vy=0;s.fx=0;s.fy=adir(s.side);
@@ -6316,12 +6272,11 @@ function tipStep(dt){
     let pressed=false;
     if(j.human>=0){const p=PL[j.human];pressed=!!(p&&p.b.shoot.p);}
     else pressed=G.dropT>=T.pressT[i];
-    if(pressed){T.res[i]=tipQualityAt(G.dropT);j.vz=JUMP_V*Math.sqrt(G.vp.jump);j.z=0.01;setAnim(j,'tipjump',0.6);SFX.jump();
+    if(pressed){T.tap[i]=j.human>=0?Math.min(FACE_WINDOW,G.dropT):T.pressT[i];T.res[i]=tipQualityAt(T.tap[i]);j.vz=JUMP_V*Math.sqrt(G.vp.jump);j.z=0.01;setAnim(j,'tipjump',0.6);SFX.jump();
       if(j.human>=0)pop(j.x,j.y-50,['PERFECT TIP!','GOOD JUMP','MISTIMED'][T.res[i]],['#7fe08a','#ffb84d','#ff7a7a'][T.res[i]],0.8);}}
-  if(G.dropT>=FACE_WINDOW||(T.res[0]>=0&&T.res[1]>=0&&G.dropT>=G.faceGreen*FACE_WINDOW)){
+  if(G.dropT>=FACE_WINDOW){
     for(let i=0;i<2;i++)if(T.res[i]<0)T.res[i]=2;
-    const q0=T.res[0]+(T.jumpers[0]?-T.jumpers[0].ht*0.1:0)+Math.random()*0.3,q1=T.res[1]+(T.jumpers[1]?-T.jumpers[1].ht*0.1:0)+Math.random()*0.3;
-    const w=q0<q1?0:1,j=T.jumpers[w];T.won=w;G.faceMeter=false;if(T.first)G.altPoss=1-w;
+    const w=tipWinner(T.tap,G.faceGreen*FACE_WINDOW),j=T.jumpers[w];T.won=w;G.faceMeter=false;if(T.first)G.altPoss=1-w;
     const mate=sideSk(w).find(s=>s!==j)||j;
     G.state='live';G.st=0;
     B.x=CT.CX;B.y=CT.CY;B.z=Math.max(B.z,150);B.last=j;
@@ -6840,7 +6795,8 @@ function rpCycleAngle(){const p=G&&G.rp&&G.rp.playing;if(!p)return;p.auto=false;
 const RP_CAP=900; 
 const RP_PRE=360; 
 const RP_POST=120;
-const RP_GOAL_TAIL=108;
+const RP_GOAL_TAIL=36;
+const RP_HIGHLIGHT_LEAD=105;
 function rpInit(g){g.rp={buf:[],step:0,markers:[],playing:null,lastGoal:null,pendingGoal:null};}
 function rpSnap(g){
   const sk=g.sk.map(s=>({...s,meter:{...s.meter},dunk:s.dunk?{...s.dunk}:null}));
@@ -6856,11 +6812,11 @@ function rpRecord(){
   const r=G.rp; r.step++;
   r.buf.push(rpSnap(G));
   if(r.pendingGoal){
-    const m=r.pendingGoal,frames=r.buf.slice(-Math.min(r.buf.length,181));
+    const m=r.pendingGoal,frames=r.buf.slice(-Math.min(r.buf.length,RP_HIGHLIGHT_LEAD+1));
     r.lastGoal={...m,start:r.step-frames.length+1,end:r.step,goalFrame:r.step,frames};
     r.pendingGoal=null;
   }else if(r.lastGoal&&r.step-r.lastGoal.end===1&&r.step<=r.lastGoal.goalFrame+RP_GOAL_TAIL&&
-    ((G.state==='score'||G.state==='glass')&&G.st>0.1)){
+    (G.state==='score'||G.state==='glass')){
     r.lastGoal.frames.push(r.buf[r.buf.length-1]); r.lastGoal.end=r.step;
   }
   if(r.buf.length>RP_CAP)r.buf.shift();
@@ -6901,17 +6857,18 @@ function rpSwapOut(live){
   G.fx=live.fx;G.shake=live.shake;G.goalLight=live.goalLight;G.goalSide=live.goalSide;
 }
 function rpStart(marker,ret){ 
-  if(!G||!G.rp||G.mode==='attract'||G.rp.playing)return;
+  if(!G||!G.rp||G.mode==='attract'||G.rp.playing)return false;
   const r=G.rp,oldest=r.step-r.buf.length;
   const start=marker.frames?marker.start:Math.max(marker.start,oldest+1);
   const end=marker.frames?marker.end:Math.min(marker.end,r.step);
-  if(end<start)return;
+  if(end<start)return false;
   const fi=marker.frames?(marker.goalFrame!=null?marker.goalFrame-marker.start:marker.frames.findIndex(f=>f.goalLight>1.5)):-1;
   const replay=r.playing={marker,start,end,idx:start,speed:1,paused:false,hold:0,ret,angle:0,auto:fi>=0,gi:fi>=0?marker.start+fi:-1};
   {const e=$('rpGoalActions');if(e)e.classList.remove('on');}
   UI.paused=true;if(typeof hideScreen==='function')hideScreen();if(typeof showTouch==='function')showTouch(false);
   rpShowBar(true);
   rpWipe(()=>{if(G?.rp?.playing===replay)rpShowBar(true);});
+  return true;
 }
 function rpExit(){
   const r=G&&G.rp,p=r&&r.playing;if(!p)return;
@@ -6919,7 +6876,8 @@ function rpExit(){
   const ret=p.ret;
   if(ret.kind==='goal'){
     UI.paused=false;if(typeof syncInput==='function')syncInput();
-    if(G.state==='score'){G.goalReplaySkipped=true;G.bigReplay=false;G.st=G.scoreDur||9;}
+    if(G.state==='score'){G.goalReplaySkipped=true;G.bigReplay=false;G.st=G.scoreDur||1;}
+    if(G.state==='glass'){G.goalReplaySkipped=true;G.bigReplay=false;}
     if(typeof showTouch==='function'&&typeof isTouch!=='undefined')showTouch(isTouch&&PL[0].pad==null);
   }
   else if(ret.kind==='pause'){UI.paused=false;if(typeof openPause==='function')openPause();}
@@ -9623,12 +9581,12 @@ function render(dt){
   cx.save();if(G.shake>0)cx.translate(rnd(-G.shake,G.shake)*0.6,rnd(-G.shake,G.shake)*0.6);
   draw2DWorld();if(G.rinkMod&&typeof rinkDraw2D==='function'){try{rinkDraw2D(1);}catch(e){}}
   drawParts();drawSlams();drawPops();cx.restore();
-  drawTags();drawShotMeters();drawHUD(dt);
+  drawTags();drawPassLane();drawShotMeters();drawHUD(dt);
 }
 /* ---------- overlays over the 3D world ---------- */
 const _q1={x:0,y:0,s:0,vis:false},_q2={x:0,y:0,s:0,vis:false};
 function drawOverlay3D(dt){
-  drawBallMarker();drawTags();drawShotMeters();drawSlams();drawPops();drawChant();drawPip3D();drawHUD(dt);
+  drawBallMarker();drawTags();drawPassLane();drawShotMeters();drawSlams();drawPops();drawChant();drawPip3D();drawHUD(dt);
 }
 const POSSESSION_SCALE=1;
 function hasVisiblePossession(s){return !!(s&&onCt(s)&&bOwner()===s&&G.mode!=='attract'&&!UI.show);}
@@ -9692,6 +9650,18 @@ function drawTags(){
     cx.save();cx.translate(ax,ay);cx.rotate(an);cx.fillStyle=humCol(s);cx.strokeStyle='#000';cx.lineWidth=2;cx.beginPath();cx.moveTo(13,0);cx.lineTo(-8,-10);cx.lineTo(-8,10);cx.closePath();cx.fill();cx.stroke();cx.restore();}
   cx.restore();
 }
+function drawPassLane(){
+  if(!G||!SET.guide||G.state!=='live'||G.mode==='attract'||UI.show||UI.paused||G.rp?.playing)return;
+  const who=bOwner();
+  if(!who||who.human<0||who.shooting||who.dunk||who.gatherT>0)return;
+  const mate=passTarget(who),p=PL[who.human];
+  if(!mate||!p)return;
+  const a=P3(who.x,who.y,3,{}),b=P3(mate.x,mate.y,3,{});
+  if(!a.vis||!b.vis||hyp(a.x-b.x,a.y-b.y)<40||b.x<35||b.x>VW-35||b.y>VH-55||b.y<85)return;
+  const ink=who.human===0?'#aadeff':'#ffbfcc',dev=gdDevice(p),key=dev==='pad'?'X':dev==='kb'?kbKey(p,'pass'):'';
+  cx.save();cx.beginPath();cx.moveTo(a.x,a.y);cx.lineTo(b.x,b.y);cx.setLineDash([6,7]);cx.strokeStyle=ink;cx.globalAlpha=.56;cx.lineWidth=2.5;cx.stroke();cx.setLineDash([]);
+  cx.globalAlpha=.95;tagChip(b.x,b.y+18,(key?key+' ':'')+'PASS', '#162440',11);cx.restore();
+}
 /* shot meter beside the shooter (humans only): fill v, green window g0..g1, result flash */
 function drawShotMeters(){
   if(!G||G.mode==='attract'||UI.show||(typeof SET!=='undefined'&&SET.shotMeter===0))return;
@@ -9706,6 +9676,7 @@ function drawShotMeters(){
     const v=clamp(m.v||0,0,1),inG=v>=g0&&v<=g1;const gr=cx.createLinearGradient(0,y+h,0,y);gr.addColorStop(0,'#ffd23f');gr.addColorStop(1,'#ff6a1a');
     cx.fillStyle=inG?'#7dffa8':gr;cx.globalAlpha*=0.85;cx.fillRect(x+2,y+h*(1-v),w-4,h*v);cx.globalAlpha=m.on?1:clamp(1-(m.resT||0)/0.9,0,1);
     cx.fillStyle='#fff';cx.fillRect(x-4,y+h*(1-v)-1.5,w+8,3);
+    if(m.on&&inG&&G.state==='live'&&SET.guide){cx.font='900 10px '+HUDF;cx.fillStyle='#93ffad';cx.textAlign='center';cx.textBaseline='bottom';cx.fillText('RELEASE',x+w/2,y-6);}
     if(showRes){const R=m.res,lab=R==='green'?'PERFECT!':R==='fake'?'FAKE!':R==='quick'?'QUICK SHOT':R==='early'?'EARLY':R==='late'?'LATE':'GOOD',col=R==='green'?'#5dff8f':R==='fake'?'#7fe3ff':(R==='ok'||R==='quick')?'#ffd23f':'#ff6a5a';
       const fs=Math.round(clamp(13*u,12,22));cx.font=`900 italic ${fs}px ${HUDF}`;cx.textAlign='left';cx.textBaseline='middle';cx.lineWidth=4;cx.strokeStyle='rgba(0,0,0,.8)';
       const ty=y+h*(1-v);cx.strokeText(lab,x+w+8,ty);cx.fillStyle=col;cx.fillText(lab,x+w+8,ty);}
@@ -9876,18 +9847,28 @@ function drawHUD(dt){
   cy=drawTipMeter(k,cy);
   if(G.practice)cy=drawPracticeHUD(k,cy);
   UI.hudB=cy;UI.hudSS=cy;UI.hudT=cy;hudCss(bottom,cy,VW/2-180*k);
-  drawTurbo(k);drawHints(k);drawMiniMap(k,bottom);
+  drawTurbo(k);drawHints(k);drawMiniMap(k,bottom);drawBasketBeat(k);
   drawBanner();drawStateBanner();drawCaption(dt);
   if(G.goalLight>0&&!isDw()){const fl=0.5+0.5*Math.sin(G.time*18);cx.save();cx.globalAlpha=(0.06+0.08*fl)*Math.min(1,G.goalLight);cx.strokeStyle='#ffd23f';cx.lineWidth=6;cx.strokeRect(3,3,VW-6,VH-6);cx.restore();}
 }
+function drawBasketBeat(k){
+  if(UI.show||G.rp?.playing||!(G.state==='score'||G.state==='glass')||!G.goalCard||G.st>1.25)return;
+  const card=G.goalCard,x=VW/2,y=(UI.hudB||65)+10,w=Math.min(VW-26,card.big?348*k+48:184*k+35),h=card.big?54:31;
+  cx.save();cx.globalAlpha=clamp((1.25-G.st)*7,0,1);cx.fillStyle='rgba(5,12,26,.91)';
+  rrPath(cx,x-w/2,y,w,h,10);cx.fill();cx.strokeStyle=card.big?'#ffd23f':'#9fe3ff';cx.lineWidth=2;cx.stroke();
+  cx.textBaseline='middle';cx.textAlign='center';cx.fillStyle=card.big?'#ffd23f':'#edf8ff';cx.font='900 '+Math.round(card.big?21*k+4:16*k+3)+'px '+HUDF;
+  cx.fillText(card.big||('+'+card.pts+' · '+G.teams[card.side].abbr),x,y+(card.big?17:16),w-16);
+  if(card.big){cx.fillStyle='#fff';cx.font='800 12px '+HUDF;cx.fillText('+'+card.pts+(card.by?'  ·  '+card.by:'')+'  ·  '+card.score,x,y+38,w-16);}
+  cx.restore();
+}
 function drawScoreBug(k,btnR){
-  const w=Math.round(440*k),h=Math.round(50*k),x0=Math.round(VW/2-w/2),y0=Math.round(SAFE.t+(VH>VW&&x0<btnR?60:8));
+  const w=Math.min(VW-20,Math.round(458*k)),h=Math.round(56*k),x0=Math.round(VW/2-w/2),y0=Math.round(SAFE.t+(VH>VW&&x0<btnR?60:8));
   const B=BALL(),pX=B?P3(B.x,B.y,B.z||0,_q2):null;
   UI.hudA=lerp(UI.hudA==null?1:UI.hudA,(pX&&pX.y<y0+h+40&&Math.abs(pX.x-VW/2)<w*0.6&&G.state==='live')?0.35:0.96,Math.min(1,(1/60)*6));
   cx.save();cx.globalAlpha=UI.hudA;
   // glassy base + shadow
   cx.shadowColor='rgba(0,0,0,.5)';cx.shadowBlur=14*k;cx.shadowOffsetY=4*k;cx.fillStyle='rgba(8,12,22,.92)';rrPath(cx,x0,y0,w,h,10*k);cx.fill();cx.shadowBlur=0;cx.shadowOffsetY=0;
-  const tw=Math.round(160*k),cw=w-2*tw;
+  const tw=Math.min(Math.round(163*k),Math.floor(w*.35)),cw=w-2*tw;
   for(let side=0;side<2;side++){const t=G.teams[side],tc=teamCol(t),ink=teamInk(tc),sx=side===0?x0:x0+w-tw;
     cx.save();rrPath(cx,x0,y0,w,h,10*k);cx.clip();
     const gr=cx.createLinearGradient(0,y0,0,y0+h);gr.addColorStop(0,tc);gr.addColorStop(1,shadeC(tc,-0.35));cx.fillStyle=gr;cx.fillRect(sx,y0,tw,h);
@@ -9897,8 +9878,8 @@ function drawScoreBug(k,btnR){
     const ex=side===0?sx+12*k:sx+tw-12*k;
     cx.font=`${Math.round(20*k)}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;cx.textBaseline='middle';cx.textAlign=side===0?'left':'right';cx.fillText(t.em||'🏀',ex,y0+h/2+1);
     cx.font=`900 ${Math.round(17*k)}px ${HUDF}`;cx.fillStyle=ink;cx.fillText(t.abbr,side===0?ex+28*k:ex-28*k,y0+h/2+1);
-    const sx2=side===0?sx+tw-12*k:sx+12*k;cx.textAlign=side===0?'right':'left';cx.font=`900 ${Math.round(30*k)}px ${HUDF}`;cx.fillStyle=ink;
-    const pop=G.goalLight>0&&G.goalSide===side?1+0.12*Math.sin(G.time*20)*Math.min(1,G.goalLight):1;cx.save();cx.translate(sx2,y0+h/2+2);cx.scale(pop,pop);cx.fillText(String(G.score[side]),0,0);cx.restore();
+    const sx2=side===0?sx+tw-12*k:sx+12*k;cx.textAlign=side===0?'right':'left';cx.font=`900 ${Math.round(41*k)}px ${HUDF}`;cx.fillStyle=ink;
+    const pop=G.goalLight>0&&G.goalSide===side?1+0.12*Math.sin(G.time*20)*Math.min(1,G.goalLight):1;cx.save();cx.translate(sx2,y0+h/2+2);cx.scale(pop,pop);cx.fillText(String(G.score[side]),0,0,tw*.50);cx.restore();
     // possession arrow + fire
     if(G.poss===side&&G.state==='live'){cx.fillStyle='#ffd23f';const ax=side===0?sx+tw+4*k:sx-4*k,ay=y0+h/2;cx.beginPath();if(side===0){cx.moveTo(ax,ay-5*k);cx.lineTo(ax+6*k,ay);cx.lineTo(ax,ay+5*k);}else{cx.moveTo(ax,ay-5*k);cx.lineTo(ax-6*k,ay);cx.lineTo(ax,ay+5*k);}cx.closePath();cx.fill();}
     if(G.fire&&G.fire[side]!=null&&G.fire[side]!==false){cx.font=`${Math.round(16*k)}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;cx.textAlign='center';const fx=side===0?sx+tw*0.62:sx+tw*0.38;cx.fillText('🔥',fx,y0+h/2-8*k+Math.sin(G.time*12)*1.5);}
@@ -9962,7 +9943,9 @@ function drawTipMeter(k,cy){
   cx.fillStyle='#2fe06a';cx.fillRect(bx+(green-GW/2)*bw,by,GW*bw,10);
   cx.fillStyle='#fff';cx.fillRect(bx+needle*bw-2,by-5,4,20);
   cx.font=`800 ${Math.round(11*k+2)}px ${HUDF}`;cx.textAlign='center';cx.textBaseline='middle';
-  cx.fillText(PL.some(p=>p.on&&p.pad!=null)?'TIP-OFF — press Y in the green':'TIP-OFF — press SHOOT in the green',VW/2,by+25);
+  const livePads=PL.some(p=>p.on&&p.pad!=null);
+  const holds=(G.tip?.jumpers||[]).map((j,i)=>j?.human>=0&&G.tip.res[i]>=0?'P'+(j.human+1)+': '+['ON GREEN','CLOSE','MISSED'][G.tip.res[i]]:null).filter(Boolean);
+  cx.fillText(holds.length?holds.join('  ·  '):'TIP-OFF — tap '+(livePads?'Y':'SHOOT')+' near the center of green',VW/2,by+25,bw+4);
   cx.restore();return by+40;
 }
 function drawTurbo(k){
@@ -11094,7 +11077,7 @@ try{window.V3.init();}catch(e){try{console.warn('[V3] init failed',e);}catch(_){
 PL[0].kb=2;
 
 const UI={def:null,focus:0,inGame:false,paused:false,lastKbT:0,show:null,started:false,after:null,attractT:0,exh:null,showSeed:null};
-const VERSION='Hoop Havoc 1.3';
+const VERSION='Hoop Havoc 1.5';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const tChip=t=>`<span class="chip" style="background:${t.c1};border-color:${t.c3}"></span>`;
 const PLEN=[2,3,5];
@@ -11711,7 +11694,7 @@ function syncInput(){PL.forEach(p=>pollPlayer(p,0));PL.forEach(p=>BTN.forEach(b=
 /* ---------- pause ---------- */
 function openPause(){
   if(!UI.inGame||UI.paused||!G||G.state==='final')return;
-  UI.paused=true; showTouch(false); try{speechSynthesis.cancel();}catch(e){}
+  UI.paused=true; showTouch(false); 
   const m=UI.match||{};
   const items=[{l:'▶ Resume',cls:'primary',act:resume},{l:'🎮 How to Play',act:()=>howTo(openPauseAgain)},{l:'⚙️ Settings',act:()=>settings(openPauseAgain)}];
   const rr=typeof rpReady==='function'?rpReady():null;
@@ -11751,8 +11734,6 @@ function settings(back){
     {l:'Default difficulty',v:()=>DIFFS[SET.diff],adj:d=>{SET.diff=diffStep(SET.diff,d);saveSet();}},
     {l:'Quarter length',v:()=>plenLbl(SET.plen),adj:d=>{SET.plen=plenStep(SET.plen,d);saveSet();}},
     {l:'Drop-in Player 2',v:()=>SET.twoMode==='coop'?'Joins my team':'Joins the other team',adj:()=>{SET.twoMode=SET.twoMode==='coop'?'vs':'coop';saveSet();}},
-    {l:'Announcer voice',v:onoff('voice'),adj:()=>{tog('voice')();if(SET.voice&&typeof speak==='function')setTimeout(()=>{try{speak('Welcome to Hoop Havoc!',3,{ex:0.6});}catch(e){}},80);}},
-    ...(typeof VOICE!=='undefined'&&typeof voiceNice==='function'?[{l:'Which voice',v:()=>esc((SET.voiceName?'':'Auto · ')+voiceNice(VOICE.v)),adj:d=>{try{cycleVoice(d);}catch(e){}}}]:[]),
     {l:'Captions (speech bubbles)',v:onoff('captions'),adj:tog('captions')},
     {l:'Rookie shooting',v:()=>SET.rookieTap?'Tap to shoot':'Classic: tap to pump fake',adj:tog('rookieTap')},
     {l:'Shot meter',v:()=>SET.shotMeter===0?'Hidden (expert)':'On',adj:()=>{SET.shotMeter=SET.shotMeter===0?1:0;saveSet();}},
@@ -11783,7 +11764,7 @@ function settings(back){
   const fs=canFS();
   if(fs)items.push({l:'⛶ Full screen',v:()=>isFS()?'On':'Off',act:()=>{toggleFS();setTimeout(refreshVals,300);}});
   items.push({l:'← Done',cls:'primary',act:back});
-  const vh=typeof VOICE!=='undefined'&&VOICE.ok&&typeof voiceIsTop==='function'&&!voiceIsTop(VOICE.v)&&/Mac/i.test(navigator.platform||navigator.userAgent)?'For a richer announcer on a Mac: System Settings → Accessibility → Spoken Content → System Voice → Manage Voices, add an English Premium voice (Evan or Nathan), then reload.<br>':'';
+  const vh='';
   screen({title:'⚙️ Settings',items,back,hint:vh+(fs?'Left / right changes a setting. Everything saves on this device.':'📱 On iPhone and iPad, tap Share → Add to Home Screen to play full screen.')});
 }
 const NAME_PRESETS=['CHRISTOPHER','SUSAN','PLAYER 1','PLAYER 2','THE COACH','GRANDPA','CAPTAIN','ROOKIE','THE CHAMP','MYSTERY GUEST','BUCKETS','THE PROFESSOR'];
@@ -11829,12 +11810,12 @@ const SCORE_STATES=['score','dunkcam','glass','goal'];
 function goalReplayAvailable(){
   const goal=G?.rp?.lastGoal;
   if(!UI.inGame||!goal||!G||G.mode==='attract'||G.mode==='practice'||UI.paused||UI.show)return false;
-  if(!SCORE_STATES.includes(G.state))return false;
+  if(!SCORE_STATES.includes(G.state)||G.goalReplaySkipped||G.rp.playing)return false;
   const tail=typeof RP_GOAL_TAIL==='number'?RP_GOAL_TAIL:30;
-  return goal.end==null||goal.goalFrame==null||goal.end>=goal.goalFrame+tail;
+  return goal.goalFrame!=null&&goal.end>=goal.goalFrame+tail;
 }
-function watchGoal(){if(goalReplayAvailable()&&typeof rpStart==='function')rpStart(G.rp.lastGoal,{kind:'goal'});}
-function skipGoal(){if(goalReplayAvailable()){G.goalReplaySkipped=true;G.st=Math.max(G.st,99);syncInput();}}
+function watchGoal(){return goalReplayAvailable()&&typeof rpStart==='function'&&rpStart(G.rp.lastGoal,{kind:'goal'});}
+function skipGoal(){if(goalReplayAvailable()){G.goalReplaySkipped=true;G.bigReplay=false;if(G.state==='score')G.st=Math.max(G.st,G.scoreDur);syncInput();}}
 function syncGoalBadge(rp){
   const b=$('goalBadge');if(!b)return;const card=rp&&rp.marker?rp.marker.card:null;
   const key=card?'r'+card.team+card.score+card.by:'';
@@ -13000,7 +12981,7 @@ function skipShow(){if(UI.show)endIntermission();}
 function endIntermission(){
   if(!UI.show)return; const sh0=UI.show; UI.show=null; $('skip').classList.remove('on');
   emit('showEnd',sh0.kind);
-  try{speechSynthesis.cancel();}catch(e){}
+  
   if(sh0.kind==='trophy'){endCeremony(sh0);return;}
   if(!G)return;
   if(UI.showtest&&UI.showtest<SHOWS.length){UI.showtestKind=SHOWS[UI.showtest++];startIntermission(2);return;}
@@ -13530,8 +13511,15 @@ function frame(t){
   }catch(e){console.error('frame',e);}
   let rp=G&&G.rp&&G.rp.playing;
   if(rp&&!rp.paused){
-    if(rp.idx<rp.end){rp.idx=Math.min(rp.end,rp.idx+dt*60*rp.speed);}
-    else if(rp.ret&&rp.ret.kind==='goal'){if((rp.hold=(rp.hold||0)+dt)>=2.0)rpExit();}
+    if(rp.idx<rp.end){
+      if(rp.auto&&rp.gi>=0){
+        const slow=rp.idx>=rp.gi-32&&rp.idx<=rp.gi+18;
+        rp.speed=slow?.62:1;
+        rp.angle=slow&&rp.marker.card?.type!=='three'?1:0;
+      }
+      rp.idx=Math.min(rp.end,rp.idx+dt*60*rp.speed);
+    }
+    else if(rp.ret&&rp.ret.kind==='goal'){if((rp.hold=(rp.hold||0)+dt)>=.65)rpExit();}
     else rp.paused=true;
   }
   rp=G&&G.rp&&G.rp.playing;
