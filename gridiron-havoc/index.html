@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gridiron Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Gridiron Havoc 3.0.7</title>
+<title>Gridiron Havoc 3.0.8</title>
 <meta name="description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
 <meta property="og:title" content="Gridiron Havoc">
 <meta property="og:description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
@@ -6750,7 +6750,8 @@ function coachCard(sd){
   const c=G.coach[sd]||(G.coach[sd]=coachFor(sd)),pi=G.humans.find(i=>PL[i].side===sd)??0,isOff=sd===G.poss;
   if(!c.quip)c.quip=pick(COACH_QUIPS);
   const name=c.kind==='pat'?'KICK THE EXTRA POINT':c.kind==='fg'?'FIELD GOAL · '+c.yds+' YARDS':c.kind==='punt'?'PUNT IT AWAY':c.play.name;
-  const sub=c.kind==='pat'?'Take the easy point.':c.kind==='fg'?'Press A to set power, then A to kick.':c.kind==='punt'?'Press A to aim, then A to punt.':isOff?(c.play.isRun?'After the snap, use the left stick to run.':'After the snap, press A to throw to the highlighted receiver.'):'Move with the left stick. Press A to tackle or swat.';
+  const sub=c.kind==='pat'?'Take the easy point.':c.kind==='fg'?'Press A to set power, then A to kick.':c.kind==='punt'?'Press A to aim, then A to punt.':isOff?(c.play.isRun?'After the snap, use the left stick to run.':'After the snap, press A to throw to the highlighted receiver.'):
+    rookieDrive(sd)?'The CPU snaps automatically. Follow the ball arrow, then press A when it turns green.':'Move with the left stick. Press A to tackle or swat.';
   const other=c.kind==='play'?'Another play':c.kind==='pat'?'Go for 2':'Go for it';
   return `<div class="coach"><div class="cc-lab">📋 COACH'S CALL · ${isOff?'OFFENSE':'DEFENSE'}</div><div class="cc-name">${name}</div>${c.kind==='play'?playSVG(c.play,isOff,false):''}<div class="cc-sub">${sub}</div><div class="cc-quip">“${c.quip}”</div>
   <div class="cc-btns"><button class="go" onclick="coachAccept(${pi})"><i class="bi a">A</i>${c.kind==='play'?'Use this play':c.kind==='punt'?'Set up punt':'Set up kick'}</button><button onclick="coachOther(${pi})"><i class="bi x">X</i>${other}</button><button onclick="coachFull(${pi})"><i class="bi y">Y</i>All plays</button></div></div>`;
@@ -6992,20 +6993,37 @@ function rookieDefender(pl,B){
   }
   return p;
 }
+const ROOKIE_TACKLE_RANGE=5,ROOKIE_LUNGE_SPEED=13,ROOKIE_CONTACT_REACH=1.45;
+// The solo Rookie cue and its button agree about likely contact. Estimate the runner's
+// lead over one short lunge, with no steering of the stick and no guaranteed tackle.
+function rookieContactPlan(p,car){
+  if(!p||!car||p.gpEng||p.dive>0)return null;
+  const x=car.x-p.x,z=car.z-p.z,d=hyp(x,z);
+  if(d>ROOKIE_TACKLE_RANGE)return null;
+  if(d<=2.7)return {close:true,x,z};
+  const vx=clamp(car.vx||0,-17,17),vz=clamp(car.vz||0,-17,17);
+  for(const t of [.12,.18,.24,.3,.35]){
+    const lx=clamp(car.x+vx*t,-59,59)-p.x,lz=clamp(car.z+vz*t,-26.5,26.5)-p.z;
+    if(hyp(lx,lz)<=ROOKIE_LUNGE_SPEED*t+ROOKIE_CONTACT_REACH)return {close:false,x:lx,z:lz};
+  }
+  return null;
+}
 function rookieTackle(p,B){
   const car=rookieCarrier(p,B);if(!rookieHelp(p.side)||!car)return false;
   const x=car.x-p.x,z=car.z-p.z,d=hyp(x,z);
   if(d>ROOKIE_TACKLE_RANGE)return false;
+  const guided=rookieDrive(p.side),plan=guided?rookieContactPlan(p,car):null;
+  if(guided&&!plan)return false;
   if(d<=2.7){tackle(p,car);return true;}
-  p.dive=.38;p.fx=x/d;p.fz=z/d;p.vx=p.fx*13;p.vz=p.fz*13;SFX.juke();return true;
+  const [nx,nz]=guided?norm(plan.x,plan.z):[x/d,z/d];
+  p.dive=.38;p.fx=nx;p.fz=nz;p.vx=nx*ROOKIE_LUNGE_SPEED;p.vz=nz*ROOKIE_LUNGE_SPEED;SFX.juke();return true;
 }
-const ROOKIE_TACKLE_RANGE=5;
 function rookieCarrier(p,B){
   const car=B.owner;
   return p&&p.active!==false&&!(p.down>0)&&car&&car.active!==false&&car.side!==p.side&&!B.inAir&&!(car.down>0)?car:null;
 }
 function rookieCanTackle(p,car){
-  return !!car&&!p.gpEng&&!(p.dive>0)&&hyp(car.x-p.x,car.z-p.z)<=ROOKIE_TACKLE_RANGE;
+  return !!rookieContactPlan(p,car);
 }
 function gpRunSpd(p){return 10.8*spdK(p.side)*(gpHum(p.side)?1:[0.82,0.96,1.06,1.14][gD()]);}
 function gpNearOpp(p,r,front){
@@ -7931,7 +7949,8 @@ function simpleInput(pl,p,pi,isQB,isCar,B){
     if(p.gpEng&&(pl.b.a.p||pl.b.b.p)){p.gpEng.t+=0.45;rumbleP(pi,0.2,0.2,50);} // fight off the block
     else{
       const swat=B.inAir&&!B.loose&&!G.koLive;
-      if(pl.b.a.p&&!swat&&p.dive<=0&&!rookieTackle(p,B)){p.dive=0.38;p.vx+=p.fx*10;p.vz+=p.fz*10;SFX.juke();}
+      // In solo Rookie play an early A doesn't force a hopeless dive and leave you down.
+      if(pl.b.a.p&&!swat&&p.dive<=0&&!rookieTackle(p,B)&&!rookieDrive(p.side)){p.dive=0.38;p.vx+=p.fx*10;p.vz+=p.fz*10;SFX.juke();}
       if(pl.b.b.p||(pl.b.a.p&&swat))defSwatStrip(p,B);
     }
     let switched=false;
@@ -8416,7 +8435,8 @@ function hintsFor(pi){
       if(!off&&!p.gpEng){
         if(B.inAir&&!B.loose&&!G.koLive)return [['a','Swat the pass']];
         const car=rookieCarrier(p,B);
-        if(car)return rookieCanTackle(p,car)?[['a','Tackle now']]:[['ls','Follow the ball arrow']];
+        if(car)return rookieCanTackle(p,car)?[['a','Tackle now']]:
+          [['ls',hyp(car.x-p.x,car.z-p.z)<=ROOKIE_TACKLE_RANGE?'Close the gap':'Follow the ball arrow']];
       }
     }
   }
@@ -8690,7 +8710,7 @@ function showMainMenu(){
   showScr(`
     <div class="panel">
       <h1 class="logo">GRIDIRON<span>HAVOC</span></h1>
-      <div class="ver">VERSION 3.0.7 · PRIME TIME FOOTBALL</div>
+      <div class="ver">VERSION 3.0.8 · PRIME TIME FOOTBALL</div>
       <div class="tag" style="color:#ffd66b">${SET.simple?'Guided Xbox: left stick to move · A does the next action':'Classic Xbox: receiver buttons · full playbook'}</div>
       <div class="tag">10 Carolina Joke Teams · Xbox 1–2P Co-Op &amp; Versus · Smart AI Teammates</div>
       <div class="mlist">

@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lacrosse Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Lacrosse Havoc 3.9 — Cape Fear Derby</title>
+<title>Lacrosse Havoc 3.9.1 — Cape Fear Derby</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#07131d;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -4013,7 +4013,7 @@ void main() {
 <div class="screen dim on" id="scrTitle">
   <div class="panel">
     <h1 class="logo">LACROSSE<span>HAVOC</span></h1>
-    <div class="ver">3.9 • CAPE FEAR DERBY • COASTAL LIGHTS</div>
+    <div class="ver">3.9.1 • CAPE FEAR DERBY • COASTAL LIGHTS</div>
 
     <button class="mi primary easy-start" id="easyStart" onclick="startEasy()"><span>Easy Game vs Computer</span><span class="v">START HERE</span></button>
     <p class="tag easy-note">Start with the ball. Move, then tap Shoot. No faceoff timing.</p>
@@ -5915,11 +5915,11 @@ function drawPlayMarkers(){
       if(G.opening&&!G.easy.seenMove)msg=move+' · Move';
       else if(Math.hypot(GOAL_X-p.x,p.z)>25)msg=move+' · Run toward the orange goal';
       else msg=shot+' · Shoot';
-    }else if(!b)msg=G.ball.isShot?'Watch your shot':G.ball.isPass?'Follow the pass':move+' · Scoop the loose ball';
+    }else if(!b)msg=G.ball.isShot?(G.ball.lastTeam===0?'Watch your shot':move+' · Get back to defend'):G.ball.isPass?'Follow the pass':move+' · Scoop the loose ball';
     else if(b.team===1){
       const near=p&&Math.hypot(b.x-p.x,b.z-p.z)<4.65;
       msg=near?(hot?'A':check)+' · Take the ball':move+' · Get to their ball carrier';
-    }else msg=pass+' · Switch to the ball';
+    }else msg=b.role==='G'?move+' · Get open for the goalie':pass+' · Switch to the ball';
   }else if(G.lesson){
     if(G.lesson.step===0)msg='1 / 3  •  '+pass+' Pass to your teammate';
     else if(G.lesson.step===1)msg='2 / 3  •  Tap '+shot+' to shoot, or hold and release for power';
@@ -6330,8 +6330,10 @@ function update(dt) {
 
       // Goalie Save reach depends on freeze, guess, and shot placement
       let reach = 1.78;
+      // Per-candidate shot read is shared by the keeper reach and that keeper’s PA-save hook.
+      const wellPlacedCorner = p.role === 'G' && G.ball.isShot &&
+        Math.abs(G.ball.targetZ) > 1.05 && G.ball.windupAtRelease > 0.52;
       if (p.role === 'G') {
-        const wellPlacedCorner = Math.abs(G.ball.targetZ) > 1.05 && G.ball.windupAtRelease > 0.52;
         reach = (p.goalieFreeze > 0 || p.readGuessedWrong) ? 0.85 : (wellPlacedCorner ? 1.45 : 2.25);
       }
       if (Math.hypot(p.x - G.ball.x, p.z - G.ball.z) < reach && G.ball.y < 2.75) {

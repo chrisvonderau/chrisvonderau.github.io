@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Pin Havoc v1.6 — 3D Ten-Pin Bowling</title>
+<title>Pin Havoc v1.7 — 3D Ten-Pin Bowling</title>
 <style>
 :root {
   --bg: #0a0e17;
@@ -117,6 +117,16 @@ body:has(#hud.active) .gp-badge { top: calc(122px + var(--safe-top)); } /* keep 
 .sb-frames.showdown-frames {grid-template-columns:repeat(2,minmax(0,1fr));}
 #pin-map-coach {color:#fef3c7;font-size:.69rem;line-height:1.2;margin-top:4px;}
 .spare-practice[hidden], #pin-map-coach[hidden] {display:none!important;}
+.xbox-card{max-width:550px;text-align:center;}
+.xbox-card > p{color:#e1e9f4;margin:0 0 12px;}
+.xbox-pads{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 14px;}
+.xbox-seat{background:#151f33;border:1px solid #587496;border-radius:10px;display:grid;gap:.35rem;padding:.7rem .4rem;}
+.xbox-seat span{font-size:.83rem;color:#fcc583;}
+.xbox-seat span.ready{color:#89e6af;}
+#xbox-status{min-height:2.4em;}
+#xbox-continue:disabled,#xbox-swap:disabled{opacity:.54;cursor:default;}
+@media(max-height:420px){.xbox-card{padding:.7rem .9rem;}.xbox-seat{padding:.5rem .3rem;}.xbox-pads{margin:.5rem 0;}}
+
 .sb-frame {
   border: 1px solid rgba(255,255,255,0.15); border-radius: 4px; background: rgba(255,255,255,0.03);
   text-align: center; font-size: 0.72rem; overflow: hidden;
@@ -350,13 +360,15 @@ input[type="text"] {
     <div class="logo-wrap">
       <div class="logo-title">PIN HAVOC</div>
       <div class="logo-sub">Pro Ten-Pin Bowling Championship</div>
-      <div class="title-ver">v1.6 · Two alleys, new lighting and lane sound</div>
+      <div class="title-ver">v1.7 · Bowl Now or play head-to-head on Xbox</div>
     </div>
     <div style="width:min(760px,100%)">
       <div class="title-menu">
-        <button class="btn primary" data-action="open-setup">Quick Play</button>
+        <button class="btn primary" data-action="bowl-now">Bowl Now <small>· vs Computer</small></button>
+        <button class="btn cyan" data-action="open-xbox">Two Xbox Players <small>· Full Game</small></button>
         <button class="btn" data-action="start-showdown" title="Two players, tied at 72, one frame">Tenth-Frame Showdown <small>· 2 Players</small></button>
-        <button class="btn cyan" data-action="open-career">Career Tour</button>
+        <button class="btn" data-action="open-setup">Custom Game</button>
+        <button class="btn" data-action="open-career">Career Tour</button>
         <button class="btn" data-action="open-challenges">Challenges</button>
         <button class="btn" data-action="open-practice">Practice</button>
         <button class="btn" data-action="open-settings">Settings</button>
@@ -365,6 +377,24 @@ input[type="text"] {
       </div>
       <div style="text-align:center;font-size:0.76rem;color:#cbd5e1;opacity:0.85;">
         High Score: <strong id="title-hi">0</strong> · Career Events Won: <strong id="title-career">0/8</strong> · Tap or press A / Enter to begin
+      </div>
+    </div>
+  </div>
+
+  <!-- TWO-CONTROLLER FAST START -->
+  <div id="xbox-screen" class="screen">
+    <div class="card xbox-card">
+      <h2 style="justify-content:center;">Two Xbox Players</h2>
+      <p>Head-to-head · 10 frames · One controller per player</p>
+      <div id="xbox-pads" class="xbox-pads">
+        <div class="xbox-seat"><strong>Player 1</strong><span id="xbox-p1"></span></div>
+        <div class="xbox-seat"><strong>Player 2</strong><span id="xbox-p2"></span></div>
+      </div>
+      <p id="xbox-status" aria-live="polite"></p>
+      <div class="btn-row">
+        <button class="btn primary" id="xbox-continue" data-action="start-xbox" disabled>Start Match (A)</button>
+        <button class="btn" id="xbox-swap" data-action="swap-xbox" disabled>Swap Pads</button>
+        <button class="btn" data-action="back-title">Back (B)</button>
       </div>
     </div>
   </div>
@@ -1705,6 +1735,7 @@ const AudioEngine = {
   setVolumes(m, s) {
     if (this.musicGain) this.musicGain.gain.value = m * 0.25;
     if (this.sfxGain) this.sfxGain.gain.value = s;
+    if (s <= 0 && 'speechSynthesis' in window) try { window.speechSynthesis.cancel(); } catch(e) {}
   },
   setRoll(speed, inGutter) {
     if (!this.started || !this.rollGain) return;
@@ -1872,7 +1903,7 @@ const AudioEngine = {
     clearTimeout(this._boxTimer);
     this._boxTimer = setTimeout(() => box.classList.remove('show'), 3600);
 
-    if (!Storage.data.settings.voice) return;
+    if (!Storage.data.settings.voice || !(Storage.data.settings.sfxVol > 0)) return;
     try {
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
@@ -3905,6 +3936,22 @@ const Input = {
     }
     if (app.inputGuardActive()) return; // swallow presses right after a skip
 
+    if(app.activeScreen==='xbox'){
+      app.renderXboxLobby();
+      // In the lobby, A means start only once both owned pads are present, never Back.
+      for(const gp of [this.getPad(0),this.getPad(1)].filter(Boolean)){
+        if(this.pressed(gp,1)){app.handleBack();return;}
+        if(this.pressed(gp,0)){
+          AudioEngine.unlock();
+          if(app.xboxReady())app.startPresetGame('xbox');
+          return;
+        }
+        if(this.pressed(gp,2)&&app.xboxReady()){
+          this.swapPlayers();app.renderXboxLobby();return;
+        }
+      }
+      return;
+    }
     // Menu navigation: either player's controller
     if (app.activeScreen !== 'hud') {
       for (let slot = 0; slot < 2; slot++) {
@@ -4143,7 +4190,15 @@ const GameApp = {
       if (!btn) return;
       AudioEngine.playClick();
       const act = btn.dataset.action;
-      if (act === 'open-setup') { this.renderSetup(); this.showScreen('setup'); }
+      if (act === 'bowl-now') this.startPresetGame('solo');
+      else if (act === 'open-xbox') this.openXboxLobby();
+      else if (act === 'start-xbox') this.startPresetGame('xbox');
+      else if (act === 'swap-xbox') { Input.swapPlayers(); this.renderXboxLobby(); }
+      else if (act === 'open-setup') {
+        this.renderSetup(); this.showScreen('setup');
+        const start=this.focusables.findIndex(el=>el.dataset.action==='start-quick');
+        if(start>=0){this.focusIdx=start;this.updateFocusHighlight();}
+      }
       else if (act === 'open-career') { this.renderCareer(); this.showScreen('career'); }
       else if (act === 'open-challenges') { this.renderChallenges(); this.showScreen('challenges'); }
       else if (act === 'open-practice') { this.renderPractice(); this.showScreen('practice'); }
@@ -4566,6 +4621,56 @@ const GameApp = {
   },
 
   /* ---------- MATCH LAUNCHERS ---------- */
+  xboxReady() {
+    return Input.isPadReady(0) && Input.isPadReady(1) && Input.getPad(0).index!==Input.getPad(1).index;
+  },
+  openXboxLobby() {
+    this.quitToTitle();
+    this._xboxLobbySig='';
+    Input.scanPads();
+    this.showScreen('xbox');
+    this.renderXboxLobby();
+  },
+  renderXboxLobby() {
+    const labels=[Input.padStatus(0),Input.padStatus(1)], ready=this.xboxReady();
+    const sig=labels.join('|')+'|'+ready;
+    if(sig===this._xboxLobbySig)return;
+    this._xboxLobbySig=sig;
+    labels.forEach((label,i)=>{
+      const el=document.getElementById('xbox-p'+(i+1));
+      el.textContent=label==='Ready'?'Pad '+(i+1)+' ready':
+        label==='Reconnect'?'Reconnect Pad '+(i+1):'Waiting for controller';
+      el.classList.toggle('ready',label==='Ready');
+    });
+    document.getElementById('xbox-status').textContent=ready
+      ? 'Both controllers ready. Press A to start or X to swap pads.'
+      : 'Connect both Xbox controllers, then press a button on each to wake it up.';
+    document.getElementById('xbox-continue').disabled=!ready;
+    document.getElementById('xbox-swap').disabled=!ready;
+    this.refreshFocus();
+  },
+  startPresetGame(kind) {
+    Input.scanPads();
+    if(kind==='xbox'&&!this.xboxReady()){
+      if(this.activeScreen==='xbox')this.renderXboxLobby();else this.openXboxLobby();
+      return;
+    }
+    this.matchType='quick';this.quickPreset=kind;
+    this.careerEvent=null;this.challenge=null;this.matchTeams=false;
+    const hs=this.setup.slots.filter(s=>!s.isAI), balls=BALLS.filter(b=>b.unlocked), shirts=SHIRTS.filter(sh=>sh.unlocked);
+    const human=i=>{
+      const profile=hs.find(sl=>sl.padIndex===i);
+      const ball=balls[(profile?.ballIdx??i+1)%balls.length];
+      const shirt=shirts[(profile?.shirtIdx??i)%shirts.length];
+      return {name:profile?.name||'Player '+(i+1),isAI:false,padIndex:i,soloPad:kind==='solo',
+        team:null,ballIdx:BALLS.indexOf(ball),shirt:shirt.color,ai:null,
+        hand:this.slotHand(profile?this.setup.slots.indexOf(profile):i),scorer:new BowlingScorer()};
+    };
+    const ai=AI_ROSTER[0];
+    this.bowlers=[human(0),kind==='xbox'?human(1):{name:ai.name,isAI:true,padIndex:1,soloPad:false,
+      team:null,ballIdx:ai.ball,shirt:ai.shirt,hand:ai.hand||'R',ai,scorer:new BowlingScorer()}];
+    this.beginMatch(Storage.data.settings.alley, Storage.data.settings.diff);
+  },
   previousSpare() {
     const q = Storage.data.lastSpare;
     if (!q || !Array.isArray(q.leave) || q.leave.length < 1 || q.leave.length > 9
@@ -4609,6 +4714,7 @@ const GameApp = {
     this.banner('FINAL FRAME · TIED AT 72', '#fde68a');
   },
   startQuickMatch() {
+    this.quickPreset=null;
     this.matchType = 'quick';
     this.careerEvent = null;
     this.challenge = null;
@@ -4690,6 +4796,7 @@ const GameApp = {
     this.matchDiff = diffName;
     this.matchAlley = alley;
     if(this.matchType!=='practice') this.sparePractice = null;
+    if(this.matchType!=='quick') this.quickPreset = null;
     this.oil = DIFFICULTIES[diffName] || DIFFICULTIES.Easy;
     this.sceneMgr.applyTheme(alley === 'Cosmic');
     this.curBowlerIdx = 0;
@@ -4705,6 +4812,7 @@ const GameApp = {
     else if (this.matchType === 'challenge' && this.challenge) this.startChallenge(this.challenge.def);
     else if (this.matchType === 'practice') this.startPracticeMatch(this.sparePractice || null);
     else if (this.matchType === 'showdown') this.startShowdown();
+    else if(this.quickPreset)this.startPresetGame(this.quickPreset);
     else this.startQuickMatch();
   },
 
@@ -4864,6 +4972,9 @@ const GameApp = {
     this.aimTouched = this.matchType==='practice' && !!this.sparePractice; this._quickCache = null;
     document.getElementById('roll-readout').hidden = true;
     Input.resetSwing();
+    if(this.quickPreset && this.getThrowStyle()==='Stick'){
+      Input.setStickHint('Press <b>A to bowl</b>. Want more control? Slide with left stick, or pull the right stick down then push it up.');
+    }
     Input.touch.active = false;
     this.state = 'aiming';
     this.updateHUD();
@@ -5431,7 +5542,7 @@ const GameApp = {
     if (c.mode === 'pad') {
       const A = B('pg-a', 'A'), Bb = B('pg-bb', 'B'), X = B('pg-x', 'X');
       if (c.ctx === 'replay') { out.push(it(A + Bb, 'Skip replay', true)); return out.join(''); }
-      if (c.ctx === 'aim') out.push(it(S('RS'), 'Pull ↓, push ↑: Roll'), it(S('LS'), 'Move'), it(A, 'Quick throw'), it(Bb, 'Camera'), it(X, 'Ball'));
+      if (c.ctx === 'aim') out.push(it(A, 'Bowl', true), it(S('LS'), 'Move'), it(S('RS'), 'Pull ↓, push ↑: Roll'), it(Bb, 'Camera'), it(X, 'Ball'));
       else if (c.ctx === 'wound') out.push(it(S('RS'), 'Push ↑ now: Roll', true), it(A, 'Quick throw'), it(Bb, 'Camera'));
       else if (c.ctx === 'meter') out.push(it(A, lock, true), it(S('RS'), 'Aim'), it(S('LS'), 'Move'), it(Bb, 'Camera'), it(X, 'Ball'));
       else out.push(it(Bb, 'Camera'));
