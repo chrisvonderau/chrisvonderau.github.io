@@ -15914,7 +15914,7 @@ if(typeof _op==='function')W.openPause=function(){if(ST.cs||ST.credits)return;re
 })();
 
 </script>
-<script>/* Havoc recorded announcer layer: plays ElevenLabs clips for matching calls, falls back to device voice. */
+<script>/* Havoc recorded announcer layer: plays ElevenLabs clips for matching calls, no device-voice fallback in Recorded mode. */
 (function(){
   var VO=window.HAVOC_VO; if(!VO) return;
   var SS=window.speechSynthesis; if(!SS) return; var origSpeak=SS.speak.bind(SS), origCancel=SS.cancel.bind(SS);
@@ -15926,6 +15926,8 @@ if(typeof _op==='function')W.openPause=function(){if(ST.cs||ST.credits)return;re
       c.decodeAudioData(u.buffer,function(b){bufs[who+k]=b;},function(){bufs[who+k]=false;}); }catch(e){ bufs[who+k]=false; } }
   function decAll(){ ['pbp','color'].forEach(function(w){ Object.keys(VO[w]).forEach(function(k){ dec(w,k); }); }); }
   ['pointerdown','keydown','touchstart','gamepadconnected'].forEach(function(ev){ window.addEventListener(ev,function f(){ decAll(); window.removeEventListener(ev,f); },{passive:true}); });
+  /* iPad/iPhone: unlock audio on every tap until the context is running (iOS unlocks on touchend/click, not touchstart) */
+  ['touchend','click','pointerup','keydown'].forEach(function(ev){ window.addEventListener(ev,function(){ var c=ctx(); if(!c) return; if(c.state!=='running'){ try{ c.resume(); var sb=c.createBuffer(1,1,22050), s0=c.createBufferSource(); s0.buffer=sb; s0.connect(c.destination); s0.start(0); }catch(e){} } decAll(); },{passive:true}); });
   setInterval(function(){ var g=navigator.getGamepads&&navigator.getGamepads(); if(g) for(var i=0;i<g.length;i++) if(g[i]&&g[i].buttons.some(function(b){return b.pressed;})){ decAll(); } },1000);
   function play(who,k,after){ var b=bufs[who+k]; if(!b||playing) return false; var c=ctx(); if(!c) return false;
     var s=c.createBufferSource(); s.buffer=b; var g=c.createGain(); g.gain.value=1.0; s.connect(g); g.connect(c.destination);
@@ -15956,13 +15958,14 @@ if(typeof _op==='function')W.openPause=function(){if(ST.cs||ST.credits)return;re
     var now=performance.now();
     if(!introDone){ introDone=true; for(var k0 in VO.pbp) if(/^intro_/.test(k0)){ if(play('pbp',k0,function(){fire(u);})) return; } }
     var k=find(text), words=norm(text).split(' ').length;
-    if(k && words<=9 && !(lastClip[k] && now-lastClip[k]<6000)){
+    if(k && words<=14 && !(lastClip[k] && now-lastClip[k]<6000)){
       var after=function(){ fire(u); };
       if(now-lastColor>20000 && Math.random()<0.45){ var ck=colorFor(k); after=function(){ if(play('color',ck,function(){fire(u);})){ lastColor=performance.now(); lastColorKey=ck; } else fire(u); }; }
       if(play('pbp',k,after)) return;
     }
-    if(playing){ setTimeout(function(){fire(u);},10); return; }
-    return origSpeak(u);
+    /* Recorded mode: never fall back to the device voice. Unmatched calls get an occasional color clip, otherwise stay silent. */
+    if(!playing && now-lastColor>20000 && Math.random()<0.3){ var ck2=colorFor(''); if(play('color',ck2,function(){fire(u);})){ lastColor=performance.now(); lastColorKey=ck2; return; } }
+    setTimeout(function(){fire(u);},10); return;
   };
   SS.cancel=function(){ return origCancel(); };
   /* settings toggle in the corner of menus: tap cycles Recorded / Device voice / Off */
