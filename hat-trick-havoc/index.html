@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Hat Trick Havoc">
 <meta name="theme-color" content="#07111f">
-<title>Hat Trick Havoc 5.0</title>
+<title>Hat Trick Havoc 5.1</title>
 <meta property="og:title" content="Hat Trick Havoc">
 <meta property="og:description" content="Old-school arcade hockey with ten joke teams, 1-2 players on Xbox controllers.">
 <meta property="og:image" content="https://chrisvonderau.github.io/covers/hat-trick-havoc.jpg">
@@ -5711,7 +5711,7 @@ function humanJoin(pi){
   if(!G||G.mode==='attract')return false;
   const p=PL[pi]; if(G.humans.includes(pi))return false;
   p.on=true; const p0=PL[0];
-  const mate=SET.twoMode==='coop'||G.mode==='season'||G.mode==='franchise'; /* 4.6: season/franchise drop-in joins your team */
+  const mate=SET.twoMode==='coop'||G.mode==='season'||G.mode==='franchise'||G.mode==='story'; /* 4.6: season/franchise drop-in joins your team */
   p.side=mate?p0.side:1-p0.side;
   G.humans.push(pi); assignHumans();
   toast(pnameNice(1)+' joined '+(mate?'as a teammate':'for the '+G.teams[p.side].name));
@@ -12999,7 +12999,8 @@ function placeCamera(dt){
   const ori=camClassic()?1:0;
   let half=0,mode='bc';
   const P=G.puck;
-  if(!rp&&window.HVR&&HVR.on&&HVR.cam(cam,dt,asp,portrait)){mode='tvr';half=HVR.half;}
+  if(!rp&&window.HVS&&HVS.on&&G.mode==='attract'&&HVS.cam(cam,dt,asp,portrait)){mode='story';half=HVS.half;}
+  else if(!rp&&window.HVR&&HVR.on&&HVR.cam(cam,dt,asp,portrait)){mode='tvr';half=HVR.half;}
   else if(CS.cut>0&&!rp&&G.state==='goal'&&!(G.slowT>0)&&!UI.show){CS.cut-=dt;mode='fan';const f=fanCamSpot();half=lookCam(cam,f.p.x,f.p.y,f.p.z,f.t.x,f.t.y,f.t.z,40,asp);}
   else if(UI.show&&UI.show.look){mode='show';const L=UI.show.look;half=lookCam(cam,L.px,L.py,L.pz,L.lx,L.ly,L.lz,L.fov*(portrait?1.45:asp<1.45?1.15:1),asp);}
   else if(UI.show){mode='show';half=frameCam(cam,ori,clamp(CAM.x,RK.CX-140,RK.CX+140)-(ori?0:30),CAM.y,6,(ori?820:1050)*(portrait?0.8:1),ori?0.92:0.56,28,asp);}
@@ -13523,16 +13524,17 @@ function title(focus){
   const S=loadSeason(),boats=seasonBoats();let today=null;try{today=S&&S.phase!=='done'?userGameToday(S):null;}catch(e){today=null;}
   const rem=(k,f)=>()=>{SET.lastTitle=k;saveSet();f();}; /* 4.6: the title screen remembers your last pick */
   const it=[];
+  it.push({k:'story',l:'📖 Story',cls:'primary',v:()=>window.HV51?HV51.storyTag():'',act:rem('story',()=>HV51.storyHub())});
   if(today){const opp=today.h===S.team?today.a:today.h;
     it.push({k:'next',l:'▶ Next season game',v:()=>(today.h===S.team?'vs ':'@ ')+TEAMS[opp].em+' '+esc(TEAMS[opp].name),act:rem('next',()=>playSeasonGame(S,today,false))});}
-  it.push({k:'xbox',l:'🎮 Two Xbox Players',cls:'primary',act:rem('xbox',()=>openXboxLobby())},
+  it.push({k:'xbox',l:'🎮 Two Xbox Players',act:rem('xbox',()=>openXboxLobby())},
     {k:'quick',l:'⚡ Quick Game',act:rem('quick',()=>startExhibition({...(UI.exh||defaultExh()),pl:'1'},true))},
     {k:'season',l:'🏆 Season',v:()=>(S?(S.phase==='done'?'Results':'Continue'):'New')+(boats?' · 🛥️×'+boats:''),act:rem('season',()=>S?seasonHub():newSeasonSetup())},
     {k:'more',l:'More',act:rem('more',()=>moreMenu())});
   let key=typeof focus==='string'?focus:SET.lastTitle,fi=typeof focus==='number'?focus:it.findIndex(x=>x.k===key);
   if(fi<0&&key==='next')fi=it.findIndex(x=>x.k==='season');
-  if(fi<0)fi=it.findIndex(x=>x.k==='xbox');
-  screen({logo:true,html:`<div class="ver">v4.9 · REAL ATHLETES</div>`,items:it,focus:fi,hint:padHint()});
+  if(fi<0)fi=it.findIndex(x=>x.k==='story');
+  screen({logo:true,html:`<div class="ver">v5.1 · STORY</div>`,items:it,focus:fi,hint:padHint()});
 }
 function moreMenu(focus){
   const F=loadFranchise();
@@ -13952,7 +13954,8 @@ function openPause(){
   const items=[{l:'▶ Resume',cls:'primary',act:resume},{l:'🎮 Controls',act:()=>howTo(openPauseAgain)},{l:'⚙️ Settings',act:()=>settings(openPauseAgain)},{l:'📺 Camera: '+HV48.camName(),act:()=>{HV48.cycleCam(1);openPauseAgain();}}];
   const rr=rpReady(); 
   if(rr)items.push({l:'📼 Replay: '+rr.label,act:()=>rpStart(rr,{kind:'pause'})});
-  items.push({l:(m.mode==='season'||m.mode==='franchise')?'🚪 Quit game (it won’t count)':'🚪 Quit to menu',act:quitGame});
+  if(m.mode==='story'&&window.HV51)items.push({l:'🔁 Restart chapter',act:()=>HV51.restartChapter()});
+  items.push({l:(m.mode==='season'||m.mode==='franchise'||m.mode==='story')?'🚪 Quit game (it won’t count)':'🚪 Quit to menu',act:quitGame});
   screen({title:'Paused',html:`<div class="big">${G.teams[0].em} ${G.score[0]} – ${G.score[1]} ${G.teams[1].em}</div><div class="tag">${G.ot?'Overtime':'Period '+G.period} · ${fmtClock(G.clock)} left</div>${btnMap()}`,
     items,back:resume,startIsBack:true});
 }
@@ -14012,7 +14015,7 @@ function creditsScreen(back){
 function howTo(back){
   const pad=`<div class="ctrl"><b>Left stick</b><span>Skate and aim. Point it where you want the shot or pass to go.</span><b style="color:#e3b341">Y</b><span>Shoot: tap for a wrister, hold and release for a slap shot. On an incoming pass: one-timer. On defense: poke check. On a faceoff: press while the needle is green. In goal: sprawl.</span><b style="color:#3b8eea">X</b><span>Pass with the puck; pull the stick back for a drop pass. Without it: switch to a teammate. In goal with the puck: clear it.</span><b style="color:#f85149">B</b><span>Hold to boost. RT also boosts. With your team ON FIRE, hold B and press Y for a super shot.</span><b style="color:#3fb950">A</b><span>With the puck: deke, fake during a windup, or use your signature move when the star meter is full. Without it: body check.</span><b>Menus</b><span>A joins, selects and locks your team; B goes back. Use D-pad left/right to choose a team.</span><b>Fights</b><span>A punch · stick up + A uppercut · hold B block · X dodge.</span><b>Extras</b><span>LB changes lines (Pro and up) · click left stick to play goalie · Menu pauses. Both controllers use the same layout.</span></div>`;
   const kb=`<div class="ctrl"><b>P1 keyboard</b><span>WASD skate · Space shoot (hold = slap) · E pass · Q deke · R backhand · Left Shift turbo · F goalie and C line change (Pro and up) · Esc pause</span><b>P2 keyboard</b><span>Arrows · Enter shoot · Period pass · Comma deke · Semicolon backhand · Right Shift turbo · M goalie · N line change</span><b>Touch</b><span>Drag on the left to skate. SHOOT (hold for a slap), PASS, DEKE, BACKHAND and TURBO on the right. GOALIE takes the net. Double-tap DEKE for your signature move; hold TURBO and tap SHOOT for a super shot when you're on fire. In a fight: PASS jab, SHOOT uppercut, hold TURBO block, DEKE dodge.</span><b>Coaching tips</b><span>Short tips pop up near the bottom of the screen with your own buttons. Each one stops once you've done that move. Turn them off in Settings → Coaching tips.</span></div>`;
-  const tips=`<div class="hint" style="text-align:left">🆕 <b>New in 4.9 Real Athletes:</b><br>🏒 Real players: skinned athletes in full gear (helmet and visor, padded jersey with your numbers, breezers, gloves, skates; goalies in pads, blocker, glove and mask) who stride, cross over, C-cut, hockey-stop, shoot, check, save, punch and dance. Settings → Players → Classic brings back the old figures; Settings → Graphics has Auto / High / Medium / Low.<br><br><b>4.8 TV Night:</b><br>📺 A closer, livelier TV camera that reads the play and pushes in on scoring chances (the old camera is still in Settings and the pause menu as Classic).<br>🎬 Every goal gets one clean on-screen graphic, then a slow-motion TV replay from ice level and behind the net. Any button or tap skips it.<br>🗣️ A two-voice broadcast booth calls the game, and a recorded crowd reacts to every rush, save, hit and goal.<br><br>⭐ <b>4.7 Showtime:</b><br>🔥 SCORCHER: a fully charged slap shot turns into a flaming puck that scorches the ice.<br>🎆 Pyro jets, streamers and confetti on goals; a hat trick brings a rain of hats.<br>💥 Huge hits with shockwaves, glass shudder and a split-second freeze; slow-mo on one-timers, breakaways and last-second saves.<br>🏟️ Glossy TV-lit ice, real arena reflections and a big-arena crowd, organ and horn.<br><br>🆕 <b>New in 4.6:</b><br>🚨 Bigger goals and saves: post-and-in, bar-down goals and big-save replays.<br>🥊 Better, more realistic fights: grabs, jersey tugs and heavier punches.<br>💞 The Couples’ Cup (More menu, or the switch in Two Xbox Players): a best-of-7 series for the Frozen Gravy Boat, plus your all-time head-to-head record and streak.<br>${DIFFS.length>4?'🍺 '+esc(DIFFS[4])+': a new in-between difficulty, a step up from Rookie and a step below Pro.<br>':''}🍼 Easier Rookie seasons: every Rookie season gets you into the playoffs.<br>📱 A bigger scoreboard on phones.<br>🎮 <b>Xbox: Y shoots, X passes, B boosts, A dekes.</b> Both players use the same layout.<br>🆕 <b>New in 4.2:</b><br>🎵 Original music all game long (Settings → Music).<br>🎙️ A bigger announcer with a pile of new calls.<br>🥅 Smarter goalies: aim for the top corners, use screens and shoot through traffic. Shots along the ice get eaten by the pads.<br>🥊 Real fights: A punch (stick up + A for an uppercut), hold B to block (up close it grabs and ties them up), X to dodge or break free. The loser goes to the box.<br>💫 Big hits daze players for a moment.<br>🏅 Secret teams, joke rinks and a Trophy Case (More menu).<br>📣 Coaching tips teach your moves while you play (Settings → Coaching tips).<br>🏒 Backhand (keyboard R, touch BACKHAND): a quick, lifted shot in tight. Hold RT on a controller for the speed burst.<br>🚀 <b>What's new in 4.0 "EPIC 3D":</b> real 3D players and arena with a TV broadcast camera. The stick always moves you the way it points on screen (switch to the Classic end-to-end camera in Settings).<br>⭐ <b>Signature moves:</b> every skater has one (the Shark Attack spin-o-rama, the Cane Hook toe drag, the Seagull Dive Bomb...). Passes, hits and shots fill your star meter. When it's full, press A (keyboard: Shift + Q; touch: double-tap DEKE) while carrying the puck. Defenders freeze, the goalie bites, and your next shot is deadly accurate.<br>🔥 <b>Super shot:</b> when your team is ON FIRE, hold Y to full power, or hold B and press Y. The puck turns into a comet, the game goes slow-mo, and the fire is spent. Hard to stop, but Legend goalies still might.<br>💥 <b>Big hits:</b> a full-speed turbo check into the boards can shatter the glass, launch a guy over the boards onto the bench (he's back in a few seconds), or wipe out the referee.<br>🏢 <b>Franchise mode:</b> run a team for a season and playoffs, earn coins, buy upgrades, make trades and settle a rivalry. ❄️ <b>Pond hockey:</b> 3-on-3 outdoors with Grandpa on the call. The ice gets chewed up and the puck bounces funny.<br>🪧 <b>The superfan</b> in the front row has signs with your names on them. Set them in Settings → Player names.<br>🆕 <b>New in 3.0, shot control:</b> point the stick where you want it. A reticle shows the spot on the net. Tap Y for a <b>wrister</b>: quick, accurate and lifted toward the top corners. Hold Y past the click for a <b>slapper</b>: low and much harder, but the circle grows, so it's less accurate.<br>🆕 <b>Manual switch:</b> on defense, push the stick toward a teammate and press X to take him. With the stick centered, X takes the skater nearest the puck. Turn auto-switch off in Settings if you want full control.<br>🆕 <b>Line changes:</b> on Pro and up, skaters tire just by skating. When the bars under the score turn red, press LB (or C) to send out fresh legs on the fly. You can turn automatic changes off in Settings and call every one yourself.<br>🆕 <b>Momentum:</b> the hot-streak meter only fills from real chances, hits, pokes and saves, cools off faster, and empties when you're scored on. A computer team that's behind has to earn its comeback.<br>🆕 <b>Practice Rink:</b> endless shootout drills from the main menu. Every game now ends with a box score and a coach's tip.<br>⭐ <b>New in 2.9, skill moves:</b> hold Y for a slap shot, then tap A to fake it and freeze the goalie. Pull the stick back toward your own end and press X for a drop pass. Playing goalie, press Y to sprawl across the crease. Keyboard: hold Space and tap Q to fake.<br>🔥 <b>Hot streak:</b> shots, hits, pokes and saves fill the orange meter under your score. Fill it and your team is ON FIRE for 14 seconds: faster skating, harder shots. A goal against puts it out.<br>🎥 <b>Replays:</b> goal replays cut from the broadcast camera to a slow-mo net cam, then the sky cam. Press Y (or 🎥) to switch angles yourself.<br>⭐ <b>One-timer:</b> draw the goalie toward you, then pass across the crease. Press Y just before the pass arrives. In co-op the receiving player shoots; with an AI teammate the passer can time the shot. Keyboard/touch: hold Shoot while receiving a pass.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: A punch, stick up + A uppercut, hold B to block, X to dodge (keyboard and touch: Pass, Shoot, Turbo, Deke).<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press Y (SHOOT) while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle</b> unless you change them first. Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
+  const tips=`<div class="hint" style="text-align:left">🆕 <b>New in 5.1 Story:</b> “The Shark Tank Must Stand.” Six chapters against Rex Overdraft III, with cutscenes, a twist in every game, co-op, bonus stars and an ending. Main menu → 📖 Story.<br><br>🆕 <b>New in 4.9 Real Athletes:</b><br>🏒 Real players: skinned athletes in full gear (helmet and visor, padded jersey with your numbers, breezers, gloves, skates; goalies in pads, blocker, glove and mask) who stride, cross over, C-cut, hockey-stop, shoot, check, save, punch and dance. Settings → Players → Classic brings back the old figures; Settings → Graphics has Auto / High / Medium / Low.<br><br><b>4.8 TV Night:</b><br>📺 A closer, livelier TV camera that reads the play and pushes in on scoring chances (the old camera is still in Settings and the pause menu as Classic).<br>🎬 Every goal gets one clean on-screen graphic, then a slow-motion TV replay from ice level and behind the net. Any button or tap skips it.<br>🗣️ A two-voice broadcast booth calls the game, and a recorded crowd reacts to every rush, save, hit and goal.<br><br>⭐ <b>4.7 Showtime:</b><br>🔥 SCORCHER: a fully charged slap shot turns into a flaming puck that scorches the ice.<br>🎆 Pyro jets, streamers and confetti on goals; a hat trick brings a rain of hats.<br>💥 Huge hits with shockwaves, glass shudder and a split-second freeze; slow-mo on one-timers, breakaways and last-second saves.<br>🏟️ Glossy TV-lit ice, real arena reflections and a big-arena crowd, organ and horn.<br><br>🆕 <b>New in 4.6:</b><br>🚨 Bigger goals and saves: post-and-in, bar-down goals and big-save replays.<br>🥊 Better, more realistic fights: grabs, jersey tugs and heavier punches.<br>💞 The Couples’ Cup (More menu, or the switch in Two Xbox Players): a best-of-7 series for the Frozen Gravy Boat, plus your all-time head-to-head record and streak.<br>${DIFFS.length>4?'🍺 '+esc(DIFFS[4])+': a new in-between difficulty, a step up from Rookie and a step below Pro.<br>':''}🍼 Easier Rookie seasons: every Rookie season gets you into the playoffs.<br>📱 A bigger scoreboard on phones.<br>🎮 <b>Xbox: Y shoots, X passes, B boosts, A dekes.</b> Both players use the same layout.<br>🆕 <b>New in 4.2:</b><br>🎵 Original music all game long (Settings → Music).<br>🎙️ A bigger announcer with a pile of new calls.<br>🥅 Smarter goalies: aim for the top corners, use screens and shoot through traffic. Shots along the ice get eaten by the pads.<br>🥊 Real fights: A punch (stick up + A for an uppercut), hold B to block (up close it grabs and ties them up), X to dodge or break free. The loser goes to the box.<br>💫 Big hits daze players for a moment.<br>🏅 Secret teams, joke rinks and a Trophy Case (More menu).<br>📣 Coaching tips teach your moves while you play (Settings → Coaching tips).<br>🏒 Backhand (keyboard R, touch BACKHAND): a quick, lifted shot in tight. Hold RT on a controller for the speed burst.<br>🚀 <b>What's new in 4.0 "EPIC 3D":</b> real 3D players and arena with a TV broadcast camera. The stick always moves you the way it points on screen (switch to the Classic end-to-end camera in Settings).<br>⭐ <b>Signature moves:</b> every skater has one (the Shark Attack spin-o-rama, the Cane Hook toe drag, the Seagull Dive Bomb...). Passes, hits and shots fill your star meter. When it's full, press A (keyboard: Shift + Q; touch: double-tap DEKE) while carrying the puck. Defenders freeze, the goalie bites, and your next shot is deadly accurate.<br>🔥 <b>Super shot:</b> when your team is ON FIRE, hold Y to full power, or hold B and press Y. The puck turns into a comet, the game goes slow-mo, and the fire is spent. Hard to stop, but Legend goalies still might.<br>💥 <b>Big hits:</b> a full-speed turbo check into the boards can shatter the glass, launch a guy over the boards onto the bench (he's back in a few seconds), or wipe out the referee.<br>🏢 <b>Franchise mode:</b> run a team for a season and playoffs, earn coins, buy upgrades, make trades and settle a rivalry. ❄️ <b>Pond hockey:</b> 3-on-3 outdoors with Grandpa on the call. The ice gets chewed up and the puck bounces funny.<br>🪧 <b>The superfan</b> in the front row has signs with your names on them. Set them in Settings → Player names.<br>🆕 <b>New in 3.0, shot control:</b> point the stick where you want it. A reticle shows the spot on the net. Tap Y for a <b>wrister</b>: quick, accurate and lifted toward the top corners. Hold Y past the click for a <b>slapper</b>: low and much harder, but the circle grows, so it's less accurate.<br>🆕 <b>Manual switch:</b> on defense, push the stick toward a teammate and press X to take him. With the stick centered, X takes the skater nearest the puck. Turn auto-switch off in Settings if you want full control.<br>🆕 <b>Line changes:</b> on Pro and up, skaters tire just by skating. When the bars under the score turn red, press LB (or C) to send out fresh legs on the fly. You can turn automatic changes off in Settings and call every one yourself.<br>🆕 <b>Momentum:</b> the hot-streak meter only fills from real chances, hits, pokes and saves, cools off faster, and empties when you're scored on. A computer team that's behind has to earn its comeback.<br>🆕 <b>Practice Rink:</b> endless shootout drills from the main menu. Every game now ends with a box score and a coach's tip.<br>⭐ <b>New in 2.9, skill moves:</b> hold Y for a slap shot, then tap A to fake it and freeze the goalie. Pull the stick back toward your own end and press X for a drop pass. Playing goalie, press Y to sprawl across the crease. Keyboard: hold Space and tap Q to fake.<br>🔥 <b>Hot streak:</b> shots, hits, pokes and saves fill the orange meter under your score. Fill it and your team is ON FIRE for 14 seconds: faster skating, harder shots. A goal against puts it out.<br>🎥 <b>Replays:</b> goal replays cut from the broadcast camera to a slow-mo net cam, then the sky cam. Press Y (or 🎥) to switch angles yourself.<br>⭐ <b>One-timer:</b> draw the goalie toward you, then pass across the crease. Press Y just before the pass arrives. In co-op the receiving player shoots; with an AI teammate the passer can time the shot. Keyboard/touch: hold Shoot while receiving a pass.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: A punch, stick up + A uppercut, hold B to block, X to dodge (keyboard and touch: Pass, Shoot, Turbo, Deke).<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press Y (SHOOT) while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle</b> unless you change them first. Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
   screen({title:'How to Play',wide:true,html:`${xboxControlsCard()}<h2 style="font-size:17px;margin:4px 0">Detailed Xbox controls</h2>${pad}<h2 style="font-size:17px;margin:4px 0">⌨️ Keyboard & touch</h2>${kb}${tips}`,items:[{l:'← Got it',cls:'primary',act:back}],back});
 }
 
@@ -14203,7 +14206,8 @@ function endScreen(g,m){
   const pg=potg(g); 
   const pgLine=pg?`<div class="potg">🏅 <b>Player of the Game</b> — ${esc(nm(pg))}${streakMarkFor(g,pg,m)} · ${esc(pg.team.abbr)} · ${pg.isG?pg.saves+' saves, '+pg.ga+' GA':pg.goals+' G, '+pg.ast+' A, '+pg.hits+' hits'}</div>`:'';
   const items=[];
-  if(m.mode==='season'){items.push({l:'▶ Continue season',cls:'primary',act:seasonHub});}
+  if(m.mode==='story'&&window.HV51){items.push(...HV51.storyEndItems(g,m));}
+  else if(m.mode==='season'){items.push({l:'▶ Continue season',cls:'primary',act:seasonHub});}
   else if(m.mode==='franchise'){items.push({l:'▶ Back to the front office',cls:'primary',act:franchiseHub});}
   else if(m.mode==='pond'){items.push({l:'🔁 Another game on the pond',cls:'primary',act:()=>startMatch({...m})});items.push({l:'❄️ Change teams',act:pondSetup});items.push({l:'🏠 Main menu',act:()=>{G=null;title();}});}
   else{const pl2=g.humans.length===2?(vs?'vs':'coop'):m.pl; /* 4.6: rematch keeps the jerseys, the Xbox pads and the versus setup */
@@ -14213,7 +14217,7 @@ function endScreen(g,m){
   if(rr)items.push({l:'📼 Replay: '+rr.label,act:()=>rpStart(rr,{kind:'end',g,m})});
   screen({title:vs?'Final':won?'🎉 You win!':'Final',html:`<div class="big">${g.teams[0].em} ${g.score[0]} – ${g.score[1]} ${g.teams[1].em}</div>
     <div class="tag">${esc(g.teams[0].abbr)} vs ${esc(g.teams[1].abbr)}${so?' · decided by shootout 🥅':g.ot?' · overtime':''} · Shots ${g.shots[0]}–${g.shots[1]} · Hits ${g.hits[0]}–${g.hits[1]}<br>${tag}</div>
-    ${vs?h2hHtml():''}${vs&&m.cup?cupEndHtml(g):''}${endAchHtml(g)}${pgLine}${m.mode==='franchise'?franchiseEarnHtml():''}${g.st4&&(g.st4.sig[0]+g.st4.sig[1]+g.st4.sup[0]+g.st4.sup[1]+g.st4.glass[0]+g.st4.glass[1]+g.st4.flip[0]+g.st4.flip[1])?`<div class="tag">⭐ Signature moves ${g.st4.sig[0]}–${g.st4.sig[1]} · 🔥 Super shots ${g.st4.sup[0]}–${g.st4.sup[1]} · 💥 Glass ${g.st4.glass[0]+g.st4.glass[1]} · 🤸 Over the boards ${g.st4.flip[0]+g.st4.flip[1]}</div>`:''}<div class="stars">${stars}</div>${statsHtml(g)}`,items,back:()=>{G=null;title();},lockUntil:performance.now()+800});
+    ${vs?h2hHtml():''}${vs&&m.cup?cupEndHtml(g):''}${m.mode==='story'&&window.HV51?HV51.storyEndHtml(g,m):''}${endAchHtml(g)}${pgLine}${m.mode==='franchise'?franchiseEarnHtml():''}${g.st4&&(g.st4.sig[0]+g.st4.sig[1]+g.st4.sup[0]+g.st4.sup[1]+g.st4.glass[0]+g.st4.glass[1]+g.st4.flip[0]+g.st4.flip[1])?`<div class="tag">⭐ Signature moves ${g.st4.sig[0]}–${g.st4.sig[1]} · 🔥 Super shots ${g.st4.sup[0]}–${g.st4.sup[1]} · 💥 Glass ${g.st4.glass[0]+g.st4.glass[1]} · 🤸 Over the boards ${g.st4.flip[0]+g.st4.flip[1]}</div>`:''}<div class="stars">${stars}</div>${statsHtml(g)}`,items,back:()=>{G=null;if(m.mode==='story'&&window.HV51)HV51.storyHub();else title();},lockUntil:performance.now()+800});
   UI.inGame=false;
 }
 /* 4.6: achievements earned this game + the closest one still to earn */
@@ -16324,6 +16328,411 @@ if(/[#&]showtest/.test(location.hash)){UI.started=true;setTimeout(()=>{startExhi
 startAttract();
 requestAnimationFrame(frame);
 
+
+</script><script>
+/* ================= 5.1 STORY: "The Shark Tank Must Stand" (cutscenes, chapters, in-game beats, ending + credits roll) ================= */
+window.HV51=(function(){
+  const H={log:[]};
+  const lg=(...a)=>{H.log.push(a.join(' '));if(H.log.length>300)H.log.shift();};
+  const SKEY='hth_story_v1',HERO=0,VILLAIN=5;
+  const voOn=()=>{try{return !!window.HavocVO&&(localStorage.getItem('havocAnnouncer')||'recorded')==='recorded';}catch(e){return false;}};
+  const clip=k=>{try{if(voOn())return window.HavocVO.clip(k,/^c_/.test(k)?'color':'pbp');}catch(e){}return false;};
+  try{(window.HTH_CREDITS=window.HTH_CREDITS||[]).push({what:'Story mode “The Shark Tank Must Stand” (script, characters, cutscenes)',author:'Written for Christopher Vonderau with Claude',source:'Original',license:'All rights reserved'});}catch(e){}
+
+  const PEOPLE={
+    rex:{n:'Rex Overdraft III',em:'🎩',r:'Owner, Charlotte Overdrafts · Overdraft Capital',c:'#d4af37'},
+    coach:{n:'Coach Marlene Pike',em:'🧢',r:'Sharkbites head coach',c:'#13a5b0'},
+    finn:{n:'Finn Chumley #19',em:'🦈',r:'Sharkbites captain',c:'#13a5b0'},
+    shelly:{n:'Shelly Tankbottom #31',em:'🥅',r:'Sharkbites goalie',c:'#13a5b0'},
+    judge:{n:'Judge Wanda Gavel',em:'⚖️',r:'U.S. Bankruptcy Court',c:'#b9c7d8'},
+    booth:{n:'The Booth',em:'🎙️',r:'Play-by-play',c:'#ffd23f'},
+    dusty:{n:'Dusty',em:'🎤',r:'Color commentary',c:'#ffd23f'},
+    cuckoo:{n:'The Cuckoo Clock',em:'🐦',r:'Shark Tank scoreboard, since 1974',c:'#ffb347'},
+    rocky:{n:'Rocky Bandit #13',em:'🦝',r:'Fayetteville Dumpster Raccoons',c:'#9aa0aa'},
+    forms:{n:'Seymour Forms #10',em:'📎',r:'Raleigh Red Tape',c:'#ff5a6e'},
+    walt:{n:'Walt Crankshaw #85',em:'👴',r:'Greenville Grumpy Grandpas',c:'#c79a5b'},
+    gus:{n:'Gus Napsworth #88',em:'😴',r:'Grumpy Grandpas goalie',c:'#c79a5b'},
+    bellow:{n:'Rex Bellow #91',em:'🐂',r:'Durham Bullhorns',c:'#ff6a13'},
+    ferg:{n:'Ref Ferguson #10',em:'🦓',r:'Zebra Crossing Whistleblowers',c:'#f2f2f2'},
+    bounce:{n:'Bounce Checkworth #99',em:'💸',r:'Charlotte Overdrafts · their star',c:'#1f8a4c'},
+    you:{n:'',em:'🏒',r:'New call-up · also the team’s bankruptcy lawyer',c:'#8edbff'},
+    you2:{n:'',em:'📋',r:'New call-up · does all the paperwork',c:'#ffb3d9'}
+  };
+  const starGoals=(g,u,first)=>g.goals.filter(x=>x.side===1-u&&!x.so&&x.scObj&&x.scObj.first===first).length;
+  /* each chapter: who, where, the goal that clears it (need), a bonus star, the in-game cuckoo gag, then the intro/outro scenes (3 to 6 lines) */
+  const CH=[
+    {id:'c1',name:'The Automatic Stay',opp:1,home:true,goal:'Win the game.',
+     bonus:['Keep their star, Rocky Bandit, off the scoresheet',(g,u)=>starGoals(g,u,'Rocky')===0],star:'Rocky',
+     ck:"Cuckoo! Rocky Bandit just asked the referee if expired coupons count as a bribe. They do not. They barely count as coupons.",
+     intro:[
+      {who:'booth',cam:'orbit',t:"Chapter 1. The plan needs gate money, and Rex Overdraft has hired the Fayetteville Dumpster Raccoons to make sure there isn't any."},
+      {who:'rex',cam:'box',t:"My teams never lose. They just charge fees until the other team gives up."},
+      {who:'rocky',cam:'close',side:1,pos:'C',t:"Mr. Overdraft paid us in coupons. Expired coupons. I'm still scoring on you. Out of principle."},
+      {who:'coach',cam:'face',t:S=>S.you+", you're on the first line. Keep Rocky off the board, and try not to object to the referee."}],
+     outro:[
+      {who:'booth',cam:'orbit',t:"First plan payment: made. The Shark Tank stays open another week."},
+      {who:'rex',cam:'box',t:"Beginner's luck. My lawyers are already typing."},
+      {who:'shelly',cam:'close',side:0,pos:'G',t:"Typing what?"},
+      {who:'rex',cam:'crowd',t:"Everything."}]},
+    {id:'c2',name:'Motion for Relief',opp:2,home:false,goal:'Win by 2 or more in Raleigh.',need:(g,u)=>g.score[u]-g.score[1-u]>=2,needTxt:'win by 2 or more',
+     bonus:['Outshoot the Red Tape',(g,u)=>g.shots[u]>g.shots[1-u]],
+     ck:"Cuckoo! The Red Tape have filed a motion to slow down the clock. Denied. I am the clock.",
+     intro:[
+      {who:'booth',cam:'orbit',t:"Chapter 2. Overdraft filed a motion for relief from the stay. It is four thousand pages long, and the hearing is a hockey game in Raleigh."},
+      {who:'forms',cam:'close',side:0,pos:'C',t:"Welcome to Raleigh. Every goal you score must be filed in triplicate. Please take a number."},
+      {who:'you',cam:'close',side:1,pos:'LW',t:"I never come to Raleigh. Let's make the drive worth it."},
+      {who:'judge',cam:'box',t:"A one-goal win is a coin flip. Win by two, and the motion is denied."},
+      {who:'dusty',cam:'orbit',clip:'c_bold',t:"Bold strategy. Let's see if it pays off."}],
+     outro:[
+      {who:'judge',cam:'box',t:"Motion denied. The automatic stay remains in effect. Also, someone here owes me a hot dog."},
+      {who:'rex',cam:'crowd',t:"Denied? Fine. If I can't take the building, I'll take the lights."},
+      {who:'finn',cam:'close',side:1,pos:'C',t:"Did he just say the lights?"}]},
+    {id:'c3',name:"Grandpa's Pond",opp:7,home:true,pond:true,goal:'Win on the frozen pond.',
+     bonus:['Score 4 or more',(g,u)=>g.score[u]>=4],
+     ck:"Cuckoo! Walt Crankshaw says this pond was smoother in 1952. The pond would like a word.",
+     intro:[
+      {who:'booth',cam:'orbit',t:"Chapter 3. Overdraft bought the Shark Tank's past-due power bill and flipped the switch. The rink is now a very large puddle."},
+      {who:'coach',cam:'face',t:"So we skate outside. Walt Crankshaw says we can use his pond if we beat his team."},
+      {who:'walt',cam:'close',side:1,pos:'C',t:"Back in my day we played on ponds, uphill, both ways, and we liked it. Mostly we liked complaining about it."},
+      {who:'you',cam:'close',side:0,pos:'LW',t:"And if we win, you tell us why Overdraft hates this town."},
+      {who:'gus',cam:'close',side:1,pos:'G',t:"Zzz... He means yes. Zzz."}],
+     outro:[
+      {who:'walt',cam:'close',side:1,pos:'C',t:"Fair's fair. Little Rexy Overdraft played for the Sharkbites juniors. Gravy Boat final, 1996. He scored the winning goal."},
+      {who:'finn',cam:'face',t:"So he's a hero?"},
+      {who:'walt',cam:'close',side:1,pos:'C',t:"On his own net. The whole Shark Tank sang 'Wrong Way Rexy' for twenty minutes. He's been buying Wilmington's debt ever since."},
+      {who:'dusty',cam:'orbit',clip:'c_watched',t:"Folks, I honestly don't know what I just watched."},
+      {who:'booth',cam:'orbit',t:"Motive: established. And the lights are back on, thanks to a very large bake sale."}]},
+    {id:'c4',name:'The Late Fee',opp:8,home:true,down:2,goal:'Come back from down 0–2 and win.',
+     bonus:['Win in regulation',(g,u)=>!g.ot&&!g.goals.some(x=>x.so)],
+     ck:"Cuckoo! The scoreboard company called. They'd like their scoreboard back. Too late, it's in the plan.",
+     intro:[
+      {who:'booth',cam:'orbit',t:"Chapter 4. The Durham Bullhorns come to town, and something is very wrong with the scoreboard."},
+      {who:'rex',cam:'box',t:S=>"I bought the scoreboard company. Your team starts tonight down "+S.downTxt+". Call it a late fee."},
+      {who:'bellow',cam:'close',side:1,pos:'C',t:"WE ARE ALREADY WINNING! I DON'T KNOW WHY I'M YELLING!"},
+      {who:'finn',cam:'close',side:0,pos:'C',t:"Down before the puck even drops. Perfect."},
+      {who:'coach',cam:'face',t:"A comeback is just a plan with more feelings. Go get it."}],
+     outro:[
+      {who:'booth',cam:'orbit',clip:'comeback',t:"What a comeback!"},
+      {who:'rex',cam:'box',t:"That scoreboard cost me a fortune!"},
+      {who:'you',cam:'close',side:0,pos:'LW',t:"File a proof of claim. Unsecured. Get in line."},
+      {who:'dusty',cam:'orbit',clip:'c_giveup',t:"And that, my friends, is why you never give up."}]},
+    {id:'c5',name:'The Whistleblowers',opp:12,home:true,playoff:true,up:1,goal:'Start up 1–0. Never fall behind, and win.',need:(g,u)=>!g._storyTrailed,needTxt:'never fall behind',
+     bonus:['Allow 1 goal or fewer',(g,u)=>g.score[1-u]<=1],
+     ck:"Cuckoo! The Whistleblowers have reviewed my cuckoo. Two minutes for excessive cuckooing.",
+     intro:[
+      {who:'booth',cam:'orbit',clip:'lead',t:"Chapter 5. The semifinal. Overdraft couldn't bribe the referees, so he hired a whole team of them."},
+      {who:'ferg',cam:'close',side:1,pos:'C',t:"We are the Zebra Crossing Whistleblowers. We reviewed your warmup and awarded you one goal. Clerical error."},
+      {who:'shelly',cam:'close',side:0,pos:'G',t:"So we start up 1–0?"},
+      {who:'ferg',cam:'close',side:1,pos:'C',t:"For now. Fall behind even once and we review everything. Forever."},
+      {who:'coach',cam:'face',t:"Then don't fall behind. Hold the lead and we're in the final."}],
+     outro:[
+      {who:'booth',cam:'orbit',t:"The Sharkbites are going to the Frozen Gravy Boat final!"},
+      {who:'ferg',cam:'close',side:1,pos:'C',t:"We have reviewed the result. It stands. We are very sad about it."},
+      {who:'rex',cam:'box',t:"So it's you and me, counselor. My Overdrafts. My building. Bring a pen. You'll be signing it over."},
+      {who:'dusty',cam:'crowd',clip:'c_feet',t:"This crowd is on its feet!"}]},
+    {id:'c6',name:'The Frozen Gravy Boat',opp:VILLAIN,home:true,playoff:true,final:true,goal:'Win the final and save the Shark Tank.',
+     bonus:['Hold Bounce Checkworth without a goal',(g,u)=>starGoals(g,u,'Bounce')===0],star:'Bounce',
+     ck:"Cuckoo! Rex Overdraft just tried to buy me. I'm not for sale. I'm on a payment plan.",
+     intro:[
+      {who:'booth',cam:'orbit',t:"The final. The Frozen Gravy Boat. And the Shark Tank itself is on the line."},
+      {who:'rex',cam:'box',t:"When I win, the first parking space goes on center ice. I'll be parking on your shark."},
+      {who:'bounce',cam:'close',side:1,pos:'C',t:"I'm Bounce Checkworth. I bounce. Checks, mostly. Also defensemen."},
+      {who:'shelly',cam:'close',side:0,pos:'G',t:"Thirty years he's been mad about one own goal. Let's give him something new to be mad about."},
+      {who:'you',cam:'close',side:0,pos:'LW',t:"Last payment. Let's go make it."},
+      {who:'you2',co:1,cam:'close',side:0,pos:'RW',t:"And after that, I'm filing the paperwork for a vacation."}],
+     outro:[]}
+  ];
+  const SCENES={
+    prologue:{home:HERO,away:VILLAIN,card:'STORY · THE SHARK TANK MUST STAND',lines:[
+      {who:'booth',cam:'orbit',clip:'intro_hockey',t:"The Shark Tank, Wilmington. Fifty-one years of hockey, three leaky roofs and one very proud Zamboni."},
+      {who:'rex',cam:'box',t:"Hello, Wilmington. I bought your arena's mortgage. Next season this is Overdraft Plaza: nine hundred parking spaces and a gift shop that sells only parking."},
+      {who:'coach',cam:'face',t:"Unless somebody in this locker room knows a good bankruptcy lawyer."},
+      {who:'you',cam:'close',side:0,pos:'LW',t:"Funny you should ask. I filed for the team this morning. Automatic stay: nobody touches this building while the plan runs."},
+      {who:'you2',co:1,cam:'close',side:0,pos:'RW',t:S=>"I did the paperwork. All of it. "+S.you+" signed in the wrong place twice."},
+      {who:'judge',cam:'box',t:"The plan works only if this team wins the Frozen Gravy Boat. Win it and every creditor is paid in full. Lose it and Mr. Overdraft gets the keys."}]},
+    epilogue:{home:HERO,away:VILLAIN,card:'EPILOGUE · PAID IN FULL',lines:[
+      {who:'booth',cam:'orbit',clip:'final',t:"That's the ballgame! The Sharkbites win the Frozen Gravy Boat, and the plan is paid in full!"},
+      {who:'judge',cam:'box',t:"Plan completed. Discharge granted. Mr. Overdraft, your claim is paid and your parking garage is denied."},
+      {who:'rex',cam:'crowd',t:"This isn't over! I'll buy the... the..."},
+      {who:'finn',cam:'close',side:0,pos:'C',t:"Buy what? We just paid you."},
+      {who:'booth',cam:'orbit',t:"Rex Overdraft III now drives the Zamboni for the Port City Retired Resurfacers. He says it's temporary. It is not temporary."},
+      {who:'coach',cam:'face',t:S=>S.youAll+": the Shark Tank still stands. Because of you."}],end:'THE END',roll:true}
+  };
+  CH.forEach((c,i)=>{const h=c.home?HERO:c.opp,a=c.home?c.opp:HERO;
+    SCENES[c.id+'in']={home:h,away:a,pond:!!c.pond,card:'CHAPTER '+(i+1)+' · '+c.name.toUpperCase(),lines:c.intro};
+    if(c.outro&&c.outro.length)SCENES[c.id+'out']={home:h,away:a,pond:!!c.pond,card:'CHAPTER '+(i+1)+' · AFTER THE HORN',lines:c.outro};});
+  H.CH=CH;H.SCENES=SCENES;
+
+  /* ---------------- save ---------------- */
+  function sLoad(){let s=null;try{s=JSON.parse(localStorage.getItem(SKEY));}catch(e){s=null;}
+    if(!s||typeof s!=='object'||s.v!==1)s={v:1,ch:0,done:[],stars:[],losses:[],diff:SET.diff??0,plen:3,seen:{},complete:0,sel:0};
+    for(const k of ['done','stars','losses'])if(!Array.isArray(s[k]))s[k]=[];if(!s.seen||typeof s.seen!=='object')s.seen={};
+    if(!PLEN.includes(s.plen))s.plen=3;
+    s.ch=clamp(s.ch|0,0,CH.length);s.sel=clamp(s.sel|0,0,Math.min(s.ch,CH.length-1));return s;}
+  function sSave(s){try{localStorage.setItem(SKEY,JSON.stringify(s));}catch(e){}}
+  H.load=sLoad;H.save=sSave;
+  const easyDiff=d=>(d|0)===0||(d|0)===4;
+  const youName=()=>pnameNice(0),you2Name=()=>pnameNice(1);
+  function storyDown(c,diff){return c.down?(((diff|0)===0)?1:c.down):0;}
+  function ctxFor(coop,ch){const S={you:youName(),you2:you2Name(),coop:!!coop};S.youAll=coop?S.you+' and '+S.you2:S.you;
+    const s=sLoad(),c=CH[ch==null?s.sel:ch],n=c&&c.down?storyDown(c,s.diff):2;S.downTxt=(n===1?'one':'two')+' to nothing';return S;}
+  H.storyTag=()=>{const s=sLoad();return s.complete?'Complete 🏆':s.ch===0&&!s.seen.prologue?'New':'Chapter '+Math.min(s.ch+1,CH.length)+' of '+CH.length;};
+  const goalTxt=(c,diff)=>c.down&&(diff|0)===0?'Come back from down 0–1 and win.':c.goal;
+
+  /* ---------------- the Story hub (chapter select, difficulty, co-op) ---------------- */
+  H.storyHub=function(focus){
+    const s=sLoad();UI.inGame=false;UI.paused=false;showTouch(false);annBtn(true);
+    if(!G||G.mode!=='attract')startAttract();
+    const sel=s.sel,c=CH[sel],unl=i=>i<=s.ch;
+    const list=CH.map((x,i)=>{const st=s.done[i]?'✅':unl(i)?'▶️':'🔒',star=s.stars[i]?' ⭐':'',me=i===sel?' style="color:#ffd23f"':'';
+      return `<div${me}>${st} <b>${i+1}. ${esc(x.name)}</b> <small>vs ${TEAMS[x.opp].em} ${esc(TEAMS[x.opp].name)}${star}</small></div>`;}).join('');
+    const nStars=s.stars.filter(Boolean).length;
+    const html=`<div class="tag" style="max-width:660px;margin:0 auto">Rex Overdraft III bought the Shark Tank's mortgage and wants to pave it for a parking garage. Your bankruptcy plan saves the arena only if the Sharkbites win the Frozen Gravy Boat. Six chapters. One villain. Zero parking.</div>
+      <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:8px auto;max-width:700px;text-align:left">
+        <div style="flex:1 1 260px;background:rgba(5,14,30,.72);border:1px solid #3d5a78;border-radius:12px;padding:8px 12px;font-size:14px;line-height:1.55">${list}<div style="margin-top:4px;color:#9fb6cf;font-size:12px">⭐ Bonus stars ${nStars} / ${CH.length}</div></div>
+        <div style="flex:1 1 200px;background:rgba(40,28,6,.75);border:1px solid #d4af37;border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.4"><div style="font-size:26px">🎩 💸</div><b style="color:#ffd23f">Rex Overdraft III</b><br><small>Owner, Charlotte Overdrafts</small><br>Holds your arena's mortgage. Has never forgiven Wilmington for 1996.</div></div>
+      ${s.complete?'<div class="tag">🏆 Story complete. The Shark Tank stands. Replay any chapter for bonus stars.</div>':''}
+      <div class="tag">Chapter ${sel+1}: <b>${esc(c.name)}</b> · 🎯 ${esc(goalTxt(c,s.diff))} · ⭐ Bonus: ${esc(c.bonus[0])}</div>`;
+    const begin=!s.seen.prologue;
+    const items=[
+      {k:'p1',l:begin?'▶ Begin the story':'▶ Play chapter '+(sel+1),cls:'primary',act:()=>H.storyPlay(sel,'1')},
+      {k:'co',l:'🤝 Play together · 2 players, same team',act:()=>H.storyPlay(sel,'coop')},
+      {k:'ch',l:'Chapter',v:()=>{const q=sLoad();return (q.sel+1)+'. '+esc(CH[q.sel].name)+(q.done[q.sel]?' ✅':'');},adj:d=>{const q=sLoad();const mx=Math.min(q.ch,CH.length-1);q.sel=((q.sel+d)%(mx+1)+mx+1)%(mx+1);sSave(q);H.storyHub('ch');}},
+      {k:'df',l:'Difficulty',v:()=>DIFFS[sLoad().diff]+(easyDiff(sLoad().diff)?' · you can finish the whole story':''),adj:d=>{const q=sLoad();q.diff=diffStep(q.diff,d);sSave(q);}},
+      {k:'pl',l:'Period length',v:()=>sLoad().plen+' min',adj:d=>{const q=sLoad();const i=PLEN.indexOf(q.plen);q.plen=PLEN[clamp((i<0?1:i)+d,0,5)];sSave(q);}},
+      {k:'pro',l:'🎬 Watch the prologue',cls:'small',act:()=>H.playScene('prologue',()=>H.storyHub('pro'))}];
+    if(s.complete)items.push({k:'end',l:'🎬 Watch the ending again',cls:'small',act:()=>H.playScene('epilogue',()=>H.storyHub('end'))});
+    items.push({k:'new',l:'🔄 Start the story over',cls:'small',act:()=>confirmBox('Start the story over from Chapter 1? Your bonus stars are cleared too.',()=>{const q=sLoad();sSave({v:1,ch:0,done:[],stars:[],losses:[],diff:q.diff,plen:q.plen,seen:{},complete:0,sel:0});H.storyHub();},()=>H.storyHub())},
+      {k:'back',l:'← Main menu',cls:'small',act:()=>title('story')});
+    const fi=typeof focus==='string'?Math.max(0,items.findIndex(x=>x.k===focus)):0;
+    screen({title:'📖 Story · The Shark Tank Must Stand',wide:true,html,items,focus:fi,back:()=>title('story'),lockUntil:performance.now()+350,hint:'Rookie lets you finish the whole story. Cutscenes: A, tap or Enter for the next line · B or Esc skips. A second controller can press A in a game to join your team.'});
+  };
+  H.storyPlay=function(i,pl){
+    const s=sLoad();i=clamp(i|0,0,Math.min(s.ch,CH.length-1));s.sel=i;sSave(s);
+    const coop=pl==='coop';
+    const go=()=>H.playScene(CH[i].id+'in',()=>storyStart(i,pl),{coop,ch:i});
+    if(!s.seen.prologue&&i===0){H.playScene('prologue',()=>{const q=sLoad();q.seen.prologue=1;sSave(q);go();},{coop,ch:0});}
+    else go();
+  };
+  function storyStart(i,pl){
+    const s=sLoad(),c=CH[i],us=c.home?0:1;
+    startMatch({mode:'story',story:i,home:c.home?HERO:c.opp,away:c.home?c.opp:HERO,pl,diff:s.diff,plen:s.plen,userSide:us,playoff:!!c.playoff,pond:!!c.pond,noJersey:true});
+  }
+  H.storyStart=storyStart;
+
+  /* ---------------- in-game: the twist at puck drop, the villain in the owner's box, the cuckoo clock ---------------- */
+  let rexT=null;
+  function boxSay(em,who,txt,dur,plain){const t=$('toast');if(!t)return;clearTimeout(rexT);t.textContent=em+' '+who+': '+(plain?txt:'“'+txt+'”');t.classList.add('on');
+    rexT=setTimeout(()=>t.classList.remove('on'),(dur||4.2)*1000);}
+  const REX_US=["Missed payment! Missed payment!","I'll add that goal to your balance. Plus interest.","Somebody check that puck for counterfeits.","That's going on your credit report.","Fine. I'll buy the goal judge."];
+  const REX_THEM=["Ha! That one comes with a late fee.","Now we're compounding!","I'm already measuring center ice for parking stripes.","Put it on their tab!","Overdraft Plaza, here we come!"];
+  const COACH_TRAIL=["Down a little. A comeback is just a plan with more feelings.","Shake it off. Shoot low, pass across, and stay out of the box.","Deep breaths. We've come back from worse. We've come back from Raleigh."];
+  onHook('match',m=>{if(!m||m.mode!=='story'||!G)return;const c=CH[m.story];if(!c)return;
+    const us=m.userSide||0;G.storyCh=m.story;G._storyUs=us;G._storyTrailed=0;G._sbT=-99;G._sbPer=1;G._sbCk=0;
+    G.introBanner='CHAPTER '+(m.story+1)+' · '+c.name.toUpperCase();
+    const n=storyDown(c,m.diff);if(n){G.score[1-us]=n;G._storyDown=n;
+      setTimeout(()=>{if(G&&G.storyCh===m.story)boxSay('🎩','Rex Overdraft','Scoreboard “malfunction.” You start down 0–'+n+'. Call it a late fee.',4.4);},1400);}
+    if(c.up){G.score[us]=c.up;setTimeout(()=>{if(G&&G.storyCh===m.story)boxSay('🦓','Ref Ferguson','Clerical error: you start up 1–0. Fall behind once and we review everything.',4.4);},1400);}
+    setTimeout(()=>{if(G&&G.storyCh===m.story&&G.state!=='over')boxSay('🎯','Chapter '+(m.story+1),goalTxt(c,m.diff)+'  ⭐ Bonus: '+c.bonus[0],5,1);},6400);});
+  onHook('goal',side=>{if(!G||G.mode!=='story'||G.storyCh==null)return;const us=G._storyUs|0;
+    if(G.time-G._sbT<26||Math.random()>0.6)return;G._sbT=G.time;
+    setTimeout(()=>{if(!G||G.mode!=='story'||G.state==='over')return;
+      if(side===us)boxSay('🎩','Rex Overdraft',pick(REX_US));else boxSay('🎩','Rex Overdraft',pick(REX_THEM));},5200);});
+  onHook('frame',dt=>{try{storyFrame(dt);}catch(e){lg('scene err',e&&e.message);}
+    if(!G||G.mode!=='story'||G.storyCh==null)return;const us=G._storyUs|0,c=CH[G.storyCh];
+    if(G.state!=='over'&&!G._storyTrailed&&G.score[1-us]>G.score[us]){G._storyTrailed=1;
+      if(c&&c.need&&c.up)setTimeout(()=>{if(G&&G.mode==='story'&&G.state!=='over')boxSay('🦓','Ref Ferguson','You fell behind. Under review. Forever.',3.5);setTimeout(()=>{if(G&&G.mode==='story'&&G.state!=='over')boxSay('📖','Chapter goal missed','Pause and pick Restart chapter, or win it anyway for pride.',4.5,1);},3800);},4800);}
+    if(G.period!==G._sbPer&&G.state==='face'){G._sbPer=G.period;
+      if(G.period===2&&!G._sbCk&&c&&c.ck&&typeof cuckoo==='function'){G._sbCk=1;setTimeout(()=>{if(G&&G.mode==='story'&&G.state!=='over'&&!UI.show)cuckoo(c.ck);},2600);}
+      else if(G.period===3&&c&&c.final)setTimeout(()=>{if(G&&G.mode==='story'&&G.state!=='over')boxSay('🎩','Rex Overdraft',G.score[us]>=G.score[1-us]?'Third-period surcharge! Everything costs double now. Except your goals. Those are worthless.':'Twenty minutes from parking spaces. I can smell the asphalt.');},2200);
+      else if(G.period>=3&&G.score[us]<G.score[1-us])setTimeout(()=>{if(G&&G.mode==='story'&&G.state!=='over')boxSay('🧢','Coach Pike',pick(COACH_TRAIL));},2200);}
+  });
+  /* results: a chapter clears on a win plus its own goal (win by 2, never trail) */
+  function cleared(c,g,us,won){if(!won)return false;try{return c.need?!!c.need(g,us):true;}catch(e){return true;}}
+  onHook('end',w=>{const m=UI.match;if(!G||!m||m.mode!=='story')return;const c=CH[m.story];if(!c)return;
+    const us=m.userSide||0,won=w===us,ok=cleared(c,G,us,won),s=sLoad(),i=m.story;
+    G._storyWon=won;G._storyOk=ok;
+    if(ok){s.done[i]=1;let bonus=false;try{bonus=!!c.bonus[1](G,us);}catch(e){}if(bonus)s.stars[i]=1;G._storyBonus=bonus;
+      if(i>=s.ch)s.ch=Math.min(CH.length,i+1);s.sel=Math.min(s.ch,CH.length-1);s.losses[i]=0;if(c.final){s.complete=1;G._champ=1;}}
+    else s.losses[i]=(s.losses[i]|0)+1;
+    sSave(s);
+    setTimeout(()=>{if(G&&G.mode==='story'&&G.state==='over')boxSay('🎩','Rex Overdraft',ok?(c.final?"No... NO! Not again! Not on my own... wait, that was your net. Still!":"Enjoy it. Interest is accruing."):won?"You won? Doesn't count. Read the fine print.":"Missed payment! Somebody fetch my parking-stripe paint.",4.2);},1500);});
+  H.storyEndHtml=function(g,m){const c=CH[m.story];if(!c)return '';const us=m.userSide||0,won=g.score[us]>g.score[1-us],ok=g._storyOk!=null?g._storyOk:won;
+    let h=`<div class="potg">📖 Chapter ${m.story+1}: <b>${esc(c.name)}</b> · ${ok?'✅ Cleared':'❌ Not yet'}${ok?(g._storyBonus?' · ⭐ Bonus earned: '+esc(c.bonus[0]):' · Bonus missed: '+esc(c.bonus[0])):''}</div>`;
+    if(won&&!ok)h+=`<div class="tag">You won the game, but the chapter needs you to ${esc(c.needTxt||'win')}. Overdraft is already calling it a technicality.</div>`;
+    else if(!won)h+=`<div class="tag">${esc(pick(["Overdraft, from the owner's box: “I'll add that to your balance.”","Overdraft: “Missed payment! Missed payment!”","Overdraft is already measuring center ice for parking stripes."]))} Your progress is saved. Try again.</div>`;
+    return h;};
+  H.storyEndItems=function(g,m){const c=CH[m.story],s=sLoad(),i=m.story,us=m.userSide||0,won=g.score[us]>g.score[1-us],ok=g._storyOk!=null?g._storyOk:won,pl=g.humans.length===2?'coop':m.pl;const it=[];
+    if(ok){
+      if(c.final)it.push({l:'🎬 Watch the ending',cls:'primary',act:()=>{G=null;H.playScene('epilogue',()=>H.storyHub(),{coop:pl==='coop'});}});
+      else{const nx=i+1;
+        it.push({l:'▶ Continue the story · Chapter '+(nx+1),cls:'primary',act:()=>{G=null;H.playScene(c.id+'out',()=>{const q=sLoad();q.sel=Math.min(nx,q.ch,CH.length-1);sSave(q);H.storyPlay(q.sel,pl);},{coop:pl==='coop',ch:i});}});
+        it.push({l:'🎬 Watch the scene, then the story menu',act:()=>{G=null;H.playScene(c.id+'out',()=>H.storyHub(),{coop:pl==='coop',ch:i});}});}
+      if(!g._storyBonus)it.push({l:'⭐ Replay for the bonus',act:()=>storyStart(i,pl)});
+    }else{
+      it.push({l:'🔁 Try the chapter again',cls:'primary',act:()=>storyStart(i,pl)});
+      const easy=easyDiff(s.diff),fails=s.losses[i]|0;
+      if(easy&&!c.final&&(fails>=2||(won&&fails>=1)))it.push({l:'⏭ Skip ahead (Rookie)',act:()=>{const q=sLoad();q.done[i]=1;if(i>=q.ch)q.ch=i+1;q.sel=Math.min(q.ch,CH.length-1);sSave(q);G=null;H.playScene(c.id+'out',()=>H.storyHub(),{coop:pl==='coop',ch:i});}});
+      if(!easy)it.push({l:'🍼 Try again on Rookie',act:()=>{const q=sLoad();q.diff=0;sSave(q);storyStart(i,pl);}});
+    }
+    it.push({l:'📖 Story menu',act:()=>{G=null;H.storyHub();}});
+    return it;};
+  H.restartChapter=function(){const m=UI.match;if(!m||m.mode!=='story')return;UI.paused=false;G=null;storyStart(m.story,m.pl);};
+  {const _q=quitGame;quitGame=function(){const st=UI.match&&UI.match.mode==='story';const r=_q.apply(this,arguments);if(st)H.storyHub();return r;};}
+
+  /* ======================================================================================
+     CUTSCENES: text panels + staged 3D shots in the real arena (the attract simulation plays the two teams)
+     ====================================================================================== */
+  const SCN=window.HVS={on:false,half:300,cp:{x:0,y:0,z:0,lx:0,ly:0,lz:0,fov:44},cut:true};
+  let elS=null;
+  function annBtn(show){const b=document.getElementById('havocAnnBtn');if(b)b.style.visibility=show?'':'hidden';}
+  function sceneCss(){if(document.getElementById('hvStoryCss'))return;const st=document.createElement('style');st.id='hvStoryCss';st.textContent=`
+#hvStory{position:fixed;inset:0;z-index:70;pointer-events:auto;font-family:-apple-system,"Segoe UI",system-ui,sans-serif;color:#fff;opacity:0;transition:opacity .35s;user-select:none;-webkit-user-select:none;display:none}
+#hvStory.on{opacity:1}
+#hvStory .lb{position:absolute;left:0;right:0;height:9vh;background:#000}#hvStory .lb.t{top:0}#hvStory .lb.b{bottom:0}
+#hvStory .card{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%) scale(.96);text-align:center;opacity:0;transition:opacity .5s,transform .8s;pointer-events:none;width:min(92vw,900px)}
+#hvStory .card.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#hvStory .card small{display:block;letter-spacing:.32em;color:#9fd0ff;font-weight:800;font-size:clamp(11px,1.5vw,15px);margin-bottom:8px}
+#hvStory .card b{display:block;font-weight:900;font-size:clamp(26px,5.2vw,60px);line-height:1.02;letter-spacing:.02em;text-shadow:0 4px 0 #0b2545,0 0 30px rgba(19,165,176,.6);color:#fff}
+#hvStory .card i{display:block;font-style:normal;margin-top:10px;color:#ffd23f;font-weight:800;font-size:clamp(13px,1.8vw,19px)}
+#hvStory .box{position:absolute;left:50%;bottom:calc(9vh + 12px);transform:translateX(-50%);width:min(880px,92vw);display:flex;gap:12px;align-items:flex-start;background:linear-gradient(180deg,rgba(6,14,30,.93),rgba(3,8,18,.95));border:1px solid rgba(160,200,255,.28);border-left:5px solid var(--c,#13a5b0);border-radius:14px;padding:10px 16px 12px 12px;box-shadow:0 10px 30px rgba(0,0,0,.55);opacity:0;transition:opacity .25s}
+#hvStory .box.on{opacity:1}
+#hvStory .em{font-size:clamp(30px,4.6vw,46px);line-height:1;flex:0 0 auto;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+#hvStory .who b{display:block;font-weight:900;font-size:clamp(14px,1.9vw,19px);color:var(--c,#13a5b0)}
+#hvStory .who small{display:block;color:#9fb6cf;font-size:clamp(10px,1.3vw,13px);font-weight:650;margin-bottom:3px}
+#hvStory .txt{font-size:clamp(15px,2.15vw,22px);line-height:1.32;font-weight:650;min-height:2.6em}
+#hvStory .nav{position:absolute;right:max(14px,env(safe-area-inset-right));top:calc(9vh + 10px);display:flex;gap:8px}
+#hvStory .nav button{font:800 clamp(11px,1.4vw,14px)/1 -apple-system,system-ui,sans-serif;color:#fff;background:rgba(4,10,24,.78);border:1px solid rgba(160,200,255,.35);border-radius:9px;padding:8px 12px;cursor:pointer}
+#hvStory .tagl{position:absolute;left:max(14px,env(safe-area-inset-left));top:calc(9vh + 12px);font:900 clamp(10px,1.3vw,13px)/1 -apple-system,system-ui,sans-serif;letter-spacing:.2em;color:#ffd23f;background:rgba(4,10,24,.7);padding:6px 10px;border-radius:7px}
+#hvStory .dots{position:absolute;left:50%;bottom:calc(9vh - 18px);transform:translateX(-50%);display:flex;gap:6px}#hvStory .dots i{width:7px;height:7px;border-radius:4px;background:#3d5a78}#hvStory .dots i.on{background:#ffd23f}
+#hvStory .roll{position:absolute;left:0;right:0;top:9vh;bottom:9vh;overflow:hidden;display:none;background:radial-gradient(ellipse at center,rgba(2,8,20,.55),rgba(0,0,0,.88));-webkit-mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent)}
+#hvStory .roll.on{display:block}
+#hvStory .roll .in{position:absolute;left:50%;width:min(720px,90vw);transform:translateX(-50%);text-align:center;will-change:top}
+#hvStory .roll h3{font:900 clamp(22px,3.6vw,40px)/1.1 -apple-system,system-ui,sans-serif;margin:0 0 6px;color:#fff;text-shadow:0 3px 0 #0b2545}
+#hvStory .roll h4{font:900 clamp(12px,1.5vw,15px)/1 -apple-system,system-ui,sans-serif;letter-spacing:.3em;color:#9fd0ff;margin:26px 0 8px}
+#hvStory .roll p{margin:3px 0;font-size:clamp(14px,1.9vw,19px);font-weight:650;line-height:1.35}
+#hvStory .roll p small{color:#9fb6cf;font-weight:600}
+@media (max-height:560px){#hvStory .lb{height:6vh}#hvStory .box{bottom:calc(6vh + 6px);padding:6px 12px 8px 10px}#hvStory .txt{min-height:2.4em}#hvStory .nav,#hvStory .tagl{top:calc(6vh + 6px)}#hvStory .dots{display:none}#hvStory .card{top:38%}#hvStory .roll{top:6vh;bottom:6vh}}
+`;document.head.appendChild(st);}
+  function sceneEl(){sceneCss();if(elS)return elS;elS=document.createElement('div');elS.id='hvStory';elS.setAttribute('role','dialog');elS.setAttribute('aria-label','Story cutscene');
+    elS.innerHTML='<div class="lb t"></div><div class="lb b"></div><div class="roll"><div class="in"></div></div><div class="tagl"></div><div class="card"><small></small><b></b><i></i></div><div class="box" aria-live="polite"><div class="em"></div><div style="flex:1;min-width:0"><div class="who"><b></b><small></small></div><div class="txt"></div></div></div><div class="nav"><button data-a="next" type="button">Next ▸</button><button data-a="skip" type="button">Skip scene ⏭</button></div><div class="dots"></div>';
+    elS.addEventListener('pointerdown',e=>{if(!SCN.on)return;e.stopPropagation();e.preventDefault();const b=e.target.closest&&e.target.closest('button');if(b&&b.dataset.a==='skip')sceneEnd();else sceneNext();});
+    document.body.appendChild(elS);return elS;}
+  function resolveLines(sc,o){const S=ctxFor(o&&o.coop,o&&o.ch);return sc.lines.filter(l=>!l.co||S.coop).map(l=>{const p=Object.assign({},PEOPLE[l.who]||PEOPLE.booth);
+    if(l.who==='you')p.n=S.you;if(l.who==='you2')p.n=S.you2;return Object.assign({},l,{p,text:typeof l.t==='function'?l.t(S):l.t});});}
+  H.playScene=function(id,done,o){
+    const sc=SCENES[id];if(!sc){done&&done();return;}
+    if(SCN.on)sceneEnd(true);
+    hideScreen();showTouch(false);UI.inGame=false;UI.paused=false;annBtn(false);
+    try{speechSynthesis.cancel();}catch(e){}
+    PL[1].on=false;
+    newGame({mode:'attract',home:sc.home,away:sc.away,humans:[],plen:3,diff:2,pond:!!sc.pond,shows:0});
+    G.storyStage=id;faceoff(RK.CX,RK.CY,true);updateCamera(0,true);
+    const lines=resolveLines(sc,o);
+    Object.assign(SCN,{on:true,id,sc,lines,i:-1,t:0,lt:0,shown:0,done,card:sc.card,cardT:sc.card?2.4:0,cut:true,end:sc.end||'',endT:0,roll:!!sc.roll,rollT:-1,rollY:0,rollH:0,padPrev:padSnap(),grace:0.35,shotT:0,hold:false,o:o||{}});
+    const e=sceneEl();e.querySelector('.tagl').textContent=sc.card&&/^CHAPTER/.test(sc.card)?sc.card.split(' · ')[0]:'STORY';
+    e.querySelector('.dots').innerHTML=lines.map(()=>'<i></i>').join('');e.querySelector('.roll').classList.remove('on');e.querySelector('.nav').style.display='';
+    const chO=CH[SCN.o.ch];
+    showCard(sc.card,id==='prologue'?'Overdraft Capital vs. Wilmington':id==='epilogue'?'The Shark Tank, Wilmington':(sc.card&&/^CHAPTER/.test(sc.card)&&chO?'vs '+TEAMS[chO.opp].em+' '+TEAMS[chO.opp].name:''));
+    e.querySelector('.box').classList.remove('on');
+    e.style.display='block';requestAnimationFrame(()=>e.classList.add('on'));
+    if(!sc.card)sceneNext();
+    lg('scene',id,lines.length);
+  };
+  function showCard(text,sub){const e=sceneEl(),c=e.querySelector('.card');if(!text){c.classList.remove('on');return;}
+    const parts=String(text).split(' · ');c.querySelector('small').textContent=parts.length>1?parts[0]:'';c.querySelector('b').textContent=parts.length>1?parts.slice(1).join(' · '):parts[0];c.querySelector('i').textContent=sub||'';c.classList.add('on');}
+  function sceneNext(){
+    if(!SCN.on)return;const e=sceneEl();
+    if(SCN.rollT>=0){SCN.rollSpd=SCN.rollSpd>1?1:4;return;}
+    if(SCN.endT>0){SCN.endT=0;startRoll();return;}
+    if(SCN.cardT>0){SCN.cardT=0;showCard(null);}
+    else if(SCN.i>=0&&SCN.shown<SCN.lines[SCN.i].text.length){SCN.shown=1e9;return;}
+    SCN.i++;
+    if(SCN.i>=SCN.lines.length){if(SCN.end&&!SCN.endT){SCN.endT=3.2;e.querySelector('.box').classList.remove('on');showCard(SCN.end,'The Shark Tank still stands');return;}sceneEnd();return;}
+    const L=SCN.lines[SCN.i];SCN.lt=0;SCN.shown=0;SCN.cut=true;SCN.shotT=0;
+    const b=e.querySelector('.box');b.style.setProperty('--c',L.p.c||'#13a5b0');
+    b.querySelector('.em').textContent=L.p.em;b.querySelector('.who b').textContent=L.p.n;b.querySelector('.who small').textContent=L.p.r||'';b.querySelector('.txt').textContent='';b.classList.add('on');
+    e.querySelectorAll('.dots i').forEach((d,k)=>d.classList.toggle('on',k<=SCN.i));
+    if(L.cam==='face'&&G){faceoff(RK.CX,RK.CY,true);}
+    if(L.clip)clip(L.clip);
+    SCN.hold=L.cam==='face';
+  }
+  /* the credits roll after THE END */
+  function startRoll(){const e=sceneEl();if(!SCN.roll){sceneEnd();return;}
+    showCard(null);e.querySelector('.box').classList.remove('on');e.querySelector('.dots').innerHTML='';e.querySelector('.nav [data-a=next]').textContent='Faster ▸';
+    const S=ctxFor(SCN.o.coop);const p=(a,b)=>`<p>${esc(a)}${b?' <small>· '+esc(b)+'</small>':''}</p>`;
+    const cast=[['Rex Overdraft III','the villain, not singing along'],['Coach Marlene Pike','Sharkbites head coach'],['Finn Chumley #19','captain'],['Shelly Tankbottom #31','goalie'],['Judge Wanda Gavel','U.S. Bankruptcy Court'],['Rocky Bandit #13','Dumpster Raccoons'],['Seymour Forms #10','Raleigh Red Tape'],['Walt Crankshaw #85','Grumpy Grandpas'],['Gus Napsworth #88','asleep'],['Rex Bellow #91','Durham Bullhorns, yelling'],['Ref Ferguson #10','Whistleblowers'],['Bounce Checkworth #99','Charlotte Overdrafts'],['The Cuckoo Clock','scoreboard, since 1974']];
+    const rows=[];for(const c of (window.HTH_CREDITS||[]))rows.push(p(c.what,c.author+' · '+c.license));
+    e.querySelector('.roll .in').innerHTML=`<h3>Hat Trick Havoc</h3><p><small>5.1 · Story: The Shark Tank Must Stand</small></p>
+      <h4>STARRING</h4>${p(S.you,'left wing and bankruptcy lawyer')}${S.coop?p(S.you2,'right wing and all the paperwork'):''}<p>the Wilmington Sharkbites</p>
+      <h4>ALSO STARRING</h4>${cast.map(c=>p(c[0],c[1])).join('')}
+      <h4>IN THE BOOTH</h4>${p('Play-by-play','ElevenLabs voice “Adam”')}${p('Dusty, color commentary','ElevenLabs voice “Jack John”')}
+      <h4>MADE WITH</h4>${p('Game design, code, rinks, music and sound','Built for Christopher Vonderau with Claude')}${rows.join('')}${p('3D engine','three.js · MIT')}${p('Ice micro-grain','Rob Tuytel · Poly Haven · CC0')}${p('Rink equipment cases','Kenney · MIT')}
+      <h4>SPECIAL THANKS</h4><p>Everyone who bought a cookie at the very large bake sale</p><p>The Port City Retired Resurfacers, for the Zamboni job</p>
+      <h4>&nbsp;</h4><p>No parking spaces were harmed in the making of this story.</p><p><small>Rex Overdraft III would like it noted that he is not singing “Wrong Way Rexy.” He is.</small></p><h3 style="margin-top:30px">🦈 THE SHARK TANK STANDS 🦈</h3>`;
+    const r=e.querySelector('.roll');r.classList.add('on');const inn=r.querySelector('.in');
+    SCN.rollH=inn.offsetHeight;SCN.rollVH=r.clientHeight;SCN.rollY=SCN.rollVH;SCN.rollT=0;SCN.rollSpd=1;inn.style.top=SCN.rollY+'px';
+    clip('c_giveup');lg('roll',SCN.rollH);}
+  function sceneEnd(silent){
+    if(!SCN.on)return;SCN.on=false;const e=sceneEl();e.classList.remove('on');setTimeout(()=>{if(!SCN.on){e.style.display='none';e.querySelector('.roll').classList.remove('on');e.querySelector('.nav [data-a=next]').textContent='Next ▸';}},360);
+    showCard(null);annBtn(true);lg('scene end',SCN.id);
+    const d=SCN.done;SCN.done=null;if(!silent&&d)setTimeout(d,30);}
+  H.sceneSkip=()=>sceneEnd();H.sceneNext=sceneNext;
+  H.scene=()=>({on:SCN.on,id:SCN.id,i:SCN.i,n:SCN.lines?SCN.lines.length:0,cam:SCN.on&&SCN.i>=0&&SCN.lines[SCN.i]?SCN.lines[SCN.i].cam:null,roll:SCN.rollT>=0,endT:SCN.endT});
+  function padSnap(){const o={};try{const gps=navigator.getGamepads?navigator.getGamepads():[];for(let i=0;i<gps.length;i++){const g=gps[i];if(!g)continue;g.buttons.forEach((b,j)=>{if(b&&(b.pressed||b.value>0.5))o[i+':'+j]=1;});}}catch(e){}return o;}
+  window.addEventListener('keydown',e=>{if(!SCN.on)return;e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;
+    if(e.key==='Escape'||e.key==='Backspace'||e.key==='b'||e.key==='B')sceneEnd();else sceneNext();},true);
+  function storyFrame(dt){
+    if(!SCN.on)return;
+    if(!G||G.mode!=='attract'){sceneEnd();return;}
+    SCN.t+=dt;SCN.grace-=dt;
+    /* controllers: A, X or Y next · B, View or Menu skips */
+    {const cur=padSnap();if(SCN.grace<=0)for(const k in cur)if(!SCN.padPrev[k]){const b=+k.split(':')[1];if(b===1||b===8||b===9){sceneEnd();break;}if(b===0||b===2||b===3){sceneNext();break;}}SCN.padPrev=cur;}
+    if(!SCN.on)return;
+    if(SCN.rollT>=0){SCN.rollT+=dt;SCN.rollY-=dt*(SCN.rollVH/7.5)*(SCN.rollSpd||1);const inn=sceneEl().querySelector('.roll .in');if(inn)inn.style.top=SCN.rollY+'px';
+      if(SCN.rollY<-SCN.rollH-20)sceneEnd();return;}
+    if(SCN.endT>0){SCN.endT-=dt;if(SCN.endT<=0)startRoll();return;}
+    if(SCN.cardT>0){SCN.cardT-=dt;if(SCN.cardT<=0)sceneNext();return;}
+    if(SCN.i<0)return;
+    const L=SCN.lines[SCN.i],e=sceneEl(),n=L.text.length;
+    SCN.lt+=dt;SCN.shotT+=dt;
+    if(SCN.shown<n){SCN.shown=Math.min(n,SCN.shown+dt*48);e.querySelector('.box .txt').textContent=L.text.slice(0,Math.floor(SCN.shown));}
+    else if(e.querySelector('.box .txt').textContent.length!==n)e.querySelector('.box .txt').textContent=L.text;
+    if(SCN.hold&&G.state==='face')G.st=Math.max(G.st,0.9);
+    if(SCN.shown>=n&&SCN.lt>n/48+Math.max(2.4,n*0.036))sceneNext();
+  }
+  function skaterFor(side,pos){if(!G)return null;const L=G.sk.filter(s=>s.side===side&&s.onIce);return L.find(s=>s.pos===pos)||L.find(s=>pos==='G'?s.isG:!s.isG)||L[0]||null;}
+  /* the cutscene camera (game coords: x across, y along the rink, z up); called from placeCamera */
+  SCN.cam=function(c,dt,asp,portrait){
+    if(!SCN.on||!G)return false;
+    if(SCN.rollT>=0||SCN.endT>0)return SCN.camOrbit(c,dt,asp,portrait);
+    const L=SCN.i>=0?SCN.lines[SCN.i]:null,kind=L?L.cam:'orbit',t=SCN.shotT,narrow=asp<1.45;
+    let px,py,pz,lx,ly,lz,fov,lam=3.5;
+    if(kind==='close'){const s=skaterFor(L.side|0,L.pos||'C');
+      if(s){let fx=s.fx||0,fy=s.fy||adir(s.side);const m=Math.hypot(fx,fy)||1;fx/=m;fy/=m;
+        const d=(s.isG?175:150)+(narrow?30:0),sx=-fy,sy=fx,lat=(SCN.i%2?1:-1)*55;
+        px=s.x+fx*d+sx*lat;py=s.y+fy*d+sy*lat;pz=s.isG?52:62;lx=s.x+sx*lat*0.12;ly=s.y+sy*lat*0.12;lz=s.isG?30:42;fov=(portrait?58:narrow?40:34)-Math.min(5,t*0.8);lam=4.2;}
+      else return SCN.camOrbit(c,dt,asp,portrait);}
+    else if(kind==='face'){const side=SCN.i%2?1:-1;
+      px=RK.CX+side*(250-Math.min(70,t*14));py=RK.CY+side*60;pz=58;lx=RK.CX;ly=RK.CY;lz=34;fov=portrait?64:narrow?46:40;lam=3;}
+    else if(kind==='box'){const a=0.35+t*0.02;
+      px=2*RK.CX+300;py=RK.CY-Math.cos(a)*300;pz=300;lx=RK.CX-60;ly=RK.CY+80-t*12;lz=0;fov=portrait?70:52;lam=2.4;} /* high wide shot from the owner's-box side, looking into the stands */
+    else if(kind==='crowd'){const f=(window.V3&&V3.fanCamSpot)?V3.fanCamSpot():null;if(!f)return SCN.camOrbit(c,dt,asp,portrait);
+      px=f.p.x+Math.sin(t*0.3)*12;py=f.p.y;pz=f.p.z;lx=f.t.x;ly=f.t.y;lz=f.t.z;fov=portrait?60:40;lam=5;}
+    else return SCN.camOrbit(c,dt,asp,portrait);
+    return SCN.apply(c,px,py,pz,lx,ly,lz,fov,lam,dt,asp);
+  };
+  SCN.camOrbit=function(c,dt,asp,portrait){const a=5.2+0.55*Math.sin(SCN.t*0.05+(SCN.i>0?SCN.i*0.9:0)); /* keeps the sweep on the side with stands behind the rink */
+    const px=RK.CX+Math.cos(a)*520,py=RK.CY+Math.sin(a)*860,pz=330+Math.sin(SCN.t*0.13)*40;
+    return SCN.apply(c,px,py,pz,RK.CX,RK.CY,0,portrait?72:asp<1.45?56:48,2.2,dt,asp);};
+  SCN.apply=function(c,px,py,pz,lx,ly,lz,fov,lam,dt,asp){const cp=SCN.cp;
+    if(SCN.cut){Object.assign(cp,{x:px,y:py,z:pz,lx,ly,lz,fov});SCN.cut=false;}
+    else{const k=1-Math.exp(-lam*dt);cp.x+=(px-cp.x)*k;cp.y+=(py-cp.y)*k;cp.z+=(pz-cp.z)*k;cp.lx+=(lx-cp.lx)*k;cp.ly+=(ly-cp.ly)*k;cp.lz+=(lz-cp.lz)*k;cp.fov+=(fov-cp.fov)*k;}
+    if(Math.abs(c.fov-cp.fov)>1e-3||c.aspect!==asp){c.fov=cp.fov;c.aspect=asp;c.updateProjectionMatrix();}
+    c.position.set(cp.x,cp.z,cp.y);c.lookAt(cp.lx,cp.lz,cp.ly);
+    SCN.half=Math.max(60,Math.hypot(cp.x-cp.lx,cp.y-cp.ly,cp.z-cp.lz)*Math.tan(cp.fov*Math.PI/360));return true;};
+  return H;
+})();
 
 </script>
 <script>/* Havoc announcer voice pack. Play-by-play and color voices made with ElevenLabs by Christopher Vonderau, Dec 2026. */

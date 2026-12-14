@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lacrosse Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Lacrosse Havoc 4.4 — Real Athletes</title>
+<title>Lacrosse Havoc 4.5 — Story Mode</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#07131d;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -4013,8 +4013,9 @@ void main() {
 <div class="screen dim on" id="scrTitle">
   <div class="panel">
     <h1 class="logo">LACROSSE<span>HAVOC</span></h1>
-    <div class="ver">4.3 • REAL ATHLETES • BROADCAST EDITION</div>
+    <div class="ver">4.5 • STORY MODE • REAL ATHLETES • BROADCAST EDITION</div>
 
+    <button class="mi story-start" id="storyStart" onclick="openStory()"><span>STORY: SAVE THE SHIPYARD</span><span class="v" id="storyTag">6 CHAPTERS</span></button>
     <button class="mi primary easy-start" id="easyStart" onclick="startEasy()"><span>Easy Game vs Computer</span><span class="v">START HERE</span></button>
     <p class="tag easy-note">Start with the ball. Move, then tap Shoot. No faceoff timing.</p>
     <!-- Andrew "Wolfy" Standard Hero Card -->
@@ -4159,7 +4160,7 @@ void main() {
     <table class="st" id="boxScoreTbl"></table>
     <div class="grid2">
       <button class="mi primary" id="postNextBtn" onclick="postNext()">PLAY AGAIN</button>
-      <button class="mi" onclick="showScreen('scrTitle')">MAIN MENU</button>
+      <button class="mi" id="postMenuBtn" onclick="postMenu()">MAIN MENU</button>
     </div>
   </div>
 </div>
@@ -5299,10 +5300,10 @@ function setupMatch(mode) {
   if(mode!=='vs'&&mode!=='coop')lockedPads=false;
   G.mode = mode;
   const touchLayer=document.getElementById('touchLayer');
-  touchLayer.classList.toggle('easy-touch',mode==='easyQuick');
+  touchLayer.classList.toggle('easy-touch',mode==='easyQuick'||!!(G.story&&G.story.easy));
   const touchShot=touchLayer.querySelector?.('[data-p="p1"][data-act="shoot"]');
-  if(touchShot)touchShot.innerHTML=mode==='easyQuick'?'SHOOT':'SHOOT<br>(HOLD)';
-  G.defensePlan=null;G.lesson=null;G.easy=mode==='easyQuick'?{first:true,seenMove:false,shotHeld:false,next:0,tracked:null}:null;
+  if(touchShot)touchShot.innerHTML=(mode==='easyQuick'||!!(G.story&&G.story.easy))?'SHOOT':'SHOOT<br>(HOLD)';
+  G.defensePlan=null;G.lesson=null;G.easy=(mode==='easyQuick'||!!(G.story&&G.story.easy))?{first:true,seenMove:false,shotHeld:false,next:0,tracked:null}:null;
   G.homeTeam = TEAMS[G.homeIdx];
   G.awayTeam = TEAMS[G.oppIdx];
   G.isRivalry = !!G.awayTeam.rival;
@@ -5545,7 +5546,7 @@ function pollFrontDoor(){
     const now=[0,1,9,12,13,14,15].map(i=>held(p,i)),old=edgeHistory.get(p.index)||[];
     edgeHistory.set(p.index,now);
     if(front){
-      const c=[...document.querySelectorAll('#easyStart, #scrTitle .mlist > .grid3:first-child > button, #scrTitle .mlist > .grid2 > button')];
+      const c=[...document.querySelectorAll('#storyStart, #easyStart, #scrTitle .mlist > .grid3:first-child > button, #scrTitle .mlist > .grid2 > button')];
       if((now[6]&&!old[6])||(now[4]&&!old[4])) menuPick=(menuPick+1)%c.length;
       if((now[5]&&!old[5])||(now[3]&&!old[3])) menuPick=(menuPick+c.length-1)%c.length;
       if(now.slice(3).some((v,i)=>v&&!old[i+3]))c[menuPick]?.focus();
@@ -5554,7 +5555,7 @@ function pollFrontDoor(){
       if(disconnectedSlot===-1)togglePause();
     } else if(disconnectedSlot===-1){
       const screen=document.querySelector('.screen.on');
-      if(!screen||!['scrSeason','scrSkills','scrTrophies','scrPause','scrPost'].includes(screen.id))continue;
+      if(!screen||!['scrSeason','scrSkills','scrTrophies','scrPause','scrPost','scrStory'].includes(screen.id))continue;
       const options=[...screen.querySelectorAll('button')].filter(b=>!b.hidden&&b.style.display!=='none');
       const at=options.indexOf(document.activeElement);
       const step=(now[6]&&!old[6])||(now[4]&&!old[4])?1:(now[5]&&!old[5])||(now[3]&&!old[3])?-1:0;
@@ -6197,7 +6198,7 @@ function drawPlayMarkers(){
   };
   [G.p1Idx,G.p2Idx].forEach((idx,i)=>{
     if(idx===-1)return;const p=G.players[idx];if(!p||p.inBox>0)return;
-    const q=coord(p.x,3.13,p.z),accent=i===0?'#91ffe0':'#ffd378',name=G.easy?'YOU':i===0?'P1':'P2';
+    const q=coord(p.x,3.13,p.z),accent=i===0?'#91ffe0':'#ffd378',name=G.easy&&G.p2Idx<0?'YOU':i===0?'P1':'P2';
     if(q.visible)tag(q,name+(p===b?' • BALL':''),accent);
     else if(Number.isFinite(q.x)&&Number.isFinite(q.y)){
       const arrow=q.x<0?'◀':q.x>hudCanvas.width?'▶':q.y<0?'▲':'▼';
@@ -6337,7 +6338,7 @@ function update(dt) {
       G.clock -= dt;
       if (G.clock <= 0) {
         if (G.quarter < 4&&!G.easy) {
-          G.quarter++; G.clock = G.mode==='rookieQuick'?90:120; SFX.whistle('end');
+          G.quarter++; G.clock = (G.story&&G.story.qLen)?G.story.qLen:(G.mode==='rookieQuick'?90:120); SFX.whistle('end');
           hvEv('quarterEnd', {q: G.quarter - 1}, 'PLAY-BY-PLAY', `End of Quarter ${G.quarter - 1}! ${G.homeTeam.short} ${G.score[0]}, ${G.awayTeam.short} ${G.score[1]}.`, true);
           startFaceoff(); return;
         } else if (G.score[0] === G.score[1]) {
@@ -7123,7 +7124,7 @@ function updateHeroBanner() {
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('on'));
   if (id) document.getElementById(id).classList.add('on');
-  if(id==='scrPause'){refreshVoiceLabel();document.getElementById('restartEasy').hidden=!G.easy;}
+  if(id==='scrPause'){refreshVoiceLabel();document.getElementById('restartEasy').hidden=!G.easy||!!G.story;}
   if (id === 'scrTitle') {
     menuPick=0;
     document.getElementById('topUtil').classList.remove('on');
@@ -8577,7 +8578,7 @@ window.LHS_DATA={"tex":{"concrete":"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
     const runW = smooth(0.6, 7, st.spd), sprintW = smooth(12.5, 16.5, st.spd);
 
     const live = !replay && p;
-    const goalcam = live && G_.state === 'goalcam';
+    const goalcam = live && (G_.state === 'goalcam' || !!G_.storyCeleb);
     const celebrate = goalcam && p.team === G_.goalTeam;
     const slumped = goalcam && p.team !== G_.goalTeam;
     const stun = live ? (p.stunTimer || 0) : 0;
@@ -9406,7 +9407,7 @@ window.LHU_DATA={"S":1.22,"bones":["pelvis","spine_01","spine_02","spine_03","ne
     if (dbg && dbg.spd !== undefined) { spd = dbg.spd; lat = 0; }
     st.spd = damp(st.spd, spd, 10, dt); st.latV = damp(st.latV, lat, 9, dt);
     const live = !replay && p;
-    const goalcam = live && G_.state === 'goalcam';
+    const goalcam = live && (G_.state === 'goalcam' || !!G_.storyCeleb);
     const scorerSide = goalcam && p.team === G_.goalTeam, loser = goalcam && p.team !== G_.goalTeam;
     const stun = live ? (p.stunTimer || 0) : 0;
     const dodge = live ? (p.dodgeTimer || 0) : 0;
@@ -12816,6 +12817,837 @@ window.HAVOC_VO={"pbp":{"intro_lacrosse":"data:audio/mpeg;base64,SUQzBAAAAAAAI1R
     var hide=function(){ b.style.display=(document.fullscreenElement||window.__inPlay)?'none':''; }; document.addEventListener('fullscreenchange',hide);
   });
 })();
+</script>
+<script>
+/* 95_story.js — Lacrosse Havoc 4.5 "Story Mode: Save the Shipyard"
+   Six-chapter Cape Fear Derby story: villain owner, stakes, a twist per chapter,
+   skippable 3D cutscenes, saved progress, chapter select, Easy/Pro/All-Star, 1P / 2P co-op.
+   Wraps setupMatch / endMatch / quitToTitle / createRoster / LH42.camera; leaves the announcer layer alone. */
+(function () {
+  'use strict';
+  var W = window, D = document;
+  var KEY = 'lacrosse_havoc_story_v1';
+  var NCH = 6;
+
+  /* ------------------------------------------------------------------ save */
+  function blank() { return { cleared: [false, false, false, false, false, false], diff: 'easy', players: 1, fails: {}, done: false, best: {} }; }
+  var SV = blank();
+  try { var raw = localStorage.getItem(KEY); if (raw) { var p = JSON.parse(raw); SV = Object.assign(blank(), p); if (!Array.isArray(SV.cleared) || SV.cleared.length !== NCH) SV.cleared = blank().cleared; SV.fails = SV.fails || {}; SV.best = SV.best || {}; } } catch (e) { }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(SV)); } catch (e) { } }
+  function nextCh() { for (var i = 0; i < NCH; i++) if (!SV.cleared[i]) return i; return NCH - 1; }
+  function unlocked(i) { return i === 0 || SV.cleared[i] || SV.cleared[i - 1]; }
+
+  var ST = { inStory: false, cur: 0, armed: false, last: null, prev: null, cut: null, barks: {}, credits: null };
+  W.STORY = ST;
+
+  /* ------------------------------------------------------------------ cast */
+  var CAST = {
+    WOLFY: { name: 'ANDREW "WOLFY" #9', col: '#22c7d8', hero: 'wolfy' },
+    CHRIS: { name: 'CHRIS #22 · TEAM LAWYER', col: '#22c7d8', hero: 'chris' },
+    SUSAN: { name: 'SUSAN #7', col: '#22c7d8', hero: 'susan' },
+    GUS: { name: 'GUS · GROUNDSKEEPER SINCE 1961', col: '#7bd88f', art: 'gus' },
+    CUCKOO: { name: 'THE CUCKOO SHARK', col: '#ffd66b', art: 'cuckoo' },
+    BRACK: { name: 'CORNELIUS BRACKWATER · RIPCURRENTS OWNER', col: '#ff5a6a', art: 'brack' },
+    PRUITT: { name: 'PRUITT · HIS ASSISTANT', col: '#f0a0a8', art: 'pruitt' },
+    KROLL: { name: 'VANCE "UNDERTOW" KROLL #0', col: '#ff5a6a', art: 'kroll' },
+    PBP: { name: 'PLAY-BY-PLAY', col: '#ffd66b', art: 'mic' },
+    DUSTY: { name: 'DUSTY · COLOR COMMENTARY', col: '#ffd66b', art: 'mic2' }
+  };
+
+  /* ------------------------------------------------------------------ chapters
+     goal: win | outscore (humans' goals > Kroll's) | winBy n. Easy keeps the twist light and always just asks for a win. */
+  var CH = [
+    {
+      t: 'The Note', field: 'grass', light: 'golden',
+      goal: { type: 'win' }, goalTxt: 'WIN THE OPENER', easyTxt: 'WIN THE OPENER',
+      intro: [
+        ['PBP', 'Golden hour at Shipyard Field, home of the Wilmington Sharkbites since 1898. Lovely night. What could possibly go wrong?', 'wide'],
+        ['BRACK', 'Evening, Wilmington! Cornelius Brackwater, owner of the Cape Fear Ripcurrents. I just bought the mortgage on this field. When the season ends, it becomes Brackwater Bluffs. Luxury condos.', 'box'],
+        ['WOLFY', 'You can\'t bulldoze our field. Gus still waters it by hand.', 'hero'],
+        ['CHRIS', 'I read the deed. Clause 9: whoever holds the Cape Fear Derby Cup keeps this field, and no foreclosure can touch it. Everybody loves a Clause 9.', 'homeline'],
+        ['BRACK', 'Then we play for it. Six Derby games. Win the Cup and keep your little lawn. Lose, and enjoy the view from my parking garage.', 'away'],
+        ['CUCKOO', 'CUCKOO! It is seven o\'clock. Also, condos are a terrible idea. CUCKOO!', 'cuckoo']
+      ],
+      win: [
+        ['DUSTY', 'Sharkbites take game one! Brackwater just dropped his monocle into his clam chowder.', 'celebrate'],
+        ['BRACK', 'A fluke. Pruitt! Unleash the Undertow.', 'box'],
+        ['PRUITT', 'Sir, he\'s on the bus doing his hair. He says forty more minutes.', 'away'],
+        ['CUCKOO', 'CUCKOO! Hair takes time.', 'cuckoo']
+      ],
+      lose: [
+        ['BRACK', 'One down! Pruitt, start pricing granite countertops.', 'box'],
+        ['GUS', 'Shake it off, kids. The field\'s not gone until the bulldozer\'s warmed up.', 'gus']
+      ],
+      barks: { start: ['BRACK', 'Pruitt, measure the end zone. That\'s where the hot tub goes.'], home: ['GUS', 'That\'s it! Score on my grass, not his condos!'], away: ['BRACK', 'Ha! Put that one on the brochure.'], late: ['CUCKOO', 'CUCKOO! Final minute. I am very nervous. I am made of wood.'] }
+    },
+    {
+      t: 'Undertow', field: 'grass', light: 'golden', star: true,
+      goal: { type: 'outscore' }, goalTxt: 'WIN AND OUTSCORE KROLL', easyTxt: 'WIN THE GAME',
+      intro: [
+        ['PBP', 'Game two. The Ripcurrents unveil their new star: Vance "Undertow" Kroll, number zero.', 'away'],
+        ['KROLL', 'They call me the Undertow because I pull you under. Also because I can\'t swim.', 'away'],
+        ['SUSAN', 'He scored forty goals last season. Forty-one if you count the one into his own net.', 'homeline'],
+        ['WOLFY', 'Then tonight, we score more than he does. Simple math.', 'hero'],
+        ['BRACK', 'Kroll gets a bonus for every goal. I pay him in condos.', 'box']
+      ],
+      easyNote: 'On Easy, Kroll is slowed down by his new hair gel. Just win.',
+      win: [
+        ['KROLL', 'I... got outscored? My hair is wet. Is this crying?', 'away'],
+        ['GUS', 'That\'s my sprinkler, son. It doesn\'t like you.', 'gus'],
+        ['BRACK', 'Fine. If I can\'t beat you on grass, I\'ll take away the grass.', 'box'],
+        ['CUCKOO', 'CUCKOO! That sounded like a threat. Also it is 8:15.', 'cuckoo']
+      ],
+      lose: [
+        ['KROLL', 'The Undertow pulls you under! I\'ll be signing autographs by the vending machine.', 'away'],
+        ['CHRIS', 'Regroup. We need more goals than number zero. Even zero should be easy to beat.', 'homeline']
+      ],
+      barks: { start: ['KROLL', 'Watch the hair. The hair is part of the game.'], home: ['DUSTY', 'Keep pace with the Undertow! Goals for, goals for!'], away: ['KROLL', 'Undertow! Pulled you under!'], late: ['CUCKOO', 'CUCKOO! Count the goals! I can only count to cuckoo!'] }
+    },
+    {
+      t: 'Turf War', field: 'turf', light: 'night', start: [0, 2], easyStart: [0, 1],
+      goal: { type: 'win' }, goalTxt: 'COMEBACK: START DOWN 0-2 AND WIN', easyTxt: 'COMEBACK: START DOWN 0-1 AND WIN',
+      intro: [
+        ['PBP', 'Game three, under the lights. Overnight, somebody ripped up the grass and rolled out plastic turf.', 'wide'],
+        ['GUS', 'My grass! He rolled it up like a burrito and drove it to Myrtle Beach!', 'gus'],
+        ['BRACK', 'And thanks to a scoreboard glitch, you start down two goals. Pruitt, what\'s the word?', 'box'],
+        ['PRUITT', 'Glitch, sir.', 'away'],
+        ['CHRIS', 'I\'m objecting in writing. Meanwhile, let\'s win it back on the field.', 'homeline'],
+        ['CUCKOO', 'CUCKOO! The turf is fast. Run faster.', 'cuckoo']
+      ],
+      win: [
+        ['DUSTY', 'From down two to the top! That\'s the Turf War comeback of the century!', 'celebrate', 'comeback'],
+        ['SUSAN', 'Gus, we found your grass. It was the fourth hole of a mini golf course.', 'homeline'],
+        ['GUS', 'It\'s been through a lot. It needs a nap and some water. Mostly water.', 'gus'],
+        ['BRACK', 'Pruitt. The sprinklers. Next game. You know what to do.', 'box']
+      ],
+      lose: [
+        ['BRACK', 'Plastic grass, real tears. Delightful.', 'box'],
+        ['WOLFY', 'Two goals is nothing. Run it back.', 'hero']
+      ],
+      barks: { start: ['PRUITT', 'Glitch, sir. Two goals of glitch.'], home: ['GUS', 'Chip away! One at a time, like weeding!'], away: ['BRACK', 'The glitch is spreading! How tragic!'], late: ['CUCKOO', 'CUCKOO! Comeback o\'clock! That is not a real time!'] }
+    },
+    {
+      t: 'Sprinkler Sabotage', field: 'grass', light: 'night', start: [4, 2], easyStart: [2, 1], q4: true,
+      goal: { type: 'win' }, goalTxt: 'HOLD THE LEAD: 4TH QUARTER, UP 4-2', easyTxt: 'HOLD THE LEAD: UP 2-1, KEEP IT',
+      intro: [
+        ['PBP', 'Game four resumes after a rain delay. The Sharkbites lead with one quarter to play.', 'wide'],
+        ['BRACK', 'Pruitt. The sprinkler valve. Now.', 'box'],
+        ['CUCKOO', 'CUCKOO! It\'s raining from the ground. That is not how weather works!', 'cuckoo'],
+        ['GUS', 'Somebody\'s messing with my sprinklers. You kids keep the lead. I\'m going to go wrestle a valve.', 'gus'],
+        ['WOLFY', 'Hold the ball, hold the lead, and maybe hold Gus back from fighting a pipe.', 'hero']
+      ],
+      win: [
+        ['GUS', 'Valve\'s shut. Pruitt\'s soaked. I may have tackled him a little.', 'gus'],
+        ['PRUITT', 'Sir, I quit. Effective the moment I dry off.', 'away'],
+        ['BRACK', 'Fine! One last wager. Win the next game by three goals, or I take your scoreboard. And the bird.', 'box'],
+        ['CUCKOO', '...cuckoo?', 'cuckoo']
+      ],
+      lose: [
+        ['KROLL', 'We came back! Like the tide! That\'s literally our name!', 'away'],
+        ['SUSAN', 'Keep the ball. Make them chase. Then put it away.', 'homeline']
+      ],
+      barks: { start: ['GUS', 'Hold that lead! I\'ll hold this wrench!'], home: ['DUSTY', 'Insurance goal! The Sharkbites widen it!'], away: ['BRACK', 'Ha! The tide comes in!'], late: ['CUCKOO', 'CUCKOO! Run out the clock! Clocks are my whole thing!'] }
+    },
+    {
+      t: 'Double or Nothing', field: 'turf', light: 'golden', star: true,
+      goal: { type: 'winBy', n: 3 }, goalTxt: 'WIN BY 3 OR MORE GOALS', easyTxt: 'WIN THE GAME',
+      intro: [
+        ['PBP', 'Game five. Brackwater\'s bet: the Sharkbites must win by three, or lose the old scoreboard and its bird.', 'wide'],
+        ['CUCKOO', 'I have lived in that scoreboard since 1971. I have a tiny mortgage. Please win by three.', 'cuckoo'],
+        ['GUS', 'I remember Cornelius. Sharkbites water boy, 1979. Fired for charging the players for water. He never got over it.', 'gus'],
+        ['CHRIS', 'As your attorney, I advise scoring early and often.', 'homeline'],
+        ['BRACK', 'Fifty cents a cup was a FAIR PRICE! Kroll! Double the goals, double the condos!', 'box']
+      ],
+      easyNote: 'On Easy the bet is off: Gus hid the scoreboard key. Just win.',
+      win: [
+        ['CUCKOO', 'CUCKOO! CUCKOO! I\'m staying! I\'m buying a tiny boat!', 'cuckoo'],
+        ['BRACK', 'Enough! The Cape Fear Derby final. My best players. My best lawyers. Your field on the line.', 'box'],
+        ['CHRIS', 'Bring the lawyers. I\'ll bring Clause 9. And a snack.', 'homeline'],
+        ['WOLFY', 'See you at the Shipyard.', 'hero']
+      ],
+      lose: [
+        ['BRACK', 'Close isn\'t three! Pruitt, fetch the screwdriver. Pruitt? Oh, right. He quit.', 'box'],
+        ['GUS', 'Margin\'s the thing. Keep shooting after you\'re ahead.', 'gus']
+      ],
+      barks: { start: ['CUCKOO', 'Three goals. Three. I counted. I am counting. Cuckoo.'], home: ['CUCKOO', 'CUCKOO! That one counts toward my boat!'], away: ['BRACK', 'Your margin just sank, bird!'], late: ['CUCKOO', 'CUCKOO! Is it three yet? Tell me it\'s three!'] }
+    },
+    {
+      t: 'The Cape Fear Derby', field: 'grass', light: 'night', star: true, finale: true,
+      goal: { type: 'win' }, goalTxt: 'WIN THE DERBY CUP · THEY HAVE RINGERS', easyTxt: 'WIN THE DERBY CUP',
+      intro: [
+        ['PBP', 'The Cape Fear Derby. The Cup, the field and 128 years of history, all on the line tonight.', 'wide'],
+        ['BRACK', 'I brought ringers. Three of them used to be professionals. Professional what, I did not ask.', 'box'],
+        ['KROLL', 'I fixed my hair. Tonight, the Undertow wins.', 'away'],
+        ['GUS', 'I put back every blade of this grass by hand. Don\'t you dare lose on it.', 'gus'],
+        ['WOLFY', 'For Gus. For the bird. For the Shipyard. Sharkbites, let\'s go!', 'hero'],
+        ['CUCKOO', 'CUCKOO! Wrong time to say this, but I love you all.', 'cuckoo']
+      ],
+      win: [
+        ['PBP', 'THE SHARKBITES WIN THE CAPE FEAR DERBY! The Cup stays in Wilmington, and Shipyard Field is saved!', 'celebrate', 'final'],
+        ['CHRIS', 'Clause 9 is now in effect. Mr. Brackwater, your foreclosure is denied. With prejudice. I love saying that.', 'homeline'],
+        ['BRACK', 'Fine! Keep your field! I\'ll build my condos somewhere else! Does anyone want ten thousand condo brochures?', 'box'],
+        ['KROLL', 'Can I join the Sharkbites? I\'ll learn to swim.', 'away'],
+        ['GUS', 'Son, everybody starts by raking. Grab a rake.', 'gus'],
+        ['CUCKOO', 'CUCKOO! It is... the end! Roll the credits!', 'cuckoo']
+      ],
+      lose: [
+        ['BRACK', 'So close! Pruitt, order the bulldozers. Somebody order the bulldozers!', 'box'],
+        ['WOLFY', 'It\'s not over. The Cup is still up for grabs. Again!', 'hero']
+      ],
+      barks: { start: ['BRACK', 'Ringers, go! Earn those condos!'], home: ['GUS', 'THAT\'S my grass talking!'], away: ['KROLL', 'Undertow! Pulled you under!'], late: ['CUCKOO', 'CUCKOO! Final minute! Everybody hold hands! Not you, Brackwater.'] }
+    }
+  ];
+  W.STORY_CH = CH;
+  var LOSS_CUCKOO = ['CUCKOO! That is the sound of a rematch.', 'CUCKOO! I believe in you. I am a bird in a clock, but still.', 'CUCKOO! Retry o\'clock. My favorite o\'clock.', 'CUCKOO! Progress saved. I wrote it on my tiny notepad.'];
+
+  /* ------------------------------------------------------------------ styles + DOM */
+  var css = D.createElement('style');
+  css.textContent = [
+    '.mi.story-start{background:linear-gradient(90deg,#0d7f93,#0f9a8a 45%,#d6a13a);border:1px solid #ffe08a;color:#fff;box-shadow:0 6px 22px #ffce6b33;font-size:clamp(15px,2.3vw,20px);width:100%;margin-bottom:6px}',
+    '.mi.story-start .v{color:#fff6cf}',
+    '#scrStory .panel{max-width:760px}',
+    '.st-sub{color:#cfe9e4;font-size:13px;line-height:1.45;margin:4px 0 10px}',
+    '.st-chs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}',
+    '.st-ch{display:flex;justify-content:space-between;align-items:center;text-align:left;font-size:13px!important;padding:8px 10px!important}',
+    '.st-ch.lock{opacity:.4;pointer-events:none}.st-ch .v{font-size:11px}',
+    '.st-ch.done .v{color:#6ef0b5}',
+    '.st-row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:6px 0}',
+    '.st-tag{color:#ffd66b;font-weight:900;letter-spacing:.14em;font-size:11px;text-align:center;margin-top:4px}',
+    '#stCut{position:fixed;inset:0;z-index:60;display:none;pointer-events:auto;font-family:inherit}',
+    '#stCut.on{display:block}',
+    '#stCut .bar{position:absolute;left:0;right:0;height:9vh;background:#000;transition:height .4s}',
+    '#stCut .bar.t{top:0}#stCut .bar.b{bottom:0}',
+    '#stCut .chap{position:absolute;top:calc(9vh + 14px);left:0;right:0;text-align:center;color:#fff;text-shadow:0 2px 10px #000;pointer-events:none;transition:opacity .5s}',
+    '#stCut .chap b{display:block;font-size:clamp(11px,1.5vw,14px);letter-spacing:.32em;color:#ffd66b}',
+    '#stCut .chap span{display:block;font-size:clamp(24px,4.6vw,52px);font-weight:900;letter-spacing:-.02em}',
+    '#stCut .box{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(9vh + 12px);width:min(900px,94vw);display:flex;gap:14px;align-items:center;background:linear-gradient(180deg,#0c1c2cf2,#060e18f7);border:1px solid #ffd66b88;border-radius:14px;padding:12px 16px;box-shadow:0 10px 30px #000a}',
+    '#stCut canvas{flex:none;width:76px;height:76px;border-radius:12px;border:2px solid #ffffff44;background:#0b2433}',
+    '#stCut .who{font-weight:900;letter-spacing:.12em;font-size:clamp(10px,1.3vw,13px)}',
+    '#stCut .line{color:#f4fbff;font-size:clamp(14px,1.9vw,21px);line-height:1.35;font-weight:650;margin-top:3px;min-height:2.7em}',
+    '#stCut .hint{position:absolute;right:12px;bottom:6px;color:#9fc3cf;font-size:11px;letter-spacing:.08em}',
+    '#stCut .goal{position:absolute;left:14px;top:calc(9vh + 10px);max-width:min(330px,40vw);background:#071321e6;border:1px solid #ffd66b99;border-left:4px solid #ffd66b;border-radius:10px;padding:7px 11px;color:#fff;font:800 clamp(11px,1.35vw,14px)/1.3 system-ui;letter-spacing:.03em}',
+    '#stCut .goal b{display:block;color:#ffd66b;font-size:10px;letter-spacing:.2em;margin-bottom:2px}#stCut .goal small{display:block;font-weight:600;color:#cfe9e4;margin-top:3px;letter-spacing:0}',
+    '#stCut .skip{position:absolute;right:14px;top:calc(9vh + 10px);background:#0009;color:#fff;border:1px solid #fff6;border-radius:18px;padding:7px 14px;font:800 12px system-ui;letter-spacing:.1em;cursor:pointer}',
+    '#stObj{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--lhSBB,78px) + 6px);z-index:6;background:#071321e6;border:1px solid #ffd66b99;color:#fff;border-radius:10px;padding:5px 12px;font:800 clamp(10px,1.25vw,13px) system-ui;letter-spacing:.06em;display:none;pointer-events:none;white-space:nowrap}',
+    '#stObj.on{display:block}#stObj i{font-style:normal;color:#ffd66b}',
+    '#stBark{position:fixed;left:12px;top:calc(var(--lhSBB,78px) + 40px);z-index:6;max-width:min(380px,44vw);background:#071321ee;border:1px solid #ffffff33;border-left:4px solid #ffd66b;border-radius:10px;padding:7px 10px;color:#fff;font:650 clamp(11px,1.3vw,14px)/1.3 system-ui;opacity:0;transform:translateX(-12px);transition:all .3s;pointer-events:none}',
+    '#stBark.on{opacity:1;transform:none}#stBark b{display:block;font-size:10px;letter-spacing:.12em;margin-bottom:2px}',
+    '#stBanner{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%) scale(.9);z-index:58;padding:14px 26px;border-radius:14px;font:900 clamp(20px,4vw,44px) system-ui;letter-spacing:.02em;color:#fff;text-align:center;opacity:0;transition:all .35s;pointer-events:none;text-shadow:0 3px 14px #000}',
+    '#stBanner.on{opacity:1;transform:translate(-50%,-50%) scale(1)}#stBanner small{display:block;font-size:.38em;letter-spacing:.14em;color:#ffe9a8;margin-top:6px}',
+    '#stCred{position:fixed;inset:0;z-index:62;background:radial-gradient(circle at 50% 30%,#0e3446,#02080d 75%);display:none;overflow:hidden;color:#fff;text-align:center}',
+    '#stCred.on{display:block}',
+    '#stCred .roll{position:absolute;left:0;right:0;top:100%;font-size:clamp(14px,2vw,20px);line-height:1.6}',
+    '#stCred h3{color:#ffd66b;letter-spacing:.2em;font-size:.8em;margin:28px 0 4px}',
+    '#stCred h1{font-size:2.4em;margin:0;letter-spacing:-.03em}#stCred h1 span{color:#ffce6b}',
+    '@media(max-height:520px){#stCut .bar{height:6vh}#stCut .box{bottom:calc(6vh + 6px);padding:8px 12px}#stCut canvas{width:54px;height:54px}#stCut .line{font-size:14px;min-height:2.6em}#stCut .chap{top:calc(6vh + 4px)}#stCut .chap span{font-size:24px}#stCut .skip{top:calc(6vh + 6px);padding:5px 10px}#stCut .goal{top:calc(6vh + 6px);padding:5px 8px}.st-chs{grid-template-columns:1fr 1fr 1fr}}'
+  ].join('\n');
+  D.head.appendChild(css);
+
+  function el(tag, attrs, html) { var e = D.createElement(tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (html != null) e.innerHTML = html; return e; }
+
+  var scr = el('div', { 'class': 'screen dim', id: 'scrStory' },
+    '<div class="panel wide"><p class="eyebrow">STORY MODE · THE CAPE FEAR DERBY</p><h2 style="margin:2px 0">SAVE THE SHIPYARD</h2>' +
+    '<div class="st-sub" id="stSyn"></div>' +
+    '<div class="mlist"><button class="mi primary" id="stPlay" onclick="storyPlayNext()"><span id="stPlayTxt">START CHAPTER 1</span><span class="v" id="stPlayV"></span></button></div>' +
+    '<div class="st-chs" id="stChs"></div>' +
+    '<div class="st-tag">DIFFICULTY</div><div class="st-row">' +
+    '<button class="pill" id="stDiffEasy" onclick="storySetDiff(\'easy\')">EASY · FINISH THE STORY</button>' +
+    '<button class="pill" id="stDiffPro" onclick="storySetDiff(\'pro\')">PRO</button>' +
+    '<button class="pill" id="stDiffAll" onclick="storySetDiff(\'allstar\')">ALL-STAR</button></div>' +
+    '<div class="st-row"><button class="pill" id="stP1" onclick="storySetPlayers(1)">1 PLAYER + AI TEAMMATES</button>' +
+    '<button class="pill" id="stP2" onclick="storySetPlayers(2)">2 PLAYERS CO-OP (XBOX)</button></div>' +
+    '<div class="tag" id="stDiffTag" style="text-align:center"></div>' +
+    '<div class="grid2" style="margin-top:8px"><button class="mi" onclick="storyExit()">BACK TO TITLE</button><button class="mi small" id="stReset" onclick="storyReset()">RESET STORY</button></div>' +
+    '</div>');
+  var cut = el('div', { id: 'stCut' },
+    '<div class="bar t"></div><div class="bar b"></div><div class="chap" id="stChap"><b id="stChapN"></b><span id="stChapT"></span></div>' +
+    '<div class="goal" id="stGoal"></div><button class="skip" id="stSkip">SKIP ▸▸ (B / Esc)</button>' +
+    '<div class="box"><canvas id="stPort" width="152" height="152"></canvas><div style="flex:1;min-width:0"><div class="who" id="stWho"></div><div class="line" id="stLine"></div></div></div>' +
+    '<div class="hint" id="stHint">A / tap / Enter: next</div>');
+  var obj = el('div', { id: 'stObj' }), bark = el('div', { id: 'stBark' }), banner = el('div', { id: 'stBanner' }), cred = el('div', { id: 'stCred' });
+  function mount() {
+    var post = D.getElementById('scrPost');
+    D.body.insertBefore(scr, post ? post.nextSibling : null);
+    [cut, obj, bark, banner, cred].forEach(function (n) { D.body.appendChild(n); });
+    D.getElementById('stSkip').addEventListener('click', function (e) { e.stopPropagation(); cutSkip(); });
+    cut.addEventListener('pointerdown', function (e) { if (e.target.id !== 'stSkip') cutNext(); });
+    cred.addEventListener('pointerdown', function () { credEnd(); });
+    var tag = D.getElementById('storyTag'); if (tag) tag.textContent = storyTagTxt();
+  }
+  if (D.body) mount(); else D.addEventListener('DOMContentLoaded', mount);
+
+  function storyTagTxt() { var n = SV.cleared.filter(Boolean).length; return SV.done ? 'COMPLETE ★' : n ? ('CHAPTER ' + (nextCh() + 1) + '/6') : '6 CHAPTERS'; }
+
+  /* ------------------------------------------------------------------ portraits (drawn, original) */
+  function port(canvas, who) {
+    var c = CAST[who], x = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+    if (c.hero) { try { drawWolfyPortrait(canvas, c.hero); return; } catch (e) { } }
+    x.clearRect(0, 0, w, h);
+    var g = x.createLinearGradient(0, 0, 0, h);
+    var bgA = { brack: '#4a0d16', kroll: '#4a0d16', pruitt: '#3a1a22', gus: '#13361f', cuckoo: '#3b2a10', mic: '#2a2a10', mic2: '#2a2a10' }[c.art] || '#0f4c5e';
+    g.addColorStop(0, bgA); g.addColorStop(1, '#060c12'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.save(); x.scale(w / 100, h / 100);
+    function circ(cx, cy, r, col) { x.fillStyle = col; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); }
+    function rect(a, b, c2, d, col) { x.fillStyle = col; x.fillRect(a, b, c2, d); }
+    var skin = '#e9b48f';
+    if (c.art === 'cuckoo') {
+      rect(18, 14, 64, 76, '#6b4423'); rect(22, 18, 56, 68, '#8a5a2f');
+      x.fillStyle = '#5a3818'; x.beginPath(); x.moveTo(12, 16); x.lineTo(50, 2); x.lineTo(88, 16); x.fill();
+      rect(30, 34, 40, 34, '#20140a');
+      x.fillStyle = '#8fa3ad'; x.beginPath(); x.moveTo(22, 54); x.quadraticCurveTo(50, 28, 86, 50); x.quadraticCurveTo(60, 66, 22, 58); x.fill();
+      x.fillStyle = '#e8eef0'; x.beginPath(); x.moveTo(40, 56); x.quadraticCurveTo(62, 62, 84, 51); x.lineTo(60, 61); x.fill();
+      x.fillStyle = '#8fa3ad'; x.beginPath(); x.moveTo(50, 40); x.lineTo(56, 26); x.lineTo(62, 42); x.fill();
+      circ(70, 47, 3, '#111'); circ(71, 46, 1, '#fff');
+      x.strokeStyle = '#fff'; x.lineWidth = 1.2; for (var i = 0; i < 5; i++) { x.beginPath(); x.moveTo(74 + i * 2, 53); x.lineTo(75 + i * 2, 56); x.stroke(); }
+      x.fillStyle = '#ffd66b'; x.font = '900 9px system-ui'; x.fillText('CUCKOO!', 26, 82);
+    } else if (c.art === 'mic' || c.art === 'mic2') {
+      rect(30, 70, 40, 30, c.art === 'mic' ? '#1d3b6b' : '#5b2a6b'); circ(50, 46, 20, skin);
+      rect(30, 28, 40, 8, '#3a2a1f'); x.strokeStyle = '#222'; x.lineWidth = 4; x.beginPath(); x.arc(50, 44, 23, Math.PI * 1.05, Math.PI * 1.95); x.stroke();
+      circ(28, 48, 6, '#222'); circ(72, 48, 6, '#222'); rect(68, 52, 3, 14, '#222'); circ(66, 66, 4, '#444');
+      circ(43, 46, 2.2, '#222'); circ(57, 46, 2.2, '#222'); x.strokeStyle = '#7a3b2a'; x.lineWidth = 2; x.beginPath(); x.arc(50, 52, 7, .2, Math.PI - .2); x.stroke();
+    } else {
+      var suit = { brack: '#8c1020', kroll: '#d9293d', pruitt: '#3b3f4a', gus: '#3d6b3a' }[c.art];
+      x.fillStyle = suit; x.beginPath(); x.moveTo(14, 100); x.quadraticCurveTo(50, 62, 86, 100); x.fill();
+      if (c.art === 'brack') { x.fillStyle = '#fff'; x.beginPath(); x.moveTo(44, 74); x.lineTo(50, 92); x.lineTo(56, 74); x.fill(); rect(48, 76, 4, 12, '#c9a227'); }
+      if (c.art === 'kroll') { x.fillStyle = '#fff'; x.font = '900 16px system-ui'; x.fillText('0', 45, 94); }
+      circ(50, 46, 20, skin);
+      if (c.art === 'brack') {
+        x.fillStyle = '#ddd'; x.beginPath(); x.arc(50, 40, 21, Math.PI * 1.08, Math.PI * 1.92); x.fill(); rect(29, 38, 5, 10, '#ccc'); rect(66, 38, 5, 10, '#ccc');
+        x.fillStyle = '#eee'; x.beginPath(); x.ellipse(43, 58, 9, 3.6, .2, 0, 7); x.ellipse(57, 58, 9, 3.6, -.2, 0, 7); x.fill();
+        circ(43, 47, 2.2, '#222'); circ(57, 47, 2.2, '#222'); x.strokeStyle = '#c9a227'; x.lineWidth = 1.6; x.beginPath(); x.arc(57, 47, 5, 0, 7); x.stroke(); x.beginPath(); x.moveTo(62, 48); x.lineTo(66, 66); x.stroke();
+        x.strokeStyle = '#333'; x.lineWidth = 2.2; x.beginPath(); x.moveTo(38, 41); x.lineTo(47, 43); x.moveTo(62, 41); x.lineTo(53, 43); x.stroke();
+        rect(34, 14, 32, 14, '#111'); rect(28, 26, 44, 4, '#111');
+      } else if (c.art === 'kroll') {
+        x.fillStyle = '#c8a24a'; x.beginPath(); x.moveTo(28, 44); x.quadraticCurveTo(30, 16, 58, 20); x.quadraticCurveTo(82, 18, 78, 30); x.quadraticCurveTo(64, 26, 70, 40); x.quadraticCurveTo(56, 26, 30, 44); x.fill();
+        circ(43, 48, 2.2, '#222'); circ(57, 48, 2.2, '#222'); x.strokeStyle = '#7a3b2a'; x.lineWidth = 2; x.beginPath(); x.moveTo(42, 58); x.quadraticCurveTo(52, 63, 60, 56); x.stroke();
+      } else if (c.art === 'pruitt') {
+        x.fillStyle = '#2a1d14'; x.beginPath(); x.arc(50, 40, 21, Math.PI, 0); x.fill();
+        x.strokeStyle = '#111'; x.lineWidth = 1.8; x.strokeRect(37, 44, 10, 7); x.strokeRect(53, 44, 10, 7); x.beginPath(); x.moveTo(47, 47); x.lineTo(53, 47); x.stroke();
+        circ(42, 47.5, 1.6, '#222'); circ(58, 47.5, 1.6, '#222'); rect(44, 58, 12, 2, '#7a3b2a');
+        x.fillStyle = '#6fb6ff'; for (var k = 0; k < 6; k++) circ(20 + k * 12, 18 + (k % 2) * 8, 1.6, '#6fb6ff');
+      } else if (c.art === 'gus') {
+        x.fillStyle = '#f2f2f2'; x.beginPath(); x.moveTo(30, 52); x.quadraticCurveTo(50, 92, 70, 52); x.quadraticCurveTo(50, 64, 30, 52); x.fill();
+        rect(28, 24, 44, 12, '#2f6b3a'); rect(26, 33, 52, 5, '#25562e'); x.fillStyle = '#fff'; x.font = '800 7px system-ui'; x.fillText('SHIPYARD', 32, 32);
+        circ(43, 46, 2.2, '#222'); circ(57, 46, 2.2, '#222'); x.strokeStyle = '#ddd'; x.lineWidth = 2; x.beginPath(); x.moveTo(38, 41); x.lineTo(47, 42); x.moveTo(62, 41); x.lineTo(53, 42); x.stroke();
+      }
+    }
+    x.restore();
+  }
+
+  /* ------------------------------------------------------------------ jumbotron takeover (Brackwater ads, the cuckoo) */
+  var jbuf = null;
+  function jumbo(who) {
+    try {
+      var S = W.LHS; if (!S || !S.jumbo || !S.jumbo.g) return;
+      var g = S.jumbo.g, w = 640, h = 360;
+      if (!jbuf) { jbuf = D.createElement('canvas'); jbuf.width = jbuf.height = 300; }
+      port(jbuf, who);
+      var brack = who === 'BRACK';
+      var bg = g.createLinearGradient(0, 0, w, h); bg.addColorStop(0, brack ? '#3a0710' : '#2b1d08'); bg.addColorStop(1, '#05080d');
+      g.fillStyle = bg; g.fillRect(0, 0, w, h);
+      g.drawImage(jbuf, 18, 46, 236, 236);
+      g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = brack ? '#ffd66b' : '#ffe08a';
+      var X = 272, MW = 300;
+      if (brack) {
+        g.font = '900 42px system-ui'; g.fillText('BRACKWATER', X, 92, MW); g.fillText('BLUFFS', X, 138, MW);
+        g.fillStyle = '#fff'; g.font = '800 24px system-ui'; g.fillText('LUXURY CONDOS', X, 186, MW); g.fillText('COMING SOON', X, 216, MW);
+        g.fillStyle = '#ff7a86'; g.font = '700 17px system-ui'; g.fillText('(where your field used to be)', X, 252, MW);
+      } else {
+        g.font = '900 60px system-ui'; g.fillText('CUCKOO!', X, 124, MW);
+        g.fillStyle = '#fff'; g.font = '800 24px system-ui'; g.fillText('SCOREBOARD BIRD', X, 190, MW); g.fillText('SINCE 1971', X, 222, MW);
+      }
+      g.fillStyle = 'rgba(0,0,0,.22)'; for (var y = 0; y < h; y += 3) g.fillRect(0, y, w, 1);
+      S.jumboTex.needsUpdate = true; S.jumboKey = jkey(); ST.jumboWho = who; ST.jumboKey = S.jumboKey;
+    } catch (e) { }
+  }
+  function jkey() { var goal = G.state === 'goalcam', hT = G.homeTeam || {}, aT = G.awayTeam || {}, sc = G.score || [0, 0]; return [goal, G.goalTeam, sc[0], sc[1], G.quarter, Math.ceil(G.clock || 0), Math.ceil(G.shotClock || 0), hT.short, aT.short, G.isOT, 0].join('|'); }
+  function jumboKeep() { try { if (ST.jumboWho && W.LHS && W.LHS.jumboKey !== ST.jumboKey) jumbo(ST.jumboWho); } catch (e) { } }
+  function jumboRelease() { ST.jumboWho = null; try { if (W.LHS) W.LHS.jumboKey = ''; } catch (e) { } }
+
+  /* ------------------------------------------------------------------ staging + camera */
+  function heroName() { try { return HEROES[G.heroIdx].short; } catch (e) { return 'WOLFY'; } }
+  var HOME_POS = [[-2.6, 0], [-4.4, -2.4], [-4.4, 2.4], [-6.2, -4.8], [-6.2, 4.8], [-6.2, 0], [-8, -2.4], [-8, 2.4], [-8, -7.2]];
+  function stagePlayers(kind) {
+    if (!G.players || G.players.length < 20) return;
+    G.players.forEach(function (p, i) {
+      var t = p.team, k = i % 10;
+      p.vx = p.vz = 0; p.windup = 0; p.stunTimer = 0; p.sigAnim = null; p.dodgeTimer = 0;
+      if (k === 9) { p.x = (t === 0 ? -1 : 1) * (GOAL_X - 1.2); p.z = 0; p.rotY = t === 0 ? Math.PI / 2 : -Math.PI / 2; return; }
+      var hp = HOME_POS[k];
+      if (kind === 'celebrate' && t === 0) {
+        var a = k / 9 * Math.PI * 2, r = k === 0 ? 0 : 2.2 + (k % 2) * 1.1;
+        p.x = -4 + Math.cos(a) * r; p.z = Math.sin(a) * r; p.rotY = Math.atan2(-(p.x + 4) + 1e-3, -p.z + 1e-3) + Math.PI / 2;
+        if (k === 0) p.rotY = Math.PI / 2;
+        return;
+      }
+      if (kind === 'celebrate' && t === 1) { p.x = 14 + hp[0] * -1.3; p.z = hp[1] * 1.4; p.rotY = Math.PI / 2 + 0.4; return; }
+      p.x = t === 0 ? hp[0] : -hp[0]; p.z = t === 0 ? hp[1] : -hp[1];
+      p.rotY = t === 0 ? Math.PI / 2 : -Math.PI / 2;
+    });
+    G.ball.owner = null; G.ball.x = 0; G.ball.y = 0.14; G.ball.z = 0.4; G.ball.vx = G.ball.vy = G.ball.vz = 0; G.ball.trail = []; G.ball.isShot = false; G.ball.isPass = false;
+    G.goalShooter = G.players[0]; G.goalTeam = 0;
+    G.storyCeleb = kind === 'celebrate';
+  }
+  function prepStage(c) {
+    G.homeIdx = 0; G.oppIdx = 1; G.homeTeam = TEAMS[0]; G.awayTeam = TEAMS[1];
+    G.field = c.field; G.lighting = c.light;
+    try { applyThreeLighting(); } catch (e) { }
+    G.players = createRoster(0, G.homeTeam).concat(createRoster(1, G.awayTeam));
+    try { rebuildPlayerRigs(); } catch (e) { }
+    G.p1Idx = 0; G.p2Idx = -1;
+  }
+  var V = function (x, y, z) { return [x, y, z]; };
+  function shotDef(name) {
+    var h = G.players[0] || { x: -2.6, z: 0 }, k = G.players[10] || { x: 2.6, z: 0 };
+    switch (name) {
+      case 'wide': return { p0: V(-46, 21, 44), p1: V(-18, 15, 50), l0: V(0, 0, 0), l1: V(4, 0, 0), fov: 46 };
+      case 'box': return { p0: V(10, 2.2, 15), p1: V(15, 2.8, 12), l0: V(57, 12.5, -7), l1: V(57, 12.5, -7), fov: 34 };
+      case 'hero': return { p0: V(h.x + 5.6, 2.3, h.z + 3.0), p1: V(h.x + 4.4, 2.1, h.z + 2.3), l0: V(h.x, 1.25, h.z), l1: V(h.x, 1.35, h.z), fov: 36 };
+      case 'away': return { p0: V(k.x - 5.6, 2.3, k.z - 3.0), p1: V(k.x - 4.4, 2.1, k.z - 2.3), l0: V(k.x, 1.25, k.z), l1: V(k.x, 1.35, k.z), fov: 36 };
+      case 'homeline': return { p0: V(1.2, 2.4, 7.5), p1: V(0.4, 2.2, 6.2), l0: V(-5.5, 1.2, 0), l1: V(-5.5, 1.3, 0), fov: 44 };
+      case 'gus': return { p0: V(-20, 2.4, 9), p1: V(-23, 2.0, 7), l0: V(-34, 1.3, 0), l1: V(-34, 1.4, 0), fov: 42 };
+      case 'cuckoo': return { p0: V(36, 7, 13), p1: V(40, 8.5, 9), l0: V(57, 12.5, -7), l1: V(57, 12.8, -7), fov: 40 };
+      case 'celebrate': return { orbit: true, c: V(-4, 1.2, 0), r: 9, y: 3.0, a0: 0.6, a1: 1.5, fov: 42 };
+      case 'faceoff': default: return { p0: V(0, 3.2, 13), p1: V(0, 2.7, 10), l0: V(0, 1.4, 0), l1: V(0, 1.4, 0), fov: 44 };
+    }
+  }
+  var camShot = null;
+  function setShot(name) { camShot = { d: shotDef(name), t0: performance.now(), dur: 7000 }; }
+  function ease(t) { return t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t); }
+  function lerp3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function applyCam() {
+    if (!camShot || typeof T3 === 'undefined' || !T3) return false;
+    var d = camShot.d, t = ease((performance.now() - camShot.t0) / camShot.dur), pos, look;
+    if (d.orbit) { var a = d.a0 + (d.a1 - d.a0) * t; pos = [d.c[0] + Math.cos(a) * d.r, d.y, d.c[2] + Math.sin(a) * d.r]; look = d.c; }
+    else { pos = lerp3(d.p0, d.p1, t); look = lerp3(d.l0, d.l1, t); }
+    T3.camera.position.set(pos[0], pos[1], pos[2]); T3.camera.lookAt(look[0], look[1], look[2]);
+    T3.camera.fov = d.fov; T3.camera.updateProjectionMatrix();
+    G.camPos = pos.slice(); G.camTarget = look.slice();
+    return true;
+  }
+  function hookCam() {
+    if (!W.LH42 || LH42.__story) return;
+    var orig = LH42.camera; LH42.__story = true;
+    LH42.camera = function (pose) { if (ST.cut || ST.credits) { if (applyCam()) return true; } return orig.apply(this, arguments); };
+  }
+
+  /* ------------------------------------------------------------------ cutscene player */
+  var padPrev = {};
+  function padEdges() {
+    var out = { a: false, b: false }, pads = (navigator.getGamepads && navigator.getGamepads()) || [];
+    for (var i = 0; i < pads.length; i++) {
+      var p = pads[i]; if (!p || !p.connected) continue;
+      var a = !!(p.buttons[0] && p.buttons[0].pressed) || !!(p.buttons[9] && p.buttons[9].pressed), b = !!(p.buttons[1] && p.buttons[1].pressed);
+      var pr = padPrev[p.index] || { a: true, b: true };
+      if (a && !pr.a) out.a = true; if (b && !pr.b) out.b = true;
+      padPrev[p.index] = { a: a, b: b };
+    }
+    return out;
+  }
+  function padPrime() { padPrev = {}; var pads = (navigator.getGamepads && navigator.getGamepads()) || []; for (var i = 0; i < pads.length; i++) { var p = pads[i]; if (p && p.connected) padPrev[p.index] = { a: true, b: true }; } }
+  function fill(s) { return s.replace(/\{HERO\}/g, heroName()); }
+  function rings(on) { try { (T3.playerRigs || []).forEach(function (r) { if (r && r.ringMat) r.ringMat.visible = on; }); } catch (e) { } }
+  function playCut(lines, opts, done) {
+    opts = opts || {};
+    rings(false);
+    hookCam();
+    ST.cut = { lines: lines, i: -1, done: done, typing: 0, txt: '', t0: 0, opts: opts };
+    try { showScreen(null); } catch (e) { }
+    D.getElementById('topUtil') && D.getElementById('topUtil').classList.remove('on');
+    D.getElementById('stChapN').textContent = opts.chapN || '';
+    D.getElementById('stChapT').textContent = opts.chapT || '';
+    D.getElementById('stChap').style.opacity = opts.chapT ? '1' : '0';
+    var gl = D.getElementById('stGoal'); gl.innerHTML = opts.goal ? '<b>OBJECTIVE</b>' + opts.goal : ''; gl.style.display = opts.goal ? '' : 'none';
+    cut.classList.add('on'); W.__inPlay = true;
+    var ab = D.getElementById('havocAnnBtn'); if (ab) ab.style.display = 'none';
+    padPrime();
+    try { if (W.HavocCore && HavocCore.crowd) { HavocCore.crowd.set(0.35); } } catch (e) { }
+    cutNext();
+  }
+  function cutShow(i) {
+    var c = ST.cut, L = c.lines[i], who = CAST[L[0]];
+    var nm = D.getElementById('stWho'); nm.textContent = who.name; nm.style.color = who.col;
+    D.querySelector('#stCut .box').style.borderColor = who.col + 'aa';
+    port(D.getElementById('stPort'), L[0]);
+    c.txt = fill(L[1]); c.typing = 1; c.t0 = performance.now();
+    D.getElementById('stLine').textContent = '';
+    var shot = L[2] || 'faceoff';
+    if (shot === 'hero' && who.hero && HEROES[G.heroIdx] && HEROES[G.heroIdx].id !== who.hero) shot = 'homeline';
+    var wantCeleb = shot === 'celebrate' || (c.opts.celebrate && shot !== 'away' && shot !== 'box');
+    if (wantCeleb !== !!G.storyCeleb || shot === 'celebrate') stagePlayers(wantCeleb ? 'celebrate' : 'line');
+    setShot(shot);
+    if (L[0] === 'BRACK' || L[0] === 'CUCKOO') jumbo(L[0]);
+    if (i > 0 && i === 3 && c.opts.chapT) D.getElementById('stChap').style.opacity = '0';
+    if (i === 1) D.getElementById('stChap').style.opacity = '0';
+    try {
+      var HC = W.HavocCore;
+      if (L[3] && W.HavocVO && SAVE.announcer !== false) HavocVO.clip(L[3], 'pbp');
+      if (HC && HC.crowd) {
+        if (shot === 'celebrate') HC.crowd.event('big', 0.9);
+        else if (L[0] === 'BRACK') HC.crowd.event('groan', 0.45);
+        else if (L[0] === 'CUCKOO') HC.crowd.event('cheer', 0.3);
+      }
+      if (L[0] === 'CUCKOO') cuckooChirp();
+    } catch (e) { }
+  }
+  function cuckooChirp() {
+    try {
+      var ac = (SFX && SFX.ctx) || null; if (!ac) return;
+      [0, 0.28].forEach(function (dt, j) {
+        var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + dt;
+        o.type = 'sine'; o.frequency.setValueAtTime(j ? 590 : 740, t);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+        o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 0.25);
+      });
+    } catch (e) { }
+  }
+  function cutNext() {
+    var c = ST.cut; if (!c) return;
+    if (c.typing) { c.typing = 0; D.getElementById('stLine').textContent = c.txt; return; }
+    c.i++;
+    if (c.i >= c.lines.length) { cutEnd(); return; }
+    cutShow(c.i);
+  }
+  function cutSkip() { if (ST.cut) cutEnd(); }
+  function cutEnd() {
+    var c = ST.cut; if (!c) return;
+    ST.cut = null; camShot = null; G.storyCeleb = false; rings(true); jumboRelease();
+    cut.classList.remove('on'); W.__inPlay = false;
+    var ab = D.getElementById('havocAnnBtn'); if (ab) ab.style.display = '';
+    setTimeout(function () { if (c.done) c.done(); }, 160);
+  }
+  function tick() {
+    requestAnimationFrame(tick);
+    var c = ST.cut;
+    if (c) {
+      jumboKeep();
+      if (c.typing) {
+        var n = Math.floor((performance.now() - c.t0) / 22);
+        if (n >= c.txt.length) { c.typing = 0; n = c.txt.length; }
+        D.getElementById('stLine').textContent = c.txt.slice(0, n);
+      }
+      var e = padEdges();
+      if (e.b) cutSkip(); else if (e.a) cutNext();
+    } else if (ST.credits) {
+      var e2 = padEdges(); if (e2.a || e2.b) credEnd();
+    }
+    if (G.story) matchTick();
+  }
+  requestAnimationFrame(tick);
+  W.addEventListener('keydown', function (e) {
+    if (!ST.cut && !ST.credits) return;
+    if (ST.credits) { if (['Enter', 'Space', 'Escape'].indexOf(e.code) >= 0) { e.preventDefault(); e.stopImmediatePropagation(); credEnd(); } return; }
+    if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); cutSkip(); }
+    else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') { e.preventDefault(); e.stopImmediatePropagation(); cutNext(); }
+  }, true);
+
+  /* ------------------------------------------------------------------ story screen */
+  function syncPills() {
+    var m = { easy: 'stDiffEasy', pro: 'stDiffPro', allstar: 'stDiffAll' };
+    for (var k in m) D.getElementById(m[k]).classList.toggle('on', SV.diff === k);
+    D.getElementById('stP1').classList.toggle('on', SV.players !== 2);
+    D.getElementById('stP2').classList.toggle('on', SV.players === 2);
+    D.getElementById('stDiffTag').textContent = SV.diff === 'easy'
+      ? 'Easy: simple controls (Y shoot, X pass, A take the ball), slower Ripcurrents, every chapter just needs a win. Lose twice and you may skip ahead.'
+      : SV.diff === 'pro' ? 'Pro: full controls and the real chapter twists. Four 80-second quarters.' : 'All-Star: faster, smarter Ripcurrents and the full twists. Good luck.';
+  }
+  function renderStory() {
+    var n = nextCh(), syn = D.getElementById('stSyn');
+    syn.innerHTML = '<b>Cornelius Brackwater</b>, owner of the rival Cape Fear Ripcurrents, bought the mortgage on <b>Shipyard Field</b> and plans to bulldoze it for luxury condos. ' +
+      'The deed\'s Clause 9 says whoever holds the <b>Cape Fear Derby Cup</b> keeps the field. Six games. One Cup. Save the Shipyard.';
+    var chs = D.getElementById('stChs'), html = '';
+    CH.forEach(function (c, i) {
+      var st = SV.cleared[i] ? 'done' : unlocked(i) ? '' : 'lock';
+      var v = SV.cleared[i] ? '✓ CLEARED' : unlocked(i) ? 'PLAY' : 'LOCKED';
+      var tg = st === 'lock' ? 'div' : 'button';
+      html += '<' + tg + ' class="mi small st-ch ' + st + '" ' + (st === 'lock' ? '' : 'onclick="storyPlay(' + i + ')"') + '><span>' + (i + 1) + '. ' + c.t.toUpperCase() + (c.finale ? ' (FINALE)' : '') + '</span><span class="v">' + v + '</span></' + tg + '>';
+    });
+    chs.innerHTML = html;
+    D.getElementById('stPlayTxt').textContent = SV.done ? 'REPLAY THE FINALE' : (SV.cleared[n] ? 'PLAY CHAPTER ' + (n + 1) : (n === 0 && !SV.cleared[0] ? 'START THE STORY' : 'CONTINUE: CHAPTER ' + (n + 1)));
+    D.getElementById('stPlayV').textContent = CH[n].t.toUpperCase();
+    D.getElementById('stReset').textContent = 'RESET STORY';
+    ST.resetArm = false;
+    syncPills();
+  }
+  W.openStory = function () {
+    try { SFX.unlock(); } catch (e) { }
+    if (!ST.inStory) ST.prev = { field: G.field, lighting: G.lighting, diff: G.diff, homeIdx: G.homeIdx, oppIdx: G.oppIdx };
+    ST.inStory = true; G.story = null; ST.armed = false; ST.last = null; hidePostExtras();
+    renderStory(); showScreen('scrStory');
+    setTimeout(function () { var b = D.getElementById('stPlay'); if (b) b.focus(); }, 30);
+  };
+  W.storyExit = function () {
+    restore(); ST.inStory = false; G.story = null; ST.armed = false;
+    if (G.state !== 'title') { G.state = 'title'; }
+    showScreen('scrTitle');
+    var tag = D.getElementById('storyTag'); if (tag) tag.textContent = storyTagTxt();
+  };
+  function restore() {
+    var p = ST.prev; if (!p) return;
+    G.field = p.field; G.lighting = p.lighting; G.diff = p.diff; G.homeIdx = p.homeIdx; G.oppIdx = p.oppIdx;
+    try { applyThreeLighting(); } catch (e) { }
+    W.STORY_STAR = false;
+  }
+  W.storySetDiff = function (d) { SV.diff = d; save(); syncPills(); };
+  W.storySetPlayers = function (n) { SV.players = n; save(); syncPills(); };
+  W.storyReset = function () {
+    if (!ST.resetArm) { ST.resetArm = true; D.getElementById('stReset').textContent = 'TAP AGAIN TO ERASE'; return; }
+    var d = SV.diff, pl = SV.players; SV = blank(); SV.diff = d; SV.players = pl; save(); renderStory();
+  };
+  W.storyPlayNext = function () { W.storyPlay(SV.done ? NCH - 1 : nextCh()); };
+  W.storyPlay = function (i) {
+    if (!unlocked(i)) return;
+    ST.last = null; hidePostExtras();
+    ST.cur = i; var c = CH[i];
+    W.STORY_STAR = true; prepStage(c);
+    G.state = 'title';
+    stagePlayers('line');
+    var lines = c.intro.slice();
+    var goal = (SV.diff === 'easy' ? c.easyTxt : c.goalTxt) + (SV.diff === 'easy' && c.easyNote ? '<small>' + c.easyNote + '</small>' : '');
+    playCut(lines, { chapN: (c.finale ? 'FINALE · ' : '') + 'CHAPTER ' + (i + 1) + ' OF ' + NCH, chapT: c.t, goal: goal }, startMatch);
+  };
+  function startMatch() {
+    ST.armed = true;
+    G.story = null;
+    if (SV.players === 2) { openLobby('coop'); return; }
+    try { lockedPads = false; } catch (e) { }
+    setupMatch('1p');
+  }
+
+  /* ------------------------------------------------------------------ match hooks */
+  function wrapAll() {
+    var _setup = W.setupMatch;
+    W.setupMatch = function (mode) {
+      if (!ST.armed || !ST.inStory || (mode !== '1p' && mode !== 'coop')) { G.story = null; return _setup.apply(this, arguments); }
+      ST.armed = false;
+      var c = CH[ST.cur], d = SV.diff, easy = d === 'easy';
+      G.story = { ch: ST.cur, diff: d, easy: easy, qLen: easy ? 0 : 80, barks: {}, startScore: null, lastScore: [0, 0], t: 0 };
+      W.STORY_STAR = true;
+      G.homeIdx = 0; G.oppIdx = 1; G.field = c.field; G.lighting = c.light;
+      G.diff = easy ? 'rookie' : d;
+      var r = _setup.apply(this, arguments);
+      try { applyThreeLighting(); } catch (e) { }
+      // twists
+      var s0 = easy ? (c.easyStart || c.start) : c.start;
+      if (s0) { G.score = s0.slice(); }
+      G.story.lastScore = G.score.slice();
+      if (easy) G.clock = c.q4 ? 120 : 150;
+      else if (c.q4) { G.quarter = 4; G.clock = 110; }
+      else G.clock = 80;
+      var k = G.players[10];
+      if (k && c.star) {
+        if (easy) { k.speedMult *= 0.88; }
+        else { k.speedMult *= d === 'allstar' ? 1.09 : 1.05; k.shotMult *= d === 'allstar' ? 1.12 : 1.07; }
+      }
+      if (c.finale && !easy) G.players.forEach(function (p) { if (p.team === 1 && p.role !== 'G') { p.speedMult *= d === 'allstar' ? 1.07 : 1.04; } });
+      showObj(true);
+      return r;
+    };
+    var _end = W.endMatch;
+    W.endMatch = function () {
+      var st = G.story;
+      var r = _end.apply(this, arguments);
+      if (st) { try { afterMatch(st); } catch (e) { if (W.LH_report) LH_report(e); } }
+      return r;
+    };
+    var _quit = W.quitToTitle;
+    W.quitToTitle = function () {
+      var hub = D.getElementById('scrStory');
+      if (hub && hub.classList.contains('on')) { W.storyExit(); return; }
+      var was = ST.inStory;
+      G.story = null; ST.armed = false; showObj(false);
+      var r = _quit.apply(this, arguments);
+      if (was) W.openStory();
+      return r;
+    };
+    var _back = W.backFromLobby;
+    if (_back) W.backFromLobby = function () { var was = ST.inStory && ST.armed; ST.armed = false; var r = _back.apply(this, arguments); if (was) W.openStory(); return r; };
+    var _cr = W.createRoster;
+    W.createRoster = function (ti, team) {
+      var r = _cr.apply(this, arguments);
+      if (W.STORY_STAR && ti === 1 && r[0]) { r[0].name = 'V. "Undertow" Kroll'; r[0].num = 0; r[0].hasFlow = true; r[0].hairCol = 0xc8a24a; }
+      return r;
+    };
+    var _pn = W.postNext;
+    W.postNext = function () { if (ST.last) return storyPostNext(); return _pn.apply(this, arguments); };
+    // leaving story from any title-menu shortcut
+    ['startExhibition', 'startEasy', 'startRookie', 'openSeason', 'openSkills', 'openTrophies'].forEach(function (fn) {
+      var f = W[fn]; if (!f) return;
+      W[fn] = function () { if (ST.inStory) { restore(); ST.inStory = false; } G.story = null; ST.armed = false; ST.last = null; return f.apply(this, arguments); };
+    });
+  }
+  W.postMenu = function () { if (ST.inStory) { ST.last = null; W.openStory(); } else showScreen('scrTitle'); };
+
+  function humansGoals() {
+    var g = 0; if (G.players[0]) g += G.players[0].stats.g;
+    if (G.p2Idx > 0 && G.p2Idx < 10 && G.players[G.p2Idx]) g += G.players[G.p2Idx].stats.g;
+    return g;
+  }
+  function objText() {
+    var st = G.story, c = CH[st.ch], easy = st.easy, s = G.score;
+    var base = 'CH ' + (st.ch + 1) + ' · ' + (easy ? c.easyTxt : c.goalTxt);
+    if (!easy && c.goal.type === 'outscore') { var k = G.players[10] ? G.players[10].stats.g : 0; return base + ' · <i>YOU ' + humansGoals() + ' – KROLL ' + k + '</i>'; }
+    if (!easy && c.goal.type === 'winBy') return base + ' · <i>MARGIN ' + (s[0] - s[1] > 0 ? '+' : '') + (s[0] - s[1]) + ' / +' + c.goal.n + '</i>';
+    return base;
+  }
+  function showObj(on) { obj.classList.toggle('on', !!on); if (on && G.story) obj.innerHTML = objText(); }
+  function sayBark(b) {
+    if (!b) return;
+    var who = CAST[b[0]];
+    bark.innerHTML = '<b style="color:' + who.col + '">' + who.name + '</b>' + fill(b[1]);
+    bark.style.borderLeftColor = who.col; bark.classList.add('on');
+    if (b[0] === 'CUCKOO') cuckooChirp();
+    clearTimeout(ST.barkT); ST.barkT = setTimeout(function () { bark.classList.remove('on'); }, 4200);
+  }
+  function matchTick() {
+    var st = G.story; if (!st) return;
+    var live = G.state !== 'title' && G.state !== 'post';
+    if (!live) return;
+    var c = CH[st.ch], s = G.score, B = c.barks || {};
+    var txt = objText(); if (obj._t !== txt) { obj._t = txt; obj.innerHTML = txt; }
+    if (!obj.classList.contains('on')) obj.classList.add('on');
+    var nowT = performance.now(), dtt = Math.min(0.1, (nowT - (st.lt || nowT)) / 1000); st.lt = nowT;
+    if (G.paused) return;
+    st.t += dtt;
+    if (!st.barks.start && st.t > 4 && G.state === 'play') { st.barks.start = 1; sayBark(B.start); }
+    if (s[0] > st.lastScore[0] && !st.barks.home) { st.barks.home = 1; setTimeout(function () { sayBark(B.home); }, 1800); }
+    if (s[1] > st.lastScore[1] && !st.barks.away) { st.barks.away = 1; setTimeout(function () { sayBark(B.away); }, 1800); }
+    st.lastScore = s.slice();
+    var lastPeriod = G.easy || G.quarter >= 4;
+    if (lastPeriod && !G.isOT && G.clock < 55 && G.clock > 2 && !st.barks.late) { st.barks.late = 1; sayBark(B.late); }
+    // the cuckoo has terrible timing
+    if (!st.barks.rand && st.t > 50 && G.state === 'play' && Math.random() < 0.0015) {
+      st.barks.rand = 1;
+      sayBark(['CUCKOO', ['CUCKOO! Sorry. Wrong time. Carry on.', 'CUCKOO! Is it the hour? It feels like the hour.', 'CUCKOO! I just wanted to say great hustle. Bye.', 'CUCKOO! Has anybody seen my tiny hat?'][Math.floor(Math.random() * 4)]]);
+    }
+  }
+
+  function evaluate(st) {
+    var c = CH[st.ch], s = G.score, won = s[0] > s[1];
+    if (st.easy || c.goal.type === 'win') return { pass: won, why: won ? 'Objective complete' : 'You need the win' };
+    if (c.goal.type === 'outscore') {
+      var k = G.players[10] ? G.players[10].stats.g : 0, y = humansGoals();
+      if (!won) return { pass: false, why: 'You need the win' };
+      return { pass: y > k, why: y > k ? 'You outscored Kroll ' + y + '-' + k : (y === k ? 'Won, but Kroll tied you ' + y + '-' + k + '. Outscore him!' : 'Won, but Kroll outscored you ' + k + '-' + y + '.') };
+    }
+    if (c.goal.type === 'winBy') {
+      var m = s[0] - s[1];
+      return { pass: m >= c.goal.n, why: m >= c.goal.n ? 'Won by ' + m + '!' : (won ? 'Won by ' + m + '. The bet needs ' + c.goal.n + '.' : 'You need the win, by ' + c.goal.n) };
+    }
+    return { pass: won, why: '' };
+  }
+
+  function afterMatch(st) {
+    var res = evaluate(st), i = st.ch, c = CH[i];
+    G.story = null; showObj(false); bark.classList.remove('on');
+    ST.last = { ch: i, pass: res.pass, why: res.why, score: G.score.slice() };
+    if (res.pass) {
+      SV.cleared[i] = true; SV.fails[i] = 0;
+      var b = SV.best[i]; var m = G.score[0] - G.score[1]; if (b == null || m > b) SV.best[i] = m;
+      if (c.finale) SV.done = true;
+      save();
+    } else { SV.fails[i] = (SV.fails[i] || 0) + 1; save(); }
+    // keep the final score on screen for a beat, then the story
+    try { showScreen(null); } catch (e) { }
+    banner.innerHTML = res.pass ? '<span style="color:#7dffb8">OBJECTIVE COMPLETE ✓</span><small>' + res.why.toUpperCase() + '</small>' : '<span style="color:#ff8a8a">OBJECTIVE MISSED</span><small>' + res.why.toUpperCase() + '</small>';
+    banner.classList.add('on');
+    setTimeout(function () {
+      banner.classList.remove('on');
+      stagePlayers(res.pass ? 'celebrate' : 'line');
+      var lines = res.pass ? c.win : c.lose.concat([['CUCKOO', LOSS_CUCKOO[(SV.fails[i] || 1) % LOSS_CUCKOO.length], 'cuckoo']]);
+      playCut(lines, { celebrate: res.pass, chapN: res.pass ? 'CHAPTER ' + (i + 1) + ' CLEARED' : '', chapT: '' }, function () {
+        if (res.pass && c.finale) { rollCredits(); return; }
+        showPost();
+      });
+    }, 2600);
+  }
+  function showPost() {
+    var L = ST.last; if (!L) return;
+    var c = CH[L.ch];
+    showScreen('scrPost');
+    D.getElementById('postTitle').textContent = L.pass ? 'CHAPTER ' + (L.ch + 1) + ' CLEARED: ' + c.t.toUpperCase() : 'NOT YET: ' + c.t.toUpperCase();
+    D.getElementById('postScore').textContent = L.score[0] + ' - ' + L.score[1];
+    var mv = D.getElementById('postMvp'); mv.textContent = (L.pass ? '✓ ' : '✗ ') + L.why + (L.pass ? '' : ' · Progress is saved. Retry anytime.');
+    mv.style.color = L.pass ? '#4ce08a' : '#ff9b9b';
+    var nb = D.getElementById('postNextBtn');
+    nb.textContent = L.pass ? (L.ch + 1 < NCH ? 'NEXT CHAPTER: ' + CH[L.ch + 1].t.toUpperCase() : 'STORY HUB') : 'RETRY CHAPTER';
+    var mb = D.getElementById('postMenuBtn'); if (mb) mb.textContent = 'STORY HUB';
+    var sk = D.getElementById('postSkipBtn');
+    if (!sk) { sk = el('button', { 'class': 'mi', id: 'postSkipBtn', onclick: 'storySkipAhead()' }, 'SKIP AHEAD (EASY)'); nb.parentNode.parentNode.appendChild(sk); sk.style.cssText = 'width:100%;margin-top:6px'; }
+    var canSkip = SV.diff === 'easy' && !L.pass && (SV.fails[L.ch] || 0) >= 2;
+    sk.style.display = canSkip ? '' : 'none';
+    sk.textContent = CH[L.ch].finale ? 'WIN IT IN EXTRA TIME (EASY)' : 'SKIP AHEAD (EASY)';
+    setTimeout(function () { nb.focus(); }, 40);
+  }
+  function hidePostExtras() {
+    var sk = D.getElementById('postSkipBtn'); if (sk) sk.style.display = 'none';
+    var mb = D.getElementById('postMenuBtn'); if (mb) mb.textContent = 'MAIN MENU';
+    var mv = D.getElementById('postMvp'); if (mv) mv.style.color = '';
+  }
+  function storyPostNext() {
+    var L = ST.last; ST.last = null;
+    var sk = D.getElementById('postSkipBtn'); if (sk) sk.style.display = 'none';
+    var mb = D.getElementById('postMenuBtn'); if (mb) mb.textContent = 'MAIN MENU';
+    if (!L) return W.openStory();
+    if (L.pass) { if (L.ch + 1 < NCH) W.storyPlay(L.ch + 1); else W.openStory(); }
+    else W.storyPlay(L.ch);
+  }
+  W.storySkipAhead = function () {
+    var L = ST.last; if (!L || SV.diff !== 'easy') return;
+    SV.cleared[L.ch] = true; if (CH[L.ch].finale) SV.done = true; save();
+    ST.last = null;
+    var sk = D.getElementById('postSkipBtn'); if (sk) sk.style.display = 'none';
+    if (CH[L.ch].finale) {
+      prepStage(CH[L.ch]); stagePlayers('celebrate');
+      playCut([['GUS', 'The ref checked the tape. That last Ripcurrents goal was offside by a mile. The Sharkbites win it in extra time!', 'gus']].concat(CH[L.ch].win), { celebrate: true }, rollCredits);
+      return;
+    }
+    prepStage(CH[L.ch]); stagePlayers('line');
+    playCut([['GUS', 'Coach\'s call: the ref found Brackwater paid for that last goal with a coupon. The game goes to the Sharkbites!', 'gus']].concat(CH[L.ch].win), { celebrate: true }, function () { W.openStory(); });
+  };
+
+  /* ------------------------------------------------------------------ credits */
+  function rollCredits() {
+    hookCam();
+    showScreen(null);
+    var hero = HEROES[G.heroIdx] || HEROES[0];
+    var html = '<div class="roll" id="stRoll"><h1>LACROSSE<span>HAVOC</span></h1><div style="color:#9fe7d9;letter-spacing:.2em">STORY MODE · SAVE THE SHIPYARD</div>' +
+      '<h3>STARRING</h3>Andrew "Wolfy" #9<br>Chris #22, midfielder and team lawyer<br>Susan #7, crease sniper<br>The Wilmington Sharkbites' +
+      '<h3>AND</h3>Gus, groundskeeper since 1961<br>The Cuckoo Shark, as itself' +
+      '<h3>THE VILLAINS</h3>Cornelius Brackwater, owner of the Cape Fear Ripcurrents<br>Vance "Undertow" Kroll, #0<br>Pruitt, who quit' +
+      '<h3>IN THE BOOTH</h3>Play-by-play and color voices made with ElevenLabs by Christopher Vonderau' +
+      '<h3>ATHLETE ANIMATION</h3>Quaternius Universal Animation Library (CC0)' +
+      '<h3>STADIUM</h3>Poly Haven textures and HDRIs (CC0)<br>Kenney voiceover stingers (CC0)' +
+      '<h3>ENGINE</h3>three.js (MIT)' +
+      '<h3>MADE FOR</h3>Christopher T. Vonderau and family' +
+      '<h3>LEGAL</h3>No condos were built in the making of this game.<br>Clause 9 remains in full force and effect.' +
+      '<h3>MVP OF THE STORY</h3>' + hero.name + ' #' + hero.num +
+      '<div style="height:40vh"></div><h1 style="font-size:1.6em">THE END<span>?</span></h1>' +
+      '<div style="margin-top:22px;color:#ff8a96">BRACKWATER: "Next season. I bought the ferry."</div><div style="color:#f0a0a8">PRUITT: "Sir, I still quit."</div><div style="color:#ffd66b">CUCKOO SHARK: "CUCKOO!"</div><div style="height:30vh"></div></div>';
+    cred.innerHTML = html; cred.classList.add('on'); W.__inPlay = true;
+    ST.credits = { t0: performance.now() };
+    padPrime();
+    try { if (W.HavocCore) { HavocCore.crowd.event('big', 1); HavocCore.voice.sting('congratulations'); } } catch (e) { }
+    var roll = D.getElementById('stRoll');
+    var H = roll.offsetHeight + innerHeight, dur = Math.max(26, H / 55);
+    roll.style.transition = 'transform ' + dur + 's linear';
+    requestAnimationFrame(function () { requestAnimationFrame(function () { roll.style.transform = 'translateY(-' + H + 'px)'; }); });
+    ST.credT = setTimeout(credEnd, dur * 1000 + 400);
+  }
+  function credEnd() {
+    if (!ST.credits) return;
+    ST.credits = null; clearTimeout(ST.credT);
+    cred.classList.remove('on'); W.__inPlay = false;
+    setTimeout(function () { W.openStory(); }, 150);
+  }
+  W.storyRollCredits = rollCredits;
+
+  /* ------------------------------------------------------------------ init */
+  function init() { try { wrapAll(); hookCam(); } catch (e) { if (W.console) console.error(e); } }
+  init();
+  W.STORY_API = { bark: sayBark, SV: function () { return SV; }, CH: CH, playCut: playCut, stage: stagePlayers, prep: prepStage, evaluate: evaluate, afterMatch: afterMatch, save: save, setShot: setShot };
+})();
+
 </script>
 </body>
 </html>
