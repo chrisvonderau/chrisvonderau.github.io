@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Hat Trick Havoc">
 <meta name="theme-color" content="#07111f">
-<title>Hat Trick Havoc 5.2</title>
+<title>Hat Trick Havoc 5.3</title>
 <meta property="og:title" content="Hat Trick Havoc">
 <meta property="og:description" content="Old-school arcade hockey with ten joke teams, 1-2 players on Xbox controllers.">
 <meta property="og:image" content="https://chrisvonderau.github.io/covers/hat-trick-havoc.jpg">
@@ -4373,7 +4373,7 @@ function crowdFor(side){if(!G)return side===0;if(G.mode!=='attract'&&humSide(0)&
 
 /* ---------- settings & save ---------- */
 const SKEY='hth_settings_v1', SSAVE='hth_season_v1';
-const SET=Object.assign({guide:1,music:6,tips:1,autoSw:1,autoLines:1,diff:0,plen:5,fights:1,pens:1,voice:1,vol:8,rumble:1,shows:1,twoMode:'vs',quality:1,zoom:2,cam:'tv',p1name:'CHRISTOPHER',p2name:'SUSAN'},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
+const SET=Object.assign({dpen:1,puckHi:1,psize:1,guide:1,music:6,tips:1,autoSw:1,autoLines:1,diff:0,plen:5,fights:1,pens:1,voice:1,vol:8,rumble:1,shows:1,twoMode:'vs',quality:1,zoom:2,cam:'tv',p1name:'CHRISTOPHER',p2name:'SUSAN'},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
 if(SET.p1name==='CHRIS')SET.p1name='CHRISTOPHER'; /* 4.6: the old default name grows up */
 /* 4.0: human player names (superfan roast signs, announcer) */
 function pname(i){const n=String((i===1?SET.p2name:SET.p1name)||'').trim().toUpperCase().slice(0,12);return n||('PLAYER '+(i+1));}
@@ -12645,7 +12645,7 @@ function poseSkaters(dt){
   const boxN=[0,0];
   for(const s of G.sk){
     const e=rigFor(s); e.seen=frameNo; const root=e.rig.root;
-    root.scale.setScalar(hasVisiblePossession(s)?POSSESSION_SCALE:1);
+    {const b53=hasVisiblePossession(s)?POSSESSION_SCALE:1,q53=window.HTH53?HTH53.sz(s):null;if(q53)root.scale.set(b53*q53[0],b53*q53[1],b53*q53[0]);else root.scale.setScalar(b53);}
     if(s.onIce){root.visible=true;poseRig(e,s,dt);}
     else if(s.box>0){
       root.visible=true;const q=boxSeat(s,boxN[s.side]++);
@@ -12682,7 +12682,8 @@ function buildPuck(){
   trail=new T.Mesh(tg,new T.MeshBasicMaterial({vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,toneMapped:false}));
   trail.frustumCulled=false;trail.renderOrder=3;scene.add(trail);
 }
-function updatePuck(dt){
+function updatePuck(dt){updatePuck0(dt);try{if(window.HTH53)HTH53.puck(dt,T,scene,puck,trail);}catch(e){}}
+function updatePuck0(dt){
   const P=G.puck; const hidden=!P||P.x<-50||P.x>RK.W+400;
   puck.visible=puckGlow.visible=!hidden; trail.visible=false; puckLight.intensity=0;
   if(hidden)return;
@@ -13566,7 +13567,7 @@ function title(focus){
   let key=typeof focus==='string'?focus:SET.lastTitle,fi=typeof focus==='number'?focus:it.findIndex(x=>x.k===key);
   if(fi<0&&key==='next')fi=it.findIndex(x=>x.k==='season');
   if(fi<0)fi=it.findIndex(x=>x.k==='story');
-  screen({logo:true,html:`<div class="ver">v5.2 · THEME SONG</div>`,items:it,focus:fi,hint:padHint()});
+  screen({logo:true,html:`<div class="ver">v5.3 · DELAYED CALL</div>`,items:it,focus:fi,hint:padHint()});
 }
 function moreMenu(focus){
   const F=loadFranchise();
@@ -14010,6 +14011,9 @@ function settings(back){
     {l:'Coaching tips',v:onoff('tips'),adj:tog('tips')},
     {l:'Fights',v:onoff('fights'),adj:tog('fights')},
     {l:'Penalties',v:onoff('pens'),adj:tog('pens')},
+    {l:'Delayed penalties',v:onoff('dpen'),adj:tog('dpen')},
+    {l:'Puck highlight',v:()=>['Off','On','Bold'][SET.puckHi|0],adj:d=>{SET.puckHi=((SET.puckHi|0)+(d<0?2:1))%3;saveSet();}},
+    {l:'Player size',v:()=>['Classic','Large','Extra large'][SET.psize|0],adj:d=>{SET.psize=((SET.psize|0)+(d<0?2:1))%3;saveSet();}},
     {l:'Intermission shows',v:onoff('shows'),adj:tog('shows')},
     {l:'Controller rumble',v:onoff('rumble'),adj:d=>{tog('rumble')();if(SET.rumble)rumbleAll(0.6,0.6,200);}},
     {l:'Auto-switch on defense',v:onoff('autoSw'),adj:tog('autoSw')},
@@ -14048,7 +14052,7 @@ function creditsScreen(back){
 function howTo(back){
   const pad=`<div class="ctrl"><b>Left stick</b><span>Skate and aim. Point it where you want the shot or pass to go.</span><b style="color:#e3b341">Y</b><span>Shoot: tap for a wrister, hold and release for a slap shot. On an incoming pass: one-timer. On defense: poke check. On a faceoff: press while the needle is green. In goal: sprawl.</span><b style="color:#3b8eea">X</b><span>Pass with the puck; pull the stick back for a drop pass. Without it: switch to a teammate. In goal with the puck: clear it.</span><b style="color:#f85149">B</b><span>Hold to boost. RT also boosts. With your team ON FIRE, hold B and press Y for a super shot.</span><b style="color:#3fb950">A</b><span>With the puck: deke, fake during a windup, or use your signature move when the star meter is full. Without it: body check.</span><b>Menus</b><span>A joins, selects and locks your team; B goes back. Use D-pad left/right to choose a team.</span><b>Fights</b><span>A punch · stick up + A uppercut · hold B block · X dodge.</span><b>Extras</b><span>LB changes lines (Pro and up) · click left stick to play goalie · Menu pauses. Both controllers use the same layout.</span></div>`;
   const kb=`<div class="ctrl"><b>P1 keyboard</b><span>WASD skate · Space shoot (hold = slap) · E pass · Q deke · R backhand · Left Shift turbo · F goalie and C line change (Pro and up) · Esc pause</span><b>P2 keyboard</b><span>Arrows · Enter shoot · Period pass · Comma deke · Semicolon backhand · Right Shift turbo · M goalie · N line change</span><b>Touch</b><span>Drag on the left to skate. SHOOT (hold for a slap), PASS, DEKE, BACKHAND and TURBO on the right. GOALIE takes the net. Double-tap DEKE for your signature move; hold TURBO and tap SHOOT for a super shot when you're on fire. In a fight: PASS jab, SHOOT uppercut, hold TURBO block, DEKE dodge.</span><b>Coaching tips</b><span>Short tips pop up near the bottom of the screen with your own buttons. Each one stops once you've done that move. Turn them off in Settings → Coaching tips.</span></div>`;
-  const tips=`<div class="hint" style="text-align:left">🆕 <b>New in 5.2 Theme Song:</b> an original stadium-rock Havoc theme now plays on the title screen, menus and story screens (Music volume controls it).<br><br>🆕 <b>New in 5.1 Story:</b> “The Shark Tank Must Stand.” Six chapters against Rex Overdraft III, with cutscenes, a twist in every game, co-op, bonus stars and an ending. Main menu → 📖 Story.<br><br>🆕 <b>New in 4.9 Real Athletes:</b><br>🏒 Real players: skinned athletes in full gear (helmet and visor, padded jersey with your numbers, breezers, gloves, skates; goalies in pads, blocker, glove and mask) who stride, cross over, C-cut, hockey-stop, shoot, check, save, punch and dance. Settings → Players → Classic brings back the old figures; Settings → Graphics has Auto / High / Medium / Low.<br><br><b>4.8 TV Night:</b><br>📺 A closer, livelier TV camera that reads the play and pushes in on scoring chances (the old camera is still in Settings and the pause menu as Classic).<br>🎬 Every goal gets one clean on-screen graphic, then a slow-motion TV replay from ice level and behind the net. Any button or tap skips it.<br>🗣️ A two-voice broadcast booth calls the game, and a recorded crowd reacts to every rush, save, hit and goal.<br><br>⭐ <b>4.7 Showtime:</b><br>🔥 SCORCHER: a fully charged slap shot turns into a flaming puck that scorches the ice.<br>🎆 Pyro jets, streamers and confetti on goals; a hat trick brings a rain of hats.<br>💥 Huge hits with shockwaves, glass shudder and a split-second freeze; slow-mo on one-timers, breakaways and last-second saves.<br>🏟️ Glossy TV-lit ice, real arena reflections and a big-arena crowd, organ and horn.<br><br>🆕 <b>New in 4.6:</b><br>🚨 Bigger goals and saves: post-and-in, bar-down goals and big-save replays.<br>🥊 Better, more realistic fights: grabs, jersey tugs and heavier punches.<br>💞 The Couples’ Cup (More menu, or the switch in Two Xbox Players): a best-of-7 series for the Frozen Gravy Boat, plus your all-time head-to-head record and streak.<br>${DIFFS.length>4?'🍺 '+esc(DIFFS[4])+': a new in-between difficulty, a step up from Rookie and a step below Pro.<br>':''}🍼 Easier Rookie seasons: every Rookie season gets you into the playoffs.<br>📱 A bigger scoreboard on phones.<br>🎮 <b>Xbox: Y shoots, X passes, B boosts, A dekes.</b> Both players use the same layout.<br>🆕 <b>New in 4.2:</b><br>🎵 Original music all game long (Settings → Music).<br>🎙️ A bigger announcer with a pile of new calls.<br>🥅 Smarter goalies: aim for the top corners, use screens and shoot through traffic. Shots along the ice get eaten by the pads.<br>🥊 Real fights: A punch (stick up + A for an uppercut), hold B to block (up close it grabs and ties them up), X to dodge or break free. The loser goes to the box.<br>💫 Big hits daze players for a moment.<br>🏅 Secret teams, joke rinks and a Trophy Case (More menu).<br>📣 Coaching tips teach your moves while you play (Settings → Coaching tips).<br>🏒 Backhand (keyboard R, touch BACKHAND): a quick, lifted shot in tight. Hold RT on a controller for the speed burst.<br>🚀 <b>What's new in 4.0 "EPIC 3D":</b> real 3D players and arena with a TV broadcast camera. The stick always moves you the way it points on screen (switch to the Classic end-to-end camera in Settings).<br>⭐ <b>Signature moves:</b> every skater has one (the Shark Attack spin-o-rama, the Cane Hook toe drag, the Seagull Dive Bomb...). Passes, hits and shots fill your star meter. When it's full, press A (keyboard: Shift + Q; touch: double-tap DEKE) while carrying the puck. Defenders freeze, the goalie bites, and your next shot is deadly accurate.<br>🔥 <b>Super shot:</b> when your team is ON FIRE, hold Y to full power, or hold B and press Y. The puck turns into a comet, the game goes slow-mo, and the fire is spent. Hard to stop, but Legend goalies still might.<br>💥 <b>Big hits:</b> a full-speed turbo check into the boards can shatter the glass, launch a guy over the boards onto the bench (he's back in a few seconds), or wipe out the referee.<br>🏢 <b>Franchise mode:</b> run a team for a season and playoffs, earn coins, buy upgrades, make trades and settle a rivalry. ❄️ <b>Pond hockey:</b> 3-on-3 outdoors with Grandpa on the call. The ice gets chewed up and the puck bounces funny.<br>🪧 <b>The superfan</b> in the front row has signs with your names on them. Set them in Settings → Player names.<br>🆕 <b>New in 3.0, shot control:</b> point the stick where you want it. A reticle shows the spot on the net. Tap Y for a <b>wrister</b>: quick, accurate and lifted toward the top corners. Hold Y past the click for a <b>slapper</b>: low and much harder, but the circle grows, so it's less accurate.<br>🆕 <b>Manual switch:</b> on defense, push the stick toward a teammate and press X to take him. With the stick centered, X takes the skater nearest the puck. Turn auto-switch off in Settings if you want full control.<br>🆕 <b>Line changes:</b> on Pro and up, skaters tire just by skating. When the bars under the score turn red, press LB (or C) to send out fresh legs on the fly. You can turn automatic changes off in Settings and call every one yourself.<br>🆕 <b>Momentum:</b> the hot-streak meter only fills from real chances, hits, pokes and saves, cools off faster, and empties when you're scored on. A computer team that's behind has to earn its comeback.<br>🆕 <b>Practice Rink:</b> endless shootout drills from the main menu. Every game now ends with a box score and a coach's tip.<br>⭐ <b>New in 2.9, skill moves:</b> hold Y for a slap shot, then tap A to fake it and freeze the goalie. Pull the stick back toward your own end and press X for a drop pass. Playing goalie, press Y to sprawl across the crease. Keyboard: hold Space and tap Q to fake.<br>🔥 <b>Hot streak:</b> shots, hits, pokes and saves fill the orange meter under your score. Fill it and your team is ON FIRE for 14 seconds: faster skating, harder shots. A goal against puts it out.<br>🎥 <b>Replays:</b> goal replays cut from the broadcast camera to a slow-mo net cam, then the sky cam. Press Y (or 🎥) to switch angles yourself.<br>⭐ <b>One-timer:</b> draw the goalie toward you, then pass across the crease. Press Y just before the pass arrives. In co-op the receiving player shoots; with an AI teammate the passer can time the shot. Keyboard/touch: hold Shoot while receiving a pass.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: A punch, stick up + A uppercut, hold B to block, X to dodge (keyboard and touch: Pass, Shoot, Turbo, Deke).<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press Y (SHOOT) while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle</b> unless you change them first. Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
+  const tips=`<div class="hint" style="text-align:left">🆕 <b>New in 5.3 Delayed Call:</b> a bright ring makes the puck easy to follow, players are bigger with their own builds, and penalties are now delayed: when the other team takes one, your goalie heads to the bench for an extra attacker until they touch the puck. Score first and the penalty is wiped out. All three are in Settings.<br><br>🆕 <b>New in 5.2 Theme Song:</b> an original stadium-rock Havoc theme now plays on the title screen, menus and story screens (Music volume controls it).<br><br>🆕 <b>New in 5.1 Story:</b> “The Shark Tank Must Stand.” Six chapters against Rex Overdraft III, with cutscenes, a twist in every game, co-op, bonus stars and an ending. Main menu → 📖 Story.<br><br>🆕 <b>New in 4.9 Real Athletes:</b><br>🏒 Real players: skinned athletes in full gear (helmet and visor, padded jersey with your numbers, breezers, gloves, skates; goalies in pads, blocker, glove and mask) who stride, cross over, C-cut, hockey-stop, shoot, check, save, punch and dance. Settings → Players → Classic brings back the old figures; Settings → Graphics has Auto / High / Medium / Low.<br><br><b>4.8 TV Night:</b><br>📺 A closer, livelier TV camera that reads the play and pushes in on scoring chances (the old camera is still in Settings and the pause menu as Classic).<br>🎬 Every goal gets one clean on-screen graphic, then a slow-motion TV replay from ice level and behind the net. Any button or tap skips it.<br>🗣️ A two-voice broadcast booth calls the game, and a recorded crowd reacts to every rush, save, hit and goal.<br><br>⭐ <b>4.7 Showtime:</b><br>🔥 SCORCHER: a fully charged slap shot turns into a flaming puck that scorches the ice.<br>🎆 Pyro jets, streamers and confetti on goals; a hat trick brings a rain of hats.<br>💥 Huge hits with shockwaves, glass shudder and a split-second freeze; slow-mo on one-timers, breakaways and last-second saves.<br>🏟️ Glossy TV-lit ice, real arena reflections and a big-arena crowd, organ and horn.<br><br>🆕 <b>New in 4.6:</b><br>🚨 Bigger goals and saves: post-and-in, bar-down goals and big-save replays.<br>🥊 Better, more realistic fights: grabs, jersey tugs and heavier punches.<br>💞 The Couples’ Cup (More menu, or the switch in Two Xbox Players): a best-of-7 series for the Frozen Gravy Boat, plus your all-time head-to-head record and streak.<br>${DIFFS.length>4?'🍺 '+esc(DIFFS[4])+': a new in-between difficulty, a step up from Rookie and a step below Pro.<br>':''}🍼 Easier Rookie seasons: every Rookie season gets you into the playoffs.<br>📱 A bigger scoreboard on phones.<br>🎮 <b>Xbox: Y shoots, X passes, B boosts, A dekes.</b> Both players use the same layout.<br>🆕 <b>New in 4.2:</b><br>🎵 Original music all game long (Settings → Music).<br>🎙️ A bigger announcer with a pile of new calls.<br>🥅 Smarter goalies: aim for the top corners, use screens and shoot through traffic. Shots along the ice get eaten by the pads.<br>🥊 Real fights: A punch (stick up + A for an uppercut), hold B to block (up close it grabs and ties them up), X to dodge or break free. The loser goes to the box.<br>💫 Big hits daze players for a moment.<br>🏅 Secret teams, joke rinks and a Trophy Case (More menu).<br>📣 Coaching tips teach your moves while you play (Settings → Coaching tips).<br>🏒 Backhand (keyboard R, touch BACKHAND): a quick, lifted shot in tight. Hold RT on a controller for the speed burst.<br>🚀 <b>What's new in 4.0 "EPIC 3D":</b> real 3D players and arena with a TV broadcast camera. The stick always moves you the way it points on screen (switch to the Classic end-to-end camera in Settings).<br>⭐ <b>Signature moves:</b> every skater has one (the Shark Attack spin-o-rama, the Cane Hook toe drag, the Seagull Dive Bomb...). Passes, hits and shots fill your star meter. When it's full, press A (keyboard: Shift + Q; touch: double-tap DEKE) while carrying the puck. Defenders freeze, the goalie bites, and your next shot is deadly accurate.<br>🔥 <b>Super shot:</b> when your team is ON FIRE, hold Y to full power, or hold B and press Y. The puck turns into a comet, the game goes slow-mo, and the fire is spent. Hard to stop, but Legend goalies still might.<br>💥 <b>Big hits:</b> a full-speed turbo check into the boards can shatter the glass, launch a guy over the boards onto the bench (he's back in a few seconds), or wipe out the referee.<br>🏢 <b>Franchise mode:</b> run a team for a season and playoffs, earn coins, buy upgrades, make trades and settle a rivalry. ❄️ <b>Pond hockey:</b> 3-on-3 outdoors with Grandpa on the call. The ice gets chewed up and the puck bounces funny.<br>🪧 <b>The superfan</b> in the front row has signs with your names on them. Set them in Settings → Player names.<br>🆕 <b>New in 3.0, shot control:</b> point the stick where you want it. A reticle shows the spot on the net. Tap Y for a <b>wrister</b>: quick, accurate and lifted toward the top corners. Hold Y past the click for a <b>slapper</b>: low and much harder, but the circle grows, so it's less accurate.<br>🆕 <b>Manual switch:</b> on defense, push the stick toward a teammate and press X to take him. With the stick centered, X takes the skater nearest the puck. Turn auto-switch off in Settings if you want full control.<br>🆕 <b>Line changes:</b> on Pro and up, skaters tire just by skating. When the bars under the score turn red, press LB (or C) to send out fresh legs on the fly. You can turn automatic changes off in Settings and call every one yourself.<br>🆕 <b>Momentum:</b> the hot-streak meter only fills from real chances, hits, pokes and saves, cools off faster, and empties when you're scored on. A computer team that's behind has to earn its comeback.<br>🆕 <b>Practice Rink:</b> endless shootout drills from the main menu. Every game now ends with a box score and a coach's tip.<br>⭐ <b>New in 2.9, skill moves:</b> hold Y for a slap shot, then tap A to fake it and freeze the goalie. Pull the stick back toward your own end and press X for a drop pass. Playing goalie, press Y to sprawl across the crease. Keyboard: hold Space and tap Q to fake.<br>🔥 <b>Hot streak:</b> shots, hits, pokes and saves fill the orange meter under your score. Fill it and your team is ON FIRE for 14 seconds: faster skating, harder shots. A goal against puts it out.<br>🎥 <b>Replays:</b> goal replays cut from the broadcast camera to a slow-mo net cam, then the sky cam. Press Y (or 🎥) to switch angles yourself.<br>⭐ <b>One-timer:</b> draw the goalie toward you, then pass across the crease. Press Y just before the pass arrives. In co-op the receiving player shoots; with an AI teammate the passer can time the shot. Keyboard/touch: hold Shoot while receiving a pass.<br>⭐ <b>Slap shot:</b> the meter under your player fills while you hold. Full power is a rocket, but you’ll stand still winding up.<br>⭐ <b>Goalies</b> bite on dekes. Go side to side before you shoot.<br>⭐ Penalties put you a man down for a bit. Fights: A punch, stick up + A uppercut, hold B to block, X to dodge (keyboard and touch: Pass, Shoot, Turbo, Deke).<br>⭐ <b>Faceoffs:</b> after the drop, a meter sweeps — press Y (SHOOT) while the needle is in the green to win the draw clean.<br>⭐ <b>Lines change every 45 seconds at the next whistle</b> unless you change them first. Sprinting and big hits tire skaters out; a gassed skater is slower, so the bench matters. An injured skater is covered by the same spot on the other line.<br>⭐ <b>Goalie:</b> press F, M, L3, or GOALIE to take the net yourself — in a shootout, too, when the other side is shooting.</div>`;
   screen({title:'How to Play',wide:true,html:`${xboxControlsCard()}<h2 style="font-size:17px;margin:4px 0">Detailed Xbox controls</h2>${pad}<h2 style="font-size:17px;margin:4px 0">⌨️ Keyboard & touch</h2>${kb}${tips}`,items:[{l:'← Got it',cls:'primary',act:back}],back});
 }
 
@@ -16696,7 +16700,7 @@ window.HV51=(function(){
     const S=ctxFor(SCN.o.coop);const p=(a,b)=>`<p>${esc(a)}${b?' <small>· '+esc(b)+'</small>':''}</p>`;
     const cast=[['Rex Overdraft III','the villain, not singing along'],['Coach Marlene Pike','Sharkbites head coach'],['Finn Chumley #19','captain'],['Shelly Tankbottom #31','goalie'],['Judge Wanda Gavel','U.S. Bankruptcy Court'],['Rocky Bandit #13','Dumpster Raccoons'],['Seymour Forms #10','Raleigh Red Tape'],['Walt Crankshaw #85','Grumpy Grandpas'],['Gus Napsworth #88','asleep'],['Rex Bellow #91','Durham Bullhorns, yelling'],['Ref Ferguson #10','Whistleblowers'],['Bounce Checkworth #99','Charlotte Overdrafts'],['The Cuckoo Clock','scoreboard, since 1974']];
     const rows=[];for(const c of (window.HTH_CREDITS||[]))rows.push(p(c.what,c.author+' · '+c.license));
-    e.querySelector('.roll .in').innerHTML=`<h3>Hat Trick Havoc</h3><p><small>5.2 · Story: The Shark Tank Must Stand</small></p>
+    e.querySelector('.roll .in').innerHTML=`<h3>Hat Trick Havoc</h3><p><small>5.3 · Story: The Shark Tank Must Stand</small></p>
       <h4>STARRING</h4>${p(S.you,'left wing and bankruptcy lawyer')}${S.coop?p(S.you2,'right wing and all the paperwork'):''}<p>the Wilmington Sharkbites</p>
       <h4>ALSO STARRING</h4>${cast.map(c=>p(c[0],c[1])).join('')}
       <h4>IN THE BOOTH</h4>${p('Play-by-play','ElevenLabs voice “Adam”')}${p('Dusty, color commentary','ElevenLabs voice “Jack John”')}
@@ -16834,6 +16838,133 @@ window.HAVOC_VO={"pbp":{"intro_hockey":"data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU
     var hide=function(){ b.style.display=(document.fullscreenElement||window.__inPlay)?'none':''; }; document.addEventListener('fullscreenchange',hide);
   });
 })();
+</script>
+<script>
+/* ===== Hat Trick Havoc 5.3: easy-to-see puck, bigger and more distinct players, delayed penalties ===== */
+(function(){
+'use strict';
+const H=window.HTH53={};
+const hs=str=>{let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;};
+
+/* ---------- player size and build ---------- */
+const BASE=[1,1.14,1.26];
+H.sz=function(s){
+  const ps=SET.psize==null?1:SET.psize|0;
+  if(s._sz&&s._szP===ps)return s._sz;
+  const h=hs(String(s.last||'')+String(s.num||0)+'b');
+  let hh=1+(((h%11)-5)*0.011), ww=1+((((h>>4)%11)-5)*0.012);
+  if(s.isG){hh*=1.02;ww*=1.03;}
+  else if(s.pos==='LD'||s.pos==='RD'){hh*=1.035;ww*=1.06;}
+  else if(s.pos==='C'){hh*=1.0;ww*=1.0;}
+  else {hh*=0.975;ww*=0.96;}
+  const b=BASE[Math.max(0,Math.min(2,ps))];
+  s._szP=ps;s._sz=[b*ww,b*hh];return s._sz;
+};
+
+/* ---------- puck highlight ---------- */
+let halo=null,ring=null,trailSet=-1;
+function mkHalo(T,scene){
+  halo=new T.Mesh(new T.RingGeometry(4.6,9.5,40).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x0b1830,transparent:true,opacity:0.5,depthWrite:false}));
+  ring=new T.Mesh(new T.RingGeometry(9.5,11.4,40).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xff7a18,transparent:true,opacity:0.9,depthWrite:false,toneMapped:false}));
+  halo.renderOrder=2;ring.renderOrder=2;halo.frustumCulled=ring.frustumCulled=false;
+  scene.add(halo);scene.add(ring);
+}
+H.puck=function(dt,T,scene,puck,trail){
+  const lvl=SET.puckHi==null?1:SET.puckHi|0;
+  if(!scene||!puck)return;
+  if(!halo||halo.parent!==scene)mkHalo(T,scene);
+  if(trail&&trailSet!==lvl){trail.material.blending=lvl?T.NormalBlending:T.AdditiveBlending;trail.material.needsUpdate=true;trailSet=lvl;}
+  const P=G&&G.puck;
+  if(!lvl||!P||!puck.visible){halo.visible=ring.visible=false;return;}
+  const x=puck.position.x,y=puck.position.z;
+  let sc=1;try{const q=typeof P3==='function'?P3(x,y,0):null;if(q&&q.vis&&q.s>0)sc=Math.max(1,Math.min(5,(lvl>1?26:19)/(11.4*q.s)));}catch(e){}
+  if(lvl>1)sc*=1.15;
+  const own=!!P.owner, k=own?0.4:1, pu=0.85+0.15*Math.sin((G.time||0)*6);
+  halo.visible=ring.visible=true;
+  halo.position.set(x,0.32,y);ring.position.set(x,0.34,y);
+  halo.scale.setScalar(sc);ring.scale.setScalar(sc);
+  halo.material.opacity=(lvl>1?0.62:0.46)*k;
+  ring.material.opacity=(lvl>1?1:0.85)*k*pu;
+  ring.material.color.setHex(P.super?0xff3a10:0xff7a18);
+};
+
+/* ---------- delayed penalties ---------- */
+let banner=null;
+function showBanner(txt,col){
+  if(!banner){banner=document.createElement('div');banner.id='dp53';
+    banner.style.cssText='position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 124px);transform:translateX(-50%);z-index:6;pointer-events:none;padding:7px 16px;border-radius:999px;font:800 15px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:.04em;color:#fff;background:rgba(160,20,20,.92);border:2px solid #ffd23f;box-shadow:0 4px 18px rgba(0,0,0,.45);white-space:nowrap;display:none;max-width:94vw;overflow:hidden;text-overflow:ellipsis';
+    document.body.appendChild(banner);}
+  if(txt){if(banner._t!==txt){banner.textContent=txt;banner._t=txt;}banner.style.display='block';banner.style.opacity=String(0.82+0.18*Math.sin(performance.now()/160));}
+  else banner.style.display='none';
+}
+function release(s){ /* a human on a man leaving the ice moves to a teammate, same as the penalty box does */
+  for(const p of PL)if(p.ctrl===s){s.human=-1;p.ctrl=null;const c=sideSk(p.side).find(t=>t.human<0&&t!==s);if(c)setCtrl(p,c);}
+}
+function restore(d){
+  if(d.x){d.x.extra=false;
+    if(G.lines&&G.lines[d.ben]){const keep=pickFor(d.ben,d.x.pos)===d.x;if(!keep){release(d.x);d.x.onIce=false;}}
+    else {release(d.x);d.x.onIce=false;}}
+  if(d.g&&d.g.box<=0){const g=d.g,oy=ownGoalY(d.ben);g.onIce=true;g.x=RK.CX;g.y=oy+(RK.CY>oy?22:-22);g.vx=g.vy=0;g.down=0;}
+}
+function endDelay(kind){
+  const d=G.delay;if(!d)return;G.delay=null;restore(d);
+  if(kind==='touch'){ if(!basePen(d.s,d.name)){/* bench already two short: warned */} }
+  else if(kind==='wiped'){pop(RK.CX,RK.CY+70,'PENALTY WIPED OUT','#9fe3ff',1.2);}
+  else if(kind==='serve'){ if(G.state!=='over'&&inBox(d.side)<2&&!(d.s.box>0)){d.s.boxKind='pen';toBox(d.s,penLen());pop(RK.CX,RK.CY+70,String(d.name).toUpperCase(),'#ff5a5a',1.1);} }
+}
+let basePen=null;
+function install(){
+  if(typeof penaltyCall!=='function'||typeof stepGame!=='function')return false;
+  basePen=penaltyCall;
+  penaltyCall=function(s,name){
+    if(!SET.dpen&&SET.dpen!==undefined)return basePen(s,name);
+    if(!G||G.pond||G.shootout||G.pending||G.state!=='play')return basePen(s,name);
+    if(G.delay)return false;
+    if(inBox(s.side)>=2)return basePen(s,name);
+    const P=G.puck,o=P.owner;
+    if(o&&o.side===s.side)return basePen(s,name); /* his team has the puck: whistle right away */
+    const ben=1-s.side,d={s,name,side:s.side,ben,t:0,hold:0,g:null,x:null};
+    const g=goalie(ben);
+    const bench=G.sk.filter(x=>x.side===ben&&!x.isG&&!x.onIce&&!(x.box>0)&&!x.injured&&!(x.offT>0));
+    const x=bench.find(q=>q.pos==='C'||q.pos==='LW'||q.pos==='RW')||bench[0]||null;
+    if(g&&g.onIce&&!(g.box>0)&&x){
+      release(g);g.onIce=false;d.g=g;
+      x.onIce=true;x.extra=true;x.x=26;x.y=RK.CY+(ben===0?60:-60);x.vx=120;x.vy=0;x.down=0;d.x=x;
+    }
+    G.delay=d;
+    pop(s.x,s.y-40,'DELAYED PENALTY','#ffd23f',1);
+    try{rumbleSide(ben,0.35,0.35,160);}catch(e){}
+    try{SFX.netTick&&SFX.netTick(1);}catch(e){}
+    return true;
+  };
+  const baseStep=stepGame;
+  stepGame=function(dt){
+    baseStep(dt);
+    const d=G&&G.delay;
+    if(!d){showBanner(null);return;}
+    if(G.state==='play'){
+      d.t+=dt;
+      if(d.x&&!(d.x.box>0))d.x.onIce=true;
+      if(d.g)d.g.onIce=false;
+      const o=G.puck.owner;
+      if(o&&o.side===d.side){d.hold+=dt;if(d.hold>0.12){endDelay('touch');showBanner(null);return;}}else d.hold=0;
+      if(d.t>40){endDelay('touch');showBanner(null);return;}
+      const rp=G.rp&&G.rp.playing;
+      showBanner(rp?null:('DELAYED PENALTY · '+G.teams[d.side].abbr+(d.x?' · EXTRA ATTACKER ON':'')));
+    }else{
+      endDelay(G.state==='goal'&&G.goalSide===d.ben?'wiped':'serve');showBanner(null);
+    }
+  };
+  if(typeof formation==='function'){const baseForm=formation;
+    formation=function(s,car,P,pen){
+      if(s.extra&&G.delay){const gy=goalY(s.side);return {x:RK.CX+(s.id%2?46:-46),y:gy+(RK.CY>gy?125:-125)};}
+      return baseForm(s,car,P,pen);
+    };}
+  return true;
+}
+H.ok=install();
+})();
+
 </script>
 </body>
 <!-- Third-party artwork: White Plaster Rough 01 by Rob Tuytel (Poly Haven, CC0), adapted into ice micro-grain. Kenney Starter Kit 3D Platformer brick mesh adapted as rink equipment cases.
