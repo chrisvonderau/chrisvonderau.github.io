@@ -10,7 +10,7 @@
 <meta name="application-name" content="Hoop Havoc">
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#0b1230">
-<title>Hoop Havoc 2.6</title>
+<title>Hoop Havoc 2.7</title>
 <meta name="description" content="2-on-2 arcade basketball: monster dunks, backboards that shatter, a cuckoo clock, Grandpa's driveway and twelve joke teams. 1-2 players on Xbox controllers.">
 <meta property="og:title" content="Hoop Havoc">
 <meta property="og:description" content="2-on-2 arcade basketball with monster dunks, twelve joke teams and Grandpa's driveway. 1-2 players on Xbox controllers.">
@@ -87,6 +87,7 @@ table.st.rt td:nth-child(2),table.st.rt th:nth-child(2){text-align:right}
 .meterdemo{display:flex;max-width:440px;margin:0 auto 12px;border-radius:10px;overflow:hidden;border:2px solid rgba(255,255,255,.4);font:800 12px system-ui,sans-serif;text-align:center}.meterdemo span{padding:6px 4px}.meterdemo .e{flex:2;background:#4a3a20;color:#ffd9b0}.meterdemo .g{flex:1.2;background:#2bbf5b;color:#06210f;animation:gPulse 1s ease-in-out infinite alternate}.meterdemo .l{flex:2;background:#5a2a20;color:#ffc4b0}@keyframes gPulse{to{filter:brightness(1.3)}}
 #ticker{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));max-width:min(720px,92vw);background:rgba(10,12,34,.85);border:1px solid rgba(255,180,90,.32);border-radius:14px;padding:8px 14px 8px 44px;font-size:clamp(13px,2.2vw,17px);font-weight:600;color:#fff;z-index:5;opacity:0;transition:opacity .25s;pointer-events:none;line-height:1.3}
 #ticker.on{opacity:1}
+@media (min-width:951px) and (min-height:561px){#ticker.compact{top:calc(var(--hudS,84px) + 18px)!important;bottom:auto!important;height:auto!important;left:calc(max(10px,env(safe-area-inset-left)) + 74px)!important;right:auto!important;transform:none!important;max-width:min(400px,34vw)!important;font-size:14px;padding:7px 12px}}
 /* 2.2: one hero message at a time */
 body.hero #ticker,body.hero #coachTip,body.hero #btnGuide{opacity:0!important}
 body.cap-portrait #ticker:before{content:none}
@@ -5374,7 +5375,7 @@ let tickT=0;
 function lineArr(key){return LINES[key];}
 const AN={g:null,per:1,st:'',close:0,def:[0,0],blow:[0,0],lastT:-99,quipT:-99};
 const ORD=['zeroth','first','second','third','fourth','fifth','sixth','seventh','eighth'];
-function tickerShow(txt){txt=hhP(txt);if(SET.captions===0)return;try{if((innerWidth<950||innerHeight<560)&&txt.length>64){const m=txt.match(/^(.{14,}?[.!?])\s/);if(m)txt=m[1];}}catch(e){}const t=$('ticker'); if(t){t.textContent=txt;t.classList.add('on');clearTimeout(tickT);tickT=setTimeout(()=>t.classList.remove('on'),Math.max(2600,txt.length*70));}}
+function tickerShow(txt){txt=hhP(txt);if(SET.captions===0)return;try{if((innerWidth<950||innerHeight<560)&&txt.length>64){const m=txt.match(/^(.{14,}?[.!?])\s/);if(m)txt=m[1];}}catch(e){}const t=$('ticker'); if(t){let inPlay=false;try{inPlay=!!(UI.inGame&&G&&G.mode!=='attract'&&!UI.show&&!UI.paused);}catch(e){}if(inPlay&&txt.length>92){const m7=txt.match(/^(.{14,}?[.!?])\s/);if(m7)txt=m7[1];}t.classList.toggle('compact',inPlay);t.textContent=txt;t.classList.add('on');clearTimeout(tickT);tickT=setTimeout(()=>t.classList.remove('on'),Math.max(2600,txt.length*70));}}
 function uiPaused(){return typeof UI!=='undefined'&&!!UI.paused;}
 /* Grandpa (color) answers after big moments in a second voice */
 function quip(key,v,chance){
@@ -7358,7 +7359,7 @@ function humanStep(p,dt){
   s.turbo=!!(b.turbo.d&&(s.tb>0.04||s.fire||s.lockT>0)&&(p.mx||p.my));
   const sig=b.line.p||b.back.p;
   if(B.owner===s){
-    if(sig){if(sigReady(s.side))sigMove(s);else if(G.mode!=='driveway'&&G.sigMeter[s.side]<1)toast('⭐ Super meter: '+Math.round(G.sigMeter[s.side]*100)+'% (dunks, blocks and steals fill it)');else if(G.sigUsed[s.side]===G.period)toast('⭐ Super move used this quarter');}
+    if(sig){if(sigReady(s.side))sigMove(s);else if(G.mode!=='driveway'&&mateOf(s)&&mateOf(s).human<0&&!(mateOf(s).down>0)){const m7=mateOf(s);m7.ai.pick=2.4;m7.ai.cut=0;m7.ai.dec=2.4;pop(m7.x,m7.y-50,'SCREEN!','#9fe3ff',0.85);rumbleP0(s,0.15,0.2,60);}else if(G.mode!=='driveway'&&G.sigMeter[s.side]<1)toast('⭐ Super meter: '+Math.round(G.sigMeter[s.side]*100)+'% (dunks, blocks and steals fill it)');else if(G.sigUsed[s.side]===G.period)toast('⭐ Super move used this quarter');}
     else if(b.shoot.p)startShot(s);
     else if(b.pass.p){const m=mateOf(s);if(m){
       /* co-op: the other human called for the oop (Y near the rim): the pass becomes a lob */
@@ -10058,7 +10059,7 @@ function build(opts){
     const bag=new Bag(),pad=new Bag(),met=new Bag();
     const padC=lightOf(home.c1)>0.8?home.c2:home.c1;
     if(!drive){ // stanchion: padded base behind the baseline, column, boom to the board
-      const baseY=by-d*95;
+      const baseY=by-d*95;H.stX=CX;H.stY=baseY;H.stB=bp;
       pad.add(new T.BoxGeometry(84,46,74),padC,MX(CX,23,baseY));pad.add(new T.BoxGeometry(86,6,76),'#111318',MX(CX,48,baseY));
       pad.add(new T.BoxGeometry(30,8,40),padC,MX(CX,4,baseY+d*50));
       met.add(new T.BoxGeometry(16,140,16),'#30343c',MX(CX,48+70,baseY-d*14));
@@ -10115,7 +10116,8 @@ function build(opts){
       dz:new Float32Array(NR),vz:new Float32Array(NR),sx:new Float32Array(NR),vx:new Float32Array(NR),sy:new Float32Array(NR),vy:new Float32Array(NR),sq:new Float32Array(NR),vq:new Float32Array(NR),active:false,burn:0});
     H.rimG=rimG;H.glass=glass;H.mark=mark;H.frame=fm;H.shake=0;H.shakeV=0;H.shakeT=0;
     const padMesh=pad.mesh(new T.MeshStandardMaterial({vertexColors:true,roughness:.55}));if(padMesh){padMesh.castShadow=true;padMesh.receiveShadow=true;H.group.add(padMesh);}
-    const metMesh=met.mesh(M.metal);if(metMesh){metMesh.castShadow=true;H.group.add(metMesh);}
+    const metMesh=met.mesh(M.metal.clone?M.metal.clone():M.metal);if(metMesh){metMesh.castShadow=true;H.group.add(metMesh);}
+    H.padMesh=padMesh;H.metMesh=metMesh;H.stOp=1;
     A.hoops.push(H);
   }
   A.rimPos=side=>{const H=A.hoops[side]||A.hoops[0];return {x:CX,y:H.y,z:C.RIM_Z};};
@@ -12188,6 +12190,19 @@ function placeCamera(dt){
 /* ---------- 2.2 Rim Lead camera: keeps the ball handler AND the rim he attacks in frame, leans toward the basket
    with look-ahead, pushes in on drives and dunks, and checks the framing on screen (scoreboard, phone edges). ---------- */
 const _lv=new T.Vector3();
+/* 2.7: a basket support that stands between the camera and a player (or the ball) turns see-through */
+const _sv7=new T.Vector3(),_sw7=new T.Vector3();
+function stanFade27(dt){
+  if(!arena||!arena.hoops||!cam||!G||!G.sk)return;
+  for(const H of arena.hoops){if(H.stY==null||!H.padMesh)continue;let hide=false;
+    if(G.mode!=='attract'&&!UI.show){const pts=[[H.stX,95,H.stY],[H.stX,175,(H.stY+H.stB)/2]];
+      for(const P of pts){_sw7.set(P[0],P[1],P[2]);const dS=cam.position.distanceTo(_sw7);_sv7.copy(_sw7).project(cam);if(_sv7.z>1)continue;const px=_sv7.x,py=_sv7.y;
+        const test=(x,y,z)=>{_sw7.set(x,z,y);if(cam.position.distanceTo(_sw7)<=dS)return;_sv7.copy(_sw7).project(cam);if(_sv7.z>1)return;if(Math.abs(_sv7.x-px)<0.13&&Math.abs(_sv7.y-py)<0.36)hide=true;};
+        for(const q of G.sk){if(q.onCourt)test(q.x,q.y,45);}
+        try{const B=ballOf();if(B)test(B.x,B.y,B.z||20);}catch(e){}}}
+    const tgt=hide?0.26:1;H.stOp+=(tgt-H.stOp)*Math.min(1,dt*7);const o=H.stOp>0.985?1:H.stOp;
+    for(const m of [H.padMesh,H.metMesh]){if(!m||!m.material)continue;const mt=m.material,tr=o<1;if(mt.transparent!==tr){mt.transparent=tr;mt.needsUpdate=true;}mt.opacity=o;mt.depthWrite=!tr;m.castShadow=!tr||o>0.6;}}
+}
 function leadCam(dt,asp,portrait,B,hc){
   const HCc=window.HavocCore&&window.HavocCore.cam, damp=(c,t,l)=>HCc?HCc.damp(c,t,l,dt):lp(c,t,Math.min(1,dt*l));
   const owner=ownerOf(B),hnd=owner&&onCourt(owner)?owner:(B.shot&&B.shot.by&&onCourt(B.shot.by)?B.shot.by:null);
@@ -12518,6 +12533,7 @@ function rend(dt){
   directFan(dt);
   try{updateTrophy(dt);}catch(e){warn('updateTrophy',e);}
   try{arena.update&&arena.update(dt,clock,typeof CROWD!=='undefined'?CROWD.ex:0.3);}catch(e){warn('arena.update',e);}
+  try{stanFade27(dt);}catch(e){}
   scoreT-=dt;if(scoreT<=0){scoreT=0.25;try{arena.setScore&&arena.setScore(G);}catch(e){warn('setScore',e);}}
   fitShadow();
   if(R.shadowMap)R.shadowMap.needsUpdate=pxShadowDue();
@@ -12540,7 +12556,7 @@ try{window.V3.init();}catch(e){try{console.warn('[V3] init failed',e);}catch(_){
 PL[0].kb=2;
 
 const UI={def:null,focus:0,inGame:false,paused:false,lastKbT:0,show:null,started:false,after:null,attractT:0,exh:null,showSeed:null};
-const VERSION='Hoop Havoc 2.6';
+const VERSION='Hoop Havoc 2.7 · Easy Play';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const tChip=t=>`<span class="chip" style="background:${t.c1};border-color:${t.c3}"></span>`;
 const PLEN=[2,3,5];
@@ -12743,15 +12759,13 @@ function title(focus){
   const it=[];try{if(typeof storyTitleItem==='function')it.push(storyTitleItem(rem));}catch(e){}
   if(today){const opp=today.h===S.team?today.a:today.h;
     it.push({k:'next',l:'▶ Next season game',v:()=>(today.h===S.team?'vs ':'@ ')+TEAMS[opp].em+' '+esc(TEAMS[opp].name),act:rem('next',()=>playSeasonGame(S,today,false))});}
-  it.push({k:'quick',l:'⚡ Quick Game',v:()=>'Rookie · first to 11 · you start with the ball',cls:'primary',act:rem('quick',()=>quickGame())},
-    {k:'xbox',l:'🎮 Head-to-Head',v:()=>'two Xbox players · against each other',act:rem('xbox',()=>openXboxLobby(false,false))},
-    {k:'coop',l:'🤝 Co-op vs Computer',v:()=>'two Xbox players · same team',act:rem('coop',()=>openXboxLobby(false,true))},
-    {k:'season',l:'🏆 Season + Playoffs',v:()=>(S?(S.phase==='done'?'Results':'Continue'):'New')+(caps?' · 🛞×'+caps:''),act:rem('season',()=>S?seasonHub():newSeasonSetup())},
-    {k:'more',l:'More modes & options',act:rem('more',()=>moreMenu())});
+  it.push({k:'quick',l:'▶ Play',v:()=>'you vs. the computer · first to 11',cls:'primary',act:rem('quick',()=>quickGame())},
+    {k:'two',l:'🎮 Two Players',v:()=>'two Xbox controllers',act:rem('two',()=>twoMenu())},
+    {k:'more',l:'☰ More',v:()=>'season · driveway · settings',act:rem('more',()=>moreMenu())});
   let key=typeof focus==='string'?focus:SET.lastTitle,fi=typeof focus==='number'?focus:it.findIndex(x=>x.k===key);
   if(fi<0&&key==='next')fi=it.findIndex(x=>x.k==='season');
   if(fi<0){const gps=navigator.getGamepads?.()||[],pads=[...gps].filter((g,i)=>g&&g.connected!==false&&!PADX.ghost.has(i)).length;
-    fi=it.findIndex(x=>x.k===(pads>=2?'xbox':'quick'));}
+    fi=it.findIndex(x=>x.k===(pads>=2?'two':'quick'));}
 
   screen({logo:true,html:`<div class="ver">${VERSION}</div>`,items:it,focus:fi,hint:padHint()});
 }
@@ -12759,9 +12773,19 @@ function quickGame(){
   const L=LEAGUE(),h=L.includes(SET.lastHome)?SET.lastHome:L[0];let a=pick(L.filter(i=>i!==h));
   startExhibition({home:h,away:a,pl:'1',diff:0,plen:3},true);
 }
+function twoMenu(focus){
+  const it=[
+    {k:'coop',l:'🤝 Same Team',v:()=>'you two vs. the computer',cls:'primary',act:()=>openXboxLobby(false,true)},
+    {k:'xbox',l:'🎮 Head-to-Head',v:()=>'against each other',act:()=>openXboxLobby(false,false)},
+    {k:'main',l:'← Main Menu',cls:'small',act:()=>title('two')}
+  ];
+  screen({title:'Two Players',items:it,focus:(focus|0),back:()=>title('two')});
+}
 function moreMenu(focus){
   const F=loadFranchise();
+  const S7=loadSeason();let caps7=0;try{caps7=seasonCaps();}catch(e){}
   const it=[
+    {k:'season',l:'🏆 Season + Playoffs',v:()=>(S7?(S7.phase==='done'?'Results':'Continue'):'New')+(caps7?' · 🛞×'+caps7:''),act:()=>S7?seasonHub():newSeasonSetup()},
     {k:'exh',l:'🎯 Exhibition',v:()=>'pick everything',act:()=>exhibitionSetup()},
     {k:'h2h',l:'⌨️ Two Players · Keyboard / Mixed',act:()=>headToHeadSetup()},
     {k:'cup',l:'💞 Couples’ Cup · best of 7',v:()=>cupScoreText(),act:cupMenu},
@@ -12832,7 +12856,7 @@ function btnMap(){const c=(l,col,t)=>`<span style="display:inline-flex;align-ite
   return `<div class="btnmap" style="margin:8px auto 2px;max-width:660px;text-align:center;font-size:13px;font-weight:700;line-height:1.5;opacity:.95">`+
     r('🏀 With the ball:',c('Y',Y,'Shoot · hold and release on green; Rookie tap shoots, Classic tap fakes')+c('X',X,'Pass · X then Y = alley-oop')+c('B',B,'Turbo')+c('A',A,'Crossover'))+
     r('On defense:',c('Y',Y,'Jump · block')+c('A',A,'Swipe')+c('B+A',B,'Shove')+c('X',X,'Switch player'))+
-    r('Extras:',c('LS',G_,'Move')+c('LB',G_,'Call for ball · super move')+c('RT',G_,'Turbo')+c('☰',G_,'Pause'))+`</div>`;}
+    r('Extras:',c('LS',G_,'Move')+c('LB',G_,'Screen · call for ball · super')+c('RT',G_,'Turbo')+c('☰',G_,'Pause'))+`</div>`;}
 function xboxControlsCard(){
   const button=(x,y,label,color)=>`<circle cx="${x}" cy="${y}" r="8" fill="${color}"/><text x="${x}" y="${y+3}" text-anchor="middle" fill="#08101a" font-weight="900" font-size="9">${label}</text>`;
   return `<section aria-label="Xbox controls" style="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 12px;margin:10px auto;padding:7px 10px;border:1px solid #7a5a3a;border-radius:12px;max-width:600px;background:#1c1830">
@@ -13336,7 +13360,7 @@ function howTo(back){
 <b style="color:#3fb950">A · crossover</b><span>With the ball: crossover or spin. Do it right in front of a defender to break his ankles. He falls down. Everyone gasps.</span>
 <b>Defense</b><span>${Y} jump to block or grab a rebound (goaltending is legal, swat away!) · ${A} swipe for a steal (time it: mashing gets you nothing but a stumble) · hold ${B} and press ${A} to shove (costs turbo, can miss, and too many draw a foul) · ${X} switch to your teammate nearest the ball · ${B} turbo.</span>
 <b>Alley-oop</b><span>When your teammate has the ball and you are near the rim, press ${Y} to call for the lob: “OOP!”</span>
-<b>LB</b><span>Call for the ball. When your super meter is full, LB on offense fires your player’s signature super move (once per quarter per team).</span>
+<b>LB</b><span>With the ball, LB calls your teammate over to set a screen. Without it, LB calls for the ball. When your super meter is full, LB on offense fires your player’s signature super move (once per quarter per team).</span>
 <b>Tip-off</b><span>A needle sweeps across the meter: press ${Y} while it is in the green to win the jump ball.</span>
 <b>Menus</b><span>${A} select · ${B} back · D-pad or stick to move · Menu button pauses. Both controllers use the same layout.</span></div>`;
   const kb=`<div class="ctrl"><b>P1 keyboard</b><span>WASD move · Space shoot · E pass · Left Shift turbo · Q crossover / shove · C call for ball / super move · Esc pause</span><b>P2 keyboard</b><span>Arrows move · Enter shoot · / pass · Right Shift turbo · . crossover / shove · N call for ball / super move</span><b>Touch</b><span>Drag on the left to run. SHOOT (hold, let go at the top), PASS, TURBO and MOVE (crossover) on the right. PASS then SHOOT quickly = alley-oop. Double-tap MOVE for your super move when the meter is full.</span><b>Coaching tips</b><span>Short tips pop up near the bottom of the screen with your own buttons. Each one stops once you have done that move. Turn them off in Settings → Coaching tips.</span></div>`;
@@ -13480,7 +13504,7 @@ function gdItems(p,dev){
     if(AIR_ANIMS.includes(s.anim)||(s.z>6&&s.hasBall))return null;
     const quality=shotQuality(dRim(s)/CT.FT,contestOf(s));
     const it=[[K('shoot'),(rookieTapShot(s)?'Tap to shoot':'Shoot')+' · '+quality.toLowerCase()],[K('pass'),'Pass']];
-    it.push(superFull(p.side)?[K('call'),'Super']:[K('turbo'),'Turbo',1]);
+    it.push(superFull(p.side)?[K('call'),'Super']:[K('call'),'Screen',1]);
     return it;}
   if(own&&own.side===p.side)return [[mv,'Get open'],[K('pass'),'Call for ball']];
   if(!own)return [[K('shoot'),'Rebound'],[K('turbo'),'Sprint',1],[K('pass'),'Switch',1]];
