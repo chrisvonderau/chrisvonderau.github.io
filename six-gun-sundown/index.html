@@ -35088,6 +35088,7 @@ t.fillStyle=x;t.font=Math.round(12*p)+"px Georgia,serif";t.fillText(frontier.nam
         this.order = [], this.slots = [], this.prev = {}, this.onChange = null, this.lastUse = -1e9, this.lastSlot = 0;
       }
       _raw() {
+if (document.hidden) return [];
         let t = [];
         try {
           t = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -35194,7 +35195,7 @@ t.fillStyle=x;t.font=Math.round(12*p)+"px Georgia,serif";t.fillText(frontier.nam
           return;
         }
         let s = o => t.down(e, o);
-        (s(Dn.RT) || s(Dn.RB)) && this.edges.fire++, s(Dn.X) && this.edges.reload++, (s(Dn.Y) || s(Dn.LT)) && this.edges.deadeye++, (s(Dn.B) || s(Dn.RS)) && this.edges.duck++, (s(Dn.START) || s(Dn.VIEW)) && this.edges.pause++, s(Dn.A) && this.edges.space++, s(Dn.LS) && (this._sprint = !this._sprint), i.used && this.edges.any++, this._fire = t.held(e, Dn.RT) || t.held(e, Dn.RB);
+        (s(Dn.RT) || s(Dn.RB)) && this.edges.fire++, s(Dn.X) && this.edges.reload++, (s(Dn.Y) || s(Dn.LT)) && this.edges.deadeye++, (s(Dn.B) || s(Dn.RS)) && this.edges.duck++, (s(Dn.START)) && this.edges.pause++, s(Dn.A) && this.edges.space++, s(Dn.LS) && (this._sprint = !this._sprint), i.used && this.edges.any++, this._fire = t.held(e, Dn.RT) || t.held(e, Dn.RB);
       }
       get fireHeld() {
         return this._fire;
@@ -42702,6 +42703,27 @@ class Legends{
   document.querySelector('#results .rcard').insertAdjacentHTML('beforebegin',this.edition(head));this.record.mount();
  }
 }
+Object.assign(Legends.prototype,{
+ menuPad(t){
+  if(hi==='loading'||document.hidden)return;
+  const count=po.count();if(!count)this.padNav=false;
+  const start=po.anyDown(Dn.START)>=0;
+  const title=hi==='title'&&re._scr==='title'&&!this.back;
+  if(title){
+    re.pads(count);
+    const hint=sgId('padNote');
+    if(count&&!this.padNav)hint.textContent='Press Menu to use the controller';
+    if(count&&this.padNav&&hint.textContent.startsWith('Press Menu')){re._c.pads=-1;re.pads(count)}
+  }
+  if(!this.padNav&&start){
+   this.padNav=true;Yd.on=true;
+   Yd._set(title?sgId('bStart'):Yd._items(Yd._root())[0]||null);
+   if(hi==='pause'&&re._scr==='pause')t0();
+   return
+  }
+  if(this.padNav||hi!=='title')Yd.update(t)
+ }
+})
 
 Object.assign(Legends.prototype,{
  layout(){const g=this.g;document.body.classList.toggle('two',!!g.two&&!this.buddy&&g.phase!=='duel');g.layout()},
@@ -43226,7 +43248,7 @@ frontier.setup(n);if(frontier.cup){n="duel";t=0}
       return;
     }
     rn && rn.setPlayers(frontier.buddy?"buddy":zo,frontier.buddy?[Vd,frontier.bot]:zo ? po.count() >= 2 ? [Vd, Dl] : [es, ja] : [Vd]), re.screen("loading"), re.loading(.5, n === "duel" ? "Clearing the street\u2026" : "Riding into town\u2026"), setTimeout(() => {
-      rn.start(n, t, e), rv = [frontier.cup?"cup":n, t, e], re.hint(og(), !0), Hd = 12, t0();
+      rn.start(n, t, e), rv = [frontier.cup?"cup":n, t, e], re.hint(og(), rn.phase!=="duel"), Hd = 12, t0();
     }, 30);
   }
   var rv = ["ride", 0, 1],
@@ -43281,7 +43303,7 @@ frontier.drawLoad=rn.mode==="duel";
     }), Ka.setVolume(En.vol, En.music), En.quality !== t && (En.qualityLevel = _h().q, wh = Math.min(sv, _h().pr), Vs = wh, zi.setPixelRatio(Vs), zi.setSize(innerWidth, innerHeight, !1), rn && rn.resize(innerWidth, innerHeight));
   };
   es.onLockFail = () => {
-    hi === "play" && re.banner("", "Drag to look around \xB7 click or F to fire", 2500);
+    hi === "play" && rn.phase==="fight" && re.banner("", "Drag to look around \xB7 click or F to fire", 2500);
   };
   var Yd = new gd(document, po);
   Yd.onBack = () => {
@@ -43311,7 +43333,7 @@ if(rn.phase==="over"){rn.frame(e);return}
       (es.take("pause") || es.take("unlock") || ja.take("pause") || Dl.take("pause")) && e0(), Hd > 0 && (Hd -= e, Hd <= 0 && re.hint(og(), !1));
       let i = zo ? !1 : sg();
       i !== rn.touch && (rn.touch = i, re.touch(i));
-    } else es.take("pause"), es.take("unlock"), ja.clearEdges(), Dl.clearEdges(), hi !== "loading" && Yd.update(n), hi === "title" && re.pads(po.count());
+    } else es.take("pause"), es.take("unlock"), ja.clearEdges(), Dl.clearEdges(), frontier?.menuPad(n);
     try {
       hi === "play" ? rn.frame(e) : hi === "title" ? rn.titleFrame(e) : rn.render();
     } catch (i) {
@@ -43327,7 +43349,7 @@ if(rn.phase==="over"){rn.frame(e);return}
   addEventListener("resize", lg);
   addEventListener("orientationchange", () => setTimeout(lg, 250));
   lg();
-  addEventListener("blur", () => e0());
+  addEventListener("blur", () => {if(frontier)frontier.padNav=false;e0()});
   document.addEventListener("visibilitychange", () => {
     document.hidden && e0();
   });
