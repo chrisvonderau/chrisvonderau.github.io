@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lacrosse Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Lacrosse Havoc 4.7</title>
+<title>Lacrosse Havoc 4.8 — Lacrosse IQ</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#07131d;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -4019,7 +4019,7 @@ void main() {
 <div class="screen dim on" id="scrTitle">
   <div class="panel">
     <h1 class="logo">LACROSSE<span>HAVOC</span></h1>
-    <div class="ver">4.7 • EASY PLAY</div>
+    <div class="ver">4.8 • LACROSSE IQ</div>
 
     <button class="mi story-start" id="storyStart" onclick="openStory()"><span>Story</span><span class="v" id="storyTag">6 CHAPTERS</span></button>
     <button class="mi primary easy-start" id="easyStart" onclick="startEasy()"><span>Play</span><span class="v">EASY GAME · START HERE</span></button>
@@ -4040,6 +4040,7 @@ void main() {
       <button class="ubtn" onclick="cycleHero()" style="flex:none">SWAP HERO</button>
     </div>
 
+    <div id="laxStyles" class="tag"></div>
     <div class="padbar">
       <span><i class="pdot" id="p1Dot"></i><b id="p1PadTxt">P1: Keyboard / Touch</b></span>
       <span><i class="pdot" id="p2Dot"></i><b id="p2PadTxt">P2: Connect Xbox Pad</b></span>
@@ -4145,12 +4146,37 @@ void main() {
 </div>
 
 <!-- PAUSE / DISCONNECT HOLD -->
+<style>
+#laxStyles{text-align:center;color:#8eefbc;font-weight:800;font-size:13px;margin:3px 0 9px}
+#scrPause .panel{max-width:min(870px,97vw)}
+#laxReport{font-size:14px;line-height:1.32;text-align:left;font-variant-numeric:tabular-nums;color:#ecf7ff}
+.laxHead,.laxTeam header,.laxZones div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.laxHead{margin:5px 1px 7px;color:#ffd97f;letter-spacing:.11em;text-transform:uppercase;font-size:13px}
+.laxPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.laxTeam{border-radius:12px;border:1px solid #436277;border-top:4px solid var(--club);background:#081d2d;padding:10px 14px}
+.laxTeam header{font-size:16px;font-weight:850;color:white;line-height:1.15}
+.laxTeam header b{font-size:23px;color:#ffd780}
+.laxTeam h4{font-size:13px;color:#74f8ab;margin:4px 0 1px;text-transform:uppercase;letter-spacing:.055em}
+.laxTeam p{margin:0;font-size:14px;line-height:1.3;color:#edf9ff}
+.laxNums{color:#bed9e9;padding:6px 0;font-size:13px}
+.laxZones{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:2px 0 9px}
+.laxZones div{position:relative;font-size:12px;padding-bottom:8px;gap:2px}
+.laxZones i,.laxZones u{display:block;height:4px;border-radius:4px}
+.laxZones i{position:absolute;bottom:0;left:0;right:0;background:#27445d}
+.laxZones u{background:#60eaa7}
+.laxTip b{color:#ffd780;margin-right:4px}
+.laxKey{text-align:center;font-size:12px;color:#c0d8e5;margin:5px auto}
+@media(max-width:680px){.laxPair{grid-template-columns:1fr}.laxTeam{padding:8px 10px}}
+@media(min-width:760px){#scrPause .mlist{display:grid;grid-template-columns:1fr 1fr}#scrPause .mlist>:is(:first-child,#laxReport,#restartEasy,#handoffBtn,.vs){grid-column:1/-1}}
+#scrPause [hidden]{display:none!important}
+</style>
 <div class="screen dim" id="scrPause">
   <div class="panel">
     <h2 id="pauseTitle">GAME PAUSED</h2>
     <div class="tag" id="pauseSub">Adjust camera or fullscreen anytime.</div>
     <div class="mlist">
       <button class="mi primary" onclick="togglePause()">RESUME GAME</button>
+      <div id="laxReport" hidden></div>
       <button class="mi" onclick="startEasy()" id="restartEasy" hidden>RESTART EASY GAME</button>
       <button class="mi" onclick="toggleFullscreen()"><span>TOGGLE FULLSCREEN (iPhone/iPad/Mac)</span><span class="v">[F]</span></button>
       <button class="mi" onclick="showControls()">CONTROLLER GUIDE</button>
@@ -5261,6 +5287,408 @@ function rebuildPlayerRigs() {
   });
 }
 
+// Lacrosse IQ · tactical state lasts one match. Coordinates in the playbook
+// are measured toward the attacking goal. Player inputs stay in world space.
+function laxBook(name,trait,counter,pace,feed,range,ride,lanes,contact,pack,pick,xplay){
+  return {name,trait,counter,pace,feed,range,ride,lanes,contact,pack,pick,xplay};
+}
+const LAX_BOOKS={
+ wil:laxBook('Fast break','Wings sprint ahead on a turnover.','Get a defender back before chasing the ball.',1,.75,15,.5,.45,.48,.32,.35,.25),
+ cf:laxBook('Double pressure','Two defenders trap the carrier.','Pass across the field when help arrives.',.76,.58,14,1,.68,.81,.33,.55,.35),
+ fay:laxBook('Ground-ball swarm','Close support wins the second ball.','Move it upfield before the scrum forms.',.66,.48,13,.7,.45,.87,.56,.45,.27),
+ ral:laxBook('Possession game','Long possessions and a packed crease.','Swing the ball wide and attack the far post.',.17,.96,12,.16,.3,.3,1,.58,.54),
+ myr:laxBook('Run and gun','Shoots early from distance.','Step out on shooters and break after saves.',.96,.3,19,.62,.31,.47,.16,.24,.16),
+ obx:laxBook('Lane thieves','Defenders jump cross-field passes.','Fake a pass and cut behind the defender.',.84,.64,15,.67,1,.4,.42,.36,.38),
+ clt:laxBook('Two-man game','Screens free up a rolling attacker.','Stay with the screener as the ball turns the corner.',.45,.87,13,.37,.55,.46,.64,1,.42),
+ avl:laxBook('Feed from X','Playmakers work behind the net.','Watch the cutter at the far post.',.52,.94,12,.34,.51,.38,.55,.37,1),
+ dur:laxBook('Crease wall','Slides early and seals the middle.','Pull defenders out with a shot from the wing.',.43,.47,14,.43,.37,.87,.94,.78,.21),
+ boo:laxBook('Power checks','Hard checks and physical ground-ball play.','Move the ball before contact and use the wings.',.4,.45,12,.65,.32,1,.74,.86,.23),
+ wfa:laxBook('Backdoor cuts','Quick return passes punish a double-team.','Stay goal-side and deny the return pass.',.88,1,15,.6,.71,.53,.57,.6,.83),
+ cfl:laxBook('Counterattack','Compact defense springs long outlets.','Cover the outlet immediately after shooting.',.81,.7,16,.33,.8,.86,.85,.67,.63)
+};
+const laxDir=t=>t===0?1:-1;
+const laxDist=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
+const laxRange=p=>Math.hypot(GOAL_X-laxDir(p.team)*p.x,p.z);
+const laxLive=p=>p&&p.role!=='G'&&p.inBox<=0&&p.stunTimer<=0;
+const laxHuman=p=>p.id===G.p1Idx||p.id===G.p2Idx;
+const laxClamp=(v,l,h)=>Math.max(l,Math.min(h,v));
+function laxSetup(mode){
+  if(['gbdrill','shootout','basics'].includes(mode))return null;
+  const sides=[G.homeTeam,G.awayTeam].map(team=>({team,book:LAX_BOOKS[team.id],shots:[],nextPick:0,passes:0,quick:0}));
+  return {sides,time:0,side:-1,carrier:null,plan:null,refresh:0,cut:null,roll:null,look:null};
+}
+function laxReset(){
+  if(!G.lax)return;
+  Object.assign(G.lax,{side:-1,carrier:null,plan:null,refresh:0,cut:null,roll:null,look:null});
+  for(const p of G.players){p.quickUntil=0;p.pickTarget=null;}
+}
+function laxSituation(t){
+  const lead=G.score[t]-G.score[1-t],last=!G.isOT&&(G.quarter===4||G.easy)&&G.clock<=36;
+  const left=Math.min(G.isOT?Infinity:G.clock,G.shotClock);
+  const up=G.players.reduce((v,p)=>v+(p.inBox>0?(p.team===t?-1:1):0),0);
+  const clear=G.clearingTeam===t&&!G.easy&&G.clearClock<G.clock;
+  const stall=!!last&&lead>0&&!clear&&G.shotClock>G.clock+.1;
+  const protect=stall||!!last&&lead>0&&!clear&&left>3.2;
+  const hurry=!!last&&lead<0;
+  return {lead,left,up,protect,hurry,clear,force:!stall&&left<=2.2,stall};
+}
+function laxTick(dt){
+  const q=G.lax,c=G.ball.owner;
+  if(!q)return;
+  q.time+=dt;q.refresh-=dt;
+  if(c&&q.side!==c.team){
+    Object.assign(q,{side:c.team,started:q.time,cut:null,roll:null,look:null});
+    q.sides[c.team].passes=0;
+    for(const p of G.players){p.pickTimer=0;p.pickTarget=null;}
+  }
+  if(c!==q.carrier){
+    q.carrier=c;q.held=0;q.refresh=0;
+    if(c)q.think=.33+Math.random()*.31;
+  }
+  if(c)q.held+=dt;
+  if(q.refresh>0)return;
+  q.refresh=.13;
+  q.sit=[laxSituation(0),laxSituation(1)];
+  q.plan=new Map();
+  if(!c){laxLoose(q);return;}
+  laxAttack(q,c);
+}
+function laxRead(side){
+  const shots=side.shots.slice(-5);
+  if(shots.length<3)return null;
+  const count=[0,0,0];
+  for(const s of shots)count[s.zone]++;
+  const most=Math.max(...count);
+  return most>=3&&most/shots.length>=.6?count.indexOf(most):null;
+}
+function laxRecord(p,g,targetZ){
+  const q=G.lax;
+  if(!q)return;
+  const side=q.sides[p.team],dir=laxDir(p.team),learned=laxRead(side);
+  const zone=Math.abs(targetZ)<.72?1:targetZ*dir<0?0:2;
+  const quick=p.quickUntil>q.time&&laxRange(p)<12;
+  const shot={zone,quick,result:'attempt'};
+  side.shots.push(shot);G.ball.laxShot=shot;
+  if(quick){side.quick++;g.readDelay+=.065;}
+  // Pick a side from prior releases only. A change of corner costs the keeper time.
+  const trust=G.easy?0:(G.diff==='rookie'||G.mode==='rookieQuick')?.22:G.diff==='allstar'?.8:.59;
+  if(learned!==null&&g.goalieFreeze<=0&&Math.random()<trust){
+    g.readTargetZ=(learned-1)*dir*1.45;
+    g.readGuessedWrong=learned!==zone;
+    g.readDelay=learned===zone?Math.max(.04,g.readDelay-.095):g.readDelay+.095;
+  }
+  p.quickUntil=0;
+}
+function laxLabels(){
+  const h=TEAMS[G.homeIdx],a=TEAMS[G.oppIdx];
+  document.getElementById('laxStyles').textContent=h.short+' · '+LAX_BOOKS[h.id].name+'   /   '+a.short+' · '+LAX_BOOKS[a.id].name;
+}
+
+function laxSet(q,p,x,z,job){
+  if(!laxLive(p)||laxHuman(p))return;
+  q.plan.set(p.id,{x:laxClamp(x,-43,43),z:laxClamp(z,-22,22),job});
+}
+function laxLoose(q){
+  const b=G.ball;
+  if(b.isPass&&b.intendedReceiver&&b.flightAge<1.05){
+    const r=b.intendedReceiver,t=Math.max(0,(b.laxArrival||0)-b.flightAge);
+    laxSet(q,r,b.x+b.vx*t,b.z+b.vz*t,'catch');
+    // Keep the last formation while in flight. One opponent can jump a lane.
+    const book=q.sides[1-r.team].book;
+    let best=null,at=null,cost=Infinity;
+    for(const p of G.players){
+      if(p.team===r.team||!laxLive(p)||laxHuman(p))continue;
+      const v2=b.vx*b.vx+b.vz*b.vz||1;
+      const u=laxClamp(((p.x-b.x)*b.vx+(p.z-b.z)*b.vz)/v2,0,t);
+      const hit={x:b.x+u*b.vx,z:b.z+u*b.vz},dist=laxDist(p,hit);
+      if(dist<1.3+u*(3+book.lanes*7)&&dist<cost){best=p;at=hit;cost=dist;}
+    }
+    if(best)laxSet(q,best,at.x,at.z,'intercept');
+    return;
+  }
+  if(b.isShot&&b.shotHeat>.35&&b.flightAge<.65)return;
+  for(let t=0;t<2;t++){
+    const dir=laxDir(t),side=q.sides[t],physical=['boo','fay'].includes(side.team.id);
+    const point={x:laxClamp(b.x+b.vx*.18,-44,44),z:laxClamp(b.z+b.vz*.18,-24,24)};
+    const pool=G.players.filter(p=>p.team===t&&laxLive(p)&&!laxHuman(p));
+    const legal=p=>Math.abs(point.x)<.6||Math.sign(legalRunX(p,point.x,false))===Math.sign(point.x);
+    pool.sort((a,b)=>laxDist(a,point)-laxDist(b,point));
+    const scoop=pool.find(legal);
+    if(!scoop)continue;
+    const helpers=pool.filter(p=>p!==scoop),wing=point.z>0?-1:1;
+    laxSet(q,scoop,point.x,point.z,'scoop');
+    laxSet(q,helpers[0],point.x-dir*(physical?2.5:4),point.z+wing*(physical?3:6),'support');
+    laxSet(q,helpers[1],point.x+dir*(9+side.book.pace*6),point.z+wing*11,'break');
+    for(const m of helpers.slice(2))laxSet(q,m,m.homeX+point.x*.18,m.homeZ*.95,'balance');
+  }
+}
+function laxAttack(q,c){
+  const t=c.team,dir=laxDir(t),side=q.sides[t],style=side.book,sit=q.sit[t];
+  const x=c.x*dir,back=x>=GOAL_X-1,wing=c.z>=0?1:-1;
+  const mates=G.players.filter(m=>m!==c&&m.team===t&&laxLive(m)&&!laxHuman(m));
+  const wide=sit.up>0?4:0;
+  const race=!sit.protect&&(x<5||q.time-q.started<1.4+style.pace*2.5||sit.hurry);
+  const phase=q.time*(.85+style.pace*.55);
+  for(const m of mates){
+    const id=m.id%10,s=m.homeZ<0?-1:1;
+    const wave=Math.sin(phase+id*2.14);
+    let a=m.homeX*dir,z=m.homeZ,job='space';
+    if(m.role==='DEF'){
+      a=x<0?Math.min(-4,Math.max(-27,x+7+id%3*3)):-10+wave*4;
+      z=id===7?-wing*5:s*(14+wave*2);job='outlet';
+    }else if(m.role==='MID'){
+      a=x<-5?Math.min(8,x+16+style.pace*5):race?21+wave*4:13+wave*4;
+      z=id===3?-wing*4:s*(12+wide+wave*3);job=race?'break':'space';
+    }else if(id===1&&!back&&(!race||style.xplay>.7&&x>0)&&!sit.protect&&!sit.hurry&&sit.up>=0&&
+        (style.xplay>.7||Math.sin(phase*.51)>1-1.5*style.xplay)){
+      a=GOAL_X+4;z=wing*5.5;job='X';
+    }else{
+      a=race?25+wave*3:22+wave*5;
+      z=id===1?-wing*4:s*(10+wave*3+wide);
+      if(race)job='break';
+    }
+    if(sit.protect&&x>0&&m.role!=='DEF'){
+      a=9+id%3*8+wave*2;z=(id%2?-1:1)*(10+id+wave*3);job='keep';
+    }
+    laxSet(q,m,a*dir,z,job);
+  }
+  if(c.role==='G'||x<5||sit.protect)return;
+  const eligible=mates.filter(m=>m.role!=='DEF'&&m.pickTimer<=0&&m.x*dir>0);
+  const rolling=q.roll&&q.roll.until>q.time&&eligible.includes(q.roll.p)?q.roll.p:null;
+  const give=q.cut&&q.cut.until>q.time&&eligible.includes(q.cut.p)?q.cut.p:null;
+  const active=rolling||give;
+  const helper=G.defensePlan?.helper;
+  if(active){
+    const s=active.z>=0?1:-1;
+    laxSet(q,active,dir*(GOAL_X-(rolling?6:7)),s*(rolling?3.7:5),rolling?'roll':'return');
+  }
+  if(back||(!active&&(helper||sit.up>0||Math.cos(phase*1.65)>.28))){
+    const cost=m=>Math.hypot(m.x-dir*28,m.z+wing*4)+(m.z*wing>0?5:0);
+    const cutter=eligible.filter(m=>m!==active&&q.plan.get(m.id)?.job!=='X').sort((a,b)=>cost(a)-cost(b))[0];
+    laxSet(q,cutter,dir*(GOAL_X-(back?4.5:6)),-wing*(back?4.6:3.6),'backdoor');
+  }
+  // In Standard, call the screen automatically. Classic keeps the manual call.
+  if(!back&&!active&&!G.easy&&sit.up>=0&&!sit.force&&x>8&&x<28&&q.held>.38&&
+      q.time>=side.nextPick&&(!laxHuman(c)||window.LH47?.std())&&
+      !mates.some(m=>m.pickTimer>0)&&laxPressure(c)<9){
+    const m=eligible.filter(m=>laxDist(m,c)<14).sort((a,b)=>laxDist(a,c)-laxDist(b,c))[0];
+    const d=G.defensePlan?.primary;
+    if(m&&d&&laxLive(d)&&!laxHuman(m)){m.pickTarget=d;m.pickTimer=1.65;side.nextPick=q.time+6.8-4*style.pick;}
+  }
+}
+function laxPressure(m){
+  let space=18;
+  for(const d of G.players)if(d.team!==m.team&&laxLive(d))space=Math.min(space,laxDist(m,d));
+  return space;
+}
+function laxLane(p,m){
+  const dx=m.x-p.x,dz=m.z-p.z,len=dx*dx+dz*dz||1;
+  let room=8;
+  for(const d of G.players){
+    if(d.team===p.team||d.inBox>0||d.stunTimer>0)continue;
+    const along=((d.x-p.x)*dx+(d.z-p.z)*dz)/len;
+    if(along<.04||along>.98)continue;
+    room=Math.min(room,Math.hypot(d.x-p.x-dx*along,d.z-p.z-dz*along));
+  }
+  return room;
+}
+function laxFind(p){
+  const q=G.lax,t=p.team,dir=laxDir(t),sit=q.sit[t],side=q.sides[t],book=side.book;
+  let best=null;
+  for(const m of G.players){
+    if(m.team!==t||m===p||!laxLive(m))continue;
+    const dist=laxDist(p,m),progress=dir*(m.x-p.x),range=laxRange(m),space=laxPressure(m),lane=laxLane(p,m);
+    if(dist<3||dist>(p.role==='G'?43:34)||m.x*dir>GOAL_X+1&&p.x*dir<8)continue;
+    const job=q.plan?.get(m.id)?.job;
+    const cut=['return','roll','backdoor'].includes(job);
+    const finish=range<12&&dir*m.x<GOAL_X-2.9&&space>3.4;
+    const behind=job==='X'&&m.x*dir>GOAL_X&&p.x*dir>8;
+    const bonus=finish?4:behind?book.xplay*5.2:0;
+    const advance=sit.protect?0:progress*((sit.clear||p.role==='G')?.21:.095);
+    const value=advance+Math.min(space,10)*.45+Math.min(lane,4)*.82+bonus-dist*.078+
+      (cut?1.8:0)+(job==='break'?book.pace:0)-(lane<1.95?7:0)-(space<2.3?5:0)-
+      (m===G.ball.lastPasser&&!cut?3.6:0)-(sit.protect&&m.x*dir<2?5:0);
+    if(!best||value>best.value)best={m,value,finish,job,lane,space};
+  }
+  return best;
+}
+function laxPass(p,m){
+  passBall(p,m.x-p.x,m.z-p.z,false,m);
+}
+function laxCarrier(q,p,dt,diffSpd){
+  const t=p.team,dir=laxDir(t),side=q.sides[t],book=side.book,sit=q.sit[t];
+  const x=p.x*dir,range=laxRange(p),wing=p.z>=0?1:-1,fromX=x>=GOAL_X-1;
+  const space=laxPressure(p),hot=p.quickUntil>q.time&&range<12;
+  const deadline=!sit.stall&&(sit.force||(!sit.protect&&sit.left<3.5&&range<19));
+  if(p.stunTimer<=0&&(deadline||hot||q.held>=q.think)){
+    // Easy opponents give the player time to select a defender.
+    if(G.easy&&t===1&&!deadline&&q.held<.64)return {x:dir*23,z:wing*7,job:'carry'};
+    const shotOK=x<GOAL_X-.8&&range>2.95;
+    const open=space>3.4&&Math.abs(p.z)<(GOAL_X-x)*1.5+2;
+    const quick=hot&&space>2.1;
+    const target=laxFind(p);
+    const shoot=!sit.stall&&shotOK&&(deadline||quick||range<book.range+(sit.hurry?3:0)&&
+      !sit.protect&&(open||range<9||sit.hurry||q.held>1.5)&&
+      (q.held>1.08-book.pace*.74||side.passes>=2||range<8));
+    const rushClear=sit.clear&&G.clearClock<4;
+    const pass=target&&target.lane>2.1&&target.space>2.4&&
+      (target.finish||rushClear||fromX||space<4.3||target.job==='X'&&book.xplay>.7&&target.m.x*dir>GOAL_X||sit.protect&&space<7||
+       target.value>8.25-book.feed*2&&side.passes<2+(sit.up>0?2:0));
+    if(pass&&(!shoot||!deadline&&!quick&&range>10&&target.finish&&book.feed>.5)&&
+        (!G.easy||q.held>.74)&&(!sit.protect||space<6&&(!sit.stall||sit.left>1.2))){
+      laxPass(p,target.m);return null;
+    }
+    if(shoot){
+      const g=G.players[t===0?19:9];
+      const recent=laxRead(side),aim=recent!==null&&recent!==1&&Math.random()<.65?-(recent-1)*dir:
+        Math.abs(g.z)>.35&&Math.random()<.7?-Math.sign(g.z):(Math.random()<.5?-1:1);
+      p.windup=quick?.54:.58+Math.random()*.23;
+      releaseShot(p,dir,aim*(.63+Math.random()*.28),G.onFire[t]);return null;
+    }
+    q.think=q.held+(G.easy?.34:.14+Math.random()*.14)/diffSpd;
+  }
+  let tx=dir*(GOAL_X-8),tz=wing*5;
+  if(fromX||x>GOAL_X-3){tx=dir*(GOAL_X-6);tz=wing*6.5;}
+  // Give the far-post cutter a beat before wrapping around the cage.
+  if(fromX&&q.held<.75&&space>4&&!deadline){tx=dir*(GOAL_X+4);tz=wing*5;}
+  if(sit.protect){tx=dir*(12+Math.sin(q.time*1.6)*6);tz=15*Math.sin(q.time*1.12);}
+  if(space<(G.easy?3.2:6.3)){
+    const d=G.defensePlan?.primary;
+    const evade=Math.abs(p.z)>15?-wing:p.z>=(d?.z||0)?1:-1;
+    tz=p.z+evade*7;
+    if(p.dodgeTimer<=0)p.dodgeTimer=.38;
+  }
+  return {x:tx,z:tz,job:'carry'};
+}
+
+// When a defender slides, explicitly hand off the exposed crease threat to
+// the next defender. Let the remaining marks recover around that rotation.
+function laxRotation(c,helper,primary,defenders,targets,last,marks,taken){
+  if(!helper||!G.lax)return;
+  const goal=laxDir(c.team)*GOAL_X;
+  const candidates=defenders.filter(d=>d!==primary&&d!==helper&&!laxHuman(d));
+  const threat=m=>Math.hypot(goal-m.x,m.z)+.24*laxDist(m,helper);
+  const old=last?.marks.get(helper.id);
+  const need=old&&targets.includes(old)&&laxRange(old)<13?old:
+    targets.filter(m=>laxRange(m)<13).sort((a,b)=>threat(a)-threat(b))[0];
+  if(!need)return;
+  const cost=d=>laxDist(d,need)-(last?.marks.get(d.id)===need?2:0);
+  const cover=candidates.sort((a,b)=>cost(a)-cost(b))[0];
+  if(!cover)return;
+  marks.set(cover.id,need);taken.add(need.id);
+}
+function laxDefend(q,p,dt,diffSpd){
+  const c=G.ball.owner,plan=G.defensePlan,dir=laxDir(p.team),goal=-dir*GOAL_X;
+  const b=q.sides[p.team].book,sit=q.sit[p.team],gap=laxDist(p,c);
+  const primary=plan?.carrier===c&&plan.primary===p,slide=plan?.carrier===c&&plan.helper===p;
+  if(primary||slide){
+    const retreat=c.x*dir<-GOAL_X+1;
+    const x=retreat?goal+dir*1.9:c.x-dir*(slide?3.1:1.2);
+    const z=retreat?(c.z<0?-4:4):c.z+(slide?(p.z<c.z?-1:1)*2:0);
+    const rate=(G.easy?.58:.72+b.contact*.88)*(sit.hurry?1.36:sit.up<0?.68:1);
+    if(primary&&gap<2.75+b.contact*.38&&(G.openingAssist<=0||c.team!==0)&&
+       !(G.easy&&G.easy.first&&c.team===0&&(G.easy.holdT||0)<12)&&Math.random()<dt*rate*diffSpd)attemptCheck(p);
+    return {x,z,job:slide?'slide':'pressure'};
+  }
+  const m=plan?.carrier===c?plan.marks.get(p.id):null;
+  if(m&&m.inBox<=0){
+    const crease=laxRange(m)<13;
+    const shade=sit.up<0?.55:crease?.06:b.pack*.23;
+    const jump=(sit.up<0?.04:.06+.21*b.lanes)*(crease?.4:1);
+    const x=m.x-dir*1.85+(goal-m.x)*shade+(c.x-m.x)*jump;
+    const z=m.z*(1-shade)+(c.z-m.z)*jump;
+    return {x,z,job:shade>.5?'box':'mark'};
+  }
+  return {x:p.homeX*.82-dir*3,z:p.homeZ*.7+c.z*.16,job:'recover'};
+}
+function laxMove(q,p,dt,diffSpd,turfBonus){
+  const c=G.ball.owner,t=p.team,b=q.sides[t].book;
+  let target;
+  if(c===p){
+    p.pickTimer=0;
+    target=laxCarrier(q,p,dt,diffSpd);
+  }else if(c&&c.team!==t){
+    p.pickTimer=0;
+    target=laxDefend(q,p,dt,diffSpd);
+  }else if(c&&p.pickTimer>0&&laxLive(p.pickTarget)){
+    const d=p.pickTarget;
+    target={x:d.x,z:d.z,job:'pick'};
+    if(laxDist(p,d)<2.2||p.pickTimer<.23){
+      if(laxDist(p,d)<2.2)d.stunTimer=Math.max(d.stunTimer,laxHuman(d)?.19:.44);
+      p.pickTimer=0;p.pickTarget=null;q.roll={p,until:q.time+1.85};q.refresh=0;
+    }
+  }else target=q.plan?.get(p.id);
+  if(!target){
+    // Finish the run while the ball travels. Avoid freezing all other players.
+    if(!c&&G.ball.flightAge<.9){
+      p.vx*=Math.exp(-3*dt);p.vz*=Math.exp(-3*dt);
+      p.x=legalRunX(p,laxClamp(p.x+p.vx*dt,-44,44),false);
+      p.z=laxClamp(p.z+p.vz*dt,-24,24);
+      p.stride+=Math.hypot(p.vx,p.vz)*dt;
+    }else{p.vx=0;p.vz=0;}
+    return;
+  }
+  let {x,z,job}=target;
+  // Route around the crease on drives from X, even when the shortest
+  // line would cross the mouth of the cage.
+  const dir=laxDir(t),gx=dir*GOAL_X;
+  if(Math.abs(p.x-gx)<7&&job!=='scoop'&&job!=='catch'&&job!=='intercept'){
+    const a=x-p.x,h=z-p.z;
+    const u=laxClamp(((gx-p.x)*a-p.z*h)/(a*a+h*h||1),0,1);
+    if(Math.hypot(p.x+u*a-gx,p.z+u*h)<3.35){
+      const side=Math.sign(p.z)||Math.sign(z)||1;
+      if(Math.abs(p.z)<3.5){x=p.x;z=side*5.2;}
+      else{x=gx+dir*(x*dir<GOAL_X?-4.5:4.5);z=side*4.4;}
+    }
+  }
+  const dx=x-p.x,dz=z-p.z,dist=Math.hypot(dx,dz);
+  const speed=job==='break'?1+b.pace*.21:job==='scoop'?1+b.contact*.16:
+    job==='intercept'?1+b.lanes*.18:job==='pressure'?1+b.ride*.10:
+    job==='carry'?(q.sit[t].hurry?1.16:.94+b.pace*.13):1;
+  const spd=Math.min(dist/Math.max(.001,dt),10.4*speed*p.speedMult*diffSpd*turfBonus*
+    (p.dodgeTimer>0?1.25:1)*(p.stunTimer>0?.3:1));
+  if(dist<.36){p.vx=0;p.vz=0;return;}
+  p.vx=dx/dist*spd;p.vz=dz/dist*spd;
+  p.x=legalRunX(p,laxClamp(p.x+p.vx*dt,-44,44),false);
+  p.z=laxClamp(p.z+p.vz*dt,-24,24);
+  p.rotY=Math.atan2(p.vx,p.vz);p.cradle+=dt*9;p.stride+=dt*10;
+}
+
+function laxAdvice(side,t,sit){
+  const other=G.lax.sides[1-t],read=laxRead(side);
+  if(sit.up<0)return 'Stay compact around the crease. Clear into space and take time off the penalty.';
+  if(sit.up>0)return 'Spread the defense. Move the ball twice, then feed the open post.';
+  if(sit.hurry)return 'Press the first outlet. Get a shot on goal and chase the rebound.';
+  if(sit.stall&&G.ball.owner?.team===t)return 'The game clock expires first. Keep the ball away from pressure.';
+  if(sit.protect&&G.ball.owner?.team===t)return 'Use the wings and keep moving. Watch the shot clock.';
+  if(sit.force&&G.ball.owner?.team===t)return 'Time is short. Shoot as soon as the lane opens.';
+  if(read!==null)return ['You favor the left. Try the right post.','You favor the middle. Aim for a corner.','You favor the right. Try the left post.'][read];
+  if(G.isOT)return 'Next goal wins. Keep a defender back and look for a clean cut.';
+  return other.book.counter;
+}
+function laxCard(t){
+  const s=G.lax.sides[t],sit=laxSituation(t),b=s.book,shots=s.shots;
+  const stats=key=>G.players.reduce((n,p)=>n+(p.team===t?p.stats[key]:0),0);
+  const zones=['Left','Middle','Right'].map((name,i)=>{
+    const total=shots.filter(h=>h.zone===i),goals=total.filter(h=>h.result==='goal').length;
+    const pct=100*total.length/Math.max(1,shots.length);
+    return '<div><span>'+name+'</span><b>'+goals+' / '+total.length+'</b><i><u style="width:'+pct+'%"></u></i></div>';
+  }).join('');
+  const status=sit.up<0?'Man down':sit.up>0?'Man up':G.isOT?'Sudden death':sit.hurry?'Press':sit.protect?'Protect lead':b.name;
+  return '<section class="laxTeam" style="--club:'+s.team.col+'"><header><strong>'+s.team.name+
+    '</strong><b>'+G.score[t]+'</b></header><h4>'+b.name+(status===b.name?'':' · '+status)+'</h4><p>'+b.trait+
+    '</p><div class="laxNums">'+shots.length+' shots · '+stats('sv')+' saves · '+stats('gb')+' ground balls</div>'+
+    '<div class="laxZones">'+zones+'</div><p class="laxTip"><b>Game plan</b> '+laxAdvice(s,t,sit)+'</p></section>';
+}
+function laxReport(){
+  const el=document.getElementById('laxReport');
+  el.hidden=!G.lax;
+  if(!G.lax){el.innerHTML='';return;}
+  const clock=G.isOT?'OT':(G.easy?'':'Q'+G.quarter+' · ')+Math.floor(Math.ceil(Math.max(0,G.clock))/60)+':'+String(Math.ceil(Math.max(0,G.clock))%60).padStart(2,'0');
+  el.innerHTML='<div class="laxHead"><b>Scouting report</b><span>'+clock+'</span></div><div class="laxPair">'+
+    laxCard(0)+laxCard(1)+'</div><div class="laxKey">Goals / shots by target, facing the net · Bars show share of attempts</div>';
+}
+
 // ---------- 8. ROSTER & MATCH SETUP ----------
 function createRoster(teamIdx, teamObj) {
   const dir = teamIdx === 0 ? 1 : -1;
@@ -5317,6 +5745,7 @@ function setupMatch(mode) {
   G.defensePlan=null;G.lesson=null;G.easy=(mode==='easyQuick'||!!(G.story&&G.story.easy))?{first:true,seenMove:false,shotHeld:false,next:0,tracked:null}:null;
   G.homeTeam = TEAMS[G.homeIdx];
   G.awayTeam = TEAMS[G.oppIdx];
+  G.lax=laxSetup(mode);G.ball.laxShot=null;
   G.isRivalry = !!G.awayTeam.rival;
   G.score = [0, 0]; G.quarter = 1;
   G.clock = mode==='gbdrill' ? 60 : (mode==='rookieQuick'||G.easy) ? 90 : LH47Q();
@@ -5366,6 +5795,7 @@ function setupMatch(mode) {
 }
 
 function startFaceoff() {
+  laxReset();G.ball.laxShot=null;
   G.state = 'faceoff';G.defensePlan=null;
   G.drawTrials=[null,null];G.drawNeutral=[false,false];G.replayFrames=[];G.replaySample=0;
   G.faceoffTimer = 1.65; G.faceoffRing = 1.0;
@@ -5513,7 +5943,7 @@ function launchLobby(){
   lobby.mode=null; SFX.unlock(); setupMatch(mode);syncTeamLabels();
 }
 function startWithoutPads(){ const m=lobby.mode;lobby.mode=null;lockedPads=false;SFX.unlock();setupMatch(m); }
-function syncTeamLabels(){document.getElementById('homeTeamBtn').textContent='HOME: '+TEAMS[G.homeIdx].name;document.getElementById('oppLabel').textContent=TEAMS[G.oppIdx].short;}
+function syncTeamLabels(){laxLabels();document.getElementById('homeTeamBtn').textContent='HOME: '+TEAMS[G.homeIdx].name;document.getElementById('oppLabel').textContent=TEAMS[G.oppIdx].short;}
 // Group a same-model mirrored A edge, not entire controllers. Once indexes
 // demonstrate different active states, equal presses are no longer ambiguous.
 const distinctPairs=new Set();
@@ -5867,7 +6297,7 @@ function shotCorner(p,aimZ){
 }
 function shotHeight(windup){return 1.22+Math.min(1,windup)*1.37;}
 function releaseShot(p, aimX, aimZ, isSuper = false) {
-  const windup = p.windup;
+  const windup = G.lax&&p.quickUntil>G.lax.time&&laxRange(p)<12?Math.max(.54,p.windup):p.windup;
   const power = Math.min(1, 0.42 + windup * 0.88) * p.shotMult;
   const targetGoalX = p.team === 0 ? GOAL_X : -GOAL_X;
   const targetZ=shotCorner(p,aimZ);
@@ -5904,6 +6334,7 @@ function releaseShot(p, aimX, aimZ, isSuper = false) {
     oppG.readTargetZ = targetZ;
   }
 
+  laxRecord(p,oppG,targetZ);
   SFX.stickCrack(power);
   if (isSuper) {
     G.onFire[p.team] = false; G.fireMeter[p.team] = 0;
@@ -5940,14 +6371,24 @@ function choosePass(p,aimX,aimZ,manual){
     // Manual targeting cone: must aim within ~40 degrees (dot > 0.76) unless AI
     if (manual && aLen > 0.2 && dot < 0.76) continue;
     const dir=p.team===0?1:-1;
-    const sc = guided ? (m.role==='G'?-10:0)-d*.085 + (m.wideOpen?1.0:0)+((m.x-p.x)*dir>0?.65:0) : dot*2.4-d*.016+(m.wideOpen?.65:0);
+    const job=G.lax?.plan?.get(m.id)?.job;
+    const quality=G.lax&&manual&&m.role!=='G'?
+      ((laxLane(p,m)<1.75?-.82:.1)+(laxPressure(m)>3.5?.19:-.2)+
+      (['roll','return','backdoor','break'].includes(job)?.35:0))*(guided?1.6:aLen>.2?.32:.75):0;
+    const sc = quality+(guided ? (m.role==='G'?-10:0)-d*.085 + (m.wideOpen?1.0:0)+((m.x-p.x)*dir>0?.65:0) : dot*2.4-d*.016+(m.wideOpen?.65:0));
     if (sc > bestScore) { bestScore = sc; best = m; bestDot = dot; }
   }
 
   return {best,bestDot,dxA,dzA,guided};
 }
-function passBall(p,aimX,aimZ,manual=true){
-  const {best,bestDot,dxA,dzA,guided}=choosePass(p,aimX,aimZ,manual);
+function passBall(p,aimX,aimZ,manual=true,receiver=null){
+  const {best,bestDot,dxA,dzA,guided}=receiver&&!manual?{best:receiver,bestDot:1,guided:false}:choosePass(p,aimX,aimZ,manual);
+  if(G.lax){
+    const q=G.lax;
+    q.sides[p.team].passes++;q.refresh=0;
+    q.cut=best&&p.role!=='G'&&laxRange(p)<27?{p,until:q.time+2.3}:null;
+    G.ball.laxShot=null;p.quickUntil=0;
+  }
   G.ball.owner=null;G.goalShooter=null;G.ball.lastPasser=p;G.ball.isPass=true;G.ball.isShot=false;G.ball.launch=p;G.ball.flightAge=0;
   G.ball.x = p.x; G.ball.z = p.z; G.ball.y = 1.62;
   G.ball.lastTeam = p.team; G.ball.shotHeat = 0.24;
@@ -5958,6 +6399,7 @@ function passBall(p,aimX,aimZ,manual=true){
     const dx = leadX - p.x, dz = leadZ - p.z, d = Math.hypot(dx, dz) || 1;
     const ps=Math.max(27,d/0.89); G.ball.vx=(dx/d)*ps;G.ball.vz=(dz/d)*ps;G.ball.vy=Math.max(1.7,7*d/ps);
     G.ball.intendedReceiver = best;
+    G.ball.laxArrival=d/ps;
     // Pass quality depends on alignment (throwing off-balance or barely inside cone = harder catch!)
     G.ball.passQuality = guided?1:Math.max(0.35, Math.min(1.0, (bestDot - 0.65) * 3.0)) * (p.stunTimer > 0 ? 0.55 : 1.0);
     if (p.id === G.p1Idx && best.team === 0 && best.id !== G.p2Idx) G.p1Idx = best.id;
@@ -6050,6 +6492,7 @@ function replayPose(replay,age){
 function scoreGoal(scoringTeam) {
   if(G.lesson){startBasicsScoop();return;}
   G.score[scoringTeam]++;
+  if(G.lax&&G.ball.isShot&&G.ball.lastTeam===scoringTeam&&G.ball.laxShot)G.ball.laxShot.result='goal';
   if(G.easy)G.easy.next=1-scoringTeam;
   G.runCount[scoringTeam]++; G.runCount[1 - scoringTeam] = 0;
   G.momentum = Math.max(-1, Math.min(1, G.momentum + (scoringTeam === 0 ? 0.36 : -0.36)));
@@ -6127,6 +6570,7 @@ function updatePossessionClock(){
   G.clearingTeam=attackingHalf(p.team,p.x)?-1:p.team;
 }
 function restartPossession(team,x,z,keepClock){
+  laxReset();G.ball.laxShot=null;
   const dist=p=>Math.hypot(p.x-x,p.z-z)+(p.role==='G'?8:0);
   const awarded=G.players.filter(p=>p.team===team&&p.inBox<=0).sort((a,b)=>dist(a)-dist(b))[0];
   if(!awarded){startFaceoff();return;}
@@ -6192,6 +6636,7 @@ function drawPlayMarkers(){
   else if(G.mode==='vs'||G.mode==='coop')msg=hot||G.usingGamepad[1]?'Xbox: Y Shoot  •  X Pass/Switch  •  A Dodge  •  B Sprint':touch?'SHOOT to fire  •  PASS to pass or switch':'P1: Space Shoot / E Pass  •  P2: Enter Shoot / Period Pass';
   else if(p===b)msg=pass+' Pass  •  '+shot+' Shoot (hold for power)'+(hot?'  •  A Dodge':'');
   else msg=b?.team===0 ? pass+' Switch player' : pass+' Switch  •  '+check+' Check  •  Run over loose balls to scoop';
+  if(G.lax&&b&&b===p&&!G.easy&&b.quickUntil>G.lax.time&&laxRange(b)<12)msg=shot+' · Quick stick';
   if(!G.easy&&G.mode!=='gbdrill'&&G.mode!=='shootout'&&G.p2Idx<0&&p===b)msg+='   •   Attack '+(p.team===0?'→':'←');
   if(duo){
     for(let i=0;i<2;i++){
@@ -6334,9 +6779,12 @@ function update(dt) {
         homeWins=(h===a||Math.abs(h-a)<.025)?Math.random()<.5:h<a;
       }else homeWins=home<=.17||Math.random()<(home<Infinity?.68:.5);
       const inSweet=(homeWins?home:away)!=null&&(homeWins?home:away)<=.17;
-      G.ball.owner = homeWins ? G.players[3] : G.players[13];
-      G.p1Idx = homeWins ? 3 : 0;
-      if (G.mode === 'vs') G.p2Idx = homeWins ? 10 : 13;
+      const drawTeam=homeWins?0:1;
+      const face=G.players[drawTeam*10+3];
+      G.ball.owner=face.inBox<=0?face:G.players.filter(p=>p.team===drawTeam&&laxLive(p)).sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z))[0]||G.players[drawTeam*10+9];
+      if(G.ball.owner!==face&&G.ball.owner.role!=='G'){G.ball.owner.x=face.x;G.ball.owner.z=face.z;}
+      G.p1Idx=homeWins?G.ball.owner.id:0;
+      if(G.mode==='vs')G.p2Idx=homeWins?10:G.ball.owner.id;
       for(const [i,id] of [G.p1Idx,G.p2Idx].entries())if(id>=0){
         const p=G.players[id],q=inputs[i];if(q){p._prevDodge=q.dodge;p._prevPass=q.pass;p._prevCheck=q.check;}
       }
@@ -6433,8 +6881,11 @@ function update(dt) {
   const turfBonus = G.field === 'turf' ? 1.08 : 1.0;
 
   refreshDefensePlan(dt);
+  laxTick(dt);
   G.passHint=[null,null];
   G.players.forEach((p, idx) => {
+    if(G.lax&&G.boundaryReset>0)return; // a crease call or foul can restart play mid-frame
+
     if(G.lesson&&idx!==G.p1Idx)return;
     if(p.inBox>0){p.inBox-=dt;
       if(p.inBox<=0){p.x=p.boxX??p.homeX;p.z=p.boxZ??p.homeZ;}
@@ -6609,6 +7060,7 @@ function update(dt) {
       if (Math.hypot(p.x - G.ball.x, p.z - G.ball.z) < reach && G.ball.y < 2.75) {
         if (p.role === 'G' && G.ball.isShot && G.ball.lastTeam !== p.team) {
           G.ball.owner=p;G.ball.isPass=false;G.ball.isShot=false;G.ball.launch=null;
+          if(G.lax&&G.ball.laxShot)G.ball.laxShot.result='saved';
           p.stats.sv++; if (p.team === 0) { G.matchStats.saves++; SAVE.saves++; }
           SFX.gloveStop();if(wellPlacedCorner||G.ball.windupAtRelease>.50)SFX.call('save');
           hapticSaveAgainst(G.goalShooter); // CHANGE 2: sharp medium buzz on shooter's pad!
@@ -6633,7 +7085,8 @@ function update(dt) {
             hvEv('drop', {p}, 'DUSTY', `Tough pass in traffic — ${p.name} drops it! Loose ball!`);
             break;
           }
-          p.catchBeat = 0.22; // Soft-hands catch beat!
+          p.catchBeat = 0.22;
+          if(G.lax)p.quickUntil=G.lax.time+.5; // Soft-hands catch beat!
         }
 
         const wasGB = G.ball.y < 0.85 && !G.ball.isPass;
@@ -6642,6 +7095,9 @@ function update(dt) {
           else if(G.lesson.step===2&&wasGB){hapticGroundBall(p);endMatch();return;}
         }
         if (window.LH42) { try { LH42.ev('gain', {p, wasGB, wasPass: G.ball.isPass, from: G.ball.lastTeam}); } catch (e) {} }
+        if(G.lax&&(!G.ball.isPass||G.ball.lastTeam!==p.team)){
+          G.lax.cut=null;G.lax.roll=null;G.ball.lastPasser=null;p.quickUntil=0;
+        }
         G.ball.owner = p; G.ball.shotHeat = 0;G.ball.isShot=false;G.ball.launch=null;G.ball.isPass=false;
         if (wasGB) {
           SFX.scoop();p.stats.gb++;
@@ -6687,12 +7143,17 @@ function refreshDefensePlan(dt){
   primaryPool.sort((a,b)=>pressCost(a)-pressCost(b)||a.id-b.id);
   const primary=primaryPool[0]||null;
   const retreating=primary&&(c.x-primary.x)*dir>2.5;
-  const drive=Math.hypot(c.x-goal,c.z)<20&&(c.dodgeTimer>0||retreating);
+  const book=G.lax?.sides[1-c.team].book;
+  const sit=book?laxSituation(1-c.team):null;
+  const near=Math.hypot(c.x-goal,c.z);
+  const trap=book&&!G.easy&&sit.up>=0&&(sit.hurry||book.ride>.85&&near<38||book.ride>.59&&Math.abs(c.z)>16);
+  const drive=trap||(near<17+5*(book?.pack||.6)&&(c.dodgeTimer>0||retreating||near<10)&&(!sit||sit.up>=0||near<8));
   const helper=drive?defenders.filter(d=>d!==primary&&!humans.includes(d.id)&&sameHalf(d)&&
-      (d.role==='DEF'||d.role==='MID')&&dist(d,c)<13.5)
+      (trap||d.role==='DEF'||d.role==='MID')&&dist(d,c)<(trap?19:13.5))
     .sort((a,b)=>(dist(a,c)-(last?.helper===a?2:0))-(dist(b,c)-(last?.helper===b?2:0))||a.id-b.id)[0]||null:null;
   const targets=G.players.filter(p=>p.team===c.team&&p!==c&&live(p));
   const marks=new Map(),taken=new Set(),choices=[];
+  laxRotation(c,helper,primary,defenders,targets,last,marks,taken);
   for(const d of defenders){
     if(d===primary||d===helper)continue;
     for(const m of targets){
@@ -6729,10 +7190,19 @@ function updateAI(p, dt, diffSpd, turfBonus) {
     p.x += (gx - p.x) * dt * 6;
     p.z += (tz - p.z) * dt * (p.goalieFreeze > 0 ? 4.2 : 6.2 * diffSpd);
     p.rotY = Math.atan2(G.ball.x - p.x, G.ball.z - p.z);
-    if (G.ball.owner === p) { p.windup += dt; if (p.windup > 0.72) { p.windup = 0; passBall(p, dir, 0, false); } }
+    if(G.ball.owner===p){
+      p.windup+=dt;
+      if(p.windup>(G.lax?.sit[p.team].hurry?.25:.72)){
+        p.windup=0;
+        const outlet=G.lax&&laxFind(p);
+        if(outlet)laxPass(p,outlet.m);else passBall(p,dir,0,false);
+      }
+    }else p.windup=0;
     return;
   }
 
+  if(G.lax){laxMove(G.lax,p,dt,diffSpd,turfBonus);return;}
+  // Preserve the existing isolated skills and tutorial movement.
   let tx = p.homeX, tz = p.homeZ;
   const hasBall = G.ball.owner === p;
   const tNow = performance.now() * 0.001;
@@ -7153,7 +7623,7 @@ function updateHeroBanner() {
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('on'));
   if (id) document.getElementById(id).classList.add('on');
-  if(id==='scrPause'){refreshVoiceLabel();document.getElementById('restartEasy').hidden=!G.easy||!!G.story;}
+  if(id==='scrPause'){refreshVoiceLabel();laxReport();document.getElementById('scrPause').querySelector('.panel').scrollTop=0;document.getElementById('restartEasy').hidden=!G.easy||!!G.story;}
   if (id === 'scrTitle') {
     menuPick=0;
     document.getElementById('topUtil').classList.remove('on');
@@ -7184,13 +7654,13 @@ function cycleHomeTeam() {
   const unlocked = TEAMS.map((t, i) => ({ t, i })).filter(x => isTeamUnlocked(x.t));
   const curPos = unlocked.findIndex(x => x.i === G.homeIdx);
   const next = unlocked[(curPos + 1) % unlocked.length];
-  G.homeIdx = next.i;
+  G.homeIdx = next.i;laxLabels();
   document.getElementById('homeTeamBtn').textContent = `HOME: ${next.t.short}`;
   updateHeroBanner();
 }
 function cycleOpponent() {
   do { G.oppIdx = (G.oppIdx + 1) % TEAMS.length; } while (G.oppIdx === G.homeIdx || !isTeamUnlocked(TEAMS[G.oppIdx]));
-  document.getElementById('oppLabel').textContent = TEAMS[G.oppIdx].short;
+  document.getElementById('oppLabel').textContent = TEAMS[G.oppIdx].short;laxLabels();
 }
 function startExhibition(m) { if(m==='vs'||m==='coop'){openLobby(m);return;} lockedPads=false;SFX.unlock();setupMatch(m); }
 function startEasy(){lockedPads=false; SFX.unlock(); setupMatch('easyQuick');}
@@ -11812,7 +12282,7 @@ W.LHF_state = S; // debug / tests
     var d = document.createElement('details');
     d.className = 'setup'; d.id = 'lhCredits';
     d.innerHTML = '<summary>Credits</summary><div class="hint" style="text-align:left">' +
-      '<div><b>Lacrosse Havoc 4.6</b> — game by ChatGPT 3.9.1 Cape Fear Derby, upgraded with real skinned athletes and hand-made lacrosse moves, stadium, effects, sound, music, TV camera director, slow-motion replays and a two-voice announcer by Claude.</div>' +
+      '<div><b>Lacrosse Havoc 4.8 · Lacrosse IQ</b> — game by ChatGPT 3.9.1 Cape Fear Derby, upgraded with real skinned athletes and hand-made lacrosse moves, stadium, effects, sound, music, TV camera director, slow-motion replays and a two-voice announcer by Claude.</div>' +
       rows +
       '<div>• Player bodies and animations: Quaternius (Universal Base Characters, Universal Animation Library), CC0. Lacrosse gear, sticks and lacrosse moves made in code for this game.</div>' +
       '<div>• Classic players, crowd, effects, crowd sounds and music: made in code for this game.</div>' +
@@ -12767,7 +13237,7 @@ body.lh-sb .duo-guide{top:calc(var(--lhSBB,70px) + 52px)!important}
 <script>
 // Init Three.js & UI
 initThreeEngine();
-setField(G.field); setLighting(G.lighting); setDiff(G.diff); updateHeroBanner();
+setField(G.field); setLighting(G.lighting); setDiff(G.diff); updateHeroBanner();laxLabels();
 document.getElementById('trophyCount').textContent = `${Object.keys(SAVE.trophies).length}/${TROPHY_DEFS.length}`;
 
 let lastT = performance.now();
