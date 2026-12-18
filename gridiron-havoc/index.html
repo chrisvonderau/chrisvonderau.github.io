@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gridiron Havoc">
 <meta name="theme-color" content="#07131d">
-<title>Gridiron Havoc 3.8 · Football IQ</title>
+<title>Gridiron Havoc 3.9 · Football IQ</title>
 <meta name="description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
 <meta property="og:title" content="Gridiron Havoc">
 <meta property="og:description" content="7v7 3D arcade football with ten joke Carolina teams, 1-2 players on Xbox controllers.">
@@ -7994,7 +7994,7 @@ function lineUpFormation(){
   const offS=G.poss,defS=1-offS,d=adir(offS),los=G.los;
   const off=activeSquad(offS,true),def=activeSquad(defS,false);
   G.onField=[...off,...def];
-  for(const p of G.pl){p.active=false;p.human=-1;p.down=0;p.dive=0;p.juke=0;p.spin=0;p.vx=p.vz=0;p.icon=null;p.blk=0;p.jump=0;p.shed=0;p.thrownAway=false;p.stiff=0;p.stiffCd=0;p.gpEng=null;p.gpEngBy=null;p.gpCd=0;p.gpShedT=0;p._brk=0;p.gz=null;p.mark=null;p.help=null;p.nextRead=0;}
+  for(const p of G.pl){p.active=false;p.human=-1;p.down=0;p.dive=0;p.juke=0;p.spin=0;p.vx=p.vz=0;p.icon=null;p.blk=0;p.jump=0;p.shed=0;p.thrownAway=false;p.stiff=0;p.stiffCd=0;p.gpEng=null;p.gpEngBy=null;p.gpCd=0;p.gpShedT=0;p._brk=0;p.runLoad=0;p.chaseTime=0;p.winded=false;p.gpDiveV=0;p.gpDiveCd=0;p.gz=null;p.mark=null;p.help=null;p.nextRead=0;}
   const offPos={
     QB:[-4.5,0], RB:[-7.5,-3], OL1:[-1.2,-2.2], OL2:[-1.2,2.2],
     TE:[-1.2,5.5], WR1:[-1.5,-16], WR2:[-1.5,16]
@@ -8536,7 +8536,7 @@ function rookieTackle(p,B){
   if(guided&&!plan)return false;
   if(d<=2.7){tackle(p,car);return true;}
   const [nx,nz]=guided?norm(plan.x,plan.z):[x/d,z/d];
-  p.dive=.38;p.fx=nx;p.fz=nz;p.vx=nx*ROOKIE_LUNGE_SPEED;p.vz=nz*ROOKIE_LUNGE_SPEED;SFX.juke();return true;
+  p.dive=.38;p.gpDiveV=1;p.fx=nx;p.fz=nz;p.vx=nx*ROOKIE_LUNGE_SPEED;p.vz=nz*ROOKIE_LUNGE_SPEED;SFX.juke();return true;
 }
 function rookieCarrier(p,B){
   const car=B.owner;
@@ -8775,28 +8775,61 @@ function iqSafety(threats,p,soft){
   return [G.los+d*Math.min(depth,goal+4),best?clamp(best.z*0.84,-width,width):0];
 }
 function iqContain(car){
-  if(!car||G.koLive||G.intLive||canPass(car)||Math.abs(car.z)<5)return null;
+  if(!car||canPass(car)||Math.abs(car.z)<5)return null;
   const edge=Math.sign(car.z),d=adir(car.side);
   if(car.vz*edge< -2)return null;
   let force=null,trail=null,wide=Infinity,inside=Infinity;
   for(const p of G.onField){
     if(p.side===car.side||p.down>0||p.human>=0||p.gpEng||p.dive>0)continue;
     const gap=(p.x-car.x)*d,lateral=(p.z-car.z)*edge;
-    if(gap< -2||gap>17)continue;
+    if(gap< -5||gap>17)continue;
     const dist=hyp(gap,lateral);
     if(lateral>=-1&&dist<wide){force=p;wide=dist;}
     if(lateral< -1&&dist<inside){trail=p;inside=dist;}
   }
   return {force,trail,edge};
 }
+// Chase speed depends on position, team speed and time spent pursuing.
+function openRun(o){return o&&!canPass(o)&&(G.koLive||G.intLive||(o.x-G.los)*adir(o.side)>5);}
+function runLegs(o){return 1-.095*clamp(((o.runLoad||0)-1.55)/2.25,0,1);}
+function chaseSpeed(p,o,base,dt){
+  const back=/^(CB|S)/.test(p.pos),lb=/^LB/.test(p.pos);
+  if(!openRun(o)||!(back||lb)||p.gpEng)return base;
+  const gap=(o.x-p.x)*adir(o.side),range=hyp(o.x-p.x,o.z-p.z);
+  if(gap< -4||range>34)return base;
+  p.chaseTime=(p.chaseTime||0)+dt;
+  const t=p.chaseTime,burst=clamp((t-.35)*2,0,1)*clamp((2.35-t)*2,0,1);
+  const recovery=(back?[12.12,12.35,12.8,13.2]:[10.6,11.15,11.7,12.15])[gpVsCPU(o.side)?gD():1];
+  const pace=(recovery+burst*(back?1.65:.95))*spdK(p.side)*(G.mud?1-.22*mudAt(p.x,p.z):1);
+  return Math.max(base,pace);
+}
+function layOut(p,x,z){
+  const [nx,nz]=norm(x,z);
+  p.dive=.34;p.gpDiveV=1;p.vx=nx*17.8;p.vz=nz*17.8;
+}
+function ankleReach(p,o,r){
+  if(p.down>0||p.gpEng||p.side===o.side||o.down>0||canPass(o)||r>2.42)return false;
+  const dx=o.x-p.x,dz=o.z-p.z;
+  const lunge=p.dive>0&&p.gpDiveV;
+  const behind=(o.vx*dx+o.vz*dz)>5*r;
+  return (p.vx*dx+p.vz*dz)>r*(lunge?12:8)&&
+    (lunge?r<(behind?2.42:2.12):behind&&r<1.88&&((p.vx-o.vx)*dx+(p.vz-o.vz)*dz)>0);
+}
 function iqPursuit(p,car,speed,contain){
   let [x,z]=gpPursuit(p,car,speed);
+  if(openRun(car)){
+    const gap=(car.x-p.x)*adir(car.side),width=Math.abs(car.z-p.z);
+    const lead=clamp((width+.48*Math.max(0,-gap))/Math.max(6,speed),.17,1.22);
+    const cut=gap>0?.36:.58;
+    x=lerp(x,clamp(car.x+car.vx*lead,-55,55),cut);
+    z=lerp(z,clamp(car.z+car.vz*lead,-25.7,25.7),cut);
+  }
   if(!contain||hyp(car.x-p.x,car.z-p.z)<4.6)return [x,z];
   const {edge,force,trail}=contain;
   const effort=gpVsCPU(car.side)?GP.pursuit[gD()]:GP.n.pursuit;
   if(p===force){
-    z=edge*Math.min(25.8,Math.max(z*edge,Math.abs(car.z)+1.5*effort));
-    x+=adir(car.side)*0.65*effort;
+    z=edge*Math.min(25.8,Math.max(z*edge,Math.abs(car.z)+1.05+.85*effort));
+    x+=adir(car.side)*1.08*effort;
   }else if(p===trail&&force){
     z=lerp(z,car.z-edge*1.25,effort*0.75);
   }
@@ -9292,6 +9325,10 @@ function tackle(def,car){
   base*=clamp(1+(cp-hp)/8,0.2,2.2)*Math.pow(0.55,car._brk||0)*(isSack?0.6:1)*(0.85+0.15*pRat(car,'elus'));
   if(car.human<0&&car.pos==='RB'&&G.offPlay&&G.offPlay.isRun&&!G.koLive&&!G.intLive)base*=gpVsCPU(1-car.side)?[1.15,1.45,1.75,1.95][dg]:1.9; // 3.1: CPU backs on designed runs break the first arm tackle more often
   if(!G.patPending&&Math.random()<base){gpBroke(def,car,hp,cp);return;}
+  if(def.gpDiveV&&def.dive>0&&!isSack&&hyp(car.x-def.x,car.z-def.z)>1.65){
+    def.dive=0;def.gpDiveV=0;G.gpDrag={car,by:def,t:.24,hp};setAnim(def,'tackle',.42);
+    pop(car.x,car.z,'SHOESTRING!','#ffe08a',.8);SFX.tackle(.65);return;
+  }
   // v3: a weak arm tackle on a strong runner turns into a drag
   if(!isSack&&!G.patPending&&hp<9&&cp>=hp&&car.vx*adir(car.side)>3&&Math.random()<0.4){
     G.gpDrag={car,by:def,t:rnd(0.45,0.95)*pRat(car,'str'),hp};setAnim(def,'tackle',1.2);
@@ -9680,7 +9717,7 @@ function simpleInput(pl,p,pi,isQB,isCar,B){
     else{
       const swat=B.inAir&&!B.loose&&!G.koLive;
       // In solo Rookie play an early A doesn't force a hopeless dive and leave you down.
-      if(pl.b.a.p&&!swat&&p.dive<=0&&!rookieTackle(p,B)&&!rookieDrive(p.side)){p.dive=0.38;p.vx+=p.fx*10;p.vz+=p.fz*10;SFX.juke();}
+      if(pl.b.a.p&&!swat&&p.dive<=0&&!rookieTackle(p,B)&&!rookieDrive(p.side)){layOut(p,p.fx,p.fz);SFX.juke();}
       if(pl.b.b.p||(pl.b.a.p&&swat))defSwatStrip(p,B);
     }
     let switched=false;
@@ -9714,6 +9751,7 @@ function stepLive(dt){
     const isCar=B.owner===p,isQB=canPass(p);
     p.turbo=pl.b.turbo.d&&p.tb>0.05;
     if(SET.simple&&!isQB&&hyp(pl.sx||0,pl.sy||0)>0.93&&p.tb>0.05)p.turbo=true; // push the stick all the way to sprint
+    if(isCar&&p.winded)p.turbo=false;
     const fresh=k=>pl.b[k].r&&pl.b[k].rt<G.playTimer; // ignore the press that snapped the ball
 
     if(SET.simple){simpleInput(pl,p,pi,isQB,isCar,B);if(G.state!=='live')return;}
@@ -9740,20 +9778,21 @@ function stepLive(dt){
       // Same meanings as Simple: A tackle · B jump/swat or strip (high risk, high reward) · X switch
       if(p.gpEng&&(pl.b.a.p||pl.b.b.p))p.gpEng.t+=0.45;
       else{
-      if(pl.b.a.p&&p.dive<=0){p.dive=0.38;p.vx+=p.fx*10;p.vz+=p.fz*10;SFX.juke();}
+      if(pl.b.a.p&&p.dive<=0){layOut(p,p.fx,p.fz);SFX.juke();}
       if(pl.b.b.p)defSwatStrip(p,B);
       }
       if(pl.b.rb.p&&(p.shedCd||0)<=0){p.shed=0.7;p.shedCd=2.2;SFX.juke();pop(p.x,p.z,pick(['SWIM MOVE!','BULL RUSH!','RIP MOVE!']),'#ff9d6b',0.9);rumbleP(pi,0.35,0.3,90);}
       if(pl.b.x.p)defSwitch(pl,p,B,false);
     }
     let spd=(p.pos==='OL1'||p.pos==='OL2'||p.pos==='DL1'||p.pos==='DL2'?7.8:11.6)*spdK(p.side)*(p.turbo?1.26:1)*(G.fire[p.side]>0?1.08:1)*(G.mud?1-0.25*mudAt(p.x,p.z):1)*((p.shed||0)>0?1.15:1);
+    if(isCar)spd*=runLegs(p);
     let mx=pl.mx,my=pl.my;
     if(isQB&&G.playTimer<0.75&&hyp(mx,my)<0.15){mx=-d;my=0;spd=8.5;} // auto 3-step drop
     if(p.side!==G.poss&&B.owner&&B.owner.pos==='QB'&&!B.inAir&&!G.koLive){
       // Human pass rusher engaged by a blocker: mash A/B to fight off the block
       if(p.gpEng)spd*=0.22;
     }
-    if(!rookieHelp(p.side)||p.dive<=0){p.vx=lerp(p.vx,mx*spd,Math.min(1,dt*10));p.vz=lerp(p.vz,my*spd,Math.min(1,dt*10));}
+    if(!p.gpDiveV||p.dive<=0){p.vx=lerp(p.vx,mx*spd,Math.min(1,dt*10));p.vz=lerp(p.vz,my*spd,Math.min(1,dt*10));}
   }
 
   gpLinePlay(dt,B);
@@ -9830,15 +9869,19 @@ function stepLive(dt){
         if(p.gpEng){if(o.pos==='QB'){tx=o.x;tz=o.z;}else{tx=G.los;tz=p.gpGapZ??p.z;}spdMul=0.12;} // locked up: push the pocket / hold your gap
         else if(G.offPlay.isRun&&/^LB/.test(p.pos)&&!G.koLive&&!G.intLive&&G.playTimer<(G.defPlay.stuff?0.12:(gpVsCPU(G.poss)?[0.55,0.42,0.34,0.26][dg]:0.55))){tx=p.x;tz=lerp(p.z,o.z,0.5);spdMul=0.35;} // read step: flow with the back
         else{
-          [tx,tz]=iqPursuit(p,o,spdBase,contain);
-          if(o.pos!=='QB'||G.koLive||G.intLive)spdMul*=1.05;
+
+          const chase=chaseSpeed(p,o,spdBase,dt);
+          [tx,tz]=iqPursuit(p,o,chase,contain);
+          spdMul*=chase/spdBase;
+          if(chase===spdBase&&(o.pos!=='QB'||G.koLive||G.intLive))spdMul*=1.05;
           if(isRusher&&o.pos==='QB'&&!G.offPlay.isRun&&p.pos[0]==='L'&&!o.scram)spdMul=G.playTimer<0.5?0.1:0.75;
           if(p.gpShedT>0)spdMul*=1.15;
           // CPU tacklers sometimes lay out with a dive
           const dd=hyp(o.x-p.x,o.z-p.z);
-          if(dd>1.8&&dd<3.8&&p.dive<=0&&(p.gpDiveCd||0)<=0&&o.down<=0&&!(G.gpDrag&&G.gpDrag.car===o)){
+          if(dd>1.8&&dd<3.75&&hyp(o.x+.24*o.vx-p.x,o.z+.24*o.vz-p.z)<6.12&&p.dive<=0&&(p.gpDiveCd||0)<=0&&o.down<=0&&!(G.gpDrag&&G.gpDrag.car===o)){
             p.gpDiveCd=0.6;
-            if(Math.random()<(gpHum(o.side)&&!gpHum(p.side)?GP.dive[dg]:GP.n.dive)*0.6){const [nx,nz]=norm(o.x+o.vx*0.15-p.x,o.z+o.vz*0.15-p.z);p.dive=0.38;p.vx=nx*13;p.vz=nz*13;p.gpDiveV=1;}
+            if(Math.random()<(gpHum(o.side)&&!gpHum(p.side)?GP.dive[dg]:GP.n.dive)*.65+(openRun(o)?.32:0))
+              layOut(p,o.x+o.vx*.19-p.x,o.z+o.vz*.19-p.z);
           }
         }
       }else if(G.defPlay.spy&&p.pos==='LB1'&&B.owner&&B.owner.pos==='QB'){
@@ -9879,9 +9922,10 @@ function stepLive(dt){
     if(!isOff&&B.owner&&B.owner.side!==p.side&&(B.owner.pos!=='QB'||G.koLive||G.intLive)){
       for(const o of G.onField)if(o.side!==p.side&&o!==B.owner&&o.down<=0&&hyp(o.x-p.x,o.z-p.z)<1.9){p.blk=(p.blk||0)+dt;if(p.blk<[1.3,1.0,0.8,0.6][G.diff]*gpRunBlockK())spdMul=Math.min(spdMul,(G.koLive||G.intLive)?0.75:0.3);break;}
     }
-    if(!isOff&&(G.koLive||G.intLive))spdMul*=1.2;
+    if(!isOff&&(G.koLive||G.intLive))spdMul*=p.chaseTime>0?1.025:1.2;
+    if(B.owner===p)spdMul*=runLegs(p);
     const [nx,nz]=norm(tx-p.x,tz-p.z),dist=hyp(tx-p.x,tz-p.z);
-    const k=dist<0.8?0:Math.min(1,dist/3);
+    const k=!isOff&&B.owner&&!canPass(B.owner)?Math.min(1,dist/1.25):dist<0.8?0:Math.min(1,dist/3);
     if(!(p.dive>0&&p.gpDiveV)){ // a diving tackler is committed
     p.vx=lerp(p.vx,nx*spdBase*spdMul*k,Math.min(1,dt*8));
     p.vz=lerp(p.vz,nz*spdBase*spdMul*k,Math.min(1,dt*8));
@@ -9903,7 +9947,14 @@ function stepLive(dt){
       // v3: a missed dive tackle leaves you on the turf for a moment
       if(p.dive<=0&&p.side!==G.poss&&p.down<=0&&B.owner&&B.owner.side!==p.side&&!G.koLive){p.down=p.human>=0?GP.whiff[gD()]:0.5;p.vx*=0.3;p.vz*=0.3;}
       if(p.dive<=0)p.gpDiveV=0;}if(p.juke>0)p.juke-=dt;if(p.spin>0)p.spin-=dt;if(p.jump>0)p.jump-=dt;if(p.shed>0)p.shed-=dt;if(p.shedCd>0)p.shedCd-=dt;
-    if(p.turbo)p.tb=Math.max(0,p.tb-dt*(G.diff===0?0.22:0.4));else p.tb=Math.min(1,p.tb+dt*0.22);
+    if(p===B.owner&&!canPass(p)){
+      const running=hyp(p.vx,p.vz)>8.7;
+      p.runLoad=clamp((p.runLoad||0)+dt*(running?(p.turbo?1.28:.58):-1),0,4);
+      if(p.turbo&&running)p.tb=Math.max(0,p.tb-dt*(G.diff===0?.18:.045));
+      if(p.tb<.065)p.winded=true;
+      else if(p.tb>.42)p.winded=false;
+    }else{p.runLoad=0;p.winded=false;}
+    if(p.turbo)p.tb=Math.max(0,p.tb-dt*(G.diff===0?0.22:0.4));else p.tb=Math.min(1,p.tb+dt*(p===B.owner&&hyp(p.vx,p.vz)>8.7?.09:.22));
     const prevX=p.x,prevZ=p.z;
     p.x=clamp(p.x+p.vx*dt,-59,59);p.z=clamp(p.z+p.vz*dt,-26.5,26.5);
     const sp=hyp(p.vx,p.vz);
@@ -9927,7 +9978,12 @@ function stepLive(dt){
     for(let j=i+1;j<G.onField.length;j++){
       const b=G.onField[j];
       const dx=b.x-a.x,dz=b.z-a.z,dist=hyp(dx,dz);
-      if(dist>=1.65||dist<0.01)continue;
+      if(dist>=1.65){
+        const car=B.owner===a?a:B.owner===b?b:null,def=car===a?b:a;
+        if(car&&ankleReach(def,car,dist)){tackle(def,car);if(G.state!=='live')return;}
+        continue;
+      }
+      if(dist<.01)continue;
       if(a.side!==b.side){
         if(B.owner===a&&b.down<=0){tackle(b,a);if(G.state!=='live')return;}
         else if(B.owner===b&&a.down<=0){tackle(a,b);if(G.state!=='live')return;}
@@ -10449,7 +10505,7 @@ function showMainMenu(){
   showScr(`
     <div class="panel">
       <h1 class="logo">GRIDIRON<span>HAVOC</span></h1>
-      <div class="ver">VERSION 3.8 · FOOTBALL IQ</div>
+      <div class="ver">VERSION 3.9 · FOOTBALL IQ</div>
       <div class="tag" style="color:#ffd66b">Left stick moves · A does the next thing</div>
       <div class="mlist">
         <button class="mi primary" onclick="startRookieGame()"><span>▶ Play</span><span class="v">YOU vs. THE COMPUTER</span></button>
