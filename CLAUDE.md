@@ -33,3 +33,10 @@ Nothing is ever deleted from the hub by moving it to the Vault.
 - `covers/` — cover photos; `covers/art/<slug>.svg` — drawn covers for games without a photo.
 - `covers/hub-og.jpg` — link preview image for the hub.
 - `recent.js` (in each game) records plays for the hub's "Jump back in" row (localStorage `vg-recent-v1`).
+
+## Standing rule: start every build from ASSET-SOURCES.md
+
+Before building or upgrading any game, read `ASSET-SOURCES.md` (repo root): tested free sources and
+headless pipelines for realistic rigged people, animation, models, skies, textures, sound and music,
+with download recipes and licences. Pick real assets from it first; record each one in the game's
+`assets/CREDITS.md`. Add to the guide when a new source proves out.
