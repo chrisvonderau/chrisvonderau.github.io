@@ -320,7 +320,7 @@ async function build(ctx) {
     rib(0, 32.6, 17.5, 0, 1.05); rib(0, 71.4, 17.5, 0, 1.05);
     for (let z = 76.5; z < 100; z += 5.5) rib(0, z, 14.3, 0, 1.02);
     for (const z of [106, 110.5, 114.6]) rib(0, z, 6.4, 0, 1.2);
-    for (let k = 0; k < 6; k++) rib(CORE.x, CORE.z, 22.6, k * Math.PI / 6, 1.06);
+    for (let k = 0; k < 6; k++) if (k !== 3) rib(CORE.x, CORE.z, 22.6, k * Math.PI / 6, 1.06);      // (not the one that would stand in front of the boss camera)
     const ribM = new THREE.MeshStandardMaterial({ color: 0x5f7f88, roughness: 0.5, metalness: 0.55 });
     const im = instances(new THREE.TorusGeometry(1, 0.042, 5, 24, Math.PI), ribM, ribs, { cast: !low, receive: false }); im.name = 'z-ribs'; statics.add(im);
     statics.add(instances(new THREE.TorusGeometry(0.953, 0.011, 3, 24, Math.PI), glows.basic(PAL.teal, 1.0, { amp: 0.4, speed: 0.5 }), ribs));

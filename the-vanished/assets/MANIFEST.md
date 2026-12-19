@@ -1,6 +1,6 @@
 # The Vanished: Black Hole Edition — asset manifest
 
-Everything under `assets/` (plus `../cover.jpg`). All third-party material is CC0; see `CREDITS.md`. Sizes: video 16.0 MB · models 58.3 MB (450 GLB) · textures 9.5 MB · audio 9.3 MB · img 0.2 MB.
+Everything under `assets/` (plus `../cover.jpg`). All third-party material is CC0; see `CREDITS.md`. Sizes: video 16.0 MB · models 58.3 MB (450 GLB) · textures 9.5 MB · audio 25.9 MB · img 0.2 MB.
 
 Every GLB was parsed with glTF-Transform (0 errors) and the characters/animations were rendered in headless Chrome with three.js r170 `GLTFLoader` to confirm they load and animate.
 
@@ -247,85 +247,127 @@ Kenney kit pieces are built on a 1-unit grid and are small (a tent is ~0.5 m): s
 
 ## Audio (`audio/`)
 
-All `.m4a` (AAC-LC, 44.1 kHz) — plays in Safari, Chrome and Firefox. **No speech anywhere.** Files without the `k_`/`gunshot_` prefix were synthesised for this game (numpy/scipy → ffmpeg) and are original.
+All `.m4a` (AAC-LC; everything made in this pass is 44.1 kHz stereo, the Kenney and gunshot files are as they were) — plays in Safari, Chrome and Firefox. **No speech anywhere.** 25.9 MB in 260 files.
 
-### Opening cinematic — `audio/cinematic/`
+**What changed in the audio pass (Dec 2026).** The music, the film beds, the ambience loops and the key effects are no longer synthesised: they are composed music and recorded / designed sound from CC0 sources (FreePD.com music via the SoundSafari CC0 mirror; OpenGameArt CC0 effects via the zuujis-cc0 mirrors; individually-CC0 field recordings from Freesound, taken as 5-second clips from the ESC-50 dataset repository; Soundza SoundKit CC0 design elements). Every file kept its old name and path, so no code changed. Sources and licences per file: `CREDITS.md`. The synthesised originals are gone from the folder (a backup sits in the build scratch directory only).
 
-| File | Length | What |
-|---|---|---|
-| `cine_01_pad.m4a` | 9.50 s | clip 01 bed: dawn wind + venting hiss |
-| `cine_02_crowd.m4a` | 8.20 s | clip 02 bed: synthetic crowd cheer swell |
-| `cine_03_ignition.m4a` | 8.00 s | clip 03: quiet tremble → thump at 1.5 s → full roar at 2.75 s |
-| `cine_04_liftoff.m4a` | 9.00 s | clip 04: roar, main-ignition thump at 1.5 s, sustained full roar, **hard cut to silence at 9.0 s** |
-| `cine_07_blackhole.m4a` | 5.38 s | clip 07: rising sub-drone, chord and whine into the flash |
-| `cine_white_flash.m4a` | 5.50 s | white-out shimmer tail after clip 07 |
+- **Levels:** music −16 LUFS integrated; foreground effects and the loud film beds about −14 LUFS; background ambiences −19 to −24 LUFS (matching the levels the old files were mixed at, so the in-game balance holds); one-shots are peak-normalised. True peak ≤ −1 dBTP everywhere.
+- **Loops are seamless:** each loop is a whole number of AAC frames (no decoder padding). The encoder was fed the loop several times end to end, and the file keeps one pass of packets with the last packet repeated as the hidden first ("priming") packet, so the decoded audio is exactly what a decoder produces going round the loop for ever: the wrap is an ordinary overlap-add, not an edge. Checked in headless Chromium with `decodeAudioData`: every loop decodes to its exact length and the wrap point is no rougher than the rest of the file. Music loops are cut where the piece repeats itself (found by self-similarity search, cut on a beat); where a piece never repeats, the wrap is a 4–5 s crossfade at a quiet phrase gap.
+- **Chosen without ears.** Tracks were picked from titles, tags and objective measurements (tempo, onset density, pulse strength, key estimate, loudness range, spectrum), not by listening. Runners-up are listed so a human can swap after a listen: put the replacement at the same file name.
 
-### Music (seamless loops unless noted) — `audio/music/`
+### Film beds — `audio/cinematic/`
 
-| File | Length | What |
-|---|---|---|
-| `music_credits.m4a` | 16.00 s | credits: light bouncy tune |
-| `music_flight.m4a` | 14.55 s | Flight 19 flying twist: driving adventure |
-| `music_fog.m4a` | 30.00 s | Roanoke: eerie music box |
-| `music_hub.m4a` | 26.67 s | hub: calm arpeggio |
-| `music_mysterious.m4a` | 35.56 s | wreck / exploration: drones + bells |
-| `music_opening.m4a` | 32.00 s | text crawl / title: slow grand D-major strings + pads (own theme) |
-| `music_tense.m4a` | 17.14 s | combat: D-minor ostinato |
-| `music_triumphant.m4a` | 20.00 s | part recovered / ending fanfare |
+One bed per clip, cut to the clip length in `video/timeline.json` (the `audio` field of clips 01–04, 07 and now 08–13 points here). All built from recordings.
+
+| File | Length | LUFS | What |
+|---|---|---|---|
+| `cine_01_pad.m4a` | 8.000 s | -23.0 | clip 01 bed (8.0 s): quiet dawn wind + venting hiss |
+| `cine_02_crowd.m4a` | 7.000 s | -15.0 | clip 02 bed (7.0 s): beach crowd cheering, swelling |
+| `cine_03_ignition.m4a` | 8.000 s | -16.4 | clip 03 (8.0 s): quiet pad air and tremble → thump at 1.5 s → full roar by 2.75 s |
+| `cine_04_liftoff.m4a` | 9.000 s | -13.0 | clip 04 (9.0 s): roar from frame 0, main-ignition thump at 1.5 s, enormous sustained roar, HARD CUT to silence at exactly 9.0 s |
+| `cine_07_blackhole.m4a` | 4.375 s | -15.2 | clip 07 (4.375 s): rising drone and rumble, risers peaking into the flash, cut at the clip end |
+| `cine_08.m4a` | 8.000 s | -17.2 | clip 08 (8.0 s): flash impact decaying (flash ends 1.2 s) into a quiet ship-engine hum |
+| `cine_09.m4a` | 8.000 s | -13.6 | clip 09 (8.0 s): re-entry roar with irregular buffeting and thuds, wind tearing past |
+| `cine_10.m4a` | 8.000 s | -17.0 | clip 10 (8.0 s): descent burn, engine roar a little way off and building, high wind |
+| `cine_11.m4a` | 10.000 s | -16.3 | clip 11 (10.0 s): engine burn → heavy metallic catch thud at 5.6 s as the burn dies → quiet settling → the other rocket ignites at 9.0 s |
+| `cine_12.m4a` | 8.000 s | -15.4 | clip 12 (8.0 s): ignition thump at 1.5 s, liftoff at 3.5 s, a huge roar peaking as it passes close at 5.5 s, gone by 7.5 s |
+| `cine_13.m4a` | 9.985 s | -24.1 | clip 13 (10.0 s, seamless): quiet dawn wind with the last far-off rumble |
+| `cine_white_flash.m4a` | 5.500 s | -15.1 | white-out tail (5.5 s): impact, sub drop and shimmer decaying to silence |
+
+- `cine_03_ignition` and `cine_04_liftoff` are one continuous 17-second roar split at the cut and levelled together, so the sound carries straight across; 04 ends at full level and the file stops dead at 9.000 s.
+- The rocket roar is a layered design, because **no CC0 recording of a real rocket launch was reachable**: two designed engine rumbles ("Rocket Engine", "Starship Take Off"), rolling-thunder recordings (the crackle), a jet fly-by recording, a wind roar and a broadband noise roar, with ignition thumps from explosion and sub-boom sounds. **No owl recording was found either**: the Roanoke night loop is crickets and wind only.
+- `src/ending.js` currently clears `clip.audio` for 08–13 and plays its own beds; delete that line (or use these files as its beds) to hear them. `cine_13` is seamless and can loop under the credits.
+
+### Music (seamless loops) — `audio/music/`
+
+Composed, performed tracks from FreePD.com (all CC0), taken from the mirror `SoundSafari/CC0-1.0-Music` (`freepd.com/<Title>.mp3`). 128 kbps, −16 LUFS.
+
+| File | Engine name | Length | Track — composer | Why it fits (measured) | Loop | Runners-up |
+|---|---|---|---|---|---|---|
+| `music_opening.m4a` | `opening` `title` `crawl` | 96.0 s | **Emotional Blockbuster 2** — Rafael Krux (CinematicWaves.com) | slow (≈72 bpm), wide dynamics (LRA 12 LU in the source), moderate onset density 2.4/s, major key (G) — a cinematic orchestral swell with room to grow under the crawl | source 3.1–99.1 s, 2.0 s crossfade | Novus Initium — Alexander Nakarada (slowest build measured: LRA 13, 1.7 onsets/s; **but his files are tagged CC BY 4.0**, so credit him if used) · Shining Stars (FreePD, untagged; quiet, gradual F-major build) |
+| `music_hub.m4a` | `hub` | 87.1 s | **Wisdom in the Sun** — Kevin MacLeod | calm and sparse (1.4 onsets/s, almost no pulse), minor key (D), soft level — melancholy exploration bed | source 17.9–105.0 s, 0.5 s crossfade | Travelers Notebook (FreePD, untagged; C major, 1.5 onsets/s) · Cold Journey — Alexander Nakarada (60 bpm, melodic; tagged CC BY 4.0) |
+| `music_mysterious.m4a` | `explore` `wonder` | 88.9 s | **Infinite Wonder** — Kevin MacLeod | no pulse (0.06), major key (A), gentle level — awe rather than threat | source 45.2–134.1 s, 2.0 s crossfade | Mysterious Lights — Bryan Teoh (very dark, 94 % of energy below 150 Hz: weak on small speakers) · Night Vigil — Kevin MacLeod |
+| `music_fog.m4a` | `mystery` | 71.1 s | **Forest Night** — Phase Shift | sparse and unpulsed (pulse 0.13), minor key (D), LRA 8 — dark-ambient night piece for Roanoke | source 18.9–90.0 s, 2.0 s crossfade | Horror Suspense (FreePD, untagged; 1.4 onsets/s) · Hidden Truth — Rafael Krux (D minor underscore) |
+| `music_tense.m4a` | `battle` | 64.0 s | **Rush** — FreePD.com (no artist tag in the file) | fastest and most percussive candidate: ≈152 bpm, 4.0 onsets/s, strong pulse (0.81), minor key (D) | source 22.2–86.2 s, 0.5 s crossfade | Dawn of the Apocalypse — Rafael Krux (144 bpm, A minor) · Beginning of Conflict — Rafael Krux (3.8 onsets/s, very steady) |
+| `music_flight.m4a` | `flight` | 92.0 s | **Heroic Adventure** — FreePD.com (no artist tag in the file) | bright (spectral centroid 890 Hz, the brassiest of the set), major key (C), ≈117 bpm, LRA 10 — soaring and heroic | source 11.4–103.4 s, 2.0 s crossfade | Inventing Flight — Bryan Teoh (explicitly public-domain tagged; C major, slower 72 bpm) · Adventure — Rafael Krux |
+| `music_triumphant.m4a` | `triumph` `ending` | 61.9 s | **Finally See The Light** — Bryan Teoh | major key (C), steady and full (LRA 1.4 in the source, pulse 0.72, ≈93 bpm) — an uplifting arrival | source 37.7–99.7 s, 0.5 s crossfade | Honor Bound — Bryan Teoh (louder, more martial) · Strength of the Titans — Kevin MacLeod (62 s brass piece; its tag says only "Royalty Free") |
+| `music_credits.m4a` | `credits` | 67.2 s | **Hopeful** — Rafael Krux | major key (G), bouncy steady pulse (0.80) at ≈100 bpm, tagged Comedy — warm and a little playful | source 31.9–99.1 s, 0.5 s crossfade | Silly Boy — Rafael Krux · Slice of Life — Bryan Teoh |
+| `music_rome.m4a` | NEW — suggest `rome` | 64.0 s | **Rulers of Our Lands** — Rafael Krux (CinematicWaves.com) | minor key (G), brass-bright centroid (570 Hz), firm pulse at ≈81 bpm (120 bpm bar grid), wide dynamics — martial and ancient | source 3.2–67.2 s, 2.0 s crossfade | The Britons — Kevin MacLeod (drums and pipes, G minor) · Ancient Rite — Kevin MacLeod (ritual drums; mostly low end) |
+| `music_rome_arena.m4a` | NEW — suggest `arena` | 60.0 s | **Desert Conflict** — FreePD.com (no artist tag in the file) | minor key (A), ≈117–120 bpm, 3.0 onsets/s, bright percussion/brass — a dusty arena fight | source 49.6–109.6 s, 2.0 s crossfade | Battle Ready (FreePD; drum-heavy, 78 s) · Black Knight — Rafael Krux |
+| `music_flight_dogfight.m4a` | NEW — suggest `dogfight` | 64.0 s | **Action Strike** — FreePD.com (no artist tag in the file) | minor key (G), ≈117–120 bpm, 3.7 onsets/s — driving action; it has a clean 64 s repeat (Behind Enemy Lines, the first choice by title, has no repeat to loop on) | source 58.2–122.2 s, 2.0 s crossfade | Behind Enemy Lines (FreePD, untagged) · Spec Ops (FreePD, untagged) |
+| `music_roanoke_chase.m4a` | NEW — suggest `chase` | 56.0 s | **The Drama** — Rafael Krux | minor key (B), ≈117 bpm, 3.7 onsets/s, very steady — tense pursuit | source 24.3–80.3 s, 2.0 s crossfade | Beginning of Conflict — Rafael Krux · Cornfield Chase (FreePD, untagged) |
+| `music_wreck.m4a` | NEW — suggest `wreck` | 68.1 s | **Alien Spaceship Atmosphere** — Kevin MacLeod | no pulse at all (0.04), minor key (F♯), very wide dynamics (LRA 16) — otherworldly | source 30.2–98.3 s, 0.5 s crossfade | Space Ambience — Alexander Nakarada (tagged CC BY 4.0) · Mysterious Lights — Bryan Teoh |
+| `music_wreck_boss.m4a` | NEW — suggest `boss` | 56.0 s | **Epic Boss Battle** — FreePD.com (no artist tag in the file) | the densest master of the set (−9 LUFS in the source), relentless (LRA 3.8) — a boss fight | source 103.2–159.2 s, 2.0 s crossfade | Dawn of the Apocalypse — Rafael Krux · Release the Hybrids (FreePD, untagged) |
+| `music_goodbye.m4a` | NEW — suggest `goodbye` | 65.8 s | **Go On Without Me** — Bryan Teoh | quiet (−19 LUFS in the source), minor key (C♯), barely pulsed (0.22) — bittersweet | source 0.0–65.8 s, 4.0 s crossfade | Eye of Forgiveness — Rafael Krux · Lovely Piano Song (FreePD, untagged; D major piano) |
+| `music_suspense.m4a` | NEW — suggest `suspense` | 64.0 s | **Asking Questions** — Rafael Krux | the sparsest cue (1.1 onsets/s), minor key (C), slow — quiet tension without combat | source 27.1–91.0 s, 2.0 s crossfade | Hidden Truth — Rafael Krux · Horror Suspense (FreePD, untagged) |
+
+**New files the engine does not map yet.** `src/game/models.js` maps only the eight original names. To use the per-region cues, either add them to that map, or register them from a region: `ctx.audio.register({ 'music:rome': 'assets/audio/music/music_rome.m4a' })` then `ctx.music('rome')`. Suggested names: `rome` → `music_rome`, `arena` → `music_rome_arena`, `dogfight` → `music_flight_dogfight`, `chase` → `music_roanoke_chase`, `wreck` → `music_wreck`, `boss` → `music_wreck_boss`, `goodbye` → `music_goodbye` (seat choice / leaving the lost behind), `suspense` → `music_suspense`.
+
+One-shot stingers (not loops): `sting_triumph.m4a` (5.9 s brass fanfare, for a ship part recovered — play with `ctx.audio.play('assets/audio/music/sting_triumph.m4a', { bus: 'music' })`) and `sting_radio.m4a` (6.5 s chilling sting: a string riser into a low brass hit, a sub drop and an eerie air tail, for the mid-credits radio teaser). Runners-up for the fanfare: SoundKit "Success Fanfare", "Victory Fanfare Sting"; for the radio sting: SoundKit "Cinematic Braam" on its own.
 
 Kenney jingles (1–3 s stingers, CC0): `k_jingles_hit00.m4a`, `k_jingles_hit01.m4a`, `k_jingles_hit02.m4a`, `k_jingles_hit03.m4a`, `k_jingles_hit04.m4a`, `k_jingles_hit05.m4a`, `k_jingles_hit06.m4a`, `k_jingles_hit07.m4a`, `k_jingles_hit08.m4a`, `k_jingles_hit09.m4a`, `k_jingles_hit10.m4a`, `k_jingles_hit11.m4a`, `k_jingles_hit12.m4a`, `k_jingles_hit13.m4a`, `k_jingles_hit14.m4a`, `k_jingles_hit15.m4a`, `k_jingles_hit16.m4a`, `k_jingles_steel00.m4a`, `k_jingles_steel01.m4a`, `k_jingles_steel02.m4a`, `k_jingles_steel03.m4a`, `k_jingles_steel04.m4a`, `k_jingles_steel05.m4a`, `k_jingles_steel06.m4a`, `k_jingles_steel07.m4a`, `k_jingles_steel08.m4a`, `k_jingles_steel09.m4a`, `k_jingles_steel10.m4a`, `k_jingles_steel11.m4a`, `k_jingles_steel12.m4a`, `k_jingles_steel13.m4a`, `k_jingles_steel14.m4a`, `k_jingles_steel15.m4a`, `k_jingles_steel16.m4a` — `k_jingles_steel*` suit discoveries, `k_jingles_hit*` suit hits/fails.
 
 ### Loops & ambience — `audio/ambient/`
 
-| File | Length | What |
-|---|---|---|
-| `amb_alien_loop.m4a` | 20.50 s | alien wreck drone ambience |
-| `amb_camp_loop.m4a` | 16.50 s | camp: wind + distant metal clinks |
-| `amb_night_loop.m4a` | 16.50 s | Roanoke night: wind + insects |
-| `amb_ship_loop.m4a` | 12.50 s | ship interior hum + soft beep |
-| `crowd_cheer_loop.m4a` | 8.00 s | seamless crowd cheer |
-| `fire_loop.m4a` | 7.00 s | torch / campfire crackle |
-| `heartbeat_loop.m4a` | 1.00 s | low-health heartbeat (1 s loop) |
-| `propeller_idle_loop.m4a` | 5.20 s | Avenger engine idling |
-| `propeller_loop.m4a` | 5.20 s | Avenger engine at cruise |
-| `radio_static_loop.m4a` | 5.40 s | seamless radio static (mid-credits teaser) |
-| `rocket_roar_loop.m4a` | 6.00 s | seamless full engine roar |
-| `rocket_rumble_loop.m4a` | 6.00 s | seamless low rumble (ending launch, ship power-up) |
-| `wind_dust_loop.m4a` | 11.50 s | seamless gritty desert wind (Rome) |
-| `wind_loop.m4a` | 11.50 s | seamless wind |
+Registered automatically as `amb:<name>` (file name without `_loop`). All seamless.
+
+| File | Length | LUFS | What |
+|---|---|---|---|
+| `amb_alien_loop.m4a` | 17.51 s | -19.1 | alien wreck: two layered eerie atmosphere loops (tonal air + low drone), seamless |
+| `amb_camp_loop.m4a` | 17.00 s | -21.1 | hub camp: light wind (two takes L/R) + low campfire crackle, seamless |
+| `amb_night_loop.m4a` | 17.00 s | -21.1 | Roanoke night: field crickets + soft night wind, seamless (no owl recording found — see notes) |
+| `amb_ship_loop.m4a` | 11.98 s | -19.0 | ship interior: computer-room hum and soft electronics, seamless |
+| `crowd_cheer_loop.m4a` | 11.98 s | -14.9 | large cheering crowd: crowd roar + stadium applause + hall applause, seamless |
+| `fire_loop.m4a` | 11.98 s | -24.1 | torch / campfire crackle (recording), seamless |
+| `heartbeat_loop.m4a` | 1.11 s | -17.9 | low-health heartbeat (two beats, 1.13 s loop) |
+| `propeller_idle_loop.m4a` | 7.69 s | -16.0 | radial aircraft engine idling (engine recording pitched down + faint prop), seamless |
+| `propeller_loop.m4a` | 7.99 s | -14.1 | radial aircraft engine at cruise: propeller-plane recording + engine rumble, seamless |
+| `radio_static_loop.m4a` | 7.99 s | -17.5 | radio static with crackle (recorded radio noise + static texture), seamless |
+| `rocket_roar_loop.m4a` | 8.50 s | -13.1 | sustained full-band rocket roar with crackle, seamless |
+| `rocket_rumble_loop.m4a` | 8.50 s | -15.9 | low engine rumble (the same roar, low-passed), seamless |
+| `wind_dust_loop.m4a` | 17.00 s | -19.1 | gritty dry wind (steady wind in two takes L/R + bright airy hiss + low gusts from a storm recording), seamless |
+| `wind_loop.m4a` | 18.99 s | -19.1 | strong storm wind (field recording, window at 92 s), seamless |
 
 ### Sound effects — `audio/sfx/`
 
+Replaced with recordings (same names) or new:
+
 | File | Length | What |
 |---|---|---|
-| `alien_zap.m4a` | 0.95 s | alien energy shot |
-| `blip_high.m4a` | 0.06 s | caption tick |
-| `blip_low.m4a` | 0.06 s | caption tick per character register: `blip_low/mid/high/robot` |
-| `blip_mid.m4a` | 0.06 s | caption tick |
-| `blip_robot.m4a` | 0.06 s | caption tick |
-| `creature_growl.m4a` | 2.00 s | creature growl (synthetic) |
-| `error_buzz.m4a` | 0.60 s | denied |
-| `explosion.m4a` | 2.90 s | explosion |
-| `fail_sting.m4a` | 3.10 s | knocked down sting |
-| `footstep_metal.m4a` | 0.22 s | footstep metal deck |
-| `footstep_sand.m4a` | 0.22 s | footstep sand |
-| `hint_chirp.m4a` | 0.35 s | TALLY hint chirp |
-| `hit_thud.m4a` | 0.25 s | body hit |
-| `objective_complete.m4a` | 4.60 s | objective complete |
-| `pickup.m4a` | 1.20 s | small pickup |
-| `pickup_part.m4a` | 4.00 s | ship-part acquired fanfare-chime |
-| `propeller_start.m4a` | 3.50 s | engine start-up |
-| `radio_blip.m4a` | 0.90 s | radio squelch |
-| `robot_beep_1.m4a` | 0.42 s | TALLY "talking" beeps (4 variants) |
-| `robot_beep_2.m4a` | 0.55 s | TALLY "talking" beeps (4 variants) |
-| `robot_beep_3.m4a` | 0.61 s | TALLY "talking" beeps (4 variants) |
-| `robot_beep_4.m4a` | 0.41 s | TALLY "talking" beeps (4 variants) |
-| `shield_block.m4a` | 0.50 s | shield block |
-| `swoosh.m4a` | 0.35 s | melee swing |
-| `sword_clash_1.m4a` | 1.70 s | metal clash (4 variants) |
-| `sword_clash_2.m4a` | 1.70 s | metal clash (4 variants) |
-| `sword_clash_3.m4a` | 1.70 s | metal clash (4 variants) |
-| `sword_clash_4.m4a` | 1.70 s | metal clash (4 variants) |
+| `church_bell.m4a` | 3.39 s | NEW: one church-clock bell strike with its ring-out (recording) |
+| `creature_growl.m4a` | 2.00 s | creature growl (deep monster roar + growl) |
+| `explosion.m4a` | 3.20 s | explosion (three layered explosion sounds) |
+| `footstep_metal.m4a` | 0.14 s | footstep on metal deck |
+| `footstep_metal_2.m4a` | 0.17 s | footstep on metal deck (NEW variant) |
+| `footstep_metal_3.m4a` | 0.14 s | footstep on metal deck (NEW variant) |
+| `footstep_metal_4.m4a` | 0.23 s | footstep on metal deck (NEW variant) |
+| `footstep_sand.m4a` | 0.44 s | footstep on sand |
+| `footstep_sand_2.m4a` | 0.41 s | footstep on sand (NEW variant) |
+| `footstep_sand_3.m4a` | 0.32 s | footstep on sand (NEW variant) |
+| `footstep_sand_4.m4a` | 0.34 s | footstep on sand (NEW variant) |
+| `footstep_sand_5.m4a` | 0.30 s | footstep on sand (NEW variant) |
+| `footstep_sand_6.m4a` | 0.33 s | footstep on sand (NEW variant) |
+| `footstep_wood_1.m4a` | 0.24 s | NEW: footstep on wooden boards |
+| `footstep_wood_2.m4a` | 0.24 s | NEW: footstep on wooden boards |
+| `footstep_wood_3.m4a` | 0.32 s | NEW: footstep on wooden boards |
+| `hit_thud.m4a` | 0.45 s | body hit |
+| `metal_clamp.m4a` | 3.20 s | NEW: heavy metallic clamp / catch thud (layered metal slam + hammer + low boom) |
+| `propeller_start.m4a` | 3.50 s | aircraft engine start-up (the cruise recording run up from low revs) |
+| `radio_blip.m4a` | 0.90 s | radio squelch burst |
+| `shield_block.m4a` | 0.67 s | shield block impact |
+| `swoosh.m4a` | 0.37 s | melee swing |
+| `sword_clash_1.m4a` | 1.10 s | recorded blade-on-blade clash (sliced from a multi-hit recording) |
+| `sword_clash_2.m4a` | 1.10 s | recorded blade-on-blade clash (sliced from a multi-hit recording) |
+| `sword_clash_3.m4a` | 1.10 s | recorded blade-on-blade clash (sliced from a multi-hit recording) |
+| `sword_clash_4.m4a` | 1.10 s | recorded blade-on-blade clash (sliced from a multi-hit recording) |
+| `thunder_1.m4a` | 4.40 s | NEW: thunder clap (field recording) |
+| `thunder_2.m4a` | 4.75 s | NEW: thunder clap (field recording) |
+| `thunder_3.m4a` | 4.30 s | NEW: thunder clap (field recording) |
+| `thunder_4.m4a` | 4.40 s | NEW: thunder clap (field recording) |
+
+New variants are not mapped yet. Suggested additions to the sound map in `src/game/models.js`: `step: ['footstep_sand', 'footstep_sand_2', … 'footstep_sand_6']`, `step_metal: ['footstep_metal', 'footstep_metal_2', 'footstep_metal_3', 'footstep_metal_4']`, a new `step_wood: ['footstep_wood_1', 'footstep_wood_2', 'footstep_wood_3']` for the Roanoke boardwalks, `thunder: ['thunder_1' … 'thunder_4']`, `bell: ['church_bell']`, `clamp: ['metal_clamp']`.
+
+Still synthesised (interface and robot sounds, deliberately left alone): `alien_zap`, `blip_low/mid/high/robot`, `error_buzz`, `fail_sting`, `hint_chirp`, `objective_complete`, `pickup`, `pickup_part`, `robot_beep_1–4`.
 
 Kenney CC0 effects (prefix `k_rpg_` = RPG Audio, `k_ui_` = Interface Sounds, `k_scifi_` = Sci-Fi Sounds), grouped base name ×variants: `k_rpg_beltHandle`×1, `k_rpg_bookFlip`×1, `k_rpg_chop.m4a`×1, `k_rpg_cloth`×2, `k_rpg_creak`×2, `k_rpg_doorClose`×2, `k_rpg_doorOpen`×2, `k_rpg_drawKnife`×3, `k_rpg_dropLeather.m4a`×1, `k_rpg_footstep`×10, `k_rpg_handleCoins`×1, `k_rpg_handleCoins.m4a`×1, `k_rpg_knifeSlice`×1, `k_rpg_knifeSlice.m4a`×1, `k_rpg_metalClick.m4a`×1, `k_rpg_metalLatch.m4a`×1, `k_rpg_metalPot`×3, `k_scifi_computerNoise`×4, `k_scifi_doorClose`×3, `k_scifi_doorOpen`×3, `k_scifi_engineCircular`×5, `k_scifi_explosionCrunch`×5, `k_scifi_forceField`×5, `k_scifi_impactMetal`×5, `k_scifi_laserLarge`×5, `k_scifi_laserRetro`×5, `k_scifi_laserSmall`×5, `k_scifi_lowFrequency_explosion`×2, `k_scifi_slime`×2, `k_scifi_spaceEngine`×4, `k_scifi_spaceEngineLarge`×5, `k_scifi_spaceEngineLow`×5, `k_scifi_spaceEngineSmall`×5, `k_scifi_thrusterFire`×5, `k_ui_back`×1, `k_ui_bong`×1, `k_ui_click`×3, `k_ui_close`×1, `k_ui_confirmation`×2, `k_ui_drop`×1, `k_ui_error`×2, `k_ui_glitch`×2, `k_ui_maximize`×1, `k_ui_minimize`×1, `k_ui_open`×1, `k_ui_pluck`×1, `k_ui_question`×1, `k_ui_scroll`×1, `k_ui_select`×3, `k_ui_switch`×2, `k_ui_tick`×1, `k_ui_toggle`×1.
 
@@ -340,6 +382,6 @@ Gunshots (CC0 recordings): `gunshot_blackpowder.m4a`, `gunshot_magnum.m4a`, `gun
 - **WWII TBM Avenger**: only WW1 biplanes found.
 - **Period costumes**: no Roman legionary, 1590s colonist, WWII airman or 1930s aviator models as such — use the recolour/part-swap notes above plus small procedural accessories (crest, cap, goggles, ruff).
 - **Night/alien skyboxes, starfield, black hole**: procedural.
-- **Third-party music**: none auditioned; all music beds here are synthesised originals — simple but clean. Replace if the owner supplies tracks.
-- Recorded crowd, wind, rocket: synthesised instead (see above).
+- **Music**: all sixteen cues are now real composed tracks (FreePD, CC0), chosen by measurement, not by ear — see the Audio section for the runners-up. Nobody has listened yet: swap any that feel wrong.
+- **A recording of a real rocket launch** and **owl calls**: no CC0 source reachable. The roar is layered from engine rumbles, thunder, a jet fly-by and wind; the Roanoke night loop has crickets and wind but no owls. Crowd, wind, thunder, fire, propeller, bell and footsteps are recordings now.
 

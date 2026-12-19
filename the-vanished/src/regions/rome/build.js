@@ -234,7 +234,7 @@ export async function buildScene(R, ctx) {
     stakeLine(-44, 2, -72, 2, 0.3, 1.1); world.addBox(-58, 2, 28, 0.5, { top: 1.0, camera: false });           // the spine between the two lanes
     const parts = [];
     B.hurdles = [-50, -58, -66];
-    for (const hx of B.hurdles) { parts.push(part(new THREE.CylinderGeometry(0.2, 0.2, 11.4, 8), 0x7a5632, [hx, 0.62, 8], [Math.PI / 2, 0, 0])); for (const zz of [3, 8, 13]) parts.push(part(new THREE.CylinderGeometry(0.13, 0.15, 0.8, 6), 0x5a3e24, [hx, 0.4, zz])); world.addBox(hx, 8, 0.5, 11.8, { top: 0.85, camera: false }); }
+    for (const hx of B.hurdles) { parts.push(part(new THREE.CylinderGeometry(0.2, 0.2, 11.4, 8), 0x7a5632, [hx, 0.62, 8], [Math.PI / 2, 0, 0])); for (const zz of [3, 8, 13]) parts.push(part(new THREE.CylinderGeometry(0.13, 0.15, 0.8, 6), 0x5a3e24, [hx, 0.4, zz])); world.addBox(hx, 8, 0.34, 11.8, { top: 0.55, camera: false }); }
     // three bolt-throwers on the spine, aimed across the return lane
     B.throwers = [-64, -56, -48];
     for (const tx of B.throwers) { parts.push(part(new THREE.BoxGeometry(0.5, 0.9, 0.5), 0x5a3e24, [tx, 0.45, 0.9]), part(new THREE.BoxGeometry(0.22, 0.2, 1.5), 0x7a5632, [tx, 1.0, 0.6]), part(new THREE.BoxGeometry(1.5, 0.08, 0.12), 0x8a6a42, [tx, 1.08, 0.1], [0, 0, 0]), part(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 5), 0xc2c8d0, [tx, 1.14, 0.1], [Math.PI / 2, 0, 0])); world.addCircle(tx, 0.9, 0.5, { top: 1.2, camera: false }); }

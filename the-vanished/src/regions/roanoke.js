@@ -20,6 +20,10 @@ import { Finale, Follow } from './roanoke/finale.js';
 
 const SFX = 'assets/audio/sfx/', JINGLE = 'assets/audio/music/k_jingles_steel';
 const faceYaw = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+/** Stop a scripted actor dead: dropping a controller alone would leave its last movement intent running. */
+const halt = (a) => { if (!a) return; a.controller = null; a.intent.mx = a.intent.mz = 0; a.intent.face = null; a.vel.set(0, 0, 0); };
+/** The engine's interact ring is drawn where the actor was spawned; move it to where the actor now stands. */
+const ringTo = (a, p) => { const m = a && a.interact && a.interact._marker; if (m) { m.position.x = p.x; m.position.z = p.z; } };
 // where each neighbour stands, and what they look toward
 const POSTS = {
   vale: { x: -8.6, z: -15.2, look: { x: 0, z: -8 } }, ashby: { x: -16.6, z: 19.4, look: { x: -8, z: 14 } }, thorne: { x: -16.6, z: 3.2, look: { x: -6, z: 4 } },
@@ -214,7 +218,7 @@ export default {
     ctx.tally.nearMiss('doc', 'The Doctor has diagnosed an entire century with plague. That is {n}.');
     this.beginInvestigation(ctx);
     // the welcoming party walks back to its posts
-    const walk = (a, pts) => { if (!a || a === this.eleanor() && !this.eleanorNpc) return; a.controller = new PathAI(pts, { loop: false, face: a.home.look, onArrive: (x) => { x.controller = null; x.yaw = faceYaw(x.home, x.home.look); } }); a.stats.speed = 5.0; };
+    const walk = (a, pts) => { if (!a || a === this.eleanor() && !this.eleanorNpc) return; a.controller = new PathAI(pts, { loop: false, face: a.home.look, onArrive: (x) => { halt(x); x.yaw = faceYaw(x.home, x.home.look); } }); ringTo(a, a.home); a.stats.speed = 5.0; };
     walk(vale, [{ x: -2.4, z: -22 }, { x: -7, z: -17 }, POSTS.vale]);
     if (this.eleanorNpc) walk(el, [{ x: 1.2, z: -20 }, { x: 1.6, z: -4 }, POSTS.eleanor]);
   },
@@ -365,8 +369,8 @@ export default {
       this.toll(0.9); await ctx.wait(0.9); this.toll(0.8);
       // gather: the six in an arc under the lamp frame, the party facing them
       const ids = ['vale', 'ashby', 'crane', 'thorne', 'lark', 'fenn'];
-      ids.forEach((id, i) => { const a = this.npcs[id], ang = (i - 2.5) * 0.36, x = Math.sin(ang) * 7.2, z = 1.2 + Math.cos(ang) * 7.2; a.controller = null; a.setPos(x, z, faceYaw({ x, z }, { x: 0, z: 1.5 })); a.root.visible = true; });
-      if (this.eleanorNpc) { this.eleanorNpc.controller = null; this.eleanorNpc.setPos(4.4, 3.4, -1.9); }
+      ids.forEach((id, i) => { const a = this.npcs[id], ang = (i - 2.5) * 0.36, x = Math.sin(ang) * 7.2, z = 1.2 + Math.cos(ang) * 7.2; halt(a); a.setPos(x, z, faceYaw({ x, z }, { x: 0, z: 1.5 })); a.root.visible = true; });
+      if (this.eleanorNpc) { halt(this.eleanorNpc); this.eleanorNpc.setPos(4.4, 3.4, -1.9); }
       ctx.party.place(0, 1.2, 0);
       ctx.cam.cut({ x: -7.5, y: 3.4, z: -4.4 }, { x: 0.6, y: 1.5, z: 6 }, 46); ctx.cam.moveTo({ x: -5.8, y: 2.8, z: -3.2 }, { x: 0.6, y: 1.45, z: 6.4 }, 10, 42);
       await ctx.wait(0.8); this.toll(0.7);
@@ -402,7 +406,7 @@ export default {
       }
     });
     if (!confessed) {
-      for (const s of SUSPECTS) { const a = this.npcs[s.id]; a.setPos(a.home.x, a.home.z, faceYaw(a.home, a.home.look)); }
+      for (const s of SUSPECTS) { const a = this.npcs[s.id]; halt(a); a.setPos(a.home.x, a.home.z, faceYaw(a.home, a.home.look)); }
       if (this.eleanorNpc) this.eleanorNpc.setPos(POSTS.eleanor.x, POSTS.eleanor.z, faceYaw(POSTS.eleanor, POSTS.eleanor.look));
       this.stage = 'investigate'; this.case.hintLevel = Math.max(this.case.hintLevel, 1);
       ctx.tally.nearMiss('vonderau', 'The Commander has accused an innocent colonist in front of the entire town. That is {n}.');
@@ -416,7 +420,7 @@ export default {
   toWoods(ctx) {
     const st = this.case, v = st.v; this.stage = 'woods';
     this.journal.showChip(false);
-    for (const s of SUSPECTS) { const a = this.npcs[s.id]; a.interact.enabled = false; if (s.id !== v.culprit) a.setPos(a.home.x, a.home.z, faceYaw(a.home, a.home.look)); }
+    for (const s of SUSPECTS) { const a = this.npcs[s.id]; a.interact.enabled = false; if (s.id !== v.culprit) { halt(a); a.setPos(a.home.x, a.home.z, faceYaw(a.home, a.home.look)); } }
     for (const it of this.signIts) it.remove(); this.itBell.remove(); this.itBracket.remove(); this.itPost.enabled = false; this.itPump.enabled = false;
     // the wicket opens
     this.wicketCollider.disabled = true; ctx.audio.play(SFX + 'k_rpg_doorOpen_1.m4a', { volume: 0.9 });
@@ -464,8 +468,8 @@ export default {
       if (deer) deer.remove();
       // back on the green
       const ids = ['vale', 'ashby', 'crane', 'thorne', 'lark', 'fenn'];
-      ids.forEach((id, i) => { const a = this.npcs[id], ang = (i - 2.5) * 0.36, x = Math.sin(ang) * 7.2, z = 1.2 + Math.cos(ang) * 7.2; a.controller = null; a.team = 'neutral'; a.down = false; a.working = false; a.clearEmote(); a.setPos(x, z, faceYaw({ x, z }, { x: 0, z: 1.5 })); a.root.visible = true; a.visual.play('idle', { force: true }); });
-      if (this.eleanorNpc) { el.controller = null; el.setPos(2.6, 4.6, -2.4); }
+      ids.forEach((id, i) => { const a = this.npcs[id], ang = (i - 2.5) * 0.36, x = Math.sin(ang) * 7.2, z = 1.2 + Math.cos(ang) * 7.2; halt(a); a.team = 'neutral'; a.down = false; a.working = false; a.clearEmote(); a.setPos(x, z, faceYaw({ x, z }, { x: 0, z: 1.5 })); a.root.visible = true; a.visual.play('idle', { force: true }); });
+      if (this.eleanorNpc) { halt(el); el.setPos(2.6, 4.6, -2.4); }
       ctx.party.place(0, 1.2, 0); ctx.party.healAll();
       if (ctx.scene.fog && 'density' in ctx.scene.fog) { ctx.scene.fog.density = 0.024; this.finale.fogTarget = 0.024; }
       ctx.cam.cut({ x: -7.5, y: 3.2, z: -4.2 }, { x: 0.8, y: 1.5, z: 6 }, 46);

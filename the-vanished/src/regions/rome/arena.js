@@ -110,7 +110,7 @@ export class Arena {
       this.hint('r2', 'A shield wall. <b>Nothing</b> gets through the front. It turns slowly: get <b>behind</b> it, or let it bash, roll clear with <b>B</b>, and hit it while the shields are down.');
     } else {
       const hp = 640 + Math.max(0, ctx.party.all().length - 2) * 160;
-      const a = await ctx.spawn.enemy('rome_champion', { pos: door, yaw: Math.PI, name: 'Ferox, Champion of the Ninth', hp, boss: true, stats: { speed: 3.7, radius: 0.62, meleeDmg: 0, meleeRange: 0 }, ai: {}, loot: false });
+      const a = await ctx.spawn.enemy('rome_champion', { pos: door, yaw: Math.PI, name: 'Ferox', hp, boss: true, stats: { speed: 3.7, radius: 0.62, meleeDmg: 0, meleeRange: 0 }, ai: {}, loot: false });
       if (stale(a)) return; this.boss = new Champion(this, a); a.controller = this.boss; this.foes.push(a);
       ctx.cam.shake(0.4, 0.5); ctx.audio.sfx('growl', { pos: a.pos, rate: 0.8 }); this.cheer(1.2);
       this.R.host.say('FEROX! Thirty campaigns. He has never lost a bout. Mostly because nobody dares.', 4);

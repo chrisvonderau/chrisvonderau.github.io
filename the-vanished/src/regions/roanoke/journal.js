@@ -55,7 +55,7 @@ export class Journal {
     // HUD chip: shows the count and opens the journal (mouse / touch); the d-pad shortcut is polled by the region
     const chip = this.chip = document.createElement('button'); chip.type = 'button'; chip.className = 'rkj-chip'; chip.style.display = 'none';
     chip.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (ctx.game.state === 'play' && !ctx.game.locks.size) this.open(); });
-    chip.addEventListener('pointerdown', (e) => e.stopPropagation());
+    chip.addEventListener('pointerdown', (e) => e.stopPropagation()); chip.tabIndex = -1; chip.addEventListener('mousedown', (e) => e.preventDefault()); chip.addEventListener('focus', () => chip.blur());   // never keep keyboard focus: Space/Enter must stay game keys
     ctx.hud.root.appendChild(chip);
   }
   get open_() { return !!this.panel; }

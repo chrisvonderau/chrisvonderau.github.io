@@ -140,6 +140,6 @@ export function registerAudio(audio, assets) {
   for (const k in map) { const files = map[k].map((n) => S + n + '.m4a').filter((f) => assets.has(f)); if (files.length) reg[k] = files.length === 1 ? files[0] : files; }
   const music = { opening: 'music_opening', title: 'music_opening', crawl: 'music_opening', hub: 'music_hub', explore: 'music_mysterious', mystery: 'music_fog', battle: 'music_tense', wonder: 'music_mysterious', flight: 'music_flight', triumph: 'music_triumphant', ending: 'music_triumphant', credits: 'music_credits' };
   for (const k in music) { const f = Mu + music[k] + '.m4a'; if (assets.has(f)) reg['music:' + k] = f; }
-  for (const f of assets.list(A)) reg['amb:' + f.slice(A.length).replace(/(_loop)?\.m4a$/, '')] = f;
+  for (const f of assets.list(A)) { const k = f.slice(A.length).replace(/(_loop)?\.m4a$/, ''); reg['amb:' + k] = f; if (k.startsWith('amb_')) reg['amb:' + k.slice(4)] = f; }
   audio.register(reg);
 }
