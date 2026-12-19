@@ -65,14 +65,14 @@ const CSS = `
 .end-credits{position:absolute;inset:0;z-index:10;opacity:0;transition:opacity 1.2s ease}
 .end-credits.on{opacity:1}
 .end-credits .scrim{position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,6,11,0) 30%,rgba(3,6,11,.62) 52%,rgba(3,6,11,.84) 100%)}
-.end-credits .view{position:absolute;top:0;bottom:0;right:calc(3vw + var(--safe-r));width:min(46vw,44em);overflow:hidden;
+.end-credits .view{position:absolute;top:0;bottom:0;right:calc(3vw + var(--safe-r));width:min(56vw,46em);overflow:hidden;
   -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 16%,#000 82%,transparent 100%);mask-image:linear-gradient(180deg,transparent 0,#000 16%,#000 82%,transparent 100%)}
 .end-credits .roll{position:absolute;left:0;right:0;top:0;will-change:transform;text-shadow:0 .1em .6em rgba(0,0,0,.9)}
 .cr-title{text-align:center;padding:1em 0 0}
 .cr-title b{display:block;font-family:var(--display);font-weight:400;font-size:clamp(1.9em,5.4vmin,3.5em);letter-spacing:.24em;text-transform:uppercase;padding-left:.24em}
 .cr-title span{display:block;margin-top:.7em;font-size:.95em;letter-spacing:.56em;text-transform:uppercase;color:var(--amber);padding-left:.56em}
 .cr-h{text-align:center;font-size:.8em;letter-spacing:.6em;text-transform:uppercase;color:var(--teal);margin:1.4em 0 1.1em;padding-left:.6em}
-.cr{display:grid;grid-template-columns:1fr 1fr;column-gap:1.3em;align-items:baseline;margin:.62em 0}
+.cr{display:grid;grid-template-columns:minmax(0,1fr) max-content;column-gap:1.3em;align-items:baseline;margin:.62em 0}
 .cr .r{text-align:right;font-size:.86em;letter-spacing:.16em;text-transform:uppercase;color:#a9c0c4;line-height:1.3}
 .cr .n{text-align:left;font-size:1.16em;letter-spacing:.04em;color:#fff;white-space:nowrap}
 .cr.big{display:block;text-align:center;margin:1.7em 0}
@@ -189,7 +189,7 @@ export class EndUI {
 
   // ───────── portraits
   async preloadPortraits(ids) {
-    for (const id of ids) { if (id === 'tally' || this.portraits.has(id)) continue; try { const u = await this.ctx.chars.portrait(id, this.ctx.renderer); if (u) this.portraits.set(id, u); } catch (_) { /* optional */ } }
+    for (const id of ids) { if (id === 'tally' || this.portraits.has(id)) continue; try { const u = await Promise.race([this.ctx.chars.portrait(id, this.ctx.renderer), new Promise((r) => setTimeout(() => r(null), 5000))]); if (u) this.portraits.set(id, u); } catch (_) { /* optional */ } }
   }
   _portrait(node, id) {
     node.innerHTML = ''; node.style.backgroundImage = '';
@@ -311,7 +311,7 @@ export class EndUI {
     void e.offsetWidth; e.classList.add('on');
     const secs = card.secs ?? Math.max(6, 3 + (card.text || '').length / 15); let t = 0;
     const next = e.querySelector('.next');
-    try { await tok.until(() => { t += 1 / 60; if (t > 1.6) next.classList.add('on'); return t > 1.2 && this.controls.confirm(); }, secs); }
+    try { await tok.until((dt) => { t += dt; if (t > 1.6) next.classList.add('on'); return t > 1.2 && this.controls.confirm(); }, secs); }
     finally { e.classList.remove('on'); }
     await tok.wait(0.5);
   }
@@ -373,8 +373,8 @@ export class EndUI {
   async radioLine(tok, line) {
     const tx = this.radioEl.querySelector('.tx'); const full = line.text; let shown = 0, acc = 0, t = 0;
     const secs = line.secs ?? 5;
-    await tok.until(() => {
-      const dt = 1 / 60; t += dt;
+    await tok.until((dt) => {
+      t += dt;
       if (shown < full.length) {
         acc += dt * 30 * (0.6 + Math.random() * 0.9); const n = Math.floor(acc);
         if (n > 0) { acc -= n; shown = Math.min(full.length, shown + n); tx.innerHTML = fmt(full.slice(0, shown)) + '<span class="cur"></span>'; this._radioLevel = 0.55 + Math.random() * 0.45; try { this.ctx.audio.sfx('talk', { volume: 0.22, rate: 0.7 }); } catch (_) { /* ignore */ } }

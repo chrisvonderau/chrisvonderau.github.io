@@ -378,7 +378,14 @@ export default {
         await ctx.dialogue.say(L.TAYLOR_PLAN); if (!this.alive) return;
         ctx.tally.nearMiss('slim', 'Slim has been grounded by an officer who died before he was born. That is {n}.');
         this.stage = 'met'; ctx.objectives.done(0); this.beginErrand(ctx);
-      } else if (this.stage === 'errand') ctx.dialogue.bark(this.taylor, this.drums < 3 ? 'Three drums, Commander. The dump is at the north-east rim.' : 'See those crabs off before they get into the gasoline.', 4);
+      } else if (this.stage === 'errand') {
+        if (this.t - this.errandT > 150) {   // never let the errand hold the story up: the ground crew finishes it
+          await ctx.dialogue.say([{ who: 'taylor', text: 'You have done your share, Commander. Bossi\u2019s crew will roll the rest across. Let us get you airborne.' }]); if (!this.alive) return;
+          for (const c of this.crabs) if (c.alive) c.damage(9999, null, { silent: true });
+          if (this.carry) { const { obj, actor } = this.carry; actor.root.remove(obj); this.carry = null; }
+          if (this.drumIts) for (const it of this.drumIts) it.remove(); this.drums = 3; ctx.objectives.done(0); this.checkErrand(ctx);
+        } else ctx.dialogue.bark(this.taylor, this.drums < 3 ? 'Three drums, Commander. The dump is at the north-east rim.' : 'See those crabs off before they get into the gasoline.', 4);
+      }
       else if (this.stage === 'ready') ctx.dialogue.bark(this.taylor, 'She is fuelled. Climb aboard Fox Tare 3 when you are ready.', 4);
       else ctx.dialogue.bark(this.taylor, 'Fort Lauderdale tower, this is Fox Tare Two-Eight...', 3);
     } finally { this.busy = false; }
@@ -393,7 +400,7 @@ export default {
   },
 
   beginErrand(ctx) {
-    this.stage = 'errand'; this.drums = 0;
+    this.stage = 'errand'; this.drums = 0; this.errandT = this.t;
     ctx.objectives.set('Fuel Fox Tare 3', ['Carry three fuel drums to the aircraft (0/3)', 'Drive off the cloud crabs'], 'Flight 19');
     ctx.tally.hint(L.ERRAND_START); ctx.setCheckpoint(10, -20, 0);
     const ti = this.taylor.interact; if (ti && ti._marker) { ctx.scene.remove(ti._marker); ti._marker = null; }

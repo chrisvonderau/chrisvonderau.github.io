@@ -25,13 +25,13 @@ const capotain = (color = 0x17171a, tall = 0.2) => () => {
 /** Flat-crowned felt hat (workmen, the watch). */
 const flatHat = (color = 0x3a2e24) => () => { const g = new THREE.Group(), m = M(color, 0.95); g.add(mesh(new THREE.CylinderGeometry(0.115, 0.125, 0.085, 14), m, 0, 0.042, 0)); g.add(mesh(new THREE.CylinderGeometry(0.19, 0.2, 0.014, 18), m)); return g; };
 /** Close white linen coif. */
-const coif = () => { const g = new THREE.Group(), m = M(LINEN, 0.95); const c = mesh(new THREE.SphereGeometry(0.152, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), m); c.scale.set(1, 1.02, 1.1); c.rotation.x = -0.42; g.add(c); const b = mesh(new THREE.TorusGeometry(0.128, 0.016, 6, 16, Math.PI), m, 0, -0.035, 0.02); b.rotation.set(Math.PI / 2 + 0.25, 0, 0); g.add(b); return g; };
+const coif = () => { const g = new THREE.Group(), m = M(LINEN, 0.95); const c = mesh(new THREE.SphereGeometry(0.128, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), m); c.scale.set(1, 1, 1.08); c.rotation.x = -0.75; g.add(c); return g; };
 /** The plain white falling collar. */
 const collar = (r = 0.135) => () => { const g = new THREE.Group(); const c = mesh(new THREE.CylinderGeometry(r * 0.62, r, 0.05, 16, 1, true), M(LINEN, 0.9, 0, { side: THREE.DoubleSide })); g.add(c); return g; };
 /** Preaching bands: two little white tabs under the chin. */
 const bands = () => { const g = new THREE.Group(), m = M(LINEN, 0.9); for (const x of [-0.022, 0.022]) g.add(mesh(new THREE.BoxGeometry(0.034, 0.1, 0.008), m, x, -0.05, 0)); return g; };
 /** Apron hanging from the waist (linen or leather). */
-const apron = (color = LINEN, w = 0.3, h = 0.52) => () => { const g = new THREE.Group(); const a = mesh(new THREE.BoxGeometry(w, h, 0.014), M(color, 0.92)); a.position.y = -h / 2; a.rotation.x = -0.06; g.add(a); g.add(mesh(new THREE.BoxGeometry(w + 0.1, 0.03, 0.02), M(color, 0.92), 0, 0, -0.005)); return g; };
+const apron = (color = LINEN, w = 0.3, h = 0.52) => () => { const g = new THREE.Group(); const geo = new THREE.BoxGeometry(w, h, 0.012); geo.translate(0, -h / 2, 0); const a = mesh(geo, M(color, 0.92)); a.rotation.x = -0.1; g.add(a); return g; };
 
 const DARK = 0x1d1d22, WOOL = 0x2d2b2e;
 /** Character definitions for ctx.chars.register(). Ids are prefixed rk_ so they never collide with the cast. */
@@ -47,7 +47,7 @@ export const ROANOKE_CHARS = {
   rk_thorne: rig('man_worker.glb', { id: 'rk_thorne', name: 'Josiah Thorne', short: 'Goodman Thorne', title: 'Blacksmith', height: 1.96, headFrom: C + 'man_adventurer.glb',
     look: { kind: 'townsfolk', suit: 0x4a3a2c, trim: 0x2a2018, accent: LINEN, skin: 0xd9a57c, hair: 0x3a2a1c, beard: true, hat: 'none', build: 1.12 },
     tints: [{ match: /^Worker_Yellow$/, color: 0x6a5c48 }, { match: /^Worker_Vest$/, color: 0x3a2a1e }, { match: /^LightBrown$/, color: 0x4a3a2c }, { match: /^Black$/, color: 0x1c1814 }, { match: /^Grey$/, color: 0x3a342e }, { match: /^Hair$|^Eyebrows$|^Moustache$/, color: 0x3a2a1c }, { match: /^Brown2?$/, color: 0x3a2a1c }, { match: /^Green$|^LightGreen$|^Gold$/, color: 0x3a2a1c }],
-    accessories: [{ bone: 'Hips', make: apron(0x4a3424, 0.34, 0.58), pos: [0, 0.12, 0.135] }] }),
+    accessories: [{ bone: 'Hips', make: apron(0x4a3424, 0.34, 0.58), pos: [0, 0.1, 0.125] }] }),
   rk_fenn: rig('man_farmer.glb', { id: 'rk_fenn', name: 'Tobias Fenn', short: 'Tobias Fenn', title: 'Night watchman', height: 1.78, prop: 'lantern',
     look: { kind: 'townsfolk', suit: 0x4a3a30, trim: 0x2a2420, accent: LINEN, skin: 0xf1c9a5, hair: 0x6a4a2a, hat: 'colonial' },
     tints: [{ match: /^LightBlue$/, color: 0x3c3a44 }, { match: /^Brown$/, color: 0x3a2c22 }, { match: /^Brown2$/, color: 0x2a2018 }, { match: /^Beige$/, color: 0x8a7a5e }, { match: /^Red$/, color: 0x5a2a22 }],
@@ -55,11 +55,11 @@ export const ROANOKE_CHARS = {
   rk_ashby: rig('woman_medieval.glb', { id: 'rk_ashby', name: 'Goodwife Temperance Ashby', short: 'Goodwife Ashby', title: 'Storekeeper', height: 1.6,
     look: { kind: 'colonist', suit: WOOL, trim: 0x1a1816, accent: LINEN, skin: 0xf1d2b8, hair: 0x5a4a3a, hat: 'bonnet', skirt: true, build: 0.92 },
     tints: [{ match: /^LightBrown$/, color: 0x2e2a2c }, { match: /^DarkBrown$/, color: 0x1c1a1c }, { match: /^Black$/, color: 0x141214 }, { match: /^Brown$/, color: 0x5a4a3a }, { match: /^White$/, color: LINEN }, { match: /^Gold$|^Metal$/, color: 0x6a665e }],
-    accessories: [{ bone: 'Head', make: coif, pos: [0, 0.12, -0.005] }, { bone: 'Head', make: collar(0.13), pos: [0, -0.005, 0.012] }, { bone: 'Hips', make: apron(LINEN, 0.3, 0.56), pos: [0, 0.1, 0.14] }] }),
+    accessories: [{ bone: 'Head', make: coif, pos: [0, 0.125, -0.03] }, { bone: 'Head', make: collar(0.13), pos: [0, -0.005, 0.012] }, { bone: 'Hips', make: apron(LINEN, 0.3, 0.56), pos: [0, 0.1, 0.14] }] }),
   rk_lark: rig('woman_medieval.glb', { id: 'rk_lark', name: 'Widow Prudence Lark', short: 'Widow Lark', title: 'Herbwife', height: 1.63,
     look: { kind: 'colonist', suit: 0x2a3430, trim: 0x1a1816, accent: LINEN, skin: 0xe8c4a4, hair: 0x8a8a84, hat: 'bonnet', skirt: true, build: 0.92 },
     tints: [{ match: /^LightBrown$/, color: 0x2f3b36 }, { match: /^DarkBrown$/, color: 0x1e2623 }, { match: /^Black$/, color: 0x141614 }, { match: /^Brown$/, color: 0x9a968c }, { match: /^White$/, color: LINEN }, { match: /^Gold$|^Metal$/, color: 0x5a5a54 }, { match: /^Skin$/, color: 0xe6c2a4 }],
-    accessories: [{ bone: 'Head', make: coif, pos: [0, 0.12, -0.005] }, { bone: 'Head', make: collar(0.13), pos: [0, -0.005, 0.012] }] }),
+    accessories: [{ bone: 'Head', make: coif, pos: [0, 0.125, -0.03] }, { bone: 'Head', make: collar(0.13), pos: [0, -0.005, 0.012] }] }),
   // townsfolk extras
   rk_goodman: rig('man_farmer.glb', { id: 'rk_goodman', name: 'Goodman', short: 'Goodman Pell', title: 'Colonist', height: 1.8,
     look: { kind: 'townsfolk', suit: 0x4a4034, trim: 0x2a2420, accent: LINEN, skin: 0xe8b894, hair: 0x4a3a2a, hat: 'colonial' },
@@ -68,7 +68,7 @@ export const ROANOKE_CHARS = {
   rk_goodwife: rig('woman_formal.glb', { id: 'rk_goodwife', name: 'Goodwife', short: 'Goodwife Marsh', title: 'Colonist', height: 1.64,
     look: { kind: 'colonist', suit: 0x3a2e2e, trim: 0x1a1816, accent: LINEN, skin: 0xf1c9a5, hair: 0x4a3a2a, hat: 'bonnet', skirt: true, build: 0.92 },
     tints: [{ match: /^LimeGreen$/, color: 0x3a2c30 }, { match: /^Red$/, color: 0x2a2224 }, { match: /^Gold$/, color: 0x5a5a54 }, { match: /^Brown$/, color: 0x4a3a2a }],
-    accessories: [{ bone: 'Head', make: coif, pos: [0, 0.12, -0.005] }, { bone: 'Head', make: collar(0.13), pos: [0, -0.005, 0.012] }, { bone: 'Hips', make: apron(LINEN, 0.3, 0.5), pos: [0, 0.1, 0.14] }] }),
+    accessories: [{ bone: 'Head', make: coif, pos: [0, 0.125, -0.03] }, { bone: 'Head', make: collar(0.13), pos: [0, -0.005, 0.012] }, { bone: 'Hips', make: apron(LINEN, 0.3, 0.5), pos: [0, 0.1, 0.14] }] }),
   // the white deer that watches from the wood's edge
   rk_deer: { id: 'rk_deer', name: '', height: 1.95, model: 'assets/models/creatures/stag.glb', walkSpeed: 1.4, runSpeed: 5,
     clipMap: { idle: 'AnimalArmature|Idle', walk: 'AnimalArmature|Walk', run: 'AnimalArmature|Gallop', talk: 'AnimalArmature|Idle_2', interact: 'AnimalArmature|Idle_Headlow' },
@@ -77,4 +77,4 @@ export const ROANOKE_CHARS = {
 };
 
 /** Eleanor Dare keeps the cast's own definition; here she only gains her coif and collar for the scenes in town. */
-export const ELEANOR_EXTRAS = [{ bone: 'Head', make: coif, pos: [0, 0.12, -0.005] }, { bone: 'Head', make: collar(0.13), pos: [0, -0.005, 0.012] }];
+export const ELEANOR_EXTRAS = [{ bone: 'Head', make: coif, pos: [0, 0.125, -0.03] }, { bone: 'Head', make: collar(0.13), pos: [0, -0.005, 0.012] }];

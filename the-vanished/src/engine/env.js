@@ -161,10 +161,10 @@ void main(){
     float star = smoothstep(rad, 0.0, length(f)) * step(0.982 - band * 0.03, r) * min(1.0, 0.0064 / (rad * rad)) * (0.35 + 2.4 * mag);
     float tw = 0.78 + 0.22 * sin(uTime * (1.0 + r * 3.0) + r * 40.0);
     vec3 sc = mix(vec3(1.0, 0.8, 0.62), vec3(0.72, 0.86, 1.0), fract(r * 13.1));
-    col += sc * star * tw * 2.2 * uStars * above;
+    col += sc * star * tw * 3.4 * uStars * above;
 #if SKY_DETAIL > 0
     vec3 g2 = ld * 420.0; vec3 id2 = floor(g2); vec3 f2 = fract(g2) - 0.5; float r2 = hash(id2 + 3.3), rad2 = max(0.2, fw * 2.4 * 0.75);
-    col += vec3(0.8, 0.88, 1.0) * smoothstep(rad2, 0.0, length(f2)) * step(0.975 - band * 0.12, r2) * min(1.0, 0.04 / (rad2 * rad2)) * 0.55 * uStars * above;
+    col += vec3(0.8, 0.88, 1.0) * smoothstep(rad2, 0.0, length(f2)) * step(0.975 - band * 0.12, r2) * min(1.0, 0.04 / (rad2 * rad2)) * 0.8 * uStars * above;
 #endif
   }
   // the scar: where the black hole let them through. A dark eye, a thin photon ring, one bright Doppler arc.
@@ -243,7 +243,7 @@ void main(){
     float t = uTime * uAurora.z;
     float f1 = texture2D(uNoise, au * 0.07 + vec2(t, 0.0)).r, f2 = texture2D(uNoise, au * 0.11 - vec2(0.0, t * 1.3) + 0.4).g;
     float rays = 0.55 + 0.45 * texture2D(uNoise, vec2(au.x * 1.7 + au.y * 0.9, t * 6.0)).b;
-    float rib = smoothstep(0.07, 0.0, abs(f1 - 0.5)) + 0.7 * smoothstep(0.05, 0.0, abs(f2 - 0.47));
+    float rib = smoothstep(0.05, 0.0, abs(f1 - 0.5)) + 0.7 * smoothstep(0.035, 0.0, abs(f2 - 0.47));
     float prof = smoothstep(0.03, 0.2, h) * exp(-max(h - uAurora.y, 0.0) * 3.2);
     col += mix(uAuroraA, uAuroraB, smoothstep(0.1, 0.75, h)) * rib * rays * prof * uAurora.x;
   }
@@ -305,12 +305,12 @@ export const SKY_PRESETS = {
   },
   // Dusk: the sun on the horizon under a burning cloud deck (Rome).
   dusk: {
-    top: 0x1a1236, horizon: 0xc86a3c, bottom: 0x1a0d0a, horizonSun: 0xffb060, haze: 0.75, sunGlow: 1.0,
+    top: 0x1c1440, horizon: 0xc0643c, bottom: 0x2a1610, horizonSun: 0xffb060, haze: 0.75, sunGlow: 1.0,
     sunDir: [-0.7, 0.14, -0.3], sunColor: 0xff9450, sunIntensity: 3.4, sunSize: 1.6,
     hemiSky: 0x8a6a8a, hemiGround: 0x4a2c1c, hemiIntensity: 0.7, envIntensity: 1.4, bounce: 0x4a2c1c,
     stars: 0.45, nebula: 0.15, nebulaA: 0x4a1c36, nebulaB: 0x6a3a1a, band: { normal: [0.4, 0.5, 0.7], strength: 0.3 },
-    clouds: { cover: 0.5, scale: 0.8, speed: 0.0016, soft: 0.34, color: 0xff9a5a, shade: 0x3a2440 },
-    fog: { color: 0x8a5a3c, density: 0.011, falloff: 0.03 }, exposure: 1.05,
+    clouds: { cover: 0.4, scale: 0.8, speed: 0.0016, soft: 0.3, color: 0xff8e52, shade: 0x4a2c50 },
+    fog: { color: 0x84583e, density: 0.0095, falloff: 0.035 }, exposure: 1.05,
     scar: { dir: [0.4, 0.6, 0.6], size: 0.04, power: 0.6 },
     motes: { color: 0xffc890, density: 0.8, size: 0.05, alpha: 0.55 }, shafts: 1.0,
     grade: { contrast: 0.28, saturation: 1.12, shadows: 0xf0e8ff, highlights: 0xfff0dc, vignette: 0.32 },
@@ -344,7 +344,7 @@ export const SKY_PRESETS = {
     sunDir: [0.2, 0.42, -0.8], sunColor: 0x66ffd8, sunIntensity: 1.7, sunSize: 2.0,
     hemiSky: 0x2a8a8a, hemiGround: 0x14103a, hemiIntensity: 0.7, envIntensity: 1.6, bounce: 0x10203a,
     stars: 1.0, nebula: 0.85, nebulaA: 0x0a5a4a, nebulaB: 0x5a1a7a, band: { normal: [-0.5, 0.4, 0.75], strength: 0.9 },
-    aurora: { strength: 0.9, height: 0.42, speed: 0.004, colorA: 0x2cffb0, colorB: 0x9a4cff },
+    aurora: { strength: 0.62, height: 0.42, speed: 0.004, colorA: 0x2cffb0, colorB: 0x9a4cff },
     clouds: { cover: 0.2, scale: 0.9, speed: 0.0014, soft: 0.3, color: 0x2a8a80, shade: 0x06141c },
     fog: { color: 0x06282c, density: 0.015, falloff: 0.035 }, exposure: 1.15,
     scar: { dir: [0.0, 0.8, -0.5], size: 0.09, power: 1.0 },

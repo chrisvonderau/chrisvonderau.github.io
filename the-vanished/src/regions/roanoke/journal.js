@@ -78,7 +78,11 @@ export class Journal {
     this.panel = g.panels.open({
       title: 'Case journal', kicker: 'The lamp that never needed oil',
       footer: `<span class="rkj-trust">Town\u2019s trust&nbsp; ${[0, 1, 2].map((i) => `<i class="${i < trust ? 'on' : ''}"></i>`).join('')}</span>`,
-      onClose: () => { this.panel = null; if (this._obs) { this._obs.disconnect(); this._obs = null; } },
+      onClose: () => {
+        this.panel = null; if (this._obs) { this._obs.disconnect(); this._obs = null; }
+        // engine quirk: Esc is both "back" and "pause", so closing a panel with Esc opens the pause menu in the same frame. Undo that.
+        const k = ctx.input && ctx.input._k; if (k && k.has && k.has('Escape')) setTimeout(() => { const st = g.panels.stack; if (g.state === 'pause' && st.length === 1 && st[0].isPause) st[0].close(); }, 30);
+      },
       build: (content) => this._build(content),
     });
   }
@@ -103,9 +107,11 @@ export class Journal {
     h('Help'); item('tally', 'Ask TALLY', 'A hint, if you want one', true, '', 'tally');
     // follow the menu focus: the page shows whatever is highlighted
     if (this._obs) this._obs.disconnect();
-    this._obs = new MutationObserver((muts) => { for (const m of muts) { const e = m.target; if (e.classList && e.classList.contains('rkj-item') && e.classList.contains('focus')) { this._select(e.dataset.id, list, true); break; } } });
+    this._focusId = null;      // react only when the highlighted row actually changes (not to our own class edits)
+    this._obs = new MutationObserver(() => { const e = list.querySelector('.rkj-item.focus'); const id = e ? e.dataset.id : null; if (id && id !== this._focusId) { this._focusId = id; this._select(id, list, true); } });
     this._obs.observe(list, { attributes: true, attributeFilter: ['class'], subtree: true });
     this._select(this.sel, list, true);
+    const f0 = list.querySelector('.rkj-item.focus'); if (f0) this._focusId = f0.dataset.id;
   }
   _select(id, list, quiet) {
     if (id === 'tally' && !quiet) { this.st.hintLevel = Math.min(this.maxHint + 0, (this.st.hintLevel || 0) + 1); this.st.hintsAsked = (this.st.hintsAsked || 0) + 1; this.ctx.audio.sfx('tally'); }

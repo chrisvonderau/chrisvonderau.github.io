@@ -181,7 +181,7 @@ export function makeEarth(E) {
       const kindOf = (id) => (id === 'biscuit' ? 'shelf' : 'stand');
       if (r0) await putO(r0, sO[0], kindOf(r0));
       if (r1) await putO(r1, sO[sO.length - 1], kindOf(r1));
-      if (r0 && r1) { const a = sO[mid].stand, b = sO[mid + 1].stand; const p = await makePuppet(sc, 'doc', bodyO, soot); p.place((a.x + b.x) / 2 * 0.72, a.y, (a.z + b.z) / 2 - 0.85, 0.12); S.present.doc = p; S.all.push(p); }
+      if (r0 && r1) { const a = sO[mid].stand, b = sO[mid - 1].stand; const p = await makePuppet(sc, 'doc', bodyO, soot); p.place((a.x + b.x) / 2, a.y, (a.z + b.z) / 2 - 0.9, -0.1); S.present.doc = p; S.all.push(p); }
       else await putO('doc', r0 ? sO[sO.length - 1] : sO[0]);
       { const a = sO[mid - 1].shelf, b = sO[mid].shelf; const p = await makePuppet(sc, 'tally', bodyO); p.place((a.x + b.x) / 2, a.y, (a.z + b.z) / 2 + 0.05, -0.12); S.present.tally = p; S.all.push(p); }
       const sT = cabT.slots, midT = (sT.length / 2) | 0;
@@ -221,10 +221,12 @@ export function makeEarth(E) {
     const zO = S.cabO.slots[(S.cabO.slots.length / 2) | 0].win.z, zT = GAP - zO;          // our glass, their glass (world z)
     // their climb: velocity keys (m/s) against shot time, integrated every frame
     const vel = keyed([[0, 15], [3.2, 9], [5.2, 2.6], [8.5, 1.5], [11, 0.5], [12.4, 0.1], [19.6, 0.1], [28.0, 0.13], [29.0, 3], [30.4, 20], [33, 48]]);
-    let disp = 0; for (let t = 0; t < 12.4; t += 0.02) disp += vel(t) * 0.02; S.rel = -0.5 - disp;
+    const STEP = 0.02, cum = [0]; for (let t = 0; t < 36; t += STEP) cum.push(cum[cum.length - 1] + vel(t) * STEP);
+    const dispAt = (T) => { const i = clamp(T / STEP, 0, cum.length - 1), a = Math.floor(i), b = Math.min(a + 1, cum.length - 1); return cum[a] + (cum[b] - cum[a]) * (i - a); };
+    const rel0 = -0.5 - dispAt(12.4); S.rel = rel0;
     const st = { T: 0, rumble: 0.25, power: 1, slow: 1 };
     let rum = 0;
-    tok.onEnd(ticker.add((dt) => { st.T += dt; S.rel += vel(st.T) * dt; flame.set(st.power); rum -= dt; if (rum <= 0 && st.rumble > 0.02) { rum = 0.09; controls.rumble(clamp(st.rumble * 0.8, 0, 1), clamp(st.rumble, 0, 1), 160); } }));
+    tok.onEnd(ticker.add((dt) => { st.T += dt; S.rel = rel0 + dispAt(st.T); flame.set(st.power); rum -= dt; if (rum <= 0 && st.rumble > 0.02) { rum = 0.09; controls.rumble(clamp(st.rumble * 0.8, 0, 1), clamp(st.rumble, 0, 1), 160); } }));
     tok.onEnd(() => { sc.world.timeScale = 1; ui.focus(null); ui.grade(0); beds.stop('heart', 0.2); beds.stop('cabin', 0.3); });
     const at = (T) => tok.until(() => st.T >= T, 60);
     sc.renderer.setExposure(1.0);

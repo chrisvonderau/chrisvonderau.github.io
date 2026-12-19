@@ -256,7 +256,7 @@ export default {
 
   // ───────────────────────────────────────────────────────────────── FIGHT entry / exit
   async enterArena(ctx) {
-    if (this.stage !== 'choose' || this.arena.active) return;
+    if (this.stage !== 'choose' || this.arena.active || this.trial.state !== 'idle') return;
     const ok = await ctx.dialogue.choice('tally', this.revisit ? 'An exhibition bout. Nothing is at stake except Slim\u2019s remaining dignity. Proceed?' : 'Beyond this gate: three rounds, one fixed camera, five thousand critics. You may yield at the gate at any time. Proceed?', [{ text: 'Enter the arena', value: true }, { text: 'Not yet', value: false }]);
     if (!ok) return;
     if (!this.revisit) this.setPath('fight');

@@ -84,12 +84,12 @@ export class WardenFight {
   // ─────────────────────────────────────────────────────────── the Warden
   async spawn() {
     const { ctx, glows } = this.R, C = CORE;
-    const a = this.boss = await ctx.spawn.enemy('z_warden', { pos: { x: C.x, z: C.z + 7 }, yaw: Math.PI, name: 'The Warden', hp: this.tune(1500, 1700, 1750), boss: true, loot: false,
+    const a = this.boss = await ctx.spawn.enemy('z_warden', { pos: { x: C.x, z: C.z + 7 }, yaw: Math.PI, name: 'The Warden', hp: this.tune(3000, 3200, 3000), boss: true, loot: false,
       stats: { speed: 2.7, radius: 1.5, meleeDmg: 26, meleeRange: 4.2, rangedDmg: 12, projSpeed: 21, projColor: 0xff7a4a, range: 40, noStagger: true } });
     ctx.hud.hideBoss();
     a.controller = { passive: true, update: (act, dt) => this.think(act, dt), onDamaged() {} };
     a.godMode = true; a.frozen = true; a.immovable = true; a.hidePlate = true;
-    for (const m of a.visual._mats || []) { if (m.map) m.emissiveMap = m.map; if (m.emissive) { m.emissive.set(0x1c6a62); m.emissiveIntensity = 0.0; m.userData.em = m.emissive.clone(); m.userData.emI = 0; } m.needsUpdate = true; }
+    for (const m of a.visual._mats || []) { if (!m.isMeshStandardMaterial) continue; if (m.map) m.emissiveMap = m.map; m.emissive.set(0x1c6a62); m.emissiveIntensity = 0.0; m.userData.em = m.emissive.clone(); m.userData.emI = 0; m.needsUpdate = true; }
     if (a.visual.mixer) a.visual.mixer.timeScale = 0;
     // emissive dress: a halo, a ring of orbiting shards, an eye, and the shield
     const H = a.height, dress = this.dress = new THREE.Group(); a.root.add(dress);
@@ -108,7 +108,7 @@ export class WardenFight {
   wake() {
     const { ctx, glows } = this.R, a = this.boss; if (!a || this.active) return;
     this.active = true; this.phase = 1; this.shielded = true; a.frozen = false; a.controller.passive = false; if (a.visual.mixer) a.visual.mixer.timeScale = 1;
-    for (const m of a.visual._mats || []) if (m.emissive) { m.emissiveIntensity = 0.55; m.userData.emI = 0.55; }
+    for (const m of a.visual._mats || []) if (m.isMeshStandardMaterial) { m.emissiveIntensity = 0.55; m.userData.emI = 0.55; }
     glows.setBase(this.dressM, 2.4); glows.setBase(this.shieldM, 1.5); this.shield.visible = true; a.hidePlate = false;
     ctx.hud.bossBar('The Warden', a); this._bar();
     for (const p of this.pylons) p.it.enabled = true;
@@ -146,7 +146,7 @@ export class WardenFight {
     const { ctx, glows } = this.R, a = this.boss; if (this.over) return; this.over = true; this.active = false;
     a.godMode = true; a.team = 'neutral'; a.hp = 1; a.emote('death', 1e9); a.stats.speed = 0; this.shield.visible = false; glows.setBase(this.dressM, 0.12); a.hidePlate = true;
     this.slamRing.visible = this.slamDisc.visible = this.wellRing.visible = false;
-    for (const m of a.visual._mats || []) if (m.emissive) { m.userData.emI = 0.08; m.emissiveIntensity = 0.08; }
+    for (const m of a.visual._mats || []) if (m.isMeshStandardMaterial) { m.userData.emI = 0.08; m.emissiveIntensity = 0.08; }
     for (const p of this.pylons) { p.it.enabled = false; p.tel.visible = false; p.state = 'dead'; }
     for (const l of this.lines) { l.state = 'idle'; glows.setBase(l.m, 0.9); glows.entry(l.m).c.set(PAL.teal); }
     for (const e of this.adds) if (e.alive) { e.godMode = false; e.damage(99999, null, { silent: true }); }

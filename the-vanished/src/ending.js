@@ -58,7 +58,8 @@ export async function playEnding(ctx, { seats = [] } = {}) {
     finally { ui.disarmSkip(); tok.end(); }
     return skipped;
   }
-  async function scene(mod) { try { await ctx.loadScene(mod, { kicker: 'The Vanished' }); return true; } catch (e) { console.error('[ending] scene ' + mod.id, e); return false; } }
+  /** Load an in-engine scene; never hangs (a scene that has not started after three minutes is treated as unavailable). */
+  async function scene(mod) { try { return await Promise.race([ctx.loadScene(mod, { kicker: 'The Vanished' }).then(() => true), ctx.sleep(180000).then(() => false)]); } catch (e) { console.error('[ending] scene ' + mod.id, e); return false; } }
 
   // ── what has been seen (documented save flags, mirrored into the settings blob so a New Game does not forget) ──
   const seenSet = () => new Set([...(((save.data.flags || {}).endingsSeen) || []), ...((save.settings && save.settings.endingsSeen) || [])]);
@@ -111,7 +112,7 @@ export async function playEnding(ctx, { seats = [] } = {}) {
     async function runPassFallback() { if (pass.done) return; pass.done = true; if (!earthOK) return; engine(true); ui.cover(0, 0.4); await section('pass', earth.fallbackPass); engine(false); }
 
     // ═════════════════════════════════════ 3, 4, 5: the film, with the shot in the middle ═════════════════════════════════════
-    const tl = await ctx.timeline().catch(() => null);
+    const tl = await Promise.race([Promise.resolve(ctx.timeline()).catch(() => null), ctx.sleep(6000).then(() => null)]);
     let ids = from('film') ? ['08', '09', '10', '11', '12', '13'] : from('pass') ? ['12', '13'] : ['13'];
     ids = ids.filter((id) => ctx.assets.has(V + id + '.mp4'));
     const clips = ctx.clipsFromTimeline(tl, ids); for (const c of clips) { c.audio = null; if (c.id === '13') c.loop = true; if (!ctx.assets.has(c.poster)) c.poster = ''; }
@@ -156,7 +157,7 @@ export async function playEnding(ctx, { seats = [] } = {}) {
         if (clip.id === '10') { beds.loop('wind', 'amb:wind', 0.5, 0.5); beds.loop('roar', 'amb:rocket_roar', 0.22, 0.6); beds.loop('rumble', 'amb:rocket_rumble', 0.25, 0.6); }
         if (clip.id === '11') { beds.loop('roar', 'amb:rocket_roar', 0.7, 0.5); beds.loop('wind', 'amb:wind', 0.35, 0.5); beds.loop('rumble', 'amb:rocket_rumble', 0.45, 0.5); }
         if (clip.id === '12') { beds.loop('rumble', 'amb:rocket_rumble', 0.7, 0.2); beds.loop('roar', 'amb:rocket_roar', 0.3, 0.2); beds.loop('wind', 'amb:wind', 0.2, 0.5); }
-        if (clip.id === '13') { beds.stop('roar', 2.2); beds.stop('rumble', 2.6); beds.loop('wind', 'amb:wind', 0.22, 2); if (!epi && phase !== 'credits' && from('epilogue')) startEpilogue(); if (!ui._skip && phase !== 'credits') armPassSkip(); }
+        if (clip.id === '13') { setTimeout(() => { try { api.next(); } catch (_) { /* ignore */ } }, 2500); beds.stop('roar', 2.2); beds.stop('rumble', 2.6); beds.loop('wind', 'amb:wind', 0.22, 2); if (!epi && phase !== 'credits' && from('epilogue')) startEpilogue(); if (!ui._skip && phase !== 'credits') armPassSkip(); }
       },
       onTime(i, t, clip, api) {
         if (ff && clip.id < '12') { api.next(); return; }

@@ -83,35 +83,35 @@ export class Arena {
   }
 
   async startRound(n) {
-    const { ctx } = this; this.round = n; this.state = 'intro'; this.squad = null; this.boss = null; this.tele.hide();
+    const { ctx } = this; this.round = n; this.state = 'intro'; this.squad = null; this.boss = null; this.tele.hide(); const tok = this.tok = (this.tok || 0) + 1, stale = (a) => { if (this.dead || !this.active || tok !== this.tok) { if (a && !a.removed) { a.remove(); if (a === (this.ctx.hud._boss && this.ctx.hud._boss.actor)) this.ctx.hud.hideBoss(); } return true; } return false; };
     ctx.setCheckpoint(C.x, C.z - 8, 0);
     const T = [null, ['Round I', 'The Tirones', 'Recruits with wooden swords'], ['Round II', 'The Shield Wall', 'Three shields, one mind'], ['Round III', 'Ferox', 'Champion of the Ninth']][n];
     ctx.titleCard(T[0], T[1], T[2]); ctx.audio.sfx('rome_fanfare', { volume: 0.8 }); this.cheer(0.5);
-    await ctx.wait(1.7); if (this.dead || !this.active || this.round !== n) return;
+    await ctx.wait(1.7); if (stale()) return;
     const door = { x: C.x, z: C.z + C.r - 2 };
     if (n === 1) {
       const count = ({ easy: 3, normal: 4, hard: 5 })[ctx.difficulty.id] + Math.max(0, ctx.party.all().length - 2);
       for (let i = 0; i < count; i++) {
-        const foe = await ctx.spawn.enemy('rome_tiro', { pos: { x: door.x + (i - (count - 1) / 2) * 1.7, z: door.z - (i % 2) * 1.6 }, yaw: Math.PI, name: 'Tiro ' + TIRO_NAMES[i % TIRO_NAMES.length], hp: 46,
+        const foe = await ctx.spawn.enemy('rome_tiro', { pos: { x: door.x + (i - (count - 1) / 2) * 1.7, z: door.z - (i % 2) * 1.6 }, yaw: Math.PI, name: 'Tiro ' + TIRO_NAMES[i % TIRO_NAMES.length], hp: 64,
           stats: { speed: 4.2, meleeDmg: 8, meleeRange: 2.0, meleeKnock: 3 }, ai: { attack: 'melee', aggro: 80, noLeash: true, group: 'tirones', windup: 0.5, attackCd: 1.9, wander: 0 }, loot: false,
           onDeath: (a) => { a.say(TIRO_OUT[Math.floor(Math.random() * TIRO_OUT.length)], 2.4); this.foeDown(a); } });
-        if (this.dead) return; foe.onDamage = () => this.cheer(0.1); this.foes.push(foe); ctx.fx.dust(foe.pos, 0xd8b888, 6);
+        if (stale(foe)) return; foe.onDamage = () => this.cheer(0.1); this.foes.push(foe); ctx.fx.dust(foe.pos, 0xd8b888, 6);
       }
       this.R.host.say('Tirones! Show them what six weeks of Varro has made of you!', 3.5);
       this.hint('r1', 'Recruits. Enthusiastic, under-trained. They glow <b>red</b> before they swing — that is your cue to roll or simply hit them first.');
     } else if (n === 2) {
       const sq = this.squad = new Squad(this);
       for (let i = 0; i < 3; i++) {
-        const a = await ctx.spawn.enemy('rome_scutarius', { pos: { x: door.x + (i - 1) * 1.15, z: door.z }, yaw: Math.PI, name: ['Shield of Gaius', 'Shield of Titus', 'Shield of Lucius'][i], hp: 88,
+        const a = await ctx.spawn.enemy('rome_scutarius', { pos: { x: door.x + (i - 1) * 1.15, z: door.z }, yaw: Math.PI, name: ['Shield of Gaius', 'Shield of Titus', 'Shield of Lucius'][i], hp: 150,
           stats: { speed: 4.4, meleeDmg: 13, meleeRange: 2.6, meleeArc: 0.95, meleeKnock: 9, meleeCd: 0.3 }, ai: {}, loot: false, onDeath: (x) => this.foeDown(x) });
-        if (this.dead) return; sq.add(a); this.foes.push(a);
+        if (stale(a)) return; sq.add(a); this.foes.push(a);
       }
       this.R.host.say('Testudo! Let us see the sky-men find a way round Roman discipline.', 3.5);
       this.hint('r2', 'A shield wall. <b>Nothing</b> gets through the front. It turns slowly: get <b>behind</b> it, or let it bash, roll clear with <b>B</b>, and hit it while the shields are down.');
     } else {
-      const hp = 520 + Math.max(0, ctx.party.all().length - 2) * 110;
+      const hp = 640 + Math.max(0, ctx.party.all().length - 2) * 160;
       const a = await ctx.spawn.enemy('rome_champion', { pos: door, yaw: Math.PI, name: 'Ferox, Champion of the Ninth', hp, boss: true, stats: { speed: 3.7, radius: 0.62, meleeDmg: 0, meleeRange: 0 }, ai: {}, loot: false });
-      if (this.dead) return; this.boss = new Champion(this, a); a.controller = this.boss; this.foes.push(a);
+      if (stale(a)) return; this.boss = new Champion(this, a); a.controller = this.boss; this.foes.push(a);
       ctx.cam.shake(0.4, 0.5); ctx.audio.sfx('growl', { pos: a.pos, rate: 0.8 }); this.cheer(1.2);
       this.R.host.say('FEROX! Thirty campaigns. He has never lost a bout. Mostly because nobody dares.', 4);
       this.hint('r3', 'That is a large Roman. Watch the <b>red marks</b> on the sand: they show where the blow lands. Be somewhere else, then hit him while he recovers.');
@@ -133,7 +133,7 @@ export class Arena {
     ctx.spawn.pickup('ammo', { x: C.x - 2, y: 7, z: C.z }); if (!this.easy) ctx.spawn.pickup('health', { x: C.x + 2, y: 7, z: C.z + 1 });
     if (n === 1) { R.host.say('Hm. Varro will hear of this. Send in the wall.', 3.2); ctx.after(1.2, () => this.buddySay(['And the rookies go DOWN, folks!', 'I would like to apologise to those boys. Later.', 'Their form was dreadful. Their spirit was lovely.'])); }
     if (n === 2) { R.host.say('You broke a testudo. I did not think soft boots could do it. …Ferox. Wake up.', 4); ctx.after(1.2, () => this.buddySay(['That wall is CLOSED for renovation!', 'Structurally, that formation had one weakness. Us.', 'Is it over? Tell me when it is over.'])); }
-    await ctx.wait(3.6); if (this.dead || !this.active) return;
+    const tok = this.tok; await ctx.wait(3.6); if (this.dead || !this.active || tok !== this.tok) return;
     if (n < 3) this.startRound(n + 1); else this.victory();
   }
   buddySay(lines) { const b = this.ctx.party.buddy; if (!b || !b.alive) return; const i = ['slim', 'dottie', 'doc'].indexOf(b.charId); b.say(lines[i < 0 ? 0 : i], 3); }
@@ -159,7 +159,7 @@ export class Arena {
   end(won) {
     const { ctx, R } = this;
     for (const f of this.foes) if (!f.removed && f !== (won && this.boss && this.boss.a)) f.remove();
-    this.foes.length = 0; this.squad = null; this.tele.hide(); ctx.hud.hideBoss(); this.active = false; this.state = 'idle'; this.yield.enabled = false; this.round = 0;
+    this.foes.length = 0; this.squad = null; this.tele.hide(); ctx.hud.hideBoss(); this.active = false; this.tok = (this.tok || 0) + 1; this.state = 'idle'; this.yield.enabled = false; this.round = 0;
     if (this.boss && this.boss.a.stats._speed0) this.boss.a.stats.speed = this.boss.a.stats._speed0;
     if (!won && this.boss && !this.boss.a.removed) this.boss.a.remove();
     R.built.portcullis.set(false); ctx.cam.follow({ yaw: 0 }); R.hideCamp = false;
@@ -170,6 +170,7 @@ export class Arena {
   /** Normal/Hard: the party was sent back to the checkpoint — the round starts over (finished rounds stay finished). */
   restartRound() {
     if (!this.active || this.state === 'won') return; const n = this.round;
+    if (this.state === 'between') return;
     for (const f of this.foes) if (!f.removed) f.remove(); this.foes.length = 0; this.ctx.hud.hideBoss(); this.tele.hide(); this.boo(0.4);
     this.R.host.say('Up, sky-man! The Ninth does not count a bout until it is finished.', 3.5);
     this.startRound(n);

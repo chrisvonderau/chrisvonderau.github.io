@@ -53,7 +53,7 @@ export async function modelInstances(ctx, path, list, o = {}) {
     src.geometry.userData.shared = true;
     const m = src.material.clone(); m.userData = {}; if (m.map) m.map.userData.shared = true;
     if (o.tint !== undefined) m.color.multiply(new THREE.Color(o.tint));
-    if (o.glow) {
+    if (o.glow && m.isMeshStandardMaterial) {
       m.emissive = new THREE.Color(o.glowColor ?? 0xffffff); if (m.map) m.emissiveMap = m.map; else m.emissive.copy(src.material.color); m.emissiveIntensity = o.glow;
       if (o.glows) o.glows.push({ m, base: o.glow, std: true, phase: o.phase ?? 0, amp: 0.22, speed: 0.7, fixed: false });
       if (o.tips) {      // bioluminescence: dark at the root, alight toward the tips (height measured along the model's own up axis)

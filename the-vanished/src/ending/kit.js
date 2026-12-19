@@ -54,7 +54,7 @@ export class Token {
   /** fn(k eased 0..1, raw 0..1) each frame for sec seconds. */
   tween(sec, fn, e = 'inout') { const ef = typeof e === 'function' ? e : (ease[e] || ease.inout); return this._guard((done) => { let t = 0; const off = this.ticker.add((dt) => { if (this.skipped) { off(); return; } t += dt; const k = Math.min(1, t / Math.max(1e-4, sec)); try { fn(ef(k), k); } catch (er) { console.error(er); } if (k >= 1) { off(); done(); } }); }); }
   /** Resolve when fn() is truthy (polled every frame) or after `max` seconds. */
-  until(fn, max = 30) { return this._guard((done) => { let t = 0; const off = this.ticker.add((dt) => { t += dt; let ok = false; try { ok = fn(); } catch (_) { ok = true; } if (ok || t >= max || this.skipped) { off(); done(); } }); }); }
+  until(fn, max = 30) { return this._guard((done) => { let t = 0; const off = this.ticker.add((dt) => { t += dt; let ok = false; try { ok = fn(dt); } catch (_) { ok = true; } if (ok || t >= max || this.skipped) { off(); done(); } }); }); }
   /** Wrap any promise so it rejects with SKIP when the section is skipped. */
   race(p) { return this._guard((done) => { Promise.resolve(p).then(done, done); }); }
 }

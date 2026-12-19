@@ -723,7 +723,7 @@ export class CharacterFactory {
       const rim = new THREE.DirectionalLight(0x7ff0e0, 2.6); rim.position.set(-1.6, 1.8, -2.4); scene.add(rim);
       scene.add(v.root); v.root.rotation.y = -0.38;
       const hy = v.height * (def.portraitY ?? 0.9), dist = v.height * (def.portraitDist ?? 0.52);
-      const cam = new THREE.PerspectiveCamera(27, 1, 0.05, 20); cam.position.set(0.02, hy + 0.035, dist + 0.34); cam.lookAt(0, hy + 0.012, 0);
+      const cam = new THREE.PerspectiveCamera(27, 1, 0.05, 20); cam.position.set(0.02, hy - v.height * 0.07, dist + 0.34); cam.lookAt(0, hy + v.height * 0.012, 0);   // from a little below: faces read under hat brims
       const size = 320, r = renderer.three, rt = new THREE.WebGLRenderTarget(size, size, { colorSpace: THREE.SRGBColorSpace, samples: 4 });
       const prevRT = r.getRenderTarget(), prevTM = r.toneMapping, prevClear = r.getClearColor(new THREE.Color()), prevAlpha = r.getClearAlpha();
       r.toneMapping = THREE.NoToneMapping; r.setClearColor(0x000000, 0); r.setRenderTarget(rt); r.clear(); r.render(scene, cam);

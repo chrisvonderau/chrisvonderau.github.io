@@ -115,11 +115,11 @@ export function makeShore(E) {
     S.cam.move({ p: [8.5, 2.6, 0.5], l: [0.2, 2.6, -6.2], f: 40 }, { p: [7.6, 2.4, 1.6], l: [0.2, 2.8, -6.6], f: 40 }, 9, 'out');
     for (const p of S.crowd) p.play('wave', { once: false }, 'idle');
     const order = [...seats, 'doc', 'slim', 'tally', 'dottie', 'vonderau'].filter((id) => cast[id]);
-    const board = order.map((id, i) => (async () => { await tok.wait(i * 0.85); const p = cast[id]; await tok.race(p.walkTo((i % 2 ? 0.3 : -0.3), S.hatchPos.z + 5.4, { speed: 1.7 })); await tok.race(p.walkTo(0, S.hatchPos.z - 0.6, { speed: 1.7 })); p.root.visible = false; })());
+    const board = order.map((id, i) => (async () => { await tok.wait(i * 0.85); const p = cast[id]; await tok.race(Promise.race([p.walkTo((i % 2 ? 0.3 : -0.3), S.hatchPos.z + 5.4, { speed: 1.7 }), tok.wait(7).catch(() => {})])); await tok.race(Promise.race([p.walkTo(0, S.hatchPos.z - 0.6, { speed: 1.7 }), tok.wait(6).catch(() => {})])); p.root.visible = false; })());
     const boarding = Promise.all(board).catch(() => {});
     await tok.wait(2.4);
     await ui.say(tok, GOODBYE.hatch);
-    await tok.race(boarding);
+    await tok.race(Promise.race([boarding, tok.wait(16).catch(() => {})]));
     await tok.wait(0.5);
   }
   /** State the launch expects, however the goodbyes ended (played through or skipped). */

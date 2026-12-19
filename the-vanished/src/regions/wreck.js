@@ -52,10 +52,10 @@ const heightFn = (x, z) => (z < -104 ? approachH(x, z) : 0);
 const mound = (x, z) => 1.5 + Math.sin(x * 0.13 + z * 0.07) * 1.2 + Math.sin(x * 0.31 - z * 0.23) * 0.6;
 
 const KINDS = {
-  collector: { id: 'z_collector', hp: 42, hover: 1.15, eye: PAL.teal, stats: { speed: 4.4, rangedDmg: 7, projSpeed: 22, projColor: 0x7fffe0, radius: 0.55 }, ai: { attack: 'ranged', aggro: 28, noLeash: true, rangedRange: 11, keepAway: 5, attackCd: 1.9 }, loot: [{ kind: 'scrap', chance: 0.45 }, { kind: 'ammo', chance: 0.22, amount: 4 }] },
-  strider:   { id: 'z_strider', hp: 85, eye: PAL.amber, stats: { speed: 3.0, rangedDmg: 11, projSpeed: 26, projColor: 0xffb060, radius: 0.7, meleeDmg: 14, meleeRange: 2.4 }, ai: { attack: 'both', aggro: 28, noLeash: true, rangedRange: 14, keepAway: 4, attackCd: 2.2, windup: 0.5 }, loot: [{ kind: 'ammo', chance: 0.5, amount: 5 }, { kind: 'scrap', chance: 0.6 }] },
-  sentinel:  { id: 'z_sentinel', hp: 190, eye: PAL.red, stats: { speed: 2.7, rangedDmg: 13, projSpeed: 24, projColor: 0xff6a4a, radius: 0.95, meleeDmg: 20, meleeRange: 2.8 }, ai: { attack: 'both', aggro: 32, noLeash: true, rangedRange: 15, keepAway: 3, attackCd: 1.8, windup: 0.55 }, loot: [{ kind: 'ammo', amount: 8 }, { kind: 'health' }, { kind: 'cell', chance: 0.5 }] },
-  sleeper:   { id: 'z_sleeper', hp: 62, stats: { speed: 3.7, meleeDmg: 14, meleeRange: 2.1 }, ai: { attack: 'melee', aggro: 32, noLeash: true, attackCd: 1.6, windup: 0.45 }, loot: [{ kind: 'scrap', chance: 0.4 }, { kind: 'health', chance: 0.2 }] },
+  collector: { id: 'z_collector', hp: 64, hover: 1.15, eye: PAL.teal, stats: { speed: 4.4, rangedDmg: 7, projSpeed: 22, projColor: 0x7fffe0, radius: 0.55 }, ai: { attack: 'ranged', aggro: 28, noLeash: true, rangedRange: 11, keepAway: 5, attackCd: 1.9 }, loot: [{ kind: 'scrap', chance: 0.45 }, { kind: 'ammo', chance: 0.22, amount: 4 }] },
+  strider:   { id: 'z_strider', hp: 120, eye: PAL.amber, stats: { speed: 3.0, rangedDmg: 11, projSpeed: 26, projColor: 0xffb060, radius: 0.7, meleeDmg: 14, meleeRange: 2.4 }, ai: { attack: 'both', aggro: 28, noLeash: true, rangedRange: 14, keepAway: 4, attackCd: 2.2, windup: 0.5 }, loot: [{ kind: 'ammo', chance: 0.5, amount: 5 }, { kind: 'scrap', chance: 0.6 }] },
+  sentinel:  { id: 'z_sentinel', hp: 240, eye: PAL.red, stats: { speed: 2.7, rangedDmg: 13, projSpeed: 24, projColor: 0xff6a4a, radius: 0.95, meleeDmg: 20, meleeRange: 2.8 }, ai: { attack: 'both', aggro: 32, noLeash: true, rangedRange: 15, keepAway: 3, attackCd: 1.8, windup: 0.55 }, loot: [{ kind: 'ammo', amount: 8 }, { kind: 'health' }, { kind: 'cell', chance: 0.5 }] },
+  sleeper:   { id: 'z_sleeper', hp: 84, stats: { speed: 3.7, meleeDmg: 14, meleeRange: 2.1 }, ai: { attack: 'melee', aggro: 32, noLeash: true, attackCd: 1.6, windup: 0.45 }, loot: [{ kind: 'scrap', chance: 0.4 }, { kind: 'health', chance: 0.2 }] },
 };
 
 function registerCast(ctx) {
@@ -85,7 +85,7 @@ function dressConstruct(a, eye = PAL.teal) {
   const mats = a.visual && a.visual._mats; if (!mats || a.visual.kind !== 'rigged') return;
   const e = new THREE.Color(eye);
   for (const m of mats) {
-    const c = m.userData.base || m.color; if (!c || !m.emissive) continue;
+    const c = m.userData.base || m.color; if (!c || !m.isMeshStandardMaterial) continue;
     if (c.r > 0.45 && c.g < 0.2 && c.b < 0.2) { m.color.copy(e); m.emissive.copy(e); m.emissiveIntensity = 3; }                       // the eye
     else if (c.r > 0.6 && c.g > 0.3 && c.b < 0.3) { m.color.set(0x1d4a4a); m.metalness = 0.8; m.roughness = 0.35; m.emissive.copy(e); m.emissiveIntensity = 0.25; }   // orange trim
     else { m.color.multiply(new THREE.Color(0x4e6268)); m.metalness = Math.max(m.metalness, 0.55); m.roughness = Math.min(m.roughness, 0.5); }
@@ -363,7 +363,7 @@ async function build(ctx) {
     for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283 + 0.2, r = 27 + rng() * 6; put('core', rng.pick(['swirl', 'pod', 'ribbon']), CORE.x + Math.sin(a) * r, CORE.z + Math.cos(a) * r, 3 + rng() * 2, 0); }
     // inside: small growth creeping along the foot of the walls
     const inside = (r, n, skip) => { for (let i = 0; i < n; i++) { const along = rng(), sideX = rng() < 0.5; let x, z; if (sideX) { x = rng() < 0.5 ? r.minX + 0.9 : r.maxX - 0.9; z = lerp(r.minZ + 1, r.maxZ - 1, along); } else { z = rng() < 0.5 ? r.minZ + 0.9 : r.maxZ - 0.9; x = lerp(r.minX + 1, r.maxX - 1, along); if (Math.abs(x) < 4.5) continue; } if (skip && skip(x, z)) continue; const kind = rng.pick(['twist', 'curl', 'lamp', 'twist', 'pod']); put(zArea(z), kind, x, z, kind === 'lamp' ? 0.45 + rng() * 0.3 : 0.55 + rng() * 0.6, 0.02); } };
-    inside(RECTS.nave, 14); inside(RECTS.prism, 12, (x, z) => (z > -32 && x < -3) || (x < -12 && Math.abs(z + 41) < 3)); inside(RECTS.junction, 4); inside(RECTS.gallery, 8); inside(RECTS.spine, 8, (x, z) => x < -36 && Math.abs(z - 8) < 5); inside(RECTS.rejoin, 4); inside(RECTS.choir, 10, (x, z) => x > 10 && z < 84); inside(RECTS.ante, 3);
+    inside(RECTS.nave, 14, (x, z) => x > 7 && Math.abs(z + 82) < 6.5); inside(RECTS.prism, 12, (x, z) => (z > -32 && x < -3) || (x < -12 && Math.abs(z + 41) < 3)); inside(RECTS.junction, 4); inside(RECTS.gallery, 8); inside(RECTS.spine, 8, (x, z) => x < -36 && Math.abs(z - 8) < 5); inside(RECTS.rejoin, 4); inside(RECTS.choir, 10, (x, z) => x > 10 && z < 84); inside(RECTS.ante, 3);
     const jobs = [];
     for (const key in beds) { const [ar, kind] = key.split(':'); jobs.push(modelInstances(ctx, P + KIND[kind][0], beds[key], { glow: KIND[kind][1], tips: KIND[kind][2], tint: KIND[kind][3], glows: glows.list, phase: jobs.length }).then((g) => { if (g) A[ar].add(g); })); }
     await Promise.all(jobs);
@@ -433,7 +433,7 @@ async function build(ctx) {
       const parts = []; for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283; parts.push([new THREE.CylinderGeometry(0.06, 0.07, 0.8, 6), 0x3a2a1a, new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * 0.18, 0.2, Math.sin(a) * 0.18), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.sin(a), 0, Math.cos(a))), new THREE.Vector3(1, 1, 1))]); }
       for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; parts.push([new THREE.DodecahedronGeometry(0.13), 0x5a5650, mat4(Math.cos(a) * 0.55, 0.06, Math.sin(a) * 0.55)]); }
       const logs = colorMerge(parts, { roughness: 0.95 }); logs.position.set(fx0, fy0, fz0); logs.castShadow = false; A.approach.add(logs);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.7, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc070).multiplyScalar(2), transparent: true, opacity: 0.95 })); flame.position.set(fx0, fy0 + 0.57, fz0); A.approach.add(flame);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.55, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff9a40).multiplyScalar(1.8), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })); flame.position.set(fx0, fy0 + 0.5, fz0); A.approach.add(flame);
       const light = new THREE.PointLight(0xff9a40, 26, 15, 1.8); light.position.set(fx0, fy0 + 0.7, fz0); A.approach.add(light);
       ctx.fx.emitter({ pos: new THREE.Vector3(fx0, fy0 + 0.6, fz0), rate: 12, count: 1, color: 0xffb050, color2: 0xff3a10, speed: 0.4, up: 1.6, life: 0.7, size: 0.5, size2: 0.05, drag: 0.5, radius: 0.2 });
       ctx.onUpdate((dt, t) => { const f = 0.82 + Math.sin(t * 11) * 0.08 + Math.sin(t * 23.7) * 0.07 + Math.sin(t * 5.1) * 0.05; light.intensity = 26 * f; flame.scale.set(1, 0.85 + f * 0.3, 1); }); }
@@ -493,8 +493,10 @@ const bark = (R, a, text, secs = 3.8) => { if (a && !a.removed && text) R.ctx.di
 const cpuBuddy = (R) => { const b = R.ctx.party.buddy; return b && !R.ctx.party.p2Human && !b.removed ? b : null; };
 const tune = (R, e, n, h) => (R.ctx.difficulty.id === 'easy' ? e : R.ctx.difficulty.id === 'hard' ? h : n);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-function fHold(R, x, z) { const f = R.fawcett; if (!f || f.removed || !f.controller || !f.controller.holdAt) return; f.controller.holdAt({ x, z }); f.controller.moving = true; }
-function fFree(R) { const f = R.fawcett; if (f && !f.removed && f.controller && f.controller.release) f.controller.release(); }
+function fHold(R, x, z) { const f = R.fawcett; if (!f || f.removed || !f.controller || !f.controller.holdAt) return; f.controller.holdAt({ x, z }); f.controller.moving = true; R.fGoal = { x, z, t: 0, stuck: 0 }; }
+function fFree(R) { const f = R.fawcett; R.fGoal = null; if (f && !f.removed && f.controller && f.controller.release) f.controller.release(); }
+/** Companions have no path-finding: if the Colonel has not reached where he was sent (a wall in the way), put him there. */
+function fWatch(R, dt) { const f = R.fawcett, G = R.fGoal; if (!G || !f || f.removed || R.ctx.game.locks.size) return; const d = dist(f.pos, G); if (d < 1.1) { G.t = 0; G.stuck = 0; return; } G.t += dt; if (f.speedNow < 0.6) G.stuck += dt; else G.stuck = 0; if ((G.stuck > 1.4 || G.t > 7) && f.alive) { R.ctx.fx.glow(f.chest, 0x8ff0e0, 10); f.setPos(G.x, G.z, f.yaw); R.ctx.fx.glow(f.chest, 0x8ff0e0, 10); G.t = 0; G.stuck = 0; } }
 function showGuide(R, x, z) { R.guide.position.set(x, 0, z); R.guide.visible = true; }
 function hideGuide(R) { R.guide.visible = false; }
 function gate(R, id, test, fn) { R.gates.push({ id, test, fn, done: false }); }
@@ -896,6 +898,7 @@ function tick(R, dt) {
   if (pz > 70 && pz < 106) { R.choir.update(dt); if (R.stage === 'choir' && R.choir.progress === 3 && !R.choir.solved) choirPartner(R, dt); }
   if (pz > 100) { R.fight.update(dt); if (R.fight.coreObj.visible) R.fight.coreObj.userData.spin(dt); }
   if (R.hinter) R.hinter.update(dt);
+  fWatch(R, dt);
   if (R.stage === 'boss' && R.fight.active && R.fight.shielded) {
     R.bossIdle += dt;
     if (R.bossIdle > tune(R, 14, 26, 45)) { R.bossIdle = 0; R.bossNags = (R.bossNags || 0) + 1; ctx.tally.hint('Its shield is still up. <b>Y</b> at the foot of a pylon, with the Warden close to it \u2014 then get clear before it fires.');

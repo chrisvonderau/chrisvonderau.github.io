@@ -66,3 +66,12 @@ All third-party audio was converted from OGG/WAV to AAC `.m4a`; nothing else was
 ## Tools
 
 ffmpeg, glTF-Transform, obj2gltf, three.js (MIT, for verification renders only — not shipped from here).
+
+## Code vendored for rendering (`vendor/`, not under `assets/`)
+
+| Files | What | Author | Source | Licence |
+|---|---|---|---|---|
+| `vendor/three/addons/lights/SunLight.js`, `SunLightShadow.js` | Cascaded sun shadow light, copied unmodified from the three.js r187 package (`examples/jsm/lights/`) | three.js authors | https://github.com/mrdoob/three.js (npm `three@0.187.0`) | MIT (`vendor/three/LICENSE`) |
+
+The graphics pass added no new art assets: the ship, its steel / heat-tile textures, the sky, the horizon wrecks, the character
+accessories and the portraits are all generated in code at run time, and the ground uses the Poly Haven sets already listed above.
