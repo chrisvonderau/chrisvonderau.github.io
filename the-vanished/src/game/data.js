@@ -4,12 +4,24 @@
 export const SAVE_KEY = 'the-vanished-save-v1';
 export const SETTINGS_KEY = 'the-vanished-settings-v1';
 
+// ── Difficulty: THE one place fight length and danger are tuned. ───────────────────────────────────────────────
+// How long a fight lasts is set by what the crew deals (regions keep their own enemy hit points):
+//   meleeDamage / rangedDamage  × the Commander's (and player two's) swings and shots
+//   allyDamage                  × computer-played crewmates and recruits, so the player stays the star
+//   enemyHp                     × every enemy's hit points (the regions' own numbers, including Flight 19's aircraft)
+// Abilities (RB) and recruit skills (LB) are NOT scaled: they are the big hitters, on purpose. Shots hit harder than
+// fists because ammunition is scarce. How dangerous a fight is: playerDamageTaken, enemyCd (attack rate), enemyWindup
+// (length of the red warning), reviveInPlace (Easy never sends you back). Measured with a button-mashing test player on
+// the Rome arena (Easy): recruits ≈ 10 s, shield wall ≈ 20 s, champion ≈ 40 s; a person takes about half as long again.
 export const DIFFICULTY = {
   easy:   { id: 'easy',   label: 'Easy',   blurb: 'Generous health, strong auto-aim, you get straight back up. Finish the story.',
+            meleeDamage: 0.3, rangedDamage: 0.5, allyDamage: 0.14,
             playerDamageTaken: 0.4, enemyHp: 0.7, aimCone: 0.55, hipCone: 1.5, enemySpread: 0.1, enemyCd: 1.5, enemyWindup: 1.5, enemyAggro: 0.85, loot: 1.5, reviveTime: 2.0, reviveInPlace: true, drain: 0.5 },
   normal: { id: 'normal', label: 'Normal', blurb: 'A fair fight. Dodge the wind-ups, mind your ammo.',
+            meleeDamage: 0.36, rangedDamage: 0.58, allyDamage: 0.18,
             playerDamageTaken: 1.0, enemyHp: 1.0, aimCone: 0.28, hipCone: 0.7, enemySpread: 0.05, enemyCd: 1.0, enemyWindup: 1.0, enemyAggro: 1.0, loot: 1.0, reviveTime: 3.0, reviveInPlace: false, drain: 1 },
   hard:   { id: 'hard',   label: 'Hard',   blurb: 'Enemies hit hard and aim well. Little help aiming. For the stubborn.',
+            meleeDamage: 0.4, rangedDamage: 0.62, allyDamage: 0.2,
             playerDamageTaken: 1.55, enemyHp: 1.35, aimCone: 0.13, hipCone: 0.3, enemySpread: 0.025, enemyCd: 0.75, enemyWindup: 0.75, enemyAggro: 1.2, loot: 0.8, reviveTime: 4.0, reviveInPlace: false, drain: 1.25 },
 };
 

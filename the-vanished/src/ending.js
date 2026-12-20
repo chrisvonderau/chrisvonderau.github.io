@@ -26,7 +26,7 @@ import { makeEarth } from './ending/earth.js';
 import { LOST, EPILOGUE, PAIRS, pairKey, TOTAL_ENDINGS, FILM_CAPTIONS, GOODBYE, SOLO_NOTE, EMPTY_NOTE, transmission, word } from './ending/script.js';
 
 const ORDER = ['goodbye', 'launch', 'film', 'shot', 'pass', 'epilogue', 'credits', 'sting', 'end'];
-const V = 'assets/video/', SFX = 'assets/audio/sfx/';
+const V = 'assets/video/', SFX = 'assets/audio/sfx/', CINE = 'assets/audio/cinematic/';
 
 export async function playEnding(ctx, { seats = [] } = {}) {
   const game = ctx.game, dom = ctx.dom, save = ctx.save, CH = ctx.CHARACTERS;
@@ -47,6 +47,7 @@ export async function playEnding(ctx, { seats = [] } = {}) {
   const engine = (on) => { game.state = on ? 'play' : 'cine'; try { ctx.input.touch.show(false); ctx.input.releasePointer(); } catch (_) { /* ignore */ } };
   const sfxFile = (name, vol = 1, rate = 1) => beds.one(SFX + name + '.m4a', vol, rate);
   let filmApi = null, earth = null, earthOK = false, finished = false;
+  let clipBed = null; const stopClipBed = (fade = 0.08) => { if (clipBed) { try { clipBed.stop(fade); } catch (_) { /* ignore */ } clipBed = null; } };
   const dbg = window.__VANISHED_ENDING = { E, get earth() { return earth; }, shore: null, section: 'boot', t: 0 };          // debugging / automated tests
   ticker.add((dt) => { dbg.t += dt; });
 
@@ -115,11 +116,15 @@ export async function playEnding(ctx, { seats = [] } = {}) {
     const tl = await Promise.race([Promise.resolve(ctx.timeline()).catch(() => null), ctx.sleep(6000).then(() => null)]);
     let ids = from('film') ? ['08', '09', '10', '11', '12', '13'] : from('pass') ? ['12', '13'] : ['13'];
     ids = ids.filter((id) => ctx.assets.has(V + id + '.mp4'));
-    const clips = ctx.clipsFromTimeline(tl, ids); for (const c of clips) { c.audio = null; if (c.id === '13') c.loop = true; if (!ctx.assets.has(c.poster)) c.poster = ''; }
+    // Sound for the film: each clip has its own recorded bed (cine_08 … cine_13, cut to the clip and cued to the picture).
+    // We play them here rather than through the film player so a skip can silence them at once; where a bed file is
+    // missing, the older layered loops (roar / wind / rumble + thump one-shots) stand in. Never both.
+    const clips = ctx.clipsFromTimeline(tl, ids); for (const c of clips) { c.bed = ctx.assets.has(CINE + 'cine_' + c.id + '.m4a') ? CINE + 'cine_' + c.id + '.m4a' : (c.audio && ctx.assets.has(c.audio) ? c.audio : null); c.audio = null; if (c.id === '13') c.loop = true; if (!ctx.assets.has(c.poster)) c.poster = ''; }
+    for (const c of clips) if (c.bed) { try { ctx.audio.load(c.bed); } catch (_) { /* ignore */ } }      // decode now so each bed starts on its clip's first frame
     const played = new Set(); let phase = 'film', ff = false, capIdx = 0, cues = {}, epi = null, epiTok = null, cur = null;
     const cue = (key, fn) => { if (!cues[key]) { cues[key] = true; try { fn(); } catch (e) { console.error(e); } } };
-    const armFilmSkip = () => ui.armSkip(() => { ff = true; beds.stopAll(0.2); ui.clearCaption(); ui.cover(1, 0.15, '#000'); if (filmApi) filmApi.next(); }, { label: 'skip' });
-    const armPassSkip = () => ui.armSkip(() => { if (epiTok) epiTok.skip(); else phase = 'credits'; ui.clearCaption(); if (cur === '12' && filmApi) filmApi.next(); }, { label: 'skip' });
+    const armFilmSkip = () => ui.armSkip(() => { ff = true; stopClipBed(0.15); beds.stopAll(0.2); ui.clearCaption(); ui.cover(1, 0.15, '#000'); if (filmApi) filmApi.next(); }, { label: 'skip' });
+    const armPassSkip = () => ui.armSkip(() => { if (epiTok) epiTok.skip(); else phase = 'credits'; ui.clearCaption(); if (cur === '12' && filmApi) { stopClipBed(0.3); filmApi.next(); } }, { label: 'skip' });
 
     /** Epilogue cards: one per rescued, then the pair's own card with the "Endings seen" counter. */
     async function epilogue(tok) {
@@ -138,7 +143,7 @@ export async function playEnding(ctx, { seats = [] } = {}) {
     const film = clips.length ? await ctx.playFilm({
       clips, rumble: tl && tl.endingRumble ? tl.endingRumble : [], skippable: false, keepOpen: true, letterbox: '9vh', root: host,
       async onClipStart(i, clip, api) {
-        filmApi = api; cur = clip.id; capIdx = 0; cues = {};
+        filmApi = api; cur = clip.id; capIdx = 0; cues = {}; stopClipBed(0.06);
         // safety nets: a clip that would not play must not cost us the story beat in front of it
         const needArrival = clip.id >= '12' && !arrival.done && !['08', '09', '10', '11'].some((id) => played.has(id));
         const needShot = clip.id >= '12' && !shotOnce.done, needPass = clip.id === '13' && !pass.done && !played.has('12');
@@ -151,18 +156,22 @@ export async function playEnding(ctx, { seats = [] } = {}) {
         if (clip.id < '12') { arrival.done = true; if (ff) return; if (phase === 'film' && !ui._skip) armFilmSkip(); }
         else if (clip.id === '12') { pass.done = true; phase = 'pass'; ff = false; armPassSkip(); }
         if (ui.covered || parseFloat(ui.coverEl.style.opacity || '0') > 0.02) ui.cover(0, clip.id === '08' ? 1.1 : 0.5);
-        // sound beds: rocket loops, wind, and silence where silence does the work
+        // sound: the clip's own recorded bed …
+        if (clip.bed && clip.id !== '13') { beds.stopAll(0.25); clipBed = beds.one(clip.bed, 1); return; }
+        if (clip.id === '13') { setTimeout(() => { try { api.next(); } catch (_) { /* ignore */ } }, 2500); beds.stop('roar', 2.2); beds.stop('rumble', 2.6); if (clip.bed) { beds.stop('wind', 2); beds.loop('dawn', clip.bed, 0.9, 2); } else beds.loop('wind', 'amb:wind', 0.22, 2); if (!epi && phase !== 'credits' && from('epilogue')) startEpilogue(); if (!ui._skip && phase !== 'credits') armPassSkip(); return; }
+        // … or, without one, the layered loops: rocket roar, wind, and silence where silence does the work
         if (clip.id === '08') { beds.stop('roar', 0.3); beds.stop('rumble', 0.3); }
         if (clip.id === '09') { beds.stop('hum', 0.2); beds.loop('roar', 'amb:rocket_roar', 0.8, 0.35); beds.loop('wind', 'amb:wind', 0.9, 0.3); beds.loop('rumble', 'amb:rocket_rumble', 0.6, 0.4); }
         if (clip.id === '10') { beds.loop('wind', 'amb:wind', 0.5, 0.5); beds.loop('roar', 'amb:rocket_roar', 0.22, 0.6); beds.loop('rumble', 'amb:rocket_rumble', 0.25, 0.6); }
         if (clip.id === '11') { beds.loop('roar', 'amb:rocket_roar', 0.7, 0.5); beds.loop('wind', 'amb:wind', 0.35, 0.5); beds.loop('rumble', 'amb:rocket_rumble', 0.45, 0.5); }
         if (clip.id === '12') { beds.loop('rumble', 'amb:rocket_rumble', 0.7, 0.2); beds.loop('roar', 'amb:rocket_roar', 0.3, 0.2); beds.loop('wind', 'amb:wind', 0.2, 0.5); }
-        if (clip.id === '13') { setTimeout(() => { try { api.next(); } catch (_) { /* ignore */ } }, 2500); beds.stop('roar', 2.2); beds.stop('rumble', 2.6); beds.loop('wind', 'amb:wind', 0.22, 2); if (!epi && phase !== 'credits' && from('epilogue')) startEpilogue(); if (!ui._skip && phase !== 'credits') armPassSkip(); }
       },
       onTime(i, t, clip, api) {
         if (ff && clip.id < '12') { api.next(); return; }
         if (clip.id === '13') { api.next(); return; }                     // clip 13 loops on as the backdrop; hand control back
         const caps = FILM_CAPTIONS[clip.id]; if (caps && capIdx < caps.length && t >= caps[capIdx].t) ui.caption(caps[capIdx++], { film: true });
+        if (clip.id === '12' && t >= 6.3 && from('epilogue')) cue('epi', startEpilogue);
+        if (clip.bed) return;                                             // the recorded bed already carries every cue below
         if (clip.id === '08') { if (t > 1.3) cue('hum', () => beds.loop('hum', 'amb:ship', 0.16, 2.5)); }
         if (clip.id === '11') {
           if (t >= 5.0) cue('cut', () => { beds.level('roar', 0, 0.12); beds.level('rumble', 0, 0.15); });
@@ -173,10 +182,9 @@ export async function playEnding(ctx, { seats = [] } = {}) {
           if (t >= 1.5) cue('ign', () => { beds.level('roar', 0.6, 0.4); });
           if (t >= 3.5) cue('lift', () => { beds.level('roar', 1.0, 0.5); beds.level('rumble', 1.0, 0.5); });
           if (t >= 6.2) cue('gone', () => { beds.level('roar', 0.3, 1.2); beds.level('rumble', 0.3, 1.2); });
-          if (t >= 6.3 && from('epilogue')) cue('epi', startEpilogue);
         }
       },
-      async between(i) { if (clips[i].id === '11') await runShot(); },
+      async between(i) { if (clips[i].id === '11') { stopClipBed(0.3); await runShot(); } },
     }) : null;
     filmApi = film ? film.api : null;
 
@@ -188,7 +196,7 @@ export async function playEnding(ctx, { seats = [] } = {}) {
       if (earthOK) { earth.backdrop(); engine(true); }
       ui.cover(0, 0.8);
     } else if (parseFloat(ui.coverEl.style.opacity || '0') > 0.02) ui.cover(0, 0.6);
-    beds.stop('roar', 1.5); beds.stop('rumble', 1.5); beds.loop('wind', 'amb:wind', 0.2, 2);
+    beds.stop('roar', 1.5); beds.stop('rumble', 1.5); if (!beds.h.dawn) beds.loop('wind', 'amb:wind', 0.2, 2);
     if (from('epilogue') && !epi && phase !== 'credits') { if (!ui._skip) armPassSkip(); startEpilogue(); }
     if (epi) await epi; else recordEnding();
     ui.disarmSkip(); ui.hideEpilogue(); phase = 'credits';
@@ -245,7 +253,7 @@ export async function playEnding(ctx, { seats = [] } = {}) {
       // cut to black
       ui.cover(1, 0, '#000'); ui.radio(false); beds.stop('static', 0.05); if (level) level(0);
       await tok.wait(1.5);
-      beds.one(beds.pick('assets/audio/music/k_jingles_steel07.m4a', 'assets/audio/music/k_jingles_hit03.m4a', SFX + 'pickup_part.m4a'), 0.9); controls.rumble(0.6, 0.8, 500);
+      beds.one(beds.pick('assets/audio/music/sting_radio.m4a', 'assets/audio/music/k_jingles_steel07.m4a', 'assets/audio/music/k_jingles_hit03.m4a', SFX + 'pickup_part.m4a'), 0.95); controls.rumble(0.6, 0.8, 500);
       await ui.title(tok, { title: msg.title, sub: msg.sub, cls: 'sequel' }, 6.2);
       await tok.wait(1.0);
       // and back to the people who made it (him)
@@ -258,6 +266,7 @@ export async function playEnding(ctx, { seats = [] } = {}) {
   } finally {
     // ── leave everything as the title screen expects it ──
     try { ctx.audio.music(null, { fade: 1.4 }); } catch (_) { /* ignore */ }
+    stopClipBed(0.4);
     beds.stopAll(0.8); controls.stopRumble(); ui.disarmSkip();
     try { await ui.cover(1, finished ? 1.5 : 0.4, '#000'); } catch (_) { /* ignore */ }
     const f = dom.fade; f.style.transitionDuration = '0ms'; f.style.background = '#000'; f.style.opacity = 1; void f.offsetWidth; f.style.transitionDuration = '700ms';

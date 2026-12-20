@@ -29,7 +29,8 @@ export class Panels {
     const back = button({ label: 'Back', cls: 'back', onClick: () => panel.close() }); back.dataset.nav = ''; fr.appendChild(back);
     if (o.build) o.build(content, panel); else content.innerHTML = o.html || '';
     this.stack.push(panel);
-    g.nav.push(p, { onBack: () => panel.close(), initial: o.initial || content.querySelector('[data-nav]') || back });
+    // ☰ (or P) while paused resumes from anywhere in the pause menu, the way every console game does
+    g.nav.push(p, { onBack: () => panel.close(), onStart: () => { if (this.stack.some((x) => x.isPause)) this.closeFromTop(); }, initial: o.initial || content.querySelector('[data-nav]') || back });
     g.audio.sfx('ui_open');
     return panel;
   }
@@ -40,6 +41,8 @@ export class Panels {
     if (!this.stack.length) { this.root.classList.add('hidden'); if (g.state === 'panel' || (g.state === 'pause' && panel.isPause)) { g.state = 'play'; g._touch(); } }
     if (panel.o.onClose) panel.o.onClose();
   }
+  /** Close every open panel from the top down, running each panel's onClose (settings are saved, the game resumes). */
+  closeFromTop() { let n = 12; while (this.stack.length && n-- > 0) this.stack[this.stack.length - 1].close(); }
   closeAll() { while (this.stack.length) { const p = this.stack.pop(); this.game.nav.pop(p.el); p.el.remove(); } this.root.classList.add('hidden'); }
 
   confirm(title, text, yesLabel = 'Yes') {

@@ -27,7 +27,7 @@ const normBone = (n) => n.replace(/^mixamorig[:_]?/i, '').replace(/[^a-zA-Z0-9]/
  * Make a clip safe for an arbitrary same-topology skeleton: rename tracks to the target's bone names,
  * drop scale tracks and non-root translation, and strip horizontal root motion (the controller moves the body).
  */
-export function retargetClip(clip, targetRoot, { inPlace = true } = {}) {
+export function retargetClip(clip, targetRoot, { inPlace = true, posture = false } = {}) {
   const map = new Map();
   targetRoot.traverse((o) => { if (o.isBone || o.type === 'Bone') map.set(normBone(o.name), o.name); });
   const tracks = [];
@@ -45,7 +45,26 @@ export function retargetClip(clip, targetRoot, { inPlace = true } = {}) {
     }
     const nt = t.clone(); nt.name = target + '.' + prop; tracks.push(nt);
   }
+  if (posture) straighten(tracks);
   return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
+/**
+ * The shared human clips are authored with a slouch: the chest pitches forward about 16° and the head another 9°, so
+ * in Idle, Talk, Walk and Run every character looked at the ground. Measure the clip's own forward lean of the head
+ * (Hips·Torso·Chest·Neck·Head at three keyframes) and take most of it out again, part at the chest and part at the
+ * head, by a fixed rotation about each bone's own side-to-side axis. Clips that are upright already are left alone.
+ */
+const _sq = new THREE.Quaternion(), _sq2 = new THREE.Quaternion(), _sv = new THREE.Vector3();
+function straighten(tracks) {
+  const by = {}; for (const t of tracks) if (t.name.endsWith('.quaternion')) by[t.name.slice(0, -11)] = t;
+  const chain = ['Hips', 'Torso', 'Chest', 'Neck', 'Head'].map((n) => by[n]);
+  if (chain.some((t) => !t || t.values.length < 4)) return;
+  const leanAt = (f) => { _sq.identity(); for (const t of chain) { const n = t.values.length / 4, i = Math.min(n - 1, Math.round(f * (n - 1))) * 4; _sq.multiply(_sq2.fromArray(t.values, i)); } _sv.set(0, 1, 0).applyQuaternion(_sq); return Math.atan2(_sv.z, _sv.y); };
+  const lean = Math.min(leanAt(0), leanAt(0.5), leanAt(1));
+  const fix = Math.min(0.38, Math.max(0, lean - 0.07)); if (fix < 0.03) return;          // radians; leave about 4° of the pose's character
+  const apply = (t, ang) => { const c = _sq2.set(Math.sin(-ang / 2), 0, 0, Math.cos(-ang / 2)).clone(), v = t.values; for (let i = 0; i < v.length; i += 4) { _sq.fromArray(v, i).multiply(c); _sq.toArray(v, i); } };
+  apply(by.Chest, fix * 0.4); apply(by.Head, fix * 0.6);
 }
 
 
@@ -285,7 +304,7 @@ export class RiggedVisual {
     this.headBone = headBone;
     this.mixer = new THREE.AnimationMixer(this.model);
     this.clips = {};
-    const all = [...(gltf.animations || []), ...(def.extraClips || [])].map((c) => retargetClip(c, this.model, { inPlace: def.inPlace !== false }));
+    const all = [...(gltf.animations || []), ...(def.extraClips || [])].map((c) => retargetClip(c, this.model, { inPlace: def.inPlace !== false, posture: !!def.anims && def.posture !== false }));
     this.clipNames = all.map((c) => c.name);
     const byName = new Map(all.map((c) => [c.name, c]));
     for (const st of STATES) {
@@ -692,6 +711,22 @@ export class CharacterFactory {
   /** Synchronous procedural figure (no model lookup) — handy for crowds and distant extras. */
   createProc(idOrDef, overrides = {}) { const base = this.get(idOrDef) || {}; const def = Object.assign({}, base, overrides, { look: Object.assign({}, base.look, overrides.look) }); const v = new ProcVisual(def.look || {}, def); v.def = def; v.id = def.id; if (def.prop) v.prop = v.attach(makeProp(def.prop)); return v; }
 
+  /** A small fixed "studio" environment for portraits (soft cool sky, warm key side, dark floor), baked once. */
+  _studioEnv(renderer) {
+    if (this._studio !== undefined) return this._studio;
+    this._studio = null;
+    try {
+      const sc = new THREE.Scene(), geo = new THREE.SphereGeometry(10, 24, 16), pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
+      const sky = new THREE.Color(0x8fa6c4), floor = new THREE.Color(0x1a1c24), warm = new THREE.Color(0xffe2c0), dir = new THREE.Vector3(0.5, 0.45, 0.74).normalize(), v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).normalize(); const up = v.y * 0.5 + 0.5; c.copy(floor).lerp(sky, Math.min(1, Math.max(0, up * 1.5 - 0.2))); const k = Math.pow(Math.max(0, v.dot(dir)), 6); c.lerp(warm, k * 0.9).multiplyScalar(1 + k * 1.6); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, toneMapped: false }); sc.add(new THREE.Mesh(geo, mat));
+      const r = renderer.three, prevRT = r.getRenderTarget(), pm = new THREE.PMREMGenerator(r);
+      this._studio = pm.fromScene(sc, 0.04).texture; pm.dispose(); geo.dispose(); mat.dispose(); r.setRenderTarget(prevRT);
+    } catch (e) { console.warn('[characters] studio environment unavailable', e); this._studio = null; }
+    return this._studio;
+  }
+
   /**
    * Portrait data-URL for the dialogue box. Uses assets/img/portraits/<id>.(jpg|png|webp) if present,
    * otherwise renders the character's own head once with the game renderer.
@@ -714,13 +749,16 @@ export class CharacterFactory {
         for (let i = 0; i < 12; i++) { const t = clip.duration * i / 12; v.current.time = t; v.mixer.update(0); v.root.updateMatrixWorld(true); v.headBone.getWorldQuaternion(q); fw.set(0, 0, 1).applyQuaternion(q); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q); const sc = -Math.abs(fw.y) * 1.0 - Math.abs(fw.x) * 0.6 + up.y * 0.2; if (sc > bs) { bs = sc; best = t; } }
         v.current.time = best; v.mixer.update(0);
       }
-      // studio set-up: warm key, cool fill, a teal kicker from behind, and the world's own sky in the reflections
+      // studio set-up: warm key, cool fill, a teal kicker from behind. Nothing here comes from the scene the game happens to be
+      // showing (no world sky in the reflections, no sky-coloured rim, no fog), so a portrait looks the same in the hub at dusk,
+      // in the Roanoke fog and in the ending's orange dawn.
       const scene = new THREE.Scene(), accent = new THREE.Color(def.portraitBg ?? (def.look && def.look.accent) ?? 0x2a5a78);
-      const world = renderer._scene; if (world && world.environment) { scene.environment = world.environment; scene.environmentIntensity = 0.9; }
+      scene.environment = this._studioEnv(renderer); scene.environmentIntensity = 0.85; scene.fog = null;
       scene.add(new THREE.HemisphereLight(0xd6e8ff, 0x3a2c3a, 1.5));
       const key = new THREE.DirectionalLight(0xffe6c8, 3.4); key.position.set(1.6, 1.8, 2.6); scene.add(key);
       const fill = new THREE.DirectionalLight(0x8fb8ff, 0.9); fill.position.set(-2.4, 0.6, 1.6); scene.add(fill);
       const rim = new THREE.DirectionalLight(0x7ff0e0, 2.6); rim.position.set(-1.6, 1.8, -2.4); scene.add(rim);
+      const worldRim = charLook.rim.value.clone(); charLook.rim.value.set(0x6f8fc8);
       scene.add(v.root); v.root.rotation.y = -0.38;
       const hy = v.height * (def.portraitY ?? 0.9), dist = v.height * (def.portraitDist ?? 0.52);
       const cam = new THREE.PerspectiveCamera(27, 1, 0.05, 20); cam.position.set(0.02, hy - v.height * 0.07, dist + 0.34); cam.lookAt(0, hy + v.height * 0.012, 0);   // from a little below: faces read under hat brims
@@ -728,11 +766,15 @@ export class CharacterFactory {
       const prevRT = r.getRenderTarget(), prevTM = r.toneMapping, prevClear = r.getClearColor(new THREE.Color()), prevAlpha = r.getClearAlpha();
       r.toneMapping = THREE.NoToneMapping; r.setClearColor(0x000000, 0); r.setRenderTarget(rt); r.clear(); r.render(scene, cam);
       const px = new Uint8Array(size * size * 4); r.readRenderTargetPixels(rt, 0, 0, size, size, px);
-      r.setRenderTarget(prevRT); r.toneMapping = prevTM; r.setClearColor(prevClear, prevAlpha);
+      r.setRenderTarget(prevRT); r.toneMapping = prevTM; r.setClearColor(prevClear, prevAlpha); charLook.rim.value.copy(worldRim);
       const cv = document.createElement('canvas'); cv.width = cv.height = size; const g = cv.getContext('2d'), fg = document.createElement('canvas'); fg.width = fg.height = size; const fgc = fg.getContext('2d'), img = fgc.createImageData(size, size), d = img.data;
       for (let y = 0; y < size; y++) { const src = (size - 1 - y) * size * 4; d.set(px.subarray(src, src + size * 4), y * size * 4); }
-      // the target holds linear light: soft filmic shoulder, then sRGB
-      for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) { let l = d[i + c] / 255 * 1.08; l = l / (1 + 0.16 * l * l); l = l * l * (3 - 2 * l) * 0.3 + l * 0.7; d[i + c] = 255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * Math.pow(l, 1 / 2.4) - 0.055); }
+      // An 8-bit sRGB render target stores sRGB-encoded bytes (the GPU encodes on write), so decode to linear light first,
+      // then exposure, a soft filmic shoulder and a little contrast, and encode again. (Encoding the bytes a second time
+      // without decoding is what used to wash every face out to white.) One 256-entry table does the lot.
+      const lut = new Uint8ClampedArray(256);
+      for (let b = 0; b < 256; b++) { const s8 = b / 255; let l = (s8 <= 0.04045 ? s8 / 12.92 : Math.pow((s8 + 0.055) / 1.055, 2.4)) * 1.25; l = l / (1 + 0.22 * l * l); l = Math.min(1, l); l = l * l * (3 - 2 * l) * 0.25 + l * 0.75; lut[b] = 255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * Math.pow(l, 1 / 2.4) - 0.055); }
+      for (let i = 0; i < d.length; i += 4) { d[i] = lut[d[i]]; d[i + 1] = lut[d[i + 1]]; d[i + 2] = lut[d[i + 2]]; }
       fgc.putImageData(img, 0, 0);
       // backdrop: a deep vignette in the character's own accent colour with a soft halo behind the head
       const a = accent.clone().multiplyScalar(0.55), hex = (c, k) => `rgb(${Math.round(c.r * 255 * k)},${Math.round(c.g * 255 * k)},${Math.round(c.b * 255 * k)})`;

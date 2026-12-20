@@ -75,8 +75,8 @@ export class Arena {
     }, { keepCamera: true });
     if (this.dead) return;
     if (!exhibition) ctx.tally.nearMiss('vonderau', 'The Commander has volunteered the crew for gladiatorial combat. That is {n}.');
-    ctx.cam.setArena({ center: { x: C.x, y: 0, z: C.z }, radius: 22.5, height: 14.5, yaw: Math.PI, fov: 48, track: 0.26 });
-    ctx.music('battle'); this.yield.enabled = true;
+    ctx.cam.setArena({ center: { x: C.x, y: 0, z: C.z }, radius: 17, height: 13, yaw: Math.PI, fov: 44, track: 0.5 });   // closer and tracking harder than before: the fighters were specks on a tablet
+    ctx.music('arena'); this.yield.enabled = true;
     ctx.objectives.set(exhibition ? 'Exhibition bout' : 'Win the Flux Coil by arms', ['Round I — the tirones', 'Round II — the shield wall', 'Round III — the champion'], 'The arena');
     this.hint('cam', 'The camera is fixed for the bout. <b>B</b> rolls through a blow, <b>X</b> strikes, <b>RT</b> fires — and ammunition is short. Please the crowd and they will throw you supplies.');
     this.startRound(1);
@@ -164,7 +164,7 @@ export class Arena {
     if (!won && this.boss && !this.boss.a.removed) this.boss.a.remove();
     R.built.portcullis.set(false); ctx.cam.follow({ yaw: 0 }); R.hideCamp = false;
     if (this.cheerH) { this.cheerH.stop(2.5); this.cheerH = null; } if (this.booH) { this.booH.stop(1); this.booH = null; }
-    ctx.music('explore');
+    ctx.music('rome');
     R.arenaEnded(won);
   }
   /** Normal/Hard: the party was sent back to the checkpoint — the round starts over (finished rounds stay finished). */

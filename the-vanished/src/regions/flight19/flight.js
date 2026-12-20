@@ -45,7 +45,7 @@ export class Flight {
     this.st = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, speed: 0, throttle: 0.7, boost: 1, hull: 100, ammo: 0, rollT: 0, rollDir: 1, invuln: 0, fireT: 0, gunSide: 0, hitFlash: 0, bumpT: 0 };
     this.fwd = new THREE.Vector3(0, 0, 1); this.vel = new THREE.Vector3();
     this.ammoMax = this.easy ? 1400 : this.hard ? 520 : 800; this.st.ammo = this.ammoMax;
-    this.assist = this.easy ? 0.8 : this.hard ? 0 : 0.22;
+    this.assist = this.easy ? 0.42 : this.hard ? 0 : 0.2;   // Easy used to be 0.8, which flew the whole route hands-off: every ring, no input. Now it is a hand on the shoulder, not an autopilot
     this.cone = this.easy ? 0.2 : this.hard ? 0.05 : 0.1;
     this.gates = []; this.gateIdx = 0; this.curve = null; this.stats = { rings: 0, ringsTotal: 0, crates: 0, kills: 0, bounces: 0, bumps: 0 };
     this.enemies = []; this.boss = null; this.wave = -1; this.waveT = 0; this.wingmen = []; this.crates = []; this.orbs = []; this.shots = [];
@@ -111,14 +111,14 @@ export class Flight {
 .f19-g .bar{width:7.5em;height:.55em;background:rgba(255,255,255,.12);position:relative;overflow:hidden}.f19-g .bar i{position:absolute;left:0;top:0;bottom:0;width:100%;background:linear-gradient(90deg,#5fe0d0,#a8fff2);transform-origin:0 50%;transition:transform .2s}
 .f19-g .hull i{background:linear-gradient(90deg,#7ddc6a,#d6ff9a)}.f19-g .hull.low i{background:#ff6a5a}.f19-g .boost i{background:linear-gradient(90deg,#ffb454,#ffe2a8)}
 .f19-g b{font-size:1.25em;font-weight:700;letter-spacing:.03em}.f19-g .n{min-width:3.2em}.f19-g .low b{color:#ff6a5a}
-.f19-r{position:absolute;left:50%;top:calc(4.6em + var(--safe-t,0px));transform:translate(-50%,-.6em);max-width:min(40em,62vw);display:flex;gap:.7em;align-items:center;padding:.45em .9em .45em .5em;background:var(--glass2,rgba(12,22,34,.86));border:1px solid var(--line2,rgba(140,230,220,.5));border-left:.25em solid var(--amber,#ffb454);color:#e6f3f4;font-family:var(--ui,sans-serif);opacity:0;transition:opacity .18s,transform .18s;pointer-events:none}
-.f19-r.on{opacity:1;transform:translate(-50%,0)}.f19-r .p{width:2.6em;height:2.6em;flex:none;background:#16283a center/cover;border:1px solid rgba(255,255,255,.2)}
+.f19-r{position:absolute;left:calc(1em + var(--safe-l,0px));top:calc(4.6em + var(--safe-t,0px));transform:translate(0,-.6em);max-width:min(40em,calc(100vw - 4.6em - min(23em,46vw) - var(--safe-l,0px) - var(--safe-r,0px)));display:flex;gap:.7em;align-items:center;padding:.45em .9em .45em .5em;background:var(--glass2,rgba(12,22,34,.86));border:1px solid var(--line2,rgba(140,230,220,.5));border-left:.25em solid var(--amber,#ffb454);color:#e6f3f4;font-family:var(--ui,sans-serif);opacity:0;transition:opacity .18s,transform .18s;pointer-events:none}
+.f19-r.on{opacity:1;transform:translate(0,0)}.f19-r .p{width:2.6em;height:2.6em;flex:none;background:#16283a center/cover;border:1px solid rgba(255,255,255,.2)}
 .f19-r b{display:block;font-size:.66em;letter-spacing:.24em;text-transform:uppercase;color:var(--amber,#ffb454);margin-bottom:.15em}.f19-r span{font-size:.95em;line-height:1.3}
 .f19-a{position:absolute;left:0;top:0;width:0;height:0;border-left:.9em solid transparent;border-right:.9em solid transparent;border-bottom:1.7em solid #ffd65a;filter:drop-shadow(0 0 .3em rgba(0,0,0,.8));opacity:0;transition:opacity .2s;pointer-events:none}
 .f19-b{position:absolute;left:50%;top:calc(1em + var(--safe-t,0px));transform:translateX(-50%);width:min(30em,44vw);text-align:center;color:#e6f3f4;font-family:var(--display,serif);letter-spacing:.3em;text-transform:uppercase;pointer-events:none}
 .f19-b .hp{height:.7em;margin-top:.35em}.f19-b .hp i{width:100%;background:linear-gradient(90deg,#b06aff,#ff6ab0);transform-origin:0 50%;transition:transform .2s}
 .f19-w{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-family:var(--ui,sans-serif);font-weight:700;letter-spacing:.3em;font-size:1.1em;color:#ff6a5a;text-shadow:0 0 .5em #000;opacity:0;transition:opacity .15s;pointer-events:none;text-transform:uppercase}
-@media (max-height:500px){.f19-g{font-size:.82em;bottom:calc(.5em + var(--safe-b,0px))}.f19-r{top:calc(3.9em + var(--safe-t,0px));max-width:56vw}}`;
+@media (max-height:500px){.f19-g{font-size:.82em;bottom:calc(.5em + var(--safe-b,0px))}.f19-r{top:calc(.8em + var(--safe-t,0px));max-width:calc(100vw - 4.6em - min(23em,40vw) - var(--safe-l,0px) - var(--safe-r,0px))}}`;
       document.head.appendChild(s);
     }
     const root = this.hudRoot = el('div', 'layer'); root.style.display = 'none';
@@ -222,9 +222,9 @@ export class Flight {
   _setPhase(p) {
     const ctx = this.ctx, rng = ctx.rng; this.phase = p; this.phaseT = 0;
     if (p === 'leg1') { const g = gatesFrom(LEG1, 16, 17); this.curve = g.curve; this.setGates(g.gates, 0xffd65a); this.stats.ringsTotal += 16; this.placeCrates(g.curve, 10, rng); ctx.objectives.set('Fly to the Anvil', ['Thread the canyon rings', 'Clear the sky', 'Cross the storm', 'Land on the Anvil'], 'Flight 19'); ctx.tally.hint(FLIGHT_HINTS.basics); ctx.after(7, () => { if (this.alive && this.mode === 'fly') ctx.tally.hint(FLIGHT_HINTS.speed); }); if (ctx.party.p2Human) ctx.after(14, () => this.alive && ctx.tally.hint(FLIGHT_HINTS.p2)); }
-    else if (p === 'leg2') { this.setGates([], 0); this.curve = null; this.wave = -1; this.waveT = 2.2; this.queue = null; ctx.objectives.done(0); ctx.music('battle'); this.say('leg2', { all: true, urgent: true }); ctx.tally.hint(FLIGHT_HINTS.fight); this.crates.length = 0; this._hideCrates(); this.checkpoint = { p: V(ARENA.x - 380, ARENA.y, ARENA.z + 180), yaw: Math.atan2(380, -180) }; }
+    else if (p === 'leg2') { this.setGates([], 0); this.curve = null; this.wave = -1; this.waveT = 2.2; this.queue = null; ctx.objectives.done(0); ctx.music('dogfight'); this.say('leg2', { all: true, urgent: true }); ctx.tally.hint(FLIGHT_HINTS.fight); this.crates.length = 0; this._hideCrates(); this.checkpoint = { p: V(ARENA.x - 380, ARENA.y, ARENA.z + 180), yaw: Math.atan2(380, -180) }; }
     else if (p === 'leg3') { const g = gatesFrom(LEG3, 11, 19); this.curve = g.curve; this.setGates(g.gates, 0x9fd8ff); this.stats.ringsTotal += 11; this.placeCrates(g.curve, 5, rng, 26); ctx.objectives.done(1); this.say('leg2done', { all: true, urgent: true }); ctx.music('mystery'); this.region.setSky('storm'); this.storm = 0.01; ctx.after(5, () => { if (this.alive) { ctx.tally.hint(FLIGHT_HINTS.storm); this.say('storm', { all: true }); } }); }
-    else if (p === 'boss') { this.setGates([], 0); this.curve = null; this._hideCrates(); this.crates.length = 0; ctx.objectives.done(2); ctx.objectives.current.steps[3].text = 'Bring down the Squall Queen'; ctx.hud.setObjective(ctx.objectives.current); this._spawnBoss(); ctx.music('battle'); this.say('boss', { all: true, urgent: true }); ctx.tally.hint(FLIGHT_HINTS.boss); this.checkpoint = { p: V(ISLE.x - 620, ISLE.y + 110, ISLE.z - 200), yaw: Math.atan2(620, 200) }; }
+    else if (p === 'boss') { this.setGates([], 0); this.curve = null; this._hideCrates(); this.crates.length = 0; ctx.objectives.done(2); ctx.objectives.current.steps[3].text = 'Bring down the Squall Queen'; ctx.hud.setObjective(ctx.objectives.current); this._spawnBoss(); ctx.music('dogfight'); this.say('boss', { all: true, urgent: true }); ctx.tally.hint(FLIGHT_HINTS.boss); this.checkpoint = { p: V(ISLE.x - 620, ISLE.y + 110, ISLE.z - 200), yaw: Math.atan2(620, 200) }; }
     else if (p === 'approach') { this._beginApproach(APPROACH, { touch: V(LEDGE.x0 + 16, ISLE.y, LEDGE.z), dir: V(1, 0, 0), roll: LEDGE.x1 - LEDGE.x0 - 34 }); ctx.objectives.current.steps[3].text = 'Land on the Anvil'; ctx.hud.setObjective(ctx.objectives.current); ctx.music('wonder'); ctx.tally.hint(FLIGHT_HINTS.land); this.say('approach', { all: true }); }
     else if (p === 'home') { const g = gatesFrom(HOME, 8, 24); this.curve = g.curve; this.setGates(g.gates, 0xffb070); this.placeCrates(g.curve, 5, rng, 20); ctx.objectives.set('Fly home', ['Follow the flight into the sunset', 'Land at the plateau'], 'Flight 19'); ctx.tally.hint(FLIGHT_HINTS.home); ctx.music('flight'); }
     else if (p === 'approachHome') { this._beginApproach(HOMEAPP, { touch: V(STRIP.x, ctx.world.heightAt(STRIP.x, STRIP.z0 + 22), STRIP.z0 + 22), dir: V(0, 0, 1), roll: 74 }); ctx.objectives.done(0); this.say('homeLand', { all: true }); }
@@ -307,8 +307,8 @@ const vec = this.landRunway && this.vector === 1;
         else if (this.vector === 2) strength = 1;
       }
     }
-    else if (this.phase === 'leg2') { const dx = s.pos.x - ARENA.x, dz = s.pos.z - ARENA.z; if (dx * dx + dz * dz > ARENA.r * ARENA.r || s.pos.y > ARENA.y + 230) { aimP = _c.set(ARENA.x, ARENA.y, ARENA.z); strength = 1; } else if (this.easy) { const e = this._nearestEnemy(); if (e) { aimP = _c.copy(e); strength = 0.5; } } }
-    else if (this.phase === 'boss' && this.boss.alive) { const d = _a.set(s.pos.x - ISLE.x, 0, s.pos.z - ISLE.z).length(); if (d > 900) { aimP = _c.copy(this.boss.pos); strength = 1; } else if (this.easy) { aimP = _c.copy(this.boss.pos); strength = 0.5; } }
+    else if (this.phase === 'leg2') { const dx = s.pos.x - ARENA.x, dz = s.pos.z - ARENA.z; if (dx * dx + dz * dz > ARENA.r * ARENA.r || s.pos.y > ARENA.y + 230) { aimP = _c.set(ARENA.x, ARENA.y, ARENA.z); strength = 1; } else if (this.easy) { const e = this._nearestEnemy(); if (e) { aimP = _c.copy(e); strength = 0.32; } } }
+    else if (this.phase === 'boss' && this.boss.alive) { const d = _a.set(s.pos.x - ISLE.x, 0, s.pos.z - ISLE.z).length(); if (d > 900) { aimP = _c.copy(this.boss.pos); strength = 1; } else if (this.easy) { aimP = _c.copy(this.boss.pos); strength = 0.32; } }
     if (this.curve && g) { const dd = _a.copy(s.pos).sub(g.p).length(); if (dd > 520) strength = 1; }
     let rollT = sx * 1.08, pitchT = sy * 0.6;
     if (aimP && strength > 0) {
@@ -626,7 +626,9 @@ const vec = this.landRunway && this.vector === 1;
       }
     }
   }
-  _thunder(vol) { const ctx = this.ctx; ctx.audio.sfx('explode', { volume: vol, rate: 0.5 + Math.random() * 0.12 }); ctx.audio.play('assets/audio/sfx/k_scifi_lowFrequency_explosion_000.m4a', { volume: vol * 0.7, rate: 0.8 }); }
+  _thunder(vol) { const ctx = this.ctx, a = ctx.audio;
+    if (a.has('thunder')) { const f = a.files.thunder, url = Array.isArray(f) ? f[Math.floor(Math.random() * f.length)] : f; a.play(url, { volume: Math.min(1, vol * 1.1), rate: 0.92 + Math.random() * 0.16 }); if (vol > 0.8) a.play('assets/audio/sfx/k_scifi_lowFrequency_explosion_000.m4a', { volume: vol * 0.4, rate: 0.8 }); }   // recorded thunder; a sub thump under the close strikes
+    else { a.sfx('explode', { volume: vol, rate: 0.5 + Math.random() * 0.12 }); a.play('assets/audio/sfx/k_scifi_lowFrequency_explosion_000.m4a', { volume: vol * 0.7, rate: 0.8 }); } }
 
   // ---- the Squall Queen
   _spawnBoss() {

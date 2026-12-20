@@ -78,6 +78,7 @@ export default {
     // ── the strip: salvaged planking, an apron for the parked ships, flare pots down both edges
     scene.add(this.buildPlanks(rng));
     world.addPlatform({ x: STRIP.x, z: (STRIP.z0 + STRIP.z1) / 2, w: STRIP.w, d: STRIP.z1 - STRIP.z0, top: 0.1 });
+    world.stepSoundAt = (x, z) => (Math.abs(x - STRIP.x) < STRIP.w / 2 && z > STRIP.z0 && z < STRIP.z1 ? 'step_wood' : null);   // boots on the planking
     const pots = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.1, 0.16, 0.24, 8), M(0x2a2220, 0.7, 0.4, { emissive: 0xff7a20, emissiveIntensity: 2.4 }), 28); const dm = new THREE.Object3D();
     for (let i = 0; i < 28; i++) { dm.position.set(STRIP.x + (i % 2 ? 1 : -1) * (STRIP.w / 2 + 0.7), 0.14, STRIP.z0 + 4 + Math.floor(i / 2) * 9.4); dm.updateMatrix(); pots.setMatrixAt(i, dm.matrix); } scene.add(pots);
 

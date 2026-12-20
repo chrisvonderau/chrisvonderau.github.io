@@ -172,7 +172,7 @@ export class Game {
     const ctx = this.ctx = this._buildCtx(mod, params);
     world.onCrewDown = (a) => this._crewDown(a); world.onCrewRevive = (a) => this._crewRevive(a);
     world.onEnemyKilled = () => { this.save.data.stats.kills++; };
-    world.onOutOfAmmo = () => { if (!this._ammoHint || this.time - this._ammoHint > 40) { this._ammoHint = this.time; this.tallyHint('You are out of ammunition. <b>X</b> still works. It always works.'); } };
+    world.onOutOfAmmo = () => { if (!this._ammoHint || this.time - this._ammoHint > 40) { this._ammoHint = this.time; this.tallyHint(`You are out of ammunition. <b>${this.input.glyph('x')}</b> still works. It always works.`); } };
     try { if (mod.load) await mod.load(ctx); } catch (e) { console.error('[scene load] ' + mod.id, e); }
     if (token !== this._loadingToken) return;
     const sp = ctx._spawn;
@@ -379,6 +379,7 @@ export class Game {
       if (REGIONS[id] && !save.data.regionsDone.includes(id)) save.data.regionsDone.push(id);
       save.commit(); this.pushLock('complete');
       this.audio.sfx('part'); this.input.rumbleAll({ weak: 0.5, strong: 0.3 }, 500);
+      if (partId && this.audio.has('sting_triumph')) { this.audio.music(null, { fade: 0.5 }); this.audio.play('sting_triumph', { bus: 'music', volume: 0.9 }); }   // brass fanfare for a recovered part
       this.hud.titleCard(partId ? 'Ship part recovered' : 'Expedition complete', partId && PARTS[partId] ? PARTS[partId].name : (REGIONS[id] ? REGIONS[id].name : (this.mod && this.mod.name) || 'Done'), message || (recruited.length ? recruited.map((r) => CHARACTERS[r] ? CHARACTERS[r].name : r).join(' & ') + ' will follow you' : ''));
       await sleep(this.debug.has('fast') ? 300 : 3600);
       await this.goHub({ from: id, part: partId, recruited });

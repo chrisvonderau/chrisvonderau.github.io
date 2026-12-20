@@ -78,7 +78,7 @@ export default {
   // ───────────────────────────────────────────────────────────────── start
   async start(ctx) {
     const B = this.built;
-    ctx.music('explore');
+    ctx.music('rome');
     this.wind = ctx.audio.play('amb:wind_dust', { loop: true, volume: 0.32, fadeIn: 2 });
     this.campAmb = ctx.audio.play('amb:camp', { loop: true, volume: 0.001, fadeIn: 1 });
     this.fireAmb = ctx.audio.play('amb:fire', { loop: true, volume: 0.001, fadeIn: 1 });
@@ -276,7 +276,7 @@ export default {
     const ctx = this.c; this.setPath(path); this.clearBeacons();
     this.host.setPos(HOST_AT.x, HOST_AT.z, Math.PI);
     if (this.revisit) { this.reward(ctx, path); this.showChoices(); return; }
-    this.stage = 'won'; this.arenaDoor.enabled = false; ctx.setCheckpoint(0, PLAZA.z - 6, 0); ctx.music('explore');
+    this.stage = 'won'; this.arenaDoor.enabled = false; ctx.setCheckpoint(0, PLAZA.z - 6, 0); ctx.music('rome');
     ctx.objectives.set('Claim the Flux Coil', [`Return to ${this.hostName} at the standard`], path === 'fight' ? 'Won by arms' : path === 'trade' ? 'A fair exchange' : 'Awarded for merit');
     this.setBeacon(HOST_AT.x, HOST_AT.z, 0x8ff0ff);
     ctx.tally.hint('That is the hard part done. The Centurion is waiting at the standard with our coil and, I suspect, a speech.');

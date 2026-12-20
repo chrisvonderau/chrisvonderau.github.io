@@ -78,7 +78,7 @@ export class Trade {
     ctx.tally.nearMiss('doc', 'The Doc has attempted to back away from a wolf, into a second wolf. That is {n}.');
   }
   alphaGone() {
-    const { ctx, R } = this; ctx.hud.hideBoss(); ctx.music('explore'); ctx.cam.shake(0.25, 0.4);
+    const { ctx, R } = this; ctx.hud.hideBoss(); ctx.music('rome'); ctx.cam.shake(0.25, 0.4);
     for (const w of this.wolves) if (!w._fled && !w.dead && !w.removed) { w._fled = true; this.flee(w, ctx.p1); }
     ctx.objectives.done(1); ctx.tally.hint('The Old Grey has given ground and taken the pack with it. Nobody was eaten. I am marking this down as a success.');
     const B = R.built;

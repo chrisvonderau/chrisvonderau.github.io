@@ -130,16 +130,23 @@ export function registerAudio(audio, assets) {
   const map = {
     ui_move: ['k_ui_tick_001'], ui_ok: ['k_ui_select_001', 'k_ui_select_002'], ui_back: ['k_ui_back_001'], ui_open: ['k_ui_open_001', 'k_ui_maximize_001'], deny: ['error_buzz'],
     talk: ['blip_mid'], tally: ['robot_beep_1', 'robot_beep_2', 'robot_beep_3', 'robot_beep_4'], hint: ['hint_chirp'],
-    step: ['footstep_sand'], swing: ['swoosh'], hit: ['hit_thud'], shoot: ['k_scifi_laserSmall_000', 'k_scifi_laserSmall_001', 'k_scifi_laserSmall_002', 'k_scifi_laserSmall_003'],
+    step: ['footstep_sand', 'footstep_sand_2', 'footstep_sand_3', 'footstep_sand_4', 'footstep_sand_5', 'footstep_sand_6'], swing: ['swoosh'], hit: ['hit_thud'], shoot: ['k_scifi_laserSmall_000', 'k_scifi_laserSmall_001', 'k_scifi_laserSmall_002', 'k_scifi_laserSmall_003'],
     shoot_heavy: ['k_scifi_laserLarge_000', 'k_scifi_laserLarge_002'], enemy_shoot: ['alien_zap'], pickup: ['pickup'], part: ['pickup_part'], objective: ['objective_complete'],
     explode: ['explosion', 'k_scifi_explosionCrunch_000', 'k_scifi_explosionCrunch_002'], door: ['k_scifi_doorOpen_000'], whoosh: ['swoosh'], radio: ['radio_blip'], deploy: ['k_scifi_impactMetal_000'],
     ability: ['k_scifi_forceField_000'], power: ['k_scifi_computerNoise_000'], sword: ['sword_clash_1', 'sword_clash_2', 'sword_clash_3', 'sword_clash_4'], growl: ['creature_growl'], gun: ['gunshot_pistol'], rifle: ['gunshot_rifle'], musket: ['gunshot_blackpowder'], shield: ['shield_block'], fail: ['fail_sting'],
-    step_metal: ['footstep_metal'], prop_start: ['propeller_start'],
+    step_metal: ['footstep_metal', 'footstep_metal_2', 'footstep_metal_3', 'footstep_metal_4'], step_wood: ['footstep_wood_1', 'footstep_wood_2', 'footstep_wood_3'], prop_start: ['propeller_start'],
+    thunder: ['thunder_1', 'thunder_2', 'thunder_3', 'thunder_4'], bell: ['church_bell'], clamp: ['metal_clamp'],
   };
   const reg = {};
   for (const k in map) { const files = map[k].map((n) => S + n + '.m4a').filter((f) => assets.has(f)); if (files.length) reg[k] = files.length === 1 ? files[0] : files; }
-  const music = { opening: 'music_opening', title: 'music_opening', crawl: 'music_opening', hub: 'music_hub', explore: 'music_mysterious', mystery: 'music_fog', battle: 'music_tense', wonder: 'music_mysterious', flight: 'music_flight', triumph: 'music_triumphant', ending: 'music_triumphant', credits: 'music_credits' };
+  const music = { opening: 'music_opening', title: 'music_opening', crawl: 'music_opening', hub: 'music_hub', explore: 'music_mysterious', mystery: 'music_fog', battle: 'music_tense', wonder: 'music_mysterious', flight: 'music_flight', triumph: 'music_triumphant', ending: 'music_triumphant', credits: 'music_credits',
+    // per-region cues (each falls back to the generic mood below when its file is missing)
+    rome: 'music_rome', arena: 'music_rome_arena', dogfight: 'music_flight_dogfight', chase: 'music_roanoke_chase', wreck: 'music_wreck', boss: 'music_wreck_boss', goodbye: 'music_goodbye', suspense: 'music_suspense' };
+  const fallback = { rome: 'explore', arena: 'battle', dogfight: 'battle', chase: 'battle', wreck: 'wonder', boss: 'battle', goodbye: 'opening', suspense: 'mystery' };
   for (const k in music) { const f = Mu + music[k] + '.m4a'; if (assets.has(f)) reg['music:' + k] = f; }
+  for (const k in fallback) if (!reg['music:' + k] && reg['music:' + fallback[k]]) reg['music:' + k] = reg['music:' + fallback[k]];
+  // one-shot stingers: ctx.audio.play('sting_triumph', { bus: 'music' })  ·  'sting_radio'
+  for (const k of ['sting_triumph', 'sting_radio']) { const f = Mu + k + '.m4a'; if (assets.has(f)) reg[k] = f; }
   for (const f of assets.list(A)) { const k = f.slice(A.length).replace(/(_loop)?\.m4a$/, ''); reg['amb:' + k] = f; if (k.startsWith('amb_')) reg['amb:' + k.slice(4)] = f; }
   audio.register(reg);
 }

@@ -94,7 +94,7 @@ export class Trial {
   }
 
   async finish(ok) {
-    const { ctx, R } = this; if (this.state !== 'run') return; this.state = 'talk'; ctx.music('explore'); for (const s of this.strips) s.m.visible = false;
+    const { ctx, R } = this; if (this.state !== 'run') return; this.state = 'talk'; ctx.music('rome'); for (const s of this.strips) s.m.visible = false;
     const time = this.t + this.penalty;
     if (!ok) {
       this.fails++; ctx.audio.sfx('fail', { volume: 0.6 });

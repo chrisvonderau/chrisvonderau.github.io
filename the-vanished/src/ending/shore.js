@@ -76,12 +76,14 @@ export function makeShore(E) {
   function closeOn(id, { side = 1, dist = 3.1, fov = 30, secs = 7, push = 0.5 } = {}) {
     const e = eye(id), small = S.cast[id] && S.cast[id].height < 1.4;
     const p0 = V(e.x + side * 0.95, e.y + (small ? 0.25 : 0.05), e.z + dist), p1 = V(e.x + side * 0.75, e.y + (small ? 0.2 : 0.03), e.z + dist - push);
-    S.cam.move({ p: p0, l: V(e.x, e.y - 0.08, e.z), f: fov }, { p: p1, l: V(e.x, e.y - 0.08, e.z), f: fov }, secs, 'out');
+    // aim at the collar rather than the eyes: the face sits in the upper third of the frame, clear of the caption box
+    const drop = small ? 0.2 : 0.34;
+    S.cam.move({ p: p0, l: V(e.x, e.y - drop, e.z), f: fov }, { p: p1, l: V(e.x, e.y - drop, e.z), f: fov }, secs, 'out');
   }
 
   async function goodbyes(tok) {
     const sc = S.sc, cast = S.cast;
-    sc.music('opening', { fade: 2.5 });
+    sc.music('goodbye', { fade: 2.5 });
     beds.loop('camp', 'amb:camp', 0.35, 1.5); beds.loop('wind', 'amb:wind', 0.12, 2);
     // establishing: the ship, the scar above it, everyone gathered at the ramp
     S.cam.move({ p: [-9, 2.1, 19], l: [0, 10, -12], f: 50 }, { p: [-6.5, 1.9, 14.5], l: [0, 9.5, -12], f: 50 }, 9, 'out');

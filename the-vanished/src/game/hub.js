@@ -368,10 +368,15 @@ export default {
     // 3 jump, 4 dodge
     await step(2, `${k('a', 'a')} jumps.`, () => !p1.grounded);
     await step(3, `${k('b', 'b')} is a dodge roll. Nothing can hurt you mid-roll. Roll <b>through</b> attacks when an enemy flashes red.`, () => p1.t.dodge > 0);
+    // Things to hit are put in front of the camera, never behind the player, and the camera is turned to them.
+    const ahead = (d, side = 0) => { const y = ctx.cam.yaw, fx = -Math.sin(y), fz = -Math.cos(y); return { x: p1.pos.x + fx * d + Math.cos(y) * side, z: p1.pos.z + fz * d - Math.sin(y) * side }; };
     // 5 melee a crate
-    let broken = false; await step(4, `${k('x', 'x')} is a melee swing. It needs no ammunition. Demonstrate on that crate — Dottie says it is not one of the named ones.`, () => broken, () => { ctx.spawn.crate({ x: p1.pos.x - 2.5, z: p1.pos.z + 2.5 }, { hp: 30, onBreak: () => { broken = true; }, loot: [{ kind: 'scrap' }, { kind: 'ammo' }] }); });
+    let broken = false; await step(4, `${k('x', 'x')} is a melee swing. It needs no ammunition. Demonstrate on that crate — Dottie says it is not one of the named ones.`, () => broken, () => { const c = ahead(3.2, -0.8); ctx.spawn.crate(c, { hp: 30, onBreak: () => { broken = true; }, loot: [{ kind: 'scrap' }, { kind: 'ammo' }] }); ctx.fx.dust(new THREE.Vector3(c.x, ctx.world.heightAt(c.x, c.z) + 0.3, c.z)); });
     // 6 shoot a target
-    let shot = false; await step(5, `${k('rt')} fires your sidearm and uses <b>ammo</b>. Hold ${k('lt')} to aim. Shoot the practice drone.`, () => shot, async () => { const t = await ctx.spawn.enemy('echo', { pos: { x: p1.pos.x + 7, z: p1.pos.z + 6 }, name: 'Practice target', hp: 30, passive: true, ai: { wander: 0 }, loot: [{ kind: 'ammo', amount: 8 }], onDeath: () => { shot = true; } }); t.stats.speed = 0; ctx.fx.glow(t.chest, 0x35ffd0, 20); });
+    // (the sidearm cannot run dry during the lesson: a learner who sprays the whole magazine at the sky is not stuck)
+    let shot = false; const offAmmo = ctx.onUpdate(() => { if (ctx.inventory.ammo < 4) ctx.inventory.add('ammo', 10); });
+    await step(5, `${k('rt')} fires your sidearm and uses <b>ammo</b>. Hold ${k('lt')} to aim. Shoot the practice drone.`, () => shot, async () => { const at = ahead(8.5, 1.2); const t = await ctx.spawn.enemy('echo', { pos: at, name: 'Practice target', hp: 30, passive: true, ai: { wander: 0 }, loot: [{ kind: 'ammo', amount: 8 }], onDeath: () => { shot = true; } }); t.stats.speed = 0; ctx.fx.glow(t.chest, 0x35ffd0, 20); ctx.cam.faceDirection(at.x - p1.pos.x, at.z - p1.pos.z); });
+    offAmmo();
     // 7 ability
     await step(6, `${k('rb')} is your crew ability. Yours is <b>Rally</b>: everyone nearby hits harder and catches their breath. It recharges.`, () => p1.t.ability > 0);
     // 8 interact

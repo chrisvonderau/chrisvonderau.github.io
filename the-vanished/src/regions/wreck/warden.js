@@ -84,7 +84,7 @@ export class WardenFight {
   // ─────────────────────────────────────────────────────────── the Warden
   async spawn() {
     const { ctx, glows } = this.R, C = CORE;
-    const a = this.boss = await ctx.spawn.enemy('z_warden', { pos: { x: C.x, z: C.z + 7 }, yaw: Math.PI, name: 'The Warden', hp: this.tune(3000, 3200, 3000), boss: true, loot: false,
+    const a = this.boss = await ctx.spawn.enemy('z_warden', { pos: { x: C.x, z: C.z + 7 }, yaw: Math.PI, name: 'The Warden', hp: this.tune(1800, 2000, 1900), boss: true, loot: false,
       stats: { speed: 2.7, radius: 1.5, meleeDmg: 26, meleeRange: 4.2, rangedDmg: 12, projSpeed: 21, projColor: 0xff7a4a, range: 40, noStagger: true } });
     ctx.hud.hideBoss();
     a.controller = { passive: true, update: (act, dt) => this.think(act, dt), onDamaged() {} };

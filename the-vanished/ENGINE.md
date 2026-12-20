@@ -486,3 +486,24 @@ painted eye whites and catch-lights, a rim light, blob shadows on Low/Medium. `v
 
 **Ship (`buildShip`).** Same return shape; adds `update(dt, t)` (blinks the running lights — call it from your `update`) and a `name` option
 (the hand-painted name by the hatch, default `MARGUERITE`; pass `''` for none). `maps` is accepted and ignored.
+
+## Release-review additions (Dec 19)
+
+Nothing above was renamed or removed.
+
+- **Fight length lives in one place:** `src/game/data.js` → `DIFFICULTY`. `meleeDamage` / `rangedDamage` scale the human players' swings and
+  shots, `allyDamage` scales computer-played crew and recruits, `enemyHp` scales every enemy's hit points. Abilities (RB), recruit skills (LB)
+  and scripted damage (`actor.damage(n, null)`) are not scaled. Tune there before touching a region's numbers.
+- **Music names added:** `rome arena dogfight chase wreck boss goodbye suspense` (each falls back to a generic mood if its file is missing).
+  One-shot stingers: `ctx.audio.play('sting_triumph', { bus: 'music' })` (played automatically when a part is recovered) and `'sting_radio'`.
+- **Sound names added:** `step_metal step_wood thunder bell clamp`; `step`, `step_metal`, `step_wood` and `thunder` pick among several recordings.
+  Footsteps follow the surface: set `ctx.world.stepSound = 'step_metal'` for a whole scene, or
+  `ctx.world.stepSoundAt = (x, z, y) => 'step_wood' | null` for mixed ground (`null` = the scene default).
+- **Ambience keys:** both `amb:alien` and `amb:amb_alien` work (likewise `camp`, `night`, `ship`); the other loops are `amb:<file name without _loop>`.
+- **Conversations can be skipped:** holding B / Esc / the screen for 0.7 s skips to the end of a `dialogue.say()` (or to its next choice).
+  Skipped lines still run their `onShow` hooks. Do not hang anything essential on a line being *read*.
+- **A press a menu acts on is consumed** (`input.consume()`), so closing a panel with Esc / A / B never also pauses, jumps or dodges. ☰ (or P)
+  closes the pause menu from any of its sub-panels.
+- **Portraits** are rendered in a fixed studio set-up, independent of the scene's sky, rim light and fog.
+- **Posture:** the shared human clips are straightened at load (`straighten()` in `characters.js`); pass `posture: false` in a character
+  definition to keep a clip library exactly as authored.

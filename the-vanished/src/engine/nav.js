@@ -6,7 +6,7 @@ export class Nav {
   get top() { return this.stack[this.stack.length - 1] || null; }
   get active() { return this.stack.length > 0; }
 
-  /** Activate a context. opts: {onBack(), initial: Element|selector, wrap=true} */
+  /** Activate a context. opts: {onBack(), onStart() (☰ / P), initial: Element|selector, wrap=true} */
   push(root, opts = {}) {
     const ctx = { root, opts, focused: null };
     this.stack.push(ctx);
@@ -47,8 +47,10 @@ export class Nav {
       const next = this._neighbor(items, c.focused, dir, c.opts.wrap !== false);
       if (next) this._focus(c, next, false);
     } else if (dir && items.length) this._focus(c, items[0], false);
-    if (m.confirm && c.focused) { this.audio.sfx('ui_ok'); c.focused.click(); }
-    else if (m.back && c.opts.onBack) { this.audio.sfx('ui_back'); c.opts.onBack(); }
+    // every press a menu acts on is consumed, so it cannot also pause / jump / dodge in the game this frame
+    if (m.confirm && c.focused) { this.audio.sfx('ui_ok'); const f = c.focused; this.input.consume(); f.click(); }
+    else if (m.back && c.opts.onBack) { this.audio.sfx('ui_back'); this.input.consume(); c.opts.onBack(); }
+    else if (m.start && c.opts.onStart) { this.audio.sfx('ui_back'); this.input.consume(); c.opts.onStart(); }
   }
 
   _neighbor(items, from, dir, wrap) {

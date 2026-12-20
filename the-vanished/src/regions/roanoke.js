@@ -178,7 +178,7 @@ export default {
   say(arr, opts) { return this.ctx.dialogue.say(this.lines(arr), opts); },
   eleanorLine(text) { return { who: 'dare', text }; },
   eleanor() { return this.eleanorNpc || (this.ctx.party && this.ctx.party.recruits.find((a) => a.charId === 'dare')) || null; },
-  toll(vol = 0.8) { const a = this.ctx.audio; a.play(SFX + 'k_ui_bong_001.m4a', { volume: vol, rate: 0.4 }); a.play(SFX + 'k_ui_bong_001.m4a', { volume: vol * 0.4, rate: 0.8 }); },
+  toll(vol = 0.8) { const a = this.ctx.audio; if (a.has('bell')) { a.play('bell', { volume: Math.min(1, vol * 1.15) }); return; } a.play(SFX + 'k_ui_bong_001.m4a', { volume: vol, rate: 0.4 }); a.play(SFX + 'k_ui_bong_001.m4a', { volume: vol * 0.4, rate: 0.8 }); },
   jingle(n = 7) { this.ctx.audio.play(JINGLE + String(n).padStart(2, '0') + '.m4a', { volume: 0.55 }); },
 
   // ───────────────────────────────────────────────────────────────── 1 · the gate

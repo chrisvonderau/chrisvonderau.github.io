@@ -22,9 +22,9 @@ export class Dialogue {
       const g = this.game; let result;
       const lock = opts.lock !== false;
       if (lock) g.pushLock('dialogue');
-      this.active = true; this.root.classList.remove('hidden');
+      this.active = true; this.root.classList.remove('hidden'); this._skip = false; this._hold = 0;
       try { for (const line of lines) { const r = await this._show(line); if (r !== undefined) result = r; } }
-      finally { this._close(); this.active = false; if (lock) g.popLock('dialogue'); }
+      finally { this._close(); this.active = false; this._skip = false; this._hold = 0; if (lock) g.popLock('dialogue'); }
       return result;
     };
     this._queue = this._queue.then(run, run);
@@ -41,10 +41,14 @@ export class Dialogue {
     const g = this.game; const def = typeof line.who === 'string' ? (g.chars.get(line.who) || { name: line.who }) : (line.who || { name: '' });
     const id = typeof line.who === 'string' ? line.who : def.id;
     if (this._nav) { g.nav.pop(this.root); this._nav = false; }
+    // Hold B (Esc / a long press) skips the rest of a conversation up to its next choice. Skipped lines still run their
+    // onShow hooks, because scenes hang actions on them.
+    if (this._skip && !line.choices) { if (line.onShow) { try { line.onShow(id && g.world ? g.world.actors.find((a) => a.charId === id && !a.dead) || null : null); } catch (e) { console.error(e); } } return undefined; }
+    this._skip = false; this._hold = 0;
     this.root.innerHTML = '';
     const tap = el('div', 'dlg-tap'); const box = el('div', 'dlg' + (line.side === 'right' ? ' side-r' : ''));
     const isTally = id === 'tally';
-    box.innerHTML = `<div class="port${isTally ? ' tally' : ''}">${isTally ? '<div class="bot"></div>' : ''}</div><div class="body"><div class="who"><b>${esc(def.name || '')}</b><i>${esc(def.title || '')}</i></div><div class="text"></div><div class="choices"></div><div class="next">${g.input.lastDevice === 'touch' ? 'Tap' : `<span class="kbd a">${g.input.lastDevice === 'kb' ? '⏎' : 'A'}</span>`} continue</div></div>`;
+    box.innerHTML = `<div class="port${isTally ? ' tally' : ''}">${isTally ? '<div class="bot"></div>' : ''}</div><div class="body"><div class="who"><b>${esc(def.name || '')}</b><i>${esc(def.title || '')}</i></div><div class="text"></div><div class="choices"></div><div class="next">${g.input.lastDevice === 'touch' ? 'Tap' : `<span class="kbd a">${g.input.lastDevice === 'kb' ? '⏎' : 'A'}</span>`} continue<span class="skiphint"> · hold ${g.input.lastDevice === 'touch' ? '' : `<span class="kbd b">${g.input.lastDevice === 'kb' ? 'Esc' : 'B'}</span> `}to skip</span></div><i class="skipbar"></i></div>`;
     this.root.append(tap, box);
     const port = box.querySelector('.port'), textEl = box.querySelector('.text'), nextEl = box.querySelector('.next'), chEl = box.querySelector('.choices');
     if (!isTally) { if (def.portrait) port.style.backgroundImage = `url(${def.portrait})`; if (id) g.chars.portrait(id, g.renderer).then((u) => { if (u && port.isConnected) port.style.backgroundImage = `url(${u})`; }); }
@@ -72,8 +76,11 @@ export class Dialogue {
         if (!done) { finish(); if (line.choices) showChoices(); return; }
         if (!line.choices) { g.audio.sfx('ui_move'); resolve(undefined); }
       };
-      tap.addEventListener('pointerup', () => state.advance());
-      box.addEventListener('pointerup', (e) => { if (!e.target.closest('.btn')) state.advance(); });
+      // touch: a tap advances, a long press skips
+      const down = () => { this._touchHold = true; }, up = (e) => { const long = this._hold > 0.45; this._touchHold = false; if (long || (e && e.target.closest && e.target.closest('.btn'))) return; state.advance(); };
+      for (const n of [tap, box]) { n.addEventListener('pointerdown', down); n.addEventListener('pointerup', up); n.addEventListener('pointercancel', () => { this._touchHold = false; }); }
+      state.skip = () => { if (line.choices) return; this._skip = true; this._touchHold = false; if (!done) finish(); g.audio.sfx('ui_back'); resolve(undefined); };
+      state.bar = box.querySelector('.skipbar'); state.hasChoices = !!line.choices;
     });
     if (speaker && speaker._emote) speaker.clearEmote();
     return line.choices ? result : undefined;
@@ -82,8 +89,12 @@ export class Dialogue {
   update(dt) {
     const s = this._line; if (!s) return;
     if (s.tick) s.tick(dt);
-    const m = this.game.input.menu;
+    const inp = this.game.input, m = inp.menu;
+    // hold B / Esc / the screen for 0.7 s: skip to the end of the conversation (or to its next choice)
+    const held = !s.hasChoices && (inp.players[0].down('b') || inp.players[1].down('b') || inp.keys.has('Escape') || inp.keys.has('Backspace') || this._touchHold);
+    this._hold = held ? (this._hold || 0) + dt : 0;
+    if (s.bar) s.bar.style.transform = `scaleX(${Math.min(1, this._hold / 0.7)})`;
+    if (held && this._hold >= 0.7 && s.skip) { this._hold = 0; s.skip(); return; }
     if (!this._nav && (m.confirm || m.back)) s.advance();
-    else if (this._nav && m.confirm && s.tick && false) s.advance();
   }
 }

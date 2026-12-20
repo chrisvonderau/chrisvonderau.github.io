@@ -17,7 +17,7 @@ export function showTitle(game) {
   </div>
   <div class="foot"><a href="../" data-hub>‹ All games</a> · v1.0</div>
   <div class="tap">${game.input.lastDevice === 'touch' ? 'Tap to begin' : 'Press any button'}</div>`;
-  root.appendChild(t);
+  root.appendChild(t); t.classList.add('gate');          // menu stays hidden until the first press ("press any button")
   const menu = t.querySelector('.menu'), tap = t.querySelector('.tap');
   const diffIds = ['easy', 'normal', 'hard'], qIds = ['auto', 'low', 'medium', 'high'];
   const qLabel = () => (st.quality === 'auto' ? `Auto · ${game.renderer.q.label}` : QUALITY[st.quality].label);
@@ -44,7 +44,7 @@ export function showTitle(game) {
   let started = false, time = 0, alive = true;
 
   const begin = () => {
-    if (started) return; started = true; game.audio.unlock(); tap.remove();
+    if (started) return; started = true; game.audio.unlock(); tap.remove(); t.classList.remove('gate');
     game.audio.music('opening', { fade: 2.5 });
     game.nav.push(t, { initial: game.save.exists ? bCont : bNew });
   };

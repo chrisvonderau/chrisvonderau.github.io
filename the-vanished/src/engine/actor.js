@@ -111,8 +111,15 @@ export class Actor {
   revive(frac = 1) { this.down = false; this.dead = false; this.hp = Math.max(1, Math.round(this.maxHp * frac)); this.invuln = 2.5; this.visual.play('idle', { force: true }); this.world.fx.heal(this.chest); }
   remove() { const w = this.world; w.scene.remove(this.root); const i = w.actors.indexOf(this); if (i >= 0) w.actors.splice(i, 1); this.visual.dispose && this.visual.dispose(); this.removed = true; }
 
-  /** Crew upgrades apply to everyone on the team; computer-controlled allies hit softer so the player stays the star. */
-  damageScale() { return this.team === 'crew' ? this.world.playerDamageMul * (this.isPlayer ? 1 : 0.45) : 1; }
+  /**
+   * Outgoing damage multiplier. Crew only: workshop upgrades × the difficulty's fight-length dials (data.js → DIFFICULTY).
+   * kind: 'melee' | 'ranged'. Computer-played allies hit softer so the player stays the star.
+   */
+  damageScale(kind = 'melee') {
+    if (this.team !== 'crew') return 1;
+    const d = this.world.difficulty || {};
+    return this.world.playerDamageMul * (this.isPlayer ? (kind === 'ranged' ? d.rangedDamage ?? 1 : d.meleeDamage ?? 1) : (d.allyDamage ?? 0.45));
+  }
 
   // ------------------------------------------------------------------ combat helpers
   /** Best hostile to aim at from direction `dir` within `cone` radians and `range`. */
@@ -150,7 +157,7 @@ export class Actor {
       if (d > s.meleeRange + a.radius || Math.abs(a.pos.y - this.pos.y) > 2.2) continue;
       const ang = d < 0.3 ? 0 : Math.acos(clamp((dx * f.x + dz * f.z) / d, -1, 1));
       if (ang > s.meleeArc) continue;
-      if (a.damage(s.meleeDmg * this.damageScale(), this, { knock: s.meleeKnock })) hitAny = true;
+      if (a.damage(s.meleeDmg * this.damageScale('melee'), this, { knock: s.meleeKnock })) hitAny = true;
     }
     for (const b of this.world.breakables) if (!b.broken && dist2D(b.pos, this.pos) < s.meleeRange + b.radius) { this.world.hitBreakable(b, s.meleeDmg, this); hitAny = true; }
     if (hitAny && this.isPlayer) { this.world.input.rumble(this.playerIndex, { weak: 0.3, strong: 0.7 }, 90); this.world.hitStop(0.05); }
@@ -175,7 +182,7 @@ export class Actor {
     }
     const sp = opts.spread ?? (this.team === 'enemy' ? w.difficulty.enemySpread : 0);
     if (sp) { dir.x += rand(-sp, sp); dir.y += rand(-sp, sp) * 0.4; dir.z += rand(-sp, sp); dir.normalize(); }
-    w.spawnProjectile({ pos: muzzle, dir, speed: opts.speed ?? s.projSpeed, dmg: (opts.dmg ?? s.rangedDmg) * this.damageScale(), owner: this, team: this.team,
+    w.spawnProjectile({ pos: muzzle, dir, speed: opts.speed ?? s.projSpeed, dmg: (opts.dmg ?? s.rangedDmg) * this.damageScale('ranged'), owner: this, team: this.team,
       color: opts.color ?? s.projColor, pierce: opts.pierce ?? 0, size: opts.size ?? 1, life: s.range / (opts.speed ?? s.projSpeed) });
     this.t.shootPose = 0.45; this.visual.play('shoot', { force: true });
     w.audio.sfx(opts.sfx || (this.team === 'enemy' ? 'enemy_shoot' : 'shoot'), { pos: this.pos });
@@ -275,7 +282,7 @@ export class Actor {
     vis.tickFlash && vis.kind === 'rigged' && vis.tickFlash(dt);
 
     // footsteps + dust
-    if (this.grounded && this.speedNow > 1.2 && !this.silent) { t.step -= dt * this.speedNow; if (t.step <= 0) { t.step = 2.3; const near = w.camera ? dist2D(this.pos, w.camera.cam.position) < 30 : true; if (near) { w.audio.sfx('step', { pos: this.pos, volume: this.isPlayer ? 0.7 : 0.4 }); if (this.speedNow > 4 && w.dusty) w.fx.dust(this.pos, w.dustColor, 2); } } }
+    if (this.grounded && this.speedNow > 1.2 && !this.silent) { t.step -= dt * this.speedNow; if (t.step <= 0) { t.step = 2.3; const near = w.camera ? dist2D(this.pos, w.camera.cam.position) < 30 : true; if (near) { w.audio.sfx(w.stepSoundAt ? (w.stepSoundAt(this.pos.x, this.pos.z, this.pos.y) || w.stepSound) : w.stepSound, { pos: this.pos, volume: this.isPlayer ? 0.7 : 0.4, vary: 0.14 }); if (this.speedNow > 4 && w.dusty) w.fx.dust(this.pos, w.dustColor, 2); } } }
 
     // overhead UI
     if (this.plate) { const cam = w.camera && w.camera.cam; const d = cam ? this.pos.distanceTo(cam.position) : 0; this.plate.visible = this.visible && d > 2.5 && d < (this.team === 'enemy' ? 14 : 16) && !this.hidePlate && !(w.game.party && w.game.party.all().includes(this)); }

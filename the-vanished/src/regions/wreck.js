@@ -243,6 +243,7 @@ async function build(ctx) {
   ctx.env.setShadowRange(30);
   ctx.renderer.setBloom({ strength: 0.82, radius: 0.72, threshold: 0.8 });
   world.dusty = true; world.dustColor = 0x2c5550;
+  world.stepSoundAt = (x, z) => (z > -108 ? 'step_metal' : null);      // deck plating inside the ship, jungle floor outside
   world.setHeightFn(heightFn);
   world.setBounds({ minX: -40.5, maxX: 40.5, minZ: -150, maxZ: 154.5 });
 
@@ -615,7 +616,7 @@ async function begin(R) {
   const dup = ctx.party.recruits.findIndex((r) => r.charId === 'fawcett');
   if (dup >= 0) { const a = ctx.party.recruits[dup]; ctx.party.recruits.splice(dup, 1); a.remove(); ctx.hud.rebuildPlayers(); }
   R.returning = !!ctx.flag('done');
-  ctx.music('wonder'); R.amb = ctx.audio.play('amb:alien', { loop: true, volume: 0.45, fadeIn: 2 }); R.hum = ctx.audio.drone('hum'); R.hum.set(0.09, 150);
+  ctx.music('wreck'); R.amb = ctx.audio.play('amb:alien', { loop: true, volume: 0.45, fadeIn: 2 }); R.hum = ctx.audio.drone('hum'); R.hum.set(0.09, 150);
   R.spores = ctx.fx.emitter({ pos: R.sporePos, rate: 18, count: 1, color: 0x9fffe0, color2: 0xb07aff, speed: 0.22, up: 0.1, life: 6, lifeVar: 0.4, size: 0.12, size2: 0.05, drag: 0.1, radius: 13, alpha: 0.85 });
   ctx.titleCard('Lost 1925', 'The City of Z', 'Colonel Fawcett found it after all');
   ctx.objectives.set('Find the Singularity Core', ['Follow the glow into the jungle']);
@@ -659,7 +660,7 @@ async function naveFight(R) {
   ctx.tally.hint('Collectors keep their distance and shoot. Close in and use <b>X</b>: it saves ammunition, and there is very little of that in here.');
 }
 async function naveClear(R) {
-  const { ctx } = R; ctx.music('wonder'); ctx.objectives.done(0); ctx.setCheckpoint(0, -70, 0);
+  const { ctx } = R; ctx.music('wreck'); ctx.objectives.done(0); ctx.setCheckpoint(0, -70, 0);
   await ctx.wait(0.9); await ctx.dialogue.say(TXT.naveClear());
   ctx.objectives.set('Into the City of Z', ['Go deeper: the Prism Hall']); R.naveDone = true;
   if (!R.once.ex_catalogue) ctx.tally.hint('The left-hand wall is one of the builders\u2019 own pictures, with the Colonel\u2019s chalk all over it. <b>Y</b> looks closely.');
@@ -711,7 +712,7 @@ async function spineFight(R) {
   await wave(R, [['collector', -33, 9], ['collector', -30, 14.5], ['collector', -35, 3.5], ['strider', -27, 12]], () => routeClear(R), (k, n) => setStep(R, 0, `Drive the Collectors out of the study (${k}/${n})`));
 }
 async function routeClear(R) {
-  const { ctx } = R, trust = R.route === 'trust'; ctx.music('wonder'); ctx.objectives.done(0); ctx.setCheckpoint(trust ? 25 : -25, 21, 0);
+  const { ctx } = R, trust = R.route === 'trust'; ctx.music('wreck'); ctx.objectives.done(0); ctx.setCheckpoint(trust ? 25 : -25, 21, 0);
   if (trust) { R.glows.entry(R.podM).c.set(PAL.amber); R.glows.setBase(R.podM, 0.35); }
   await ctx.wait(1.0); await ctx.dialogue.say(trust ? TXT.galleryClear() : TXT.spineClear());
   R.routeDone = true; ctx.objectives.set(trust ? 'Through the Gallery' : 'Down the Spine', ['Follow the passage on to the Mill']);
@@ -797,7 +798,7 @@ async function coreIntro(R) {
 function startFight(R) {
   const { ctx } = R, F = R.fight;
   F.transT = 1.2; R.stage = 'boss'; R.bossIdle = 0;
-  ctx.music('battle'); ctx.world.setBounds({ r: 19.2, x: CORE.x, z: CORE.z }); ctx.setCheckpoint(0, 119, 0);
+  ctx.music('boss'); ctx.world.setBounds({ r: 19.2, x: CORE.x, z: CORE.z }); ctx.setCheckpoint(0, 119, 0);
   ctx.cam.setArena({ center: { x: 0, y: 0, z: CORE.z }, radius: 25, height: 17.5, yaw: Math.PI, fov: 52, track: 0.4 });
   ctx.objectives.set('The Warden', ['Lure the Warden under a pylon and overload it (Y)', 'Break it while its shield is down', 'Awakening 1 of 3']);
   bark(R, R.fawcett, TXT.bossStart(R.route), 5.5);

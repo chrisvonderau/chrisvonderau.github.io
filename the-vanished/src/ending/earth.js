@@ -183,7 +183,9 @@ export function makeEarth(E) {
       if (r1) await putO(r1, sO[sO.length - 1], kindOf(r1));
       if (r0 && r1) { const a = sO[mid].stand, b = sO[mid - 1].stand; const p = await makePuppet(sc, 'doc', bodyO, soot); p.place((a.x + b.x) / 2, a.y, (a.z + b.z) / 2 - 0.9, -0.1); S.present.doc = p; S.all.push(p); }
       else await putO('doc', r0 ? sO[sO.length - 1] : sO[0]);
-      { const a = sO[mid - 1].shelf, b = sO[mid].shelf; const p = await makePuppet(sc, 'tally', bodyO); p.place((a.x + b.x) / 2, a.y, (a.z + b.z) / 2 + 0.05, -0.12); S.present.tally = p; S.all.push(p); }
+      // TALLY perches on the console shelf by the post between two windows. At full size he filled the centre windows and
+      // hid the crew's faces from outside, so here he is kept small and tucked low against the frame.
+      { const a = sO[mid - 1].shelf, b = sO[mid].shelf; const p = await makePuppet(sc, 'tally', bodyO); p.place((a.x + b.x) / 2, a.y - 0.02, (a.z + b.z) / 2 + 0.09, -0.12); p.root.scale.setScalar(0.56); S.present.tally = p; S.all.push(p); }
       const sT = cabT.slots, midT = (sT.length / 2) | 0;
       const putT = async (id, slot, kind, clip, alt) => { if (!slot) return null; const p = await makePuppet(sc, id, bodyT); const s = slot[kind]; p.place(s.x, s.y, s.z, slot.yaw); p.play(clip, {}, alt); S.past[id] = p; S.all.push(p); return p; };
       await putT('vonderau', sT[midT], 'sit', 'SitIdle', 'sit');

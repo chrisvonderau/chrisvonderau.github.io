@@ -196,9 +196,11 @@ export class Input {
     if (k.has('ArrowUp') || k.has('KeyW')) y = 1;
     if (k.has('ArrowDown') || k.has('KeyS')) y = -1;
     const kc = k.has('Enter') || k.has('Space') || k.has('NumpadEnter'), kb = k.has('Escape') || k.has('Backspace');
+    const ks = k.has('KeyP');
     if (kc && !this._menuPrev.kc) confirm = true;
     if (kb && !this._menuPrev.kb) back = true;
-    this._menuPrev.kc = kc; this._menuPrev.kb = kb;
+    if (ks && !this._menuPrev.ks) start = true;
+    this._menuPrev.kc = kc; this._menuPrev.kb = kb; this._menuPrev.ks = ks;
     const dir = x < 0 ? 'left' : x > 0 ? 'right' : y > 0 ? 'up' : y < 0 ? 'down' : null;
     m.up = m.down = m.left = m.right = false;
     const rep = this._menuRepeat;
@@ -210,6 +212,11 @@ export class Input {
 
   /** Make `pressed()` false for the rest of this frame (used between simulation sub-steps so one press acts once). */
   clearEdges() { for (const p of this.players) for (const b of BUTTONS) p.prev[b] = p.now[b]; }
+  /**
+   * Swallow this frame's button presses: a press that a menu, panel or dialogue acted on must not also reach the game
+   * in the same frame (Esc is both "back" and "pause"; A is both "confirm" and "jump"; B is both "back" and "dodge").
+   */
+  consume() { this.clearEdges(); const m = this.menu; m.confirm = m.back = m.start = false; }
 
   /** Rumble one pad. intensity 0..1 (or {weak,strong}), duration in ms. Safe everywhere. */
   rumble(player, intensity = 0.5, duration = 150) {

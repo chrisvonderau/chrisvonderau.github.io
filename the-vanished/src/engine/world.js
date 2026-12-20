@@ -32,6 +32,8 @@ export class World {
     this._hf = null;                          // height grid
     this.heightFn = () => 0;
     this.dusty = true; this.dustColor = 0x9a8a78; this.peaceful = false;
+    this.stepSound = 'step';                  // footstep sound for this scene: 'step' (sand/earth) | 'step_metal' | 'step_wood'
+    this.stepSoundAt = null;                  // optional (x, z, y) => name | null for mixed surfaces (null = stepSound)
     this.onCrewDown = null; this.onCrewRevive = null; this.onEnemyKilled = null; this.onOutOfAmmo = null;
     this._projGeo = new THREE.SphereGeometry(0.09, 8, 6); this._projMats = new Map(); this._projPool = [];
     this._pickupGeo = {};

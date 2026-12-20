@@ -202,7 +202,7 @@ export class Finale {
       const hp = this.heartPos, gy = height(HOLLOW.x, HOLLOW.z);
       ctx.cam.cut({ x: PATH[5].x - 1, y: gy + 5.2, z: PATH[5].z - 4 }, { x: hp.x, y: hp.y, z: hp.z }, 48);
       ctx.cam.moveTo({ x: (PATH[5].x + hp.x) / 2 + 3, y: gy + 3.4, z: (PATH[5].z + hp.z) / 2 - 3 }, { x: hp.x, y: hp.y, z: hp.z }, 5.5, 40);
-      this.wispK = 0.2; ctx.music('battle');
+      this.wispK = 0.2; ctx.music('chase');
       await ctx.wait(0.9);
       await ctx.dialogue.say([
         { who: R.who(v.atHeart[0]), text: v.atHeart[1] },
