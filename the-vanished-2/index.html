@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<base href="../the-vanished/">
+<meta charset="utf-8">
+<title>The Vanished 2.0 • Beyond the Black Hole</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#04070d">
+<meta name="description" content="A crew pulled through a black hole wakes on the world where everything lost washes up. Repair the ship. Choose who comes home.">
+<meta property="og:title" content="The Vanished 2.0 • Beyond the Black Hole">
+<meta property="og:image" content="cover.jpg">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="src/ui.css">
+<script type="importmap">
+{
+  "imports": {
+    "./src/game/save.js": "../the-vanished-2/save.js",
+    "three": "./vendor/three/build/three.module.js",
+    "three/addons/": "./vendor/three/addons/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="gl" aria-label="The Vanished"></canvas>
+<div id="ui">
+  <div id="hud" class="layer hidden"></div>
+  <div id="touch" class="layer hidden"></div>
+  <div id="dialogue" class="layer hidden"></div>
+  <div id="panel" class="layer hidden"></div>
+  <div id="screen" class="layer hidden"></div>
+  <div id="cine" class="layer hidden"></div>
+  <div id="loading" class="layer hidden"></div>
+  <div id="fade"></div>
+</div>
+<noscript><p style="color:#cfe;font-family:sans-serif;padding:2em">The Vanished needs JavaScript and WebGL.</p></noscript>
+<style>
+#orbit{position:fixed;inset:0;z-index:10000;background:#030817;color:#effbff;font:16px/1.45 system-ui;display:grid;place-items:center;overflow:auto;pointer-events:auto}
+#orbit canvas{position:absolute;width:100%;height:100%;touch-action:none}
+#orbit article{position:relative;width:min(580px,89vw);margin:auto;padding:4vh 0;text-shadow:0 2px 6px #000}
+#orbit h2{font:normal clamp(28px,5vw,58px)/1.05 Georgia;margin:12px 0;color:#fff2da}
+#orbit small,#orbit aside{color:#80ebee;font:600 clamp(11px,1.5vw,14px) monospace;letter-spacing:.13em;text-transform:uppercase}
+#orbit p{font-size:clamp(15px,2.2vh,20px);color:#dbe8f2}
+#orbit button{display:block;background:#091726ee;color:#e6f4ff;font:600 16px system-ui;min-height:44px;border:1px solid #486076;border-radius:8px;margin:7px 0;padding:12px 17px;text-align:left;width:100%;cursor:pointer;touch-action:manipulation}
+#orbit button.hot{background:#ffca84;color:#201409;border-color:#fff0ce}
+#orbit aside{position:absolute;top:6%;text-align:center;pointer-events:none;width:94%}
+#orbit footer{position:absolute;bottom:4%;display:flex;align-items:center;gap:12px;width:90%;justify-content:center;font-size:clamp(12px,2vw,16px);pointer-events:none}
+#orbit footer button{width:auto;pointer-events:auto}
+#orbit .veil{position:absolute;inset:0;background:linear-gradient(90deg,#020916e8,#07162dbc 60%,#00163055);pointer-events:none}
+#orbit article{max-height:100%;box-sizing:border-box;overflow-y:auto;touch-action:pan-y}
+#orbit article button{touch-action:pan-y}
+#orbit aside strong{display:block;color:white;font:normal clamp(21px,4vw,38px) Georgia;letter-spacing:0;text-transform:none}
+#orbit .log{color:#ffd294;font:13px monospace}
+.logo .sub{letter-spacing:.11em}
+</style>
+<script type=module>
+import {Game} from './src/game/game.js'
+import {REGIONS,CHARACTERS} from './src/game/data.js'
+const g=new Game(), D=()=>g.save.data
+const links=()=>Object.values(D().flags.beacons||{}).filter(Boolean).length
+const sky=Array.from({length:480},()=>[Math.random()*6.283,Math.random(),Math.random()])
+function space(c,t,shade=0){
+ const w=c.clientWidth,h=c.clientHeight,u=Math.min(w,h)
+ if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+ const b=c.getContext('2d')
+ b.save();b.translate(w*(shade?.76:.5),h*.45)
+ const r=u*(shade?.28:.115)
+ const light=b.createRadialGradient(0,0,r,0,0,r*5)
+ const col=['#ffaf64','#66f5df','#bad0ff','#fd8966','#db9eff','#fff4a3'][shade]
+ ;[col,'#854238','#17233f','#040817'].forEach((v,i)=>light.addColorStop([0,.075,.39,1][i],v))
+ b.fillStyle=light;b.fillRect(-w,-h,w*2,h*2)
+ for(const [a,d,v] of sky){
+ const q=((d+t*(shade?.011:.11)*(.2+v))%1)**2*w*1.5+r
+ const x=Math.cos(a),y=Math.sin(a)
+ b.strokeStyle='rgba(210,236,255,'+(.2+v*.8)+')';b.beginPath();b.moveTo(q*x,q*y);const k=q+1+(shade?0:q*v*.06);b.lineTo(k*x,k*y);b.stroke()}
+ b.rotate(-.22)
+ for(let i=0;i<90;i++){
+ b.strokeStyle=i%4?col+'65':'#fff7dcaa';b.beginPath();b.ellipse(0,0,r*(1.1+i*.045),r*(.18+i*.002),0,i+t*.6,i+t*.6+1.65);b.stroke()}
+ b.shadowColor=col;b.shadowBlur=18;b.lineWidth=3;b.strokeStyle=col;b.fillStyle='#01030a';b.beginPath();b.arc(0,0,r,0,7);b.fill();b.stroke();b.restore()
+ return b
+}
+function display(html,frame){
+ const root=document.createElement('div');root.id='orbit';root.innerHTML='<canvas></canvas>'+html;document.body.append(root)
+ g.state='cine';g.input.releasePointer();g.input.wantPointerLock=false;g.input.touch.show(false)
+ let time=0
+ g.onFrame=dt=>{if(!document.hidden)frame(root,dt,time+=dt)}
+ return root
+}
+function choice(tag,title,story,options,tone=1){
+ return new Promise(resolve=>{
+ let index=0,done=false
+ const root=display('<div class=veil></div><article><small>'+tag+'</small><h2>'+title+'</h2><p>'+story+'</p></article>',(r,dt,t)=>{
+ space(r.firstChild,t,tone)
+ if(t<.26)return
+ const m=g.input.menu
+ if(m.up||m.down||m.left||m.right)select((index+(m.up||m.left?-1:1)+options.length)%options.length)
+ if(m.confirm)finish(index)
+ })
+ const buttons=options.map((label,i)=>{
+ const b=document.createElement('button');b.textContent=label;b.onclick=()=>finish(i);b.onpointerenter=()=>select(i);root.lastChild.append(b);return b})
+ function select(i){index=i;buttons.forEach((b,n)=>b.classList.toggle('hot',i===n));buttons[i].scrollIntoView({block:'nearest'})}
+ function finish(i){if(done)return;done=true;g.onFrame=null;root.remove();g.audio.sfx('part');resolve(i)}
+ select(0)
+ })
+}
+function fly(final=false){
+ return new Promise(resolve=>{
+ let x=0,target=null,count=0,hits=0,paused=false,boost=0,cool=0,elapsed=0
+ const root=display('<aside></aside><footer><span>Steer with A/D, stick or drag • P2 presses A to widen gates</span><button>Pause</button><button>'+(final?'Abort':'Skip')+'</button></footer>',step)
+ const cv=root.firstChild,[pause,skip]=root.querySelectorAll('button')
+ pause.onclick=()=>{paused=!paused;pause.textContent=paused?'Resume':'Pause'}
+ skip.onclick=()=>end(final?-1:0)
+ function end(n){g.onFrame=null;root.remove();resolve(n)}
+ cv.onpointermove=e=>{if(e.buttons)target=e.clientX/innerWidth*2-1}
+ cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);target=e.clientX/innerWidth*2-1}
+ cv.onpointerup=cv.onpointercancel=()=>target=null
+ function step(r,dt,t){
+ const [p,q]=g.input.players
+ if(t>.25&&(g.input.menu.start||g.input.menu.back))pause.onclick()
+ if(paused){r.querySelector('aside').innerHTML='<strong>Flight paused</strong>';return}
+ elapsed+=Math.min(.1,dt);cool-=dt;boost-=dt
+ if(q.pressed('a')&&cool<=0){boost=1.6;cool=3;g.audio.sfx('part')}
+ const w=innerWidth,h=innerHeight,b=space(cv,elapsed),u=Math.min(w,h)
+ const axis=p.move.x||(+g.input.keys.has('ArrowRight')-g.input.keys.has('ArrowLeft'))
+ x=Math.max(-.88,Math.min(.88,x+(target===null?axis*dt*1.48:Math.sign(target-x)*Math.min(Math.abs(target-x),dt*2))))
+ const period=final?2.45:2.8,f=Math.min(1,elapsed/period),lane=[-.48,.32,.71,-.28,-.72,.1,.59,-.38][count]*(final?-1:1)
+ const size=(boost>0?.39:D().difficulty==='easy'?.265:.20)
+ const px=w*(.5+x*.5),py=h*.735
+ b.strokeStyle='#fff6';b.beginPath();b.moveTo(w*.04,py);b.lineTo(w*.96,py);b.stroke()
+ b.fillStyle='#5fffe844';b.fillRect(w*(.5+(lane-size)/2),py-8,w*size,16)
+ b.strokeStyle='#80ffef';b.lineWidth=4;b.beginPath();b.ellipse(w*(.5+lane*f/2),h*(.45+.285*f),w*size*f/2+2,4+u*.07*f,0,0,7);b.stroke()
+ b.save();b.translate(px,py);b.scale(u/520,u/520);b.fillStyle='#ffad57';b.beginPath();b.moveTo(-5,8);b.lineTo(0,27+Math.sin(t*44)*6);b.lineTo(5,8);b.fill()
+ b.fillStyle='#fdf2cf';b.beginPath();b.moveTo(0,-26);b.lineTo(24,13);b.lineTo(0,7);b.lineTo(-24,13);b.fill();b.fillStyle='#23789e';b.fillRect(-3,-11,6,12);b.restore()
+ r.querySelector('aside').innerHTML=(final?'Return corridor • need 4':'Black hole • lock 4 for supplies')+' / '+hits+' hits'+(boost>0?' • amplified':'')+'<strong>Fly through the turquoise gates · '+(count+1)+'/8</strong>'
+ if(f>=1){
+ const ok=Math.abs(x-lane)<=size
+ if(ok)hits++
+ g.audio.sfx(ok?'part':'deny');g.input.rumbleAll({strong:ok?.1:.5,weak:.25},145)
+ elapsed=0;if(++count===8)end(hits)
+ }
+ }
+ })
+}
+const requests={
+ rome:'The Ninth can melt its shields into a long antenna. The smith wants current for the forge. In return, his sentries will keep watch for the colony.',
+ flight19:'The pilots have one battery left. Feed their radio and they can relay Amelia’s signal across the sea. Strip it and the ship gets the charge.',
+ roanoke:'Without the coolant heart, the cellar is warming. Run a line to the colony and Eleanor will provision the pilots and man the coastal relay.',
+ wreck:'Fawcett found a second socket beneath the city. Light it and the other relays can bend the passage wide enough for a fleet.'
+}
+const title=g.goTitle.bind(g)
+g.goTitle=async()=>{
+ await title()
+ const s=g.dom.screen
+ s.querySelector('.sub').innerHTML='<i></i>Beyond the Black Hole'
+ const foot=s.querySelector('.foot');foot.lastChild.textContent=' · 2.0'
+}
+g.newGame=async difficulty=>{
+ g.save.newGame(difficulty);g.save.settings.difficulty=difficulty;g.save.saveSettings()
+ g.dom.screen.classList.add('hidden')
+ const n=await fly()
+ if(n>=4){D().inv.cell++;D().inv.scrap+=3}
+ D().flags.approach=n;g.save.commit()
+ const fast=await choice('TALLY  /  flight recorder',n>=4?'Cargo secured':'Signal lost',n>=4?'We saved a power cell and three scrap. The recorder survived, too. Want to see how we got here?':'I found our launch on the recorder. The last frame shows a beach. We launched from Florida, Commander. That is not Florida.',['Play launch film','Wake on the beach'])
+ if(!fast)await (await import('./src/game/opening.js')).playOpening(g)
+ else g.audio.music(null,{fade:.4})
+ await g.goHub({intro:true})
+}
+const hub=g.goHub.bind(g)
+const depart=g.startRegion.bind(g)
+g.startRegion=async id=>{
+ if(g.checkingRoute)return
+ g.checkingRoute=true
+ try{
+  const {REGION_MODULES}=await import('./src/regions/index.js')
+  if(REGION_MODULES[id])await REGION_MODULES[id]()
+ }catch(error){
+  console.warn('Route unavailable',error)
+  g.hud.toast('Could not load this expedition. Supplies kept. Try again.')
+  return
+ }finally{g.checkingRoute=false}
+ return depart(id)
+}
+g.goHub=async(params={})=>{
+ const d=D(),map=d.flags.beacons??={}
+ for(const id of d.regionsDone){
+ if(!requests[id]||Object.hasOwn(map,id))continue
+ const cost=Math.min(12,d.power)
+ const answer=await choice('Relay '+(Object.keys(map).length+1)+' / 04   •   '+d.power+'% power',REGIONS[id].name,requests[id]+'<br><br>Four live relays open a route for everyone. Each ally supplies one ration.',[
+ 'Power the relay  ·  −'+cost+'% power'+(cost<12?' + emergency reserve':''),
+ 'Salvage  ·  +20% power, +3 scrap, lose this relay'])
+ map[id]=answer===0
+ if(!answer){d.power-=cost;d.inv.ration++}
+ else{d.power=Math.min(g.save.powerMax,d.power+20);d.inv.scrap+=3}
+ g.save.commit()
+ }
+ await hub(params)
+}
+const hud=g.hud.update.bind(g.hud)
+g.hud.update=dt=>{
+ hud(dt)
+ if(g.mod?.id==='hub'&&!g.locks.size&&D().regionsDone.length){
+ let badge=document.getElementById('relayStatus')
+ if(!badge){badge=document.createElement('span');badge.id='relayStatus';badge.style.cssText='position:absolute;bottom:2%;left:50%;transform:translateX(-50%);font:12px monospace;color:#94fff3;background:#061422ce;border-radius:12px;padding:5px 12px;white-space:nowrap;pointer-events:none';g.dom.hud.append(badge)}
+ badge.textContent='RELAYS  '+Object.values(requests).map((v,i)=>{const a=D().flags.beacons?.[Object.keys(requests)[i]];return a===true?'◆':a===false?'×':'◇'}).join('  ')+'   '+links()+'/4'
+ }else document.getElementById('relayStatus')?.remove()
+}
+const originalEnding=g.launchEnding.bind(g)
+g.launchEnding=async seats=>{
+ const d=D(),f=d.flags,manifest=seats.map(id=>CHARACTERS[id].name).join(' and ')||'the crew'
+ f.endingSeats=seats;g.save.commit()
+ g.nav.clear();g.panels.closeAll();g.audio.music('opening',{fade:1})
+ const spare=d.recruits.find(id=>!seats.includes(id))
+ const routes=['escape','risk','sacrifice']
+ const labels=['Follow the safe course  ·  original film','Fly the unstable passage  ·  4 gates required','Stay and guide the others through']
+ if(links()>=2&&seats.length){routes.push('history');labels.push('Return passengers to their own time')}
+ if(links()===4){routes.push('rescue');labels.push('Open all four relays  ·  rescue everyone · 4 gates')}
+ let route=routes[await choice('Departure  /  '+links()+' of 4 relays','One last transmission','Aboard with you: '+manifest+'. Tally can hold a course to Earth. Two relays can steer through time. Four can bring everyone through.',labels,2)]
+ if(route==='risk'||route==='rescue'){
+ const score=await fly(true)
+ if(score<0){await g.goHub();return}
+ route=score<4?'stranded':route==='risk'?'escape':'rescue'
+ }
+ f.outcome=route;f.finished=true;g.save.commit()
+ if(route==='escape')return originalEnding(seats)
+ const [name,story,coda,tone]={
+ sacrifice:['The Sacrifice','Vonderau unclips his harness. '+(spare?CHARACTERS[spare].name+' takes his seat.':'The commander’s chair sits empty.')+' Tally counts down from orbit. On the beach, the Commander holds the switch until the last light disappears.','Every dawn, the radio clicks twice. Two short taps. The crew’s old signal for “still here.”',3],
+ history:['The Altered Timeline',manifest+' slip out of the cabin between two ticks of the clock. At home, a museum stands where the launch tower used to be.','Inside is a photograph of '+manifest+' beside a sketch of your ship. The caption reads “Design for the first rescue mission.”',4],
+ stranded:['The Stranded','The corridor twists shut. Tally fires the landing jets just in time. By winter, the wings are a roof and the cargo bay is a school.','The children learn to count by following the stars. Tally keeps one column open for a second attempt.',2],
+ rescue:['The Impossible Rescue','The Ninth lifts its antenna. The colony lights the coast. Five planes climb through the gap, and the city rises behind them. For once, Tally runs out of numbers.','At sunrise the last boat lands on Earth. The chimp is still guarding two empty seats. Nobody has the heart to move him.',5]
+ }[route]
+ await choice('Beyond the Black Hole  /  final transmission',name,story,['Six months later'],tone)
+ await choice('Vonderau Games  /  2.0',name,coda,['Return to title'],tone)
+ await g.goTitle()
+}
+g.start()
+await g.goTitle()
+</script></body></html>
