@@ -24,10 +24,10 @@ function noise(t,g,f){
 }
 function mix(){
  if(!wind)return;
- let t=ac.currentTime,s=race.speed/32,on=mode==='play';
+ let t=ac.currentTime,s=(mode==='replay'?playback.sample.speed*.63:race.speed)/32,on=mode==='play';
  master.gain.setTargetAtTime([0,.34,.7,1][cfg.volume],t,.06);
  wind.f.setTargetAtTime(330+s*485+83*sin(clock*.7),t,.15);
- wind.a.setTargetAtTime(on?.076+.391*s:.061,t,.16);
+ wind.a.setTargetAtTime(on?.076+.391*s:mode==='replay'?.16:.061,t,.16);
  edge.f.setTargetAtTime(900+1300*abs(race.lean)+1300*race.brake,t,.045);
  edge.a.setTargetAtTime(on&&!race.air&&!race.fall?.033+s*.144+abs(race.lean)*.17+race.brake*.28:0,t,.067)
 }

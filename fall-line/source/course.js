@@ -87,13 +87,15 @@ function makeCourse(){
   env.lift.push(last={x,s,y:top})
  }
  batch(decor,true);env.chairs=[];
- for(let i=-3;i<13;i++){
-  let g=group(scene);
+ let g=new T.Group();
   pole(g,0,-1.26,0,.064,2.5,steel);box(g,0,-2.67,0,2.86,.19,.83,night);
   box(g,0,-2.18,.39,2.86,.91,.11,blue);box(g,0,-2.54,0,2.84,.09,.83,ice);
   for(let k of [-1,1])beam(g,v(0,-1.23,0),v(k*1.37,-2.76,0),.046,steel);
-  env.chairs.push({i,g})
- }
+ // Stream a single set of instance matrices for the whole ski lift.
+ rigid(g);let model=g.children[0];
+ env.cars=new T.InstancedMesh(model.geometry,model.material,16);
+ scene.add(env.cars);env.cars.frustumCulled=false;
+ for(let i=-3;i<13;i++)env.chairs.push({i,g:new T.Object3D()})
 }
 function makeEffects(){
  const mist=canvTex(80,80,p=>{let k=p.createRadialGradient(40,40,0,40,40,40);k.addColorStop(0,'#fff');k.addColorStop(.44,'#ffffffae');k.addColorStop(1,'#ffffff00');p.fillStyle=k;p.fillRect(0,0,80,80)});
@@ -111,14 +113,15 @@ function makeEffects(){
  let geo=temp(shaped(strip,idx));env.track=mesh(scene,geo,temp(new T.MeshBasicMaterial({color:0x5987a0,transparent:true,opacity:.34,depthWrite:false,side:T.DoubleSide})),0,0,0);env.track.frustumCulled=env.track.castShadow=false;
  env.trail=geo.attributes.position;env.trail.setUsage(T.DynamicDrawUsage)
 }
-function atmosphere(dt){
- let {s,y,x,speed,lean,air}=race;
+function atmosphere(dt,race){
+ let {s,y,x,speed,lean,air}=race;env.cars.count=0;
  for(let {i,g} of env.chairs){
   let a=(floor(s/29)+i)*29+clock*3.4%29,j=floor((a+32)/72),l=env.lift[j],n=env.lift[j+1];
   if(!(g.visible=!!(l&&n)))continue;
   let t=(a-l.s)/72;put(g,lerp(l.x,n.x,t)+3,lerp(l.y,n.y,t)+.44,-a);
-  g.rotation.y=-atan((n.x-l.x)/72);g.rotation.z=.036*sin(a*.17+clock)
+  g.rotation.y=-atan((n.x-l.x)/72);g.rotation.z=.036*sin(a*.17+clock);g.updateMatrix();env.cars.setMatrixAt(env.cars.count++,g.matrix)
  }
+ env.cars.instanceMatrix.needsUpdate=true;
  for(let b of env.batches){let d=b.userData.span-s;b.visible=d>=-180&&d<(b.isInstancedMesh?(cfg.quality===0?385:638):(cfg.quality===0?640:1020))}
  let h=ground(x,s);put(env.shadow,x,h+.078,-s);env.shadow.quaternion.setFromUnitVectors(v(0,0,1),normals(x,s));env.shadow.material.opacity=.48/(1+max(0,y-h)*1.21);
  let f=env.flakes;
@@ -151,33 +154,38 @@ function atmosphere(dt){
  }
 }
 function drawWorld(dt){
- let r=race,{s,x,y,yaw,lean,speed}=r,home=mode==='home'||mode==='options'||mode==='guide'||mode==='credits',helmet=!home&&cfg.cam===2&&mode!=='result',portrait=innerWidth<innerHeight*.92;
+ let replay=mode==='replay',r=replay?playback.sample:race,{s,x,y,yaw,lean,speed}=r,home=mode==='home'||mode==='options'||mode==='guide'||mode==='credits',helmet=!replay&&!home&&cfg.cam===2&&mode!=='result',portrait=innerWidth<innerHeight*.92;
  let presentation=home||mode==='result';
  let heading=presentation?.94:yaw;
- pose(rider,x,s,y,heading,lean,r.tuck,r.air,r.spin,r.flip,r.grab,r.fall,presentation);
+ pose(rider,x,s,y,heading,lean,r.tuck,r.air,r.spin,r.flip,r.grab,r.fall,presentation,r.compress,r.switchSide);
  rider.root.visible=!helmet;
  phantom.root.visible=false;
  if(cfg.ghost&&ghostData.length>2&&mode==='play'){
   let u=r.elapsed*10,i=floor(u),a=ghostData[i],b=ghostData[i+1];
-  if(a&&b){let [gx,gs,gy,ga,gl]=a.map((e,j)=>lerp(e,b[j],u-i));
-   if(hypot(gx-x,gs-s)>1.6){phantom.root.visible=true;pose(phantom,gx,gs,gy,ga,gl,0,gy>ground(gx,gs)+.45,0,0,0,0)}}
+  if(a&&b){let [gx,gs,gy,ga,gl,side=0]=a.map((e,j)=>lerp(e,b[j],u-i));
+   if(hypot(gx-x,gs-s)>1.6){phantom.root.visible=true;pose(phantom,gx,gs,gy,ga,gl,0,gy>ground(gx,gs)+.45,0,0,0,0,false,0,round(side))}}
  }
  let fov;
- if(presentation){
+ if(replay){
+  let a=.44+smooth(playback.progress)*1.94,dist=(portrait?4.82:3.67)+.5*cos(playback.progress*TAU);
+  let cx=x+sin(a)*dist,cz=-s+cos(a)*dist;
+  put(camera,cx,max(ground(cx,-cz)+.62,y+1.03+cos(a)*.7),cz);
+  camera.lookAt(x,y+.81,-s-.27);camera.rotateZ(.035*sin(a));fov=portrait?52:43
+ }else if(presentation){
   let a=.055*sin(clock*.35),dist=portrait?5.45:3.81;
   put(camera,x+sin(a+.05)*dist,y+1.24+(mode==='result'?.56:0),-s+cos(a+.05)*dist);
   camera.lookAt(x-(portrait?min(.72,innerWidth/innerHeight*.99):clamp(innerWidth/innerHeight*.602,.44,1.74)),y+(portrait?-.35:.73),-s);
   fov=portrait?55:38;
  }else{
-  let q=cfg.cam===1?3.11:4.97;
+  let q=cfg.cam===1?3.11:4.47;
   let d=helmet?-.23:q+.6*speed/30;
   let dir=r.cYaw,cy=max(y,ground(x,s-d)-d*hill.slope);
-  let cx=x-sin(dir)*d,cz=-s+cos(dir)*d,camY=helmet?y+1.43-r.tuck*.28:max(cy+(q>4?2.53:1.91)+hill.slope*d*.61,ground(cx,-cz)+1.13);
+  let cx=x-sin(dir)*d,cz=-s+cos(dir)*d,camY=helmet?y+1.43-r.tuck*.28-r.compress*.12:max(cy+(q>4?2.53:1.91)+hill.slope*d*.61,ground(cx,-cz)+1.13);
   put(camera,cx,camY+r.shake*(Math.random()-.5),cz);
   camera.lookAt(x+sin(dir)*8,y+(helmet?1.17:1.53)-hill.slope*7.92,-s-8*cos(dir));
   camera.rotateZ(-lean*(helmet?.101:.041));fov=(helmet?79:60)+speed*.32+(portrait?9:0)
  }
  camera.fov=fov;camera.updateProjectionMatrix();sky.position.copy(camera.position);
  put(sun.target,x,y,-s-8);put(sun,x+35,y+45,-s+29);
- atmosphere(dt);renderer.render(scene,camera)
+ atmosphere(replay?dt*.47:dt,r);renderer.render(scene,camera)
 }

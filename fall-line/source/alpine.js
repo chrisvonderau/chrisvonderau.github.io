@@ -25,10 +25,16 @@ function normals(x,s){return v((ground(x-.24,s)-ground(x+.24,s))/.48,1,incline(x
 function seeds(){
  env={batches:[],spacing:[220,247,263,134][hill.i],jumps:new Map(),gates:[],debris:[],lift:[],flag:[],firstGate:0};
  for(let i=0,s=112;s<hill.len-65;s+=env.spacing,i++)env.jumps.set(i,{s,x:route(s)+[0,4.5,-5.5,1][i%4],height:hill.i===3?3.25:2.15+.34*(i%3)});
- let gap=hill.i===3?78:84;
- for(let i=0,s=64;s<hill.len-35;i++,s+=gap){
-  let r=launchAt(s,route(s));if(r&&abs(s-r.s)<13)continue;
-  let raceCourse=cfg.event===1||cfg.event===3;env.gates.push({x:route(s)+sin(i*2.38+.31)*lane(s)*(raceCourse?.54:.45),s,wide:raceCourse?3.92:hill.i===1?5.6:6.1,hit:0})
+ // Keep the approach and first landing clear. Timed events ask for a tighter line.
+ let steps=[[86,76,92,88],[78,68,86,72],[96,83,79,93],[78,68,66,74]][hill.i],timed=cfg.event===1||cfg.event===3;
+ let offset=[.12,-.51,.38,.55,-.2,.46,-.47,-.28,.48,-.49,.17,-.44];
+ for(let i=0,s=62;s<hill.len-44;i++,s+=steps[i%4]){
+  if(cfg.event===2)break;
+  let jump=env.jumps.get(round((s-112)/env.spacing));
+  if(jump&&s>jump.s-19&&s<jump.s+29)continue;
+  let n=env.gates.length,w=lane(s),wide=min(w*.45,n===0?5.3:timed?3.7:4.6);
+  let lateral=offset[n%offset.length]*(timed?1:.91)*min(16,w);
+  env.gates.push({x:route(s)+clamp(lateral,-w*.91+wide,w*.91-wide),s,wide,hit:0})
  }
 }
 function snowpack(){
@@ -86,7 +92,19 @@ function mountainData(){
  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
  let rock=temp(new T.MeshLambertMaterial({map:imageMap('rock_face_03'),vertexColors:true,side:T.DoubleSide}));
  rock.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','vec3 grit = texture2D(map,vMapUv).rgb; diffuseColor.rgb *= vec3(.42) + grit * 2.09;')};
- let m=mesh(scene,g,rock,0,0,0);m.castShadow=false;m.receiveShadow=false;
+ // Share the full-resolution vertex field and its normals. Cull terrain outside the view.
+ const chunk=62,pt=v();
+ for(let row=0;row<N-1;row+=chunk)for(let col=0;col<N-1;col+=chunk){
+  let ranges=[],tile=temp(new T.BufferGeometry()),bounds=new T.Box3();
+  for(let k in g.attributes)tile.setAttribute(k,g.attributes[k]);
+  for(let j=row;j<=row+chunk;j++)for(let i=col;i<=col+chunk;i++){
+   let k=j*N+i;
+   bounds.expandByPoint(pt.fromBufferAttribute(g.attributes.position,k));
+   if(i>col&&j>row)ranges.push(k-N-1,k-N,k,k-N-1,k,k-1)
+  }
+  tile.setIndex(ranges);tile.boundingBox=bounds;tile.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
+  let m=mesh(scene,tile,rock,0,0,0);m.castShadow=m.receiveShadow=false
+ }
 }
 function setupMountain(i){
  release();hill=mountains[i];random=rng(1947+i*221);scene=new T.Scene();

@@ -2,6 +2,7 @@
 function garment(key,rings,N=24){
  return geo(key,()=>{
  let a=[],b=[],uv=[];
+ rings=[[rings[0][0],.0001,.0001],...rings,[rings[rings.length-1][0],.0001,.0001]];
  rings.forEach(([y,w,d,x=0],i)=>{
   for(let k=0;k<=N;k++){let u=k/N,r=u*TAU,l=1+.021*sin(r*8+y*6)+.012*cos(r*12-y*14);
    a.push(x+w*l*cos(r),y,d*l*sin(r));uv.push(u,y+.5);
@@ -66,31 +67,34 @@ function makeRider(ghost){
   for(let [x,y] of [[.094,.074],[-.008,.124]]){box(foot,x,y,0,.044,.085,.151,ice).rotation.z=-.44;box(foot,x,y+.018,0,.025,.08,.155,black).rotation.z=-.44}
   limbs.push({k,ankle:v(-.045,.167,k*.306),leg:mesh(stance,pants,dark,0,0,0),thigh:mesh(stance,pants,dark,0,0,0,1.17,1,1.22),knee:oval(stance,0,0,0,.112,.11,.108,dark),arm:mesh(stance,sleeve,orange,0,0,0),pad:mesh(stance,sleeve,orange,0,0,0,.95,1,.95),elbow:oval(stance,0,0,0,.078,.079,.079,orange),hand:oval(stance,0,0,0,.064,.116,.06,black),cuff:pole(stance,0,0,0,.075,.07,black),band:pole(stance,0,0,0,.089,.032,white)})
  }
+ // Rigid attachments can share a draw call, while joints still animate independently.
+ for(let part of [head,coat,body,...stance.children.filter(o=>o.isGroup&&o!==coat)])rigid(part);
  if(ghost){let glass=temp(new T.MeshBasicMaterial({color:0x5decff,opacity:.24,transparent:true,depthWrite:false}));root.traverse(o=>{if(o.isMesh){o.material=glass;o.castShadow=false}})}
  return {root,pivot,body,stance,coat,head,limbs}
 }
-function pose(o,x,s,y,yaw,lean,fold,air,spin,flip,grab,fall,showcase=false){
- let sign=cfg.stance?-1:1;
+function pose(o,x,s,y,yaw,lean,fold,air,spin,flip,grab,fall,showcase=false,compress=0,switchSide=0){
+ let sign=(cfg.stance?-1:1)*(switchSide?-1:1);
  put(o.root,x,y+.029,-s);
  o.root.rotation.order='YXZ';o.root.rotation.y=-yaw;
  let n=normals(x,s);
  o.root.rotation.x=air?-hill.slope*.68:atan((n.z*cos(yaw)-n.x*sin(yaw))/n.y);
  o.root.rotation.z=air?-.13*lean:atan((-n.x*cos(yaw)-n.z*sin(yaw))/n.y)*.52-lean*.29;
- o.pivot.rotation.order='YXZ';o.pivot.rotation.y=spin;o.pivot.rotation.x=flip+fall*1.52;
+ o.pivot.rotation.order='YXZ';o.pivot.rotation.y=spin+switchSide*PI;o.pivot.rotation.x=flip+fall*1.52;
  o.pivot.position.y=.78-.38*fall;
- o.stance.scale.x=sign;
- let q=showcase?.075+.026*sin(clock*1.66):clamp(.11+fold*.59+abs(lean)*.23+(air?.36:0)+(grab?.31:0)+sin(s*.7)*.022);
- let hip=v(-.12-.117*q,.846-.259*q,.05+.056*q);
- o.coat.position.copy(hip);o.coat.rotation.order='ZYX';o.coat.rotation.z=-.26-q*.52-lean*sign*.232;o.coat.rotation.y=.57+.24*q;o.coat.rotation.x=-.15;
- o.head.rotation.y=showcase?-1.05:-.46-lean*sign*.4;o.head.rotation.z=-o.coat.rotation.z*.72;o.head.rotation.x=-.13-q*.17;
+ o.stance.scale.x=cfg.stance?-1:1;
+ let q=showcase?.075+.026*sin(clock*1.66):clamp(.11+fold*.53+compress*.48+abs(lean)*.27+(air?.36:0)+(grab?.31:0)+sin(s*.7)*.022);
+ let hip=v(-.12-.117*q,.846-.259*q,(.05+.056*q)*(switchSide?-1:1));
+ o.coat.position.copy(hip);o.coat.rotation.order='ZYX';o.coat.rotation.z=-.26-q*.52-lean*sign*.232;o.coat.rotation.y=(.57+.24*q)*(switchSide?-1:1);o.coat.rotation.x=-.15;
+ o.head.rotation.y=showcase?-1.25+.14*sin(clock*.6):switchSide?-1.94+lean*.23:-.46-lean*sign*.4;o.head.rotation.z=-o.coat.rotation.z*.72;o.head.rotation.x=-.13-q*.17;
  o.coat.updateMatrix();
  for(let r of o.limbs){
   let k=r.k, knee=v(.061+.176*q+lean*sign*.068,.486-.079*q,.34*k+.02);
   connect(r.ankle,knee,r.leg);connect(knee,hip.clone().add(v(.016,0,.125*k)),r.thigh);r.knee.position.copy(knee);
   let sh=v(.028,.38,k*.203).applyMatrix4(o.coat.matrix),reach=air&&!grab?.38:.07+.056*abs(lean);
+  reach+=compress*.23;
   let el=sh.clone().add(v(-.042+.08*q,-.288+reach*.39,k*(.11+reach*.37)));
   let hand=el.clone().add(v(.132+.124*q,-.229+reach*.48+k*.063*lean*sign,k*(.089+reach*.44)));
-  if(grab===k){hand.set(.118,.087,k*.36);el.copy(sh).lerp(hand,.51).add(v(.041,.009,k*.098))}
+  if(grab===(switchSide?-k:k)){hand.set(k<0?.126:-.125,.071,k*.28);el.copy(sh).lerp(hand,.51).add(v(.041,.009,k*.098))}
   connect(el,sh,r.arm);connect(hand,el,r.pad);r.elbow.position.copy(el);
   r.hand.position.copy(hand);r.hand.quaternion.copy(r.pad.quaternion);
   r.cuff.position.copy(hand).lerp(el,.224);r.cuff.quaternion.copy(r.pad.quaternion);

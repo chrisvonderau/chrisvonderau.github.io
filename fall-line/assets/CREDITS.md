@@ -1,5 +1,5 @@
 # FALL LINE • World Snowboarding
-Original game by Vonderau Games, release 1.0.
+Original game by Vonderau Games, release 1.1.
 All runs, events and signage are fictional. No endorsement or affiliation. The Utah venue imagines snowboarding at Alta, a skiers-only area. https://www.alta.com/about
 Terrain adapted, rotated, compressed and artistically modified from Mapzen Terrain Tiles. Vertical dimensions and route names in the game are illustrative.
 https://registry.opendata.aws/terrain-tiles/
