@@ -99,7 +99,8 @@ function dressFawcett(a) {
   const tryBone = (names, obj, o) => { for (const n of names) if (v.attachToBone(n, obj, o)) return true; return false; };
   // handlebar moustache, pipe (with a lit bowl) and a band on the slouch hat: one mesh on the head bone
   const face = colorMerge([
-    [new THREE.ConeGeometry(0.015, 0.08, 6), 0xd6d2c6, mat4(-0.036, 0.062, 0.128, 0, 0, -1.9)], [new THREE.ConeGeometry(0.015, 0.08, 6), 0xd6d2c6, mat4(0.036, 0.062, 0.128, 0, 0, 1.9)],
+    // (the realistic Fawcett has his grey beard and moustache in the face texture, so the modelled moustache is for the low-poly rig only)
+    ...(v.real ? [] : [[new THREE.ConeGeometry(0.015, 0.08, 6), 0xd6d2c6, mat4(-0.036, 0.062, 0.128, 0, 0, -1.9)], [new THREE.ConeGeometry(0.015, 0.08, 6), 0xd6d2c6, mat4(0.036, 0.062, 0.128, 0, 0, 1.9)]]),
     [new THREE.CylinderGeometry(0.006, 0.006, 0.09, 6), 0x2a1c12, mat4(0.03, 0.028, 0.172, Math.PI / 2 - 0.25, 0, 0)], [new THREE.CylinderGeometry(0.018, 0.013, 0.038, 8), 0x5a3420, mat4(0.03, 0.022, 0.218)],
     [new THREE.CylinderGeometry(0.012, 0.012, 0.006, 8), 0xff6a1a, mat4(0.03, 0.043, 0.218)], [new THREE.CylinderGeometry(0.128, 0.13, 0.03, 14), 0x2e241a, mat4(0, 0.262, 0)],
   ]);

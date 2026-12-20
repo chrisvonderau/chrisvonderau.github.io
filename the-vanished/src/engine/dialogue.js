@@ -35,7 +35,7 @@ export class Dialogue {
   /** Speech bubble over an actor's head; does not pause the game. */
   bark(actor, text, secs) { const def = this.game.chars.get(actor.charId); this.game.hud.bark(actor, text, secs, actor.name || (def && def.name) || ''); }
 
-  _close() { this.root.classList.add('hidden'); this.root.innerHTML = ''; if (this._nav) { this.game.nav.pop(this.root); this._nav = false; } this._line = null; }
+  _close() { if (this.game.voices) this.game.voices.stop(); this.root.classList.add('hidden'); this.root.innerHTML = ''; if (this._nav) { this.game.nav.pop(this.root); this._nav = false; } this._line = null; }
 
   async _show(line) {
     const g = this.game; const def = typeof line.who === 'string' ? (g.chars.get(line.who) || { name: line.who }) : (line.who || { name: '' });
@@ -57,6 +57,8 @@ export class Dialogue {
     if (speaker && !speaker.isPlayer && speaker.speedNow < 0.3) speaker.emote(line.emote || 'talk', 60);
     if (line.onShow) { try { line.onShow(speaker); } catch (e) { console.error(e); } }
     const full = line.text || ''; const html = fmt(full);
+    // "Voices (experimental)": the one recorded sample line per character, only when the setting is on. The caption is typed out regardless.
+    const voiced = g.voices ? g.voices.line(id, full) : false;
     let shown = 0, done = false, acc = 0, blip = 0;
     const finish = () => { done = true; textEl.innerHTML = html; if (!line.choices) nextEl.classList.add('on'); };
     const state = this._line = { advance: null };
@@ -69,7 +71,7 @@ export class Dialogue {
       state.tick = (dt) => {
         if (done) return;
         acc += dt * 52; const n = Math.floor(acc);
-        if (n > 0) { acc -= n; shown = Math.min(full.length, shown + n); textEl.innerHTML = fmt(full.slice(0, shown)); blip += n; if (blip >= 3) { blip = 0; g.audio.sfx(isTally ? 'ui_move' : 'talk', { volume: 0.5 }); } }
+        if (n > 0) { acc -= n; shown = Math.min(full.length, shown + n); textEl.innerHTML = fmt(full.slice(0, shown)); blip += n; if (blip >= 3) { blip = 0; if (!voiced) g.audio.sfx(isTally ? 'ui_move' : 'talk', { volume: 0.5 }); } }
         if (shown >= full.length) { finish(); if (line.choices) showChoices(); }
       };
       state.advance = () => {

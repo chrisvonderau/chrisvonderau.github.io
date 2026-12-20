@@ -7,7 +7,7 @@ function write(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); ret
 
 export class Save {
   constructor() {
-    this.settings = Object.assign({ quality: 'auto', difficulty: 'easy', music: 0.6, sfx: 0.9, rumble: true, invertY: false, sensitivity: 1, autoFollow: true }, read(SETTINGS_KEY) || {});
+    this.settings = Object.assign({ quality: 'auto', difficulty: 'easy', music: 0.6, sfx: 0.9, rumble: true, invertY: false, sensitivity: 1, autoFollow: true, voices: false }, read(SETTINGS_KEY) || {});
     this.data = NEW_SAVE(); this.exists = false;
     const d = read(SAVE_KEY);
     if (d && d.v === 1) { this.data = this._merge(NEW_SAVE(), d); this.exists = true; }

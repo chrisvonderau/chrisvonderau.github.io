@@ -768,3 +768,26 @@ if voice=='LIST': print(sorted(k.get_voices())); sys.exit()
 t=time.time(); s,sr=k.create(text, voice=voice, speed=speed, lang='en-us' if voice[0]=='a' else 'en-gb')
 sf.write(out,s,sr); print(out, round(len(s)/sr,2),'s audio', sr,'Hz, synth', round(time.time()-t,1),'s', 'peak',round(float(np.abs(s).max()),2))
 ```
+
+---
+
+## Corrections from first real use (The Vanished, Dec 2026)
+
+Found while actually shipping the sources above in a game. Read these before repeating the pipelines.
+
+- **Animation retarget:** Universal Animation Library 2 uses different bone names from library 1. The fixed script is
+  `the-vanished/assets/models/cast_real/build/retarget2.py`; use that one, not the first recipe.
+- **Rigged models and `gltf-transform optimize`:** always pass `--flatten false --join false` on anything with a skeleton.
+  The defaults re-parent and merge skinned meshes and break the rig.
+- **MakeHuman / MPFB clothes:** MPFB does not remove the body under the clothing. Hide or delete the covered body faces
+  yourself or skin pokes through when the character moves.
+- **Hair cards:** convert hair textures to WebP with an exact-alpha step. A normal lossy convert leaves a dark fringe.
+- **MakeHuman rigs cost draw calls:** 5–7 meshes each and skeletons cannot be shared. Fine for a handful on screen, heavy
+  for a crowd (the Rome arena went from 300 to 386 draw calls on Low). Fix is one texture atlas per character at build time.
+- **Photographed skies:** judge each one in the scene against the procedural sky. A flat-haze golden-hour photo lost to
+  the procedural cloud deck for Rome and was left out. Keep the procedural sky as the automatic fallback.
+- **Sound:** ESC-50 has usable CC0 clips (check the per-clip licence column; only some are CC0). Alexander Nakarada music
+  is CC BY, so it needs a credit line, not CC0. Encode loops with a loop-aware AAC step, or the encoder padding makes an
+  audible gap at the seam.
+- **Voices:** Kokoro lines are wired behind a setting that is off by default. The owner dislikes synthesized voices;
+  do not turn them on without him hearing samples first.

@@ -84,6 +84,7 @@ export class Panels {
         if (g.save.exists && g.state !== 'title') cyc('Difficulty', () => DIFFICULTY[g.save.data.difficulty].label, (d) => { const ids = ['easy', 'normal', 'hard']; g.save.data.difficulty = ids[(ids.indexOf(g.save.data.difficulty) + d + 3) % 3]; if (g.world) g.world.difficulty = g.difficulty; });
         cyc('Music', () => pct(st.music), (d) => { st.music = Math.max(0, Math.min(1, Math.round((st.music + d * 0.1) * 10) / 10)); });
         cyc('Sound effects', () => pct(st.sfx), (d) => { st.sfx = Math.max(0, Math.min(1, Math.round((st.sfx + d * 0.1) * 10) / 10)); g.audio.sfx('pickup'); });
+        cyc('Voices (experimental)', () => (st.voices ? 'On' : 'Off'), () => { st.voices = !st.voices; if (st.voices) g.voices.preload(); else g.voices.stop(); }, 'Sample narrator and one spoken line per crew member. Captions always stay on.');
         cyc('Controller rumble', () => (st.rumble ? 'On' : 'Off'), () => { st.rumble = !st.rumble; if (st.rumble) setTimeout(() => g.input.rumbleAll(0.6, 200), 50); });
         cyc('Camera speed', () => st.sensitivity.toFixed(1) + '×', (d) => { st.sensitivity = Math.max(0.4, Math.min(2, Math.round((st.sensitivity + d * 0.2) * 10) / 10)); });
         cyc('Invert look up/down', () => (st.invertY ? 'On' : 'Off'), () => { st.invertY = !st.invertY; });

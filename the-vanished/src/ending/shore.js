@@ -71,7 +71,7 @@ export function makeShore(E) {
   const hush = (id) => { const p = S.cast[id]; if (p && !p.walk) p.play('idle'); };
   /** One caption with the speaker animated; the camera framing is the caller's business. */
   async function line(tok, l) { const id = typeof l.who === 'string' ? l.who : null; if (id) speak(id, l.emote || 'talk'); try { await ui.say(tok, l); } finally { if (id) hush(id); } }
-  const eye = (id, dy = 0) => { const p = S.cast[id]; return p ? V(p.root.position.x, p.root.position.y + p.height * 0.9 + dy, p.root.position.z) : V(0, 1.6, 0); };
+  const eye = (id, dy = 0) => { const p = S.cast[id]; return p ? V(p.root.position.x, p.root.position.y + p.height * (p.v && p.v.real ? 0.925 : 0.9) + dy, p.root.position.z) : V(0, 1.6, 0); };
   /** Medium close-up on a cast member standing near the ramp, from the camp side. */
   function closeOn(id, { side = 1, dist = 3.1, fov = 30, secs = 7, push = 0.5 } = {}) {
     const e = eye(id), small = S.cast[id] && S.cast[id].height < 1.4;

@@ -67,12 +67,25 @@ export default {
     const fire = props.fire('campfire', ctx, { intensity: 30, distance: 20 }); fire.object.position.set(-1.5, hubHeight(-1.5, 14), 14); scene.add(fire.object); world.addCircle(-1.5, 14, 0.7, { top: 0.6, camera: false });
     const place = async (path, x, z, o = {}) => { const m = await assets.model(path, o); if (!m) return null; m.position.set(x, hubHeight(x, z) + (o.y || 0), z); m.rotation.y = o.rot || 0; stat.addObject(m, null, o.tint ?? 0x9c8e86); if (o.collide) world.addCircle(x, z, o.collide, { camera: o.collide > 1.5 }); return m; };
     const K = 'assets/models/props/camp/';
+    // photographed props (assets/models/props_real, Poly Haven CC0) where the camp is seen close up; each falls back to the kit piece
+    const PR = 'assets/models/props_real/';
+    const real = async (file, x, z, o = {}, fallback = null) => { const m = await assets.model(PR + file, { scale: o.scale || 1, castShadow: o.cast !== false }); if (!m) return fallback ? fallback() : null; m.position.set(x, hubHeight(x, z) + (o.y || 0), z); m.rotation.y = o.rot || 0; scene.add(m); if (o.collide) world.addCircle(x, z, o.collide, { camera: false }); return m; };
+    await Promise.all([
+      real('stone_fire_pit.glb', -1.5, 14, { scale: 1.12, y: 0.2, rot: 0.6, cast: false }),
+      // small, triangle-heavy pieces (14k each): not on Low
+      ...(ctx.quality.particles < 0.6 ? [] : [
+        real('lantern_01.glb', 2.6, 15.6, { scale: 1.7, rot: 1.1, cast: false }).then((m) => { if (m) { const gl = props.glow(0xffc27a, 0.7, 1.6); gl.position.set(0, 0.2, 0); m.add(gl); } }),
+        real('lantern_01.glb', -5.6, 16.0, { scale: 1.7, rot: -0.4, cast: false }).then((m) => { if (m) { const gl = props.glow(0xffc27a, 0.7, 1.6); gl.position.set(0, 0.2, 0); m.add(gl); } }),
+        real('vintage_spacecraft_instrument.glb', ST.work.x - 0.9, ST.work.z - 2.6, { scale: 1.5, rot: 0.9, cast: false }),
+      ]),
+    ]);
     await Promise.all([
       place('assets/models/vehicles/rover.glb', -15, 13, { rot: 2.3, collide: 2.6, scale: 0.8, tint: 0xffffff }),
       place(K + 'tent.glb', 11.5, 17, { scale: 3.6, rot: -2.4, collide: 1.6 }), place(K + 'tent-canvas.glb', 15.5, 12.5, { scale: 3.6, rot: -1.9, collide: 1.6 }),
       place(K + 'bedroll.glb', 1.5, 16, { scale: 3.4, rot: 0.4 }), place(K + 'bedroll.glb', -4.5, 16.6, { scale: 3.4, rot: -0.5 }),
-      place(K + 'workbench.glb', ST.work.x - 2.4, ST.work.z + 1.2, { scale: 3.6, rot: 1.2, collide: 1.2 }), place(K + 'box-large.glb', ST.work.x - 1.8, ST.work.z - 2, { scale: 3.6, rot: 0.3, collide: 0.8 }),
-      place(K + 'barrel.glb', ST.supply.x - 1.9, ST.supply.z + 0.6, { scale: 2.6, collide: 0.4 }), place(K + 'barrel.glb', ST.supply.x - 2.3, ST.supply.z - 0.4, { scale: 2.6, collide: 0.4 }),
+      place(K + 'workbench.glb', ST.work.x - 2.4, ST.work.z + 1.2, { scale: 3.6, rot: 1.2, collide: 1.2 }), real('wooden_crate_02.glb', ST.work.x - 1.8, ST.work.z - 2, { scale: 1.5, rot: 0.3, collide: 0.8 }, () => place(K + 'box-large.glb', ST.work.x - 1.8, ST.work.z - 2, { scale: 3.6, rot: 0.3, collide: 0.8 })),
+      real('wine_barrel_01.glb', ST.supply.x - 1.9, ST.supply.z + 0.6, { scale: 1.15, rot: 0.4, collide: 0.45 }, () => place(K + 'barrel.glb', ST.supply.x - 1.9, ST.supply.z + 0.6, { scale: 2.6, collide: 0.4 })),
+      real('wine_barrel_01.glb', ST.supply.x - 2.3, ST.supply.z - 0.4, { scale: 1.15, rot: 2.1, collide: 0.45 }, () => place(K + 'barrel.glb', ST.supply.x - 2.3, ST.supply.z - 0.4, { scale: 2.6, collide: 0.4 })),
     ]);
     // ── stations ──
     this._stations(ctx, stat);

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { charLook } from './characters.js';
+import { FILES } from '../assets.manifest.js';
 
 // ───────────────────────────────────────────────────────────── height fog (global shader-chunk patch)
 // three's linear Fog carries two floats to every fogged material. HeightFog (below) packs an exponential-squared
@@ -110,6 +111,9 @@ uniform vec3 uCloudColor, uCloudShade;
 uniform vec4 uAurora;       // strength, band height, speed, -
 uniform vec3 uAuroraA, uAuroraB;
 uniform vec4 uBand;         // galactic band: xyz plane normal, w strength
+uniform sampler2D uPhoto;   // photographed sky (equirectangular), optional
+uniform vec4 uPhotoP;       // x mix (0 = procedural only), y turn (fraction of a circle), z gain, w how much it replaces the procedural clouds
+uniform vec3 uPhotoTint; uniform vec2 uPhotoQ;   // tint · (how much it hides stars and nebula where it is bright, how much it replaces the procedural sun)
 float hash(vec3 p){ p = fract(p*0.3183099+vec3(.1,.2,.3)); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 void basis(vec3 n, out vec3 t, out vec3 b){ vec3 up = abs(n.y)>0.95 ? vec3(1,0,0) : vec3(0,1,0); t = normalize(cross(up,n)); b = cross(n,t); }
 void main(){
@@ -132,9 +136,17 @@ void main(){
   float toward = pow(dot(dxz, sxz) * 0.5 + 0.5, 3.0);
   col = mix(col, uHorizonSun, toward * exp(-hh * 5.0) * uSunGlow);
   col += uHorizon * uHaze * exp(-abs(h) * 11.0) * 0.55;
+  // photographed sky: replaces the gradient above the horizon; everything story-specific (scar, giant, moons, aurora) is drawn over it
+  float pk = uPhotoP.x, night = 1.0;
+  if (pk > 0.001) {
+    vec2 puv = vec2(atan(d.z, d.x) * 0.15915494 + 0.5 + uPhotoP.y, asin(clamp(max(h, 0.003), 0.0, 1.0)) * 0.31830989 + 0.5);
+    vec3 ph = texture2D(uPhoto, puv).rgb * uPhotoTint * uPhotoP.z;
+    col = mix(col, ph, pk);
+    night = 1.0 - pk * uPhotoQ.x * smoothstep(0.02, 0.2, dot(ph, vec3(0.3, 0.5, 0.2)));
+  }
   col = mix(col, mix(uBottom, uBounce, uEnv), smoothstep(0.0, -0.2, h));
   col *= uSkyGain;
-  float above = smoothstep(-0.03, 0.1, h);
+  float above = smoothstep(-0.03, 0.1, h) * night;
   // galactic band + nebula
   float band = 0.0;
   if (uBand.w > 0.001) {
@@ -236,7 +248,7 @@ void main(){
   }
   // sun: a hot core (left out of the environment bake so it cannot sparkle in reflections), corona and wide glow
   float core = pow(sd, 1500.0 / uSunSize) * 7.0 * (1.0 - uEnv);
-  col += uSunColor * (core + pow(sd, 120.0 / uSunSize) * 0.5 + pow(sd, 10.0) * 0.1 * uSunGlow);
+  col += uSunColor * (core + pow(sd, 120.0 / uSunSize) * 0.5 + pow(sd, 10.0) * 0.1 * uSunGlow) * (1.0 - pk * uPhotoQ.y);
   // aurora: ribbons that follow the contour lines of a slow noise field
   if (uAurora.x > 0.001 && h > 0.02) {
     vec2 au = d.xz / (h + 0.25);
@@ -252,6 +264,7 @@ void main(){
     vec2 cu = d.xz / (hh + 0.11) * uCloud.y; vec2 w = vec2(uTime * uCloud.z, uTime * uCloud.z * 0.37);
     float n = texture2D(uNoise, cu * 0.09 + w).r * 0.56 + texture2D(uNoise, cu * 0.23 - w * 1.6 + 0.3).g * 0.3 + texture2D(uNoise, cu * 0.61 + w * 2.3).b * 0.14;
     float cov = 1.0 - uCloud.x, dens = smoothstep(cov, cov + uCloud.w, n);
+    dens *= 1.0 - pk * uPhotoP.w;
 #if SKY_DETAIL > 0
     vec2 so = sxz * 0.8;
     float n2 = texture2D(uNoise, (cu + so) * 0.09 + w).r * 0.56 + texture2D(uNoise, (cu + so) * 0.23 - w * 1.6 + 0.3).g * 0.3 + 0.07;
@@ -288,9 +301,29 @@ precision mediump float;
 uniform vec3 uColor; uniform float uAlpha; varying float vA;
 void main(){ vec2 c = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragColor = vec4(uColor, a * a * vA * uAlpha); }`;
 
+// Photographed skies (assets/textures/sky_real, Poly Haven CC0 + NASA star map). A preset's `photo` names one; it becomes the
+// visible sky and, through the same bake, the environment light. Keys: name, az (where the photo's sun is, radians), mix 0..1,
+// gain, tint, stars (how much it hides the procedural stars where it is bright), clouds (how much it replaces the procedural
+// cloud deck), sun (how much it replaces the procedural sun disc), turn (extra rotation, fraction of a circle). The photo's sun
+// is turned to the preset's sunDir. Override per call: env.set('day', { photo: { gain: 0.4, tint: 0x8a9ab8 } }) or { photo: null }.
+// A photo that is missing, still loading or fails to load simply leaves the procedural sky (mix 0).
+const PHOTO_DIR = 'assets/textures/sky_real/', _photoSet = new Set(FILES);
+let _photoCur = null;             // { url, tex | null, pending: Promise } — one sky photo is kept in memory at a time
+function loadPhoto(url) {
+  if (_photoCur && _photoCur.url === url) return _photoCur;
+  if (_photoCur && _photoCur.tex) _photoCur.tex.dispose();
+  const cur = _photoCur = { url, tex: null, pending: null };
+  cur.pending = new Promise((res) => new THREE.TextureLoader().load(url, (t) => {
+    t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.userData.shared = true;
+    if (_photoCur === cur) { cur.tex = t; res(t); } else { t.dispose(); res(null); }
+  }, undefined, () => res(null)));
+  return cur;
+}
+
 export const SKY_PRESETS = {
   // The hub: perpetual teal-violet twilight. A warm sun low on one side, a ringed giant on the horizon, two moons, the scar overhead.
   hub: {
+    photo: { name: 'sky_hub_dusk', az: 0.63, mix: 0.8, gain: 0.6, tint: 0xb8bcf0, stars: 0.5 },
     top: 0x050a22, horizon: 0x2f6f86, bottom: 0x1a3648, horizonSun: 0xf0a878, haze: 0.5, sunGlow: 0.9,
     sunDir: [-0.74, 0.27, 0.42], sunColor: 0xffc08a, sunIntensity: 3.6, sunSize: 0.9,
     hemiSky: 0x7f9fe0, hemiGround: 0x4a3a4c, hemiIntensity: 1.0, envIntensity: 1.5, bounce: 0x3a3440,
@@ -305,6 +338,8 @@ export const SKY_PRESETS = {
   },
   // Dusk: the sun on the horizon under a burning cloud deck (Rome).
   dusk: {
+    // no photo: sky_rome_golden is a flat haze and loses to the procedural burning cloud deck (tried, compared, left out).
+    // To try it again: photo: { name: 'sky_rome_golden', az: 0.62, mix: 0.8, gain: 0.95, tint: 0xffc896 }
     top: 0x1c1440, horizon: 0xc0643c, bottom: 0x2a1610, horizonSun: 0xffb060, haze: 0.75, sunGlow: 1.0,
     sunDir: [-0.7, 0.14, -0.3], sunColor: 0xff9450, sunIntensity: 3.4, sunSize: 1.6,
     hemiSky: 0x8a6a8a, hemiGround: 0x4a2c1c, hemiIntensity: 0.7, envIntensity: 1.4, bounce: 0x4a2c1c,
@@ -317,6 +352,7 @@ export const SKY_PRESETS = {
   },
   // Day: a clean bright afternoon with high cirrus (Flight 19).
   day: {
+    photo: { name: 'sky_flight19_highcloud', az: 0.62, mix: 0.9, gain: 0.7 },
     top: 0x1f5cb8, horizon: 0xa6cfe8, bottom: 0x7d97a8, horizonSun: 0xfff0d8, haze: 0.2, sunGlow: 0.55, skyGain: 1.25,
     sunDir: [0.42, 0.78, 0.34], sunColor: 0xfff1d6, sunIntensity: 4.2, sunSize: 1.0,
     hemiSky: 0xbfd8ff, hemiGround: 0x7a6c50, hemiIntensity: 0.75, envIntensity: 1.25, bounce: 0x8a7a5c,
@@ -329,6 +365,7 @@ export const SKY_PRESETS = {
   },
   // Fog: a low grey ceiling with a pale disc of sun behind it (Roanoke).
   fog: {
+    photo: { name: 'sky_roanoke_overcast_night', az: 0.66, mix: 0.85, gain: 0.7, tint: 0xd6e2e0 },
     top: 0x2c373c, horizon: 0x5c6c70, bottom: 0x1c2224, horizonSun: 0x9aa8a4, haze: 0.9, sunGlow: 0.8,
     sunDir: [0.3, 0.5, 0.5], sunColor: 0xc4d0d4, sunIntensity: 1.3, sunSize: 3.0,
     hemiSky: 0x8a9aa0, hemiGround: 0x2a3032, hemiIntensity: 0.85, envIntensity: 1.3, bounce: 0x2a3032,
@@ -340,6 +377,7 @@ export const SKY_PRESETS = {
   },
   // Alien: night under a living sky. Aurora, a wide galactic band, the scar large and close (the city of Z).
   alien: {
+    photo: { name: 'sky_wreck_bluehour', az: 0.62, mix: 0.7, gain: 0.7, tint: 0x9fe6dc, stars: 0.6, clouds: 0.5, sun: 0.4 },
     top: 0x01030c, horizon: 0x0c4848, bottom: 0x020608, horizonSun: 0x1c8a78, haze: 0.6, sunGlow: 0.7,
     sunDir: [0.2, 0.42, -0.8], sunColor: 0x66ffd8, sunIntensity: 1.7, sunSize: 2.0,
     hemiSky: 0x2a8a8a, hemiGround: 0x14103a, hemiIntensity: 0.7, envIntensity: 1.6, bounce: 0x10203a,
@@ -353,6 +391,7 @@ export const SKY_PRESETS = {
   },
   // Space: hard light, no air.
   space: {
+    photo: { name: 'starmap', az: 0, mix: 1, gain: 1.5, stars: 0.0, sun: 0, turn: 0.18 },
     top: 0x000004, horizon: 0x010208, bottom: 0x000004, horizonSun: 0x010208, haze: 0.0, sunGlow: 0.35,
     sunDir: [0.5, 0.3, 0.6], sunColor: 0xffffff, sunIntensity: 3.4, sunSize: 0.8,
     hemiSky: 0x404860, hemiGround: 0x101018, hemiIntensity: 0.45, envIntensity: 1.0, bounce: 0x000004,
@@ -382,6 +421,7 @@ export class Environment {
       uCloud: { value: new THREE.Vector4(0, 1, 0.002, 0.3) }, uCloudColor: { value: col(0xffffff) }, uCloudShade: { value: col(0x8090a0) },
       uAurora: { value: new THREE.Vector4(0, 0.4, 0.004, 0) }, uAuroraA: { value: col(0x2cffb0) }, uAuroraB: { value: col(0x9a4cff) },
       uBand: { value: new THREE.Vector4(0, 1, 0, 0) },
+      uPhoto: { value: noiseTexture() }, uPhotoP: { value: new THREE.Vector4(0, 0, 1, 1) }, uPhotoTint: { value: col(0xffffff) }, uPhotoQ: { value: new THREE.Vector2(1, 0.85) },
     };
     const mat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, defines: { SKY_DETAIL: q.skyDetail ?? 1 }, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, toneMapped: true });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), mat);
@@ -432,7 +472,9 @@ export class Environment {
 
   /** Apply a preset name and/or overrides: env.set('dusk', { fog:{color:0x..., density:0.02}, stars:0.8 }) */
   set(preset, overrides) {
-    const p = Object.assign({}, typeof preset === 'string' ? SKY_PRESETS[preset] || SKY_PRESETS.hub : preset || {}, overrides || {});
+    const base = typeof preset === 'string' ? SKY_PRESETS[preset] || SKY_PRESETS.hub : preset || {};
+    const p = Object.assign({}, base, overrides || {});
+    if (overrides && overrides.photo && base.photo && typeof overrides.photo === 'object') p.photo = Object.assign({}, base.photo, overrides.photo);      // { gain, tint } on top of the preset's photo
     this.params = p; const u = this.uniforms;
     if (p.top !== undefined) u.uTop.value.set(p.top);
     if (p.horizon !== undefined) u.uHorizon.value.set(p.horizon);
@@ -463,6 +505,7 @@ export class Environment {
     else { u.uScar.value.w = 0; u.uScarPower.value = 0; }
     const c = p.clouds;
     if (c && (c.cover ?? 0) > 0) { u.uCloud.value.set(c.cover, c.scale ?? 1, c.speed ?? 0.002, c.soft ?? 0.3); u.uCloudColor.value.set(c.color ?? 0xffffff); u.uCloudShade.value.set(c.shade ?? 0x8090a0); } else u.uCloud.value.x = 0;
+    this._setPhoto(p);
     const a = p.aurora;
     if (a && (a.strength ?? 0) > 0) { u.uAurora.value.set(a.strength, a.height ?? 0.4, a.speed ?? 0.004, 0); u.uAuroraA.value.set(a.colorA ?? 0x2cffb0); u.uAuroraB.value.set(a.colorB ?? 0x9a4cff); } else u.uAurora.value.x = 0;
     if (p.fog) {
@@ -476,9 +519,28 @@ export class Environment {
     if (this.renderer) { this.renderer.setExposure(p.exposure ?? 1); if (this.renderer.setGrade) this.renderer.setGrade(p.grade || {}); }
     this.scene.environmentIntensity = p.envIntensity ?? 1.2;
     // only re-bake the environment when something that changes the sky's light actually changed
-    const key = JSON.stringify([p.top, p.horizon, p.bottom, p.horizonSun, p.bounce, p.hemiGround, p.sunDir, p.sunColor, p.sunSize, p.sunGlow, p.skyGain, p.nebula, p.nebulaA, p.nebulaB, p.giant, p.moons, p.scar, p.clouds, p.aurora, p.band, p.haze]);
+    const key = JSON.stringify([this._photoKey, p.top, p.horizon, p.bottom, p.horizonSun, p.bounce, p.hemiGround, p.sunDir, p.sunColor, p.sunSize, p.sunGlow, p.skyGain, p.nebula, p.nebulaA, p.nebulaB, p.giant, p.moons, p.scar, p.clouds, p.aurora, p.band, p.haze]);
     if (key !== this._envKey) { this._envKey = key; if (this._envRT) this._envDirty = true; else this.bakeEnvMap(); }
     return this;
+  }
+
+  /** Photographed sky for these params (or none). Loads lazily; until the picture is there the procedural sky shows. */
+  _setPhoto(p) {
+    const u = this.uniforms, ph = p.photo && typeof p.photo === 'object' ? p.photo : (typeof p.photo === 'string' ? { name: p.photo } : null);
+    const off = typeof location !== 'undefined' && /[?&]sky=old\b/.test(location.search);
+    const max = this.renderer && this.renderer.three ? this.renderer.three.capabilities.maxTextureSize : 4096;
+    const url = ph && !off ? [PHOTO_DIR + ph.name + (max >= 4096 ? '_4k.jpg' : '_1k.jpg'), PHOTO_DIR + ph.name + '_1k.jpg'].find((f) => _photoSet.has(f)) : null;
+    if (!url) { u.uPhotoP.value.x = 0; this._photoKey = ''; this._photoWant = null; return; }
+    const sunAz = Math.atan2(this.sunDir.z, this.sunDir.x);
+    const apply = (tex) => {
+      if (this._photoWant !== url) return;
+      u.uPhoto.value = tex; u.uPhotoP.value.set(ph.mix ?? 0.85, ((ph.az ?? 0) - sunAz) / (Math.PI * 2) + (ph.turn ?? 0), ph.gain ?? 1, ph.clouds ?? 1);
+      u.uPhotoTint.value.set(ph.tint ?? 0xffffff); u.uPhotoQ.value.set(ph.stars ?? 1, ph.sun ?? 0.85);
+    };
+    this._photoWant = url; this._photoKey = JSON.stringify([url, ph]);
+    const cur = loadPhoto(url);
+    if (cur.tex) apply(cur.tex);
+    else { u.uPhotoP.value.x = 0; cur.pending.then((tex) => { if (tex && this._photoWant === url && !this._disposed) { apply(tex); this._envDirty = true; if (!this._envRT) this.bakeEnvMap(); } }); }
   }
 
   /** Re-render the sky into a PMREM env map (done for you after `set`; call again only if you changed sky uniforms by hand). */
@@ -521,6 +583,7 @@ export class Environment {
   }
 
   dispose() {
+    this._disposed = true; this._photoWant = null;
     if (this._envRT) this._envRT.dispose();
     if (this._pmrem) this._pmrem.dispose();
     this.dome.geometry.dispose(); this.dome.material.dispose();

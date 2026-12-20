@@ -155,3 +155,34 @@ ffmpeg, glTF-Transform, obj2gltf, three.js (MIT, for verification renders only �
 
 The graphics pass added no new art assets: the ship, its steel / heat-tile textures, the sky, the horizon wrecks, the character
 accessories and the portraits are all generated in code at run time, and the ground uses the Poly Haven sets already listed above.
+
+## Realistic asset pass (used by the game since the integration of 19 Dec; see `REAL-ASSETS.md` and `MANIFEST.md` → "Realistic pass")
+
+| Files | Asset | Author | Source | Licence |
+|---|---|---|---|---|
+| `models/cast_real/vonderau, slim, doc, dottie, earhart, noonan, taylor, airman_a, airman_b, fawcett .glb` | Microsoft Rocketbox Avatar Library: `Medical_Male_02`, `Medical_Female_03`, `Male_Adult_03/05/08/16`, `Female_Adult_04/13`, `Business_Female_01`, `Business_Male_03`, `Military_Male_02/05/06` (bodies and heads recombined, textures recoloured, insignia and lettering removed, converted to GLB) | Microsoft (Rocketbox team) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, Copyright (c) 2020 Microsoft (`licenses/microsoft-rocketbox-LICENSE-MIT.md`) |
+| `models/cast_real/marcus, legionary_a, legionary_b, dare, colonist_f, colonist_m_a, colonist_m_b .glb` | MakeHuman characters generated with MPFB2: base mesh, skins, hair, eyes, eyebrows; "Viking tunic / pants / boots" (Rehman Polanski); "Monk robe" (Donitz); "Fisherman sweater", "Wool pants", "Ankle boots female" (MRT) — recoloured, decimated | MakeHuman Community and the named authors | https://static.makehumancommunity.org/assets/assetpacks.html | CC0 1.0 |
+| part of `models/cast_real/colonist_m_a.glb`, `colonist_m_b.glb` | "Medieval boots" (decimated) | punkduck | MakeHuman Community asset pack `shoes03` | **CC BY 4.0** — Medieval boots by punkduck, MakeHuman Community, CC BY 4.0 |
+| `models/cast_real/anim_rb_m, anim_rb_f, anim_mh_m, anim_mh_f .glb` | Universal Animation Library and Universal Animation Library 2 (Standard), retargeted here onto the Rocketbox and MakeHuman skeletons | Quaternius | https://quaternius.com/packs/universalanimationlibrary.html (via https://github.com/zuujis-cc0/opengameart-quaternius-3d-art-2) | CC0 1.0 |
+| `textures/sky_real/sky_hub_dusk_*` | "Kloppenheim 06 (Pure Sky)", tone-mapped, darkened and warmed | Greg Zaal, Jarod Guest | https://polyhaven.com/a/kloppenheim_06_puresky | CC0 1.0 |
+| `textures/sky_real/sky_rome_golden_*` | "Hilly Terrain 01 (Pure Sky)", tone-mapped, warm tint | Jarod Guest, Sergej Majboroda | https://polyhaven.com/a/hilly_terrain_01_puresky | CC0 1.0 |
+| `textures/sky_real/sky_flight19_highcloud_*` | "Kloofendal 38d Partly Cloudy (Pure Sky)", tone-mapped | Greg Zaal, Jarod Guest | https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky | CC0 1.0 |
+| `textures/sky_real/sky_roanoke_overcast_night_*` | "Kloppenheim 07 (Pure Sky)", tone-mapped, darkened, cooled | Greg Zaal, Jarod Guest | https://polyhaven.com/a/kloppenheim_07_puresky | CC0 1.0 |
+| `textures/sky_real/sky_wreck_bluehour_*` | "Qwantani Moonrise (Pure Sky)", tone-mapped, darkened | Greg Zaal, Jarod Guest | https://polyhaven.com/a/qwantani_moonrise_puresky | CC0 1.0 |
+| `textures/sky_real/sky_dawn_launch_*` | "Qwantani Sunrise (Pure Sky)", tone-mapped | Greg Zaal, Jarod Guest | https://polyhaven.com/a/qwantani_sunrise_puresky | CC0 1.0 |
+| `textures/sky_real/starmap_*` | Deep Star Maps 2020 (`starmap_2020_4k.exr`), tone-mapped to JPG | NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC | https://svs.gsfc.nasa.gov/4851 | Public domain (credit as given) |
+| `models/props_real/nasa_mercury_capsule.glb` | "Redstone 3 (Freedom 7)" (meshes joined, decimated, plain materials assigned) | NASA | https://github.com/nasa/NASA-3D-Resources | Public domain ("free and without copyright") |
+| `models/props_real/nasa_mobile_launcher.glb` | "Mobile Launcher (assembled)" | NASA | https://github.com/nasa/NASA-3D-Resources | Public domain |
+| `models/props_real/wine_barrel_01, antique_ceramic_vase_01, wooden_bucket_01, wooden_lantern_01 .glb` | Poly Haven models of the same names (1K, optimised) | James Ray Cock | https://polyhaven.com/models | CC0 1.0 |
+| `models/props_real/wooden_crate_02.glb` | Wooden Crate 02 | James Ray Cock, Jurita Burger | https://polyhaven.com/a/wooden_crate_02 | CC0 1.0 |
+| `models/props_real/lantern_01.glb` | Lantern 01 (simplified) | Rajil Jose Macatangay | https://polyhaven.com/a/Lantern_01 | CC0 1.0 |
+| `models/props_real/marble_bust_01.glb` | Marble Bust 01 (simplified) | Rico Cilliers | https://polyhaven.com/a/marble_bust_01 | CC0 1.0 |
+| `models/props_real/moon_rock_02.glb` | Moon Rock 02 | Rico Cilliers, Greg Zaal, Jenelle van Heerden | https://polyhaven.com/a/moon_rock_02 | CC0 1.0 |
+| `models/props_real/rock_07, rock_09 .glb` | Rock 07, Rock 09 (simplified) | Jenelle van Heerden | https://polyhaven.com/models | CC0 1.0 |
+| `models/props_real/tree_stump_01, dead_tree_trunk .glb` | Tree Stump 01, Dead Tree Trunk (simplified) | Rob Tuytel | https://polyhaven.com/models | CC0 1.0 |
+| `models/props_real/stone_fire_pit.glb` | Stone Fire Pit | Sebastian Platen | https://polyhaven.com/a/stone_fire_pit | CC0 1.0 |
+| `models/props_real/vintage_spacecraft_instrument.glb` | Vintage Spacecraft Instrument | Michał Wiśniewski | https://polyhaven.com/a/vintage_spacecraft_instrument | CC0 1.0 |
+| `audio/voice_samples/*.m4a` | Speech synthesised from the game's own script with Kokoro-82M (samples for the owner to judge; played only when "Voices (experimental)" is switched on in Settings — off by default) | model: hexgrad; wrapper: kokoro-onnx | https://huggingface.co/hexgrad/Kokoro-82M | model Apache-2.0; generated audio unrestricted |
+
+Tools for this pass (not shipped): Blender 4.5 as the `bpy` Python module (GPL), MPFB2 (GPL-3), glTF-Transform (MIT), Pillow, ffmpeg.
+Further notes: `licenses/realistic-pass-NOTES.md`.

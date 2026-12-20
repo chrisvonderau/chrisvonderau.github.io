@@ -380,6 +380,13 @@ export async function buildWorld(ctx, R) {
     addBox(chunk(SPOT.hut.x, SPOT.hut.z), x, 0, z - dd / 2 - 0.03, 0.95, 1.95, 0.06, 0x4a3828); addBox(chunk(SPOT.hut.x, SPOT.hut.z), x + 0.36, 1.0, z - dd / 2 - 0.07, 0.12, 0.05, 0.05, IRON);
     world.addBox(x, z, w, dd);
   }
+  // photographed dressing at the well (assets/models/props_real, Poly Haven CC0); absent if the files are
+  { const PR = 'assets/models/props_real/', put = async (file, x, z, o = {}) => { const m = await ctx.assets.model(PR + file, { scale: o.scale || 1, castShadow: false }); if (!m) return null; m.position.set(x, world.heightAt(x, z) + (o.y || 0), z); m.rotation.y = o.ry || 0; ctx.scene.add(m); if (o.collide) world.addCircle(x, z, o.collide, { top: 1.1, camera: false }); return m; };
+    await put('wooden_bucket_01.glb', SPOT.pump.x + 0.1, SPOT.pump.z + 0.62, { scale: 1.1, ry: 0.7 });
+    await put('wine_barrel_01.glb', SPOT.well.x - 1.9, SPOT.well.z + 0.9, { scale: 1.15, ry: 0.3, collide: 0.5 });
+    await put('wine_barrel_01.glb', SPOT.well.x - 2.2, SPOT.well.z - 0.2, { scale: 1.1, ry: 1.9, collide: 0.5 });
+    const lan = ctx.quality.particles < 0.6 ? null : await put('wooden_lantern_01.glb', SPOT.well.x - 1.2, SPOT.well.z + 1.5, { scale: 1.15, ry: -0.5 });
+    if (lan && ctx.props.glow) { const gl = ctx.props.glow(0xffc27a, 0.9, 1.4); gl.position.set(0, 0.28, 0); lan.add(gl); } }
   // well and the pump beside it
   place('well', { x: SPOT.well.x, z: SPOT.well.z, s: 2.1, ry: 0.4, roof: 0x4a4034, collide: false }); world.addCircle(SPOT.well.x, SPOT.well.z, 1.25, { top: 1.3 });
   { const x = SPOT.pump.x, z = SPOT.pump.z, k = chunk(x, z);

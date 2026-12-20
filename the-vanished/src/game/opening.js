@@ -79,16 +79,25 @@ function crawl(game, root, fast) {
     const g = cv.getContext('2d'); let W, H;
     const size = () => { const pr = Math.min(1.5, window.devicePixelRatio || 1); W = cv.width = Math.round(window.innerWidth * pr); H = cv.height = Math.round(window.innerHeight * pr); };
     size(); window.addEventListener('resize', size);
+    // the real sky behind the drifting stars: NASA's Deep Star Map (the same picture the `space` sky preset uses), if it is there
+    const mapFile = game.assets.first('assets/textures/sky_real/starmap_4k.jpg', 'assets/textures/sky_real/starmap_1k.jpg'); let map = null;
+    if (mapFile) { const im = new Image(); im.onload = () => { map = im; }; im.src = mapFile; }
     const stars = Array.from({ length: 420 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random(), s: Math.random(), c: Math.random() }));
-    const per = fast ? 0.5 : 9.6, gap = fast ? 0.35 : 8.2; let t = 0, idx = 0, hold = 0, touch = false, done = false;
+    // with "Voices (experimental)" on, each paragraph waits for its narrator clip (11 s, 10.8 s, 7.2 s) instead of the reading pace
+    const voiced = !fast && game.voices && game.voices.on; if (voiced) game.voices.preload();
+    const per = fast ? 0.5 : voiced ? 12.6 : 9.6, gap = fast ? 0.35 : voiced ? 11.8 : 8.2; let t = 0, idx = 0, hold = 0, touch = false, done = false;
     const pd = () => { touch = true; }, pu = () => { touch = false; };
     root.addEventListener('pointerdown', pd); root.addEventListener('pointerup', pu); root.addEventListener('pointercancel', pu);
     game.audio.music('opening', { fade: 2 });
-    const finish = (skipped) => { if (done) return; done = true; window.removeEventListener('resize', size); root.removeEventListener('pointerdown', pd); root.removeEventListener('pointerup', pu); root.removeEventListener('pointercancel', pu); game.onFrame = null; cv.remove(); layer.remove(); skip.remove(); resolve(skipped); };
+    const finish = (skipped) => { if (done) return; done = true; window.removeEventListener('resize', size); root.removeEventListener('pointerdown', pd); root.removeEventListener('pointerup', pu); root.removeEventListener('pointercancel', pu); game.onFrame = null; if (game.voices) game.voices.stop(); cv.remove(); layer.remove(); skip.remove(); resolve(skipped); };
     game.onFrame = (dt) => {
       t += dt;
       // starfield: slow drift toward the viewer, a teal dust lane, and one bright wandering star
       g.fillStyle = '#02040a'; g.fillRect(0, 0, W, H);
+      if (map) {      // a slow pan along the Milky Way, dimmed so the type stays readable
+        const sw = map.width * 0.42, sh = sw * H / W, sx = map.width * (0.3 + 0.05 * Math.min(1, t / 40)), sy = Math.min(map.height - sh, map.height * 0.16);
+        g.globalAlpha = 0.62 * Math.min(1, t / 2.5); try { g.drawImage(map, sx, sy, sw, sh, 0, 0, W, H); } catch (_) { map = null; } g.globalAlpha = 1;
+      }
       const gr = g.createRadialGradient(W * 0.68, H * 0.38, 0, W * 0.68, H * 0.38, Math.max(W, H) * 0.7); gr.addColorStop(0, 'rgba(30,90,100,0.28)'); gr.addColorStop(0.5, 'rgba(40,24,80,0.12)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
       for (const s of stars) {
         s.z -= dt * 0.012 * (0.4 + s.s); if (s.z <= 0.02) { s.z = 1; s.x = Math.random() * 2 - 1; s.y = Math.random() * 2 - 1; }
@@ -97,7 +106,7 @@ function crawl(game, root, fast) {
         g.fillStyle = s.c > 0.85 ? `rgba(255,220,180,${a})` : s.c > 0.6 ? `rgba(160,240,235,${a})` : `rgba(235,245,255,${a})`; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill();
       }
       // paragraphs
-      if (idx < CRAWL.length && t >= idx * gap + 0.8) { const p = el('p', 'go', CRAWL[idx]); p.style.setProperty('--dur', per + 's'); layer.appendChild(p); idx++; }
+      if (idx < CRAWL.length && t >= idx * gap + 0.8) { const p = el('p', 'go', CRAWL[idx]); p.style.setProperty('--dur', per + 's'); layer.appendChild(p); if (voiced) game.voices.crawl(idx); idx++; }
       if (t > (CRAWL.length - 1) * gap + per + 0.6) finish(false);
       const p = game.input.players; const held = p[0].down('b') || p[1].down('b') || game.input.keys.has('Escape') || touch;
       hold = held ? hold + dt : Math.max(0, hold - dt * 2); skip.querySelector('.ring').style.setProperty('--p', Math.min(1, hold / 0.9));

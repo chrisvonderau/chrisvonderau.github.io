@@ -147,7 +147,7 @@ export function makeEarth(E) {
 
     async load(sc) {
       const { world, assets, scene } = sc; S.sc = sc;
-      sc.env.set('day', { top: 0x3b69ad, horizon: 0xf2b78c, bottom: 0x77706e, haze: 0.6, sunDir: SUN, sunColor: 0xffb878, sunIntensity: 3.6, sunSize: 1.5,
+      sc.env.set('day', { photo: { name: 'sky_dawn_launch', az: 0.62, mix: 0.85, gain: 0.95, tint: 0xfff0e2 }, top: 0x3b69ad, horizon: 0xf2b78c, bottom: 0x77706e, haze: 0.6, sunDir: SUN, sunColor: 0xffb878, sunIntensity: 3.6, sunSize: 1.5,
         hemiSky: 0x9fb9e6, hemiGround: 0x6a5648, hemiIntensity: 0.6, stars: 0, nebula: 0, moons: null, giant: null, scar: null, fog: { color: 0xdcb99c, density: 0.0019 }, exposure: 1.0 });
       sc.env.setShadowRange(20);
       sc.renderer.setBloom({ strength: 0.5, radius: 0.62, threshold: 0.86 });

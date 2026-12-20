@@ -91,7 +91,7 @@ export default {
     if (!replayWithEleanor) {
       const e = this.eleanorNpc = await ctx.spawn.npc('dare', { id: 'rk_eleanor', pos: { x: 1.8, z: -26.6 }, yaw: Math.PI, marker: true, radius: 2.7, talk: () => this.talkEleanor(ctx) });
       e.home = POSTS.eleanor; e.interact.enabled = false;
-      if (e.visual.attachToBone) for (const acc of ELEANOR_EXTRAS) { try { e.visual.attachToBone(acc.bone, acc.make(), acc); } catch (_) { /* cosmetic */ } }
+      if (e.visual.attachToBone && !e.visual.real) for (const acc of ELEANOR_EXTRAS) { try { e.visual.attachToBone(acc.bone, acc.make(), acc); } catch (_) { /* cosmetic */ } }
     }
     this.pell = await ctx.spawn.npc('rk_goodman', { id: 'rk_pell', pos: { x: SPOT.pump.x + 1.3, z: SPOT.pump.z - 0.6 }, yaw: -1.2, talk: () => this.pump(ctx), label: 'Talk', radius: 2.3 });
     const marsh = await ctx.spawn.npc('rk_goodwife', { id: 'rk_marsh', pos: { x: 13, z: -6 }, path: [{ x: 13, z: -6.6, wait: 5 }, { x: 5, z: -4, wait: 1 }, { x: 2, z: 5, wait: 4 }, { x: 8, z: -2, wait: 0 }], talk: (n) => ctx.dialogue.bark(n, ['Mind the beans, sky-folk.', 'We kept the lamp very clean, you know.', 'Mistress Dare vouches for you. That is enough for me. Nearly.'][Math.floor(Math.random() * 3)], 3.2), radius: 2.2 });

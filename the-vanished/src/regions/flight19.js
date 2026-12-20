@@ -12,7 +12,7 @@
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HUMAN_CLIPS } from '../game/models.js';
+import { HUMAN_CLIPS, REAL_VEST } from '../game/models.js';
 import { PathAI } from '../engine/actor.js';
 import { buildAvenger } from './flight19/avenger.js';
 import { CloudField, makeCloudSea, makeIslands, islandGeometry } from './flight19/skyworld.js';
@@ -121,15 +121,16 @@ export default {
     const khaki = (shade = 0xa89868) => [{ match: /^Worker_Yellow$/, color: shade }, { match: /^Worker_Vest$/, color: 0xe9b416 }, { match: /^LightBrown$/, color: 0x8a7a54 }, { match: /^Black$/, color: 0x3a2c1c }, { match: /^Grey$/, color: 0x6a5a40 }];
     const airman = (id, name, head, shade, o = {}) => ({ id, name, short: name, height: o.h || 1.8, model: C + 'man_worker.glb', anims: [C + 'anim_men.glb'], clipMap: HUMAN_CLIPS, timeScale: { dodge: 2.7, melee: 2.1, shoot: 1.5, hit: 1.2, death: 1.6 }, walkSpeed: 1.7, runSpeed: 5.2,
       headFrom: head ? C + head : undefined, tints: [...khaki(shade), ...(o.tints || [])], accessories: [{ bone: 'Head', make: helmet(o.goggles), pos: [0, 0.13, 0.01] }],
+      real: { rig: o.real || 'airman_a', accessories: [REAL_VEST] },          // realistic rig: khaki with the soft cap built in, plus the yellow life vest
       look: { kind: 'airman', suit: shade, trim: 0x3a2c1c, accent: 0xe9b416, skin: o.skin || 0xe8b894, hair: 0x3a2a1c, hat: 'flight' } });
     const creature = (id, name, file, height, clipMap, o = {}) => Object.assign({ id, name, height, model: CR + file, clipMap, walkSpeed: 3, runSpeed: 5, look: { kind: 'guardian', suit: 0x2a1c2c, trim: 0x100a14, accent: 0xff5a8a } }, o);
     ctx.chars.register({
-      f19_powers: airman('f19_powers', 'Capt. Powers', 'man_suit.glb', 0x9c9070, { tints: [{ match: /^Hair$|^Eyebrows$/, color: 0x2a2018 }] }),
-      f19_stivers: airman('f19_stivers', 'Capt. Stivers', 'man_casual.glb', 0xa89868, { h: 1.84, tints: [{ match: /^Hair$|^Eyebrows$/, color: 0x6a4a2a }] }),
-      f19_gerber: airman('f19_gerber', 'Lt. Gerber', 'man_casual2.glb', 0xb0a070, { goggles: 0.13, tints: [{ match: /^Hair$|^Eyebrows$/, color: 0x8a6a3a }] }),
-      f19_bossi: airman('f19_bossi', 'Ens. Bossi', 'man_beach.glb', 0xa49466, { h: 1.74, tints: [{ match: /^Hair$|^Eyebrows$/, color: 0x1c1410 }] }),
-      f19_gallivan: airman('f19_gallivan', 'Sgt. Gallivan', null, 0x94885c, { goggles: 0.13 }),
-      f19_parpart: airman('f19_parpart', 'Radioman Parpart', 'man_casual.glb', 0xa89868, { h: 1.72, tints: [{ match: /^Hair$|^Eyebrows$/, color: 0x3a2a1c }, { match: /^Skin$/, color: 0xd9a57c }] }),
+      f19_powers: airman('f19_powers', 'Capt. Powers', 'man_suit.glb', 0x9c9070, { real: 'airman_a', tints: [{ match: /^Hair$|^Eyebrows$/, color: 0x2a2018 }] }),
+      f19_stivers: airman('f19_stivers', 'Capt. Stivers', 'man_casual.glb', 0xa89868, { real: 'airman_b', h: 1.84, tints: [{ match: /^Hair$|^Eyebrows$/, color: 0x6a4a2a }] }),
+      f19_gerber: airman('f19_gerber', 'Lt. Gerber', 'man_casual2.glb', 0xb0a070, { real: 'taylor', goggles: 0.13, tints: [{ match: /^Hair$|^Eyebrows$/, color: 0x8a6a3a }] }),
+      f19_bossi: airman('f19_bossi', 'Ens. Bossi', 'man_beach.glb', 0xa49466, { real: 'airman_b', h: 1.74, tints: [{ match: /^Hair$|^Eyebrows$/, color: 0x1c1410 }] }),
+      f19_gallivan: airman('f19_gallivan', 'Sgt. Gallivan', null, 0x94885c, { real: 'airman_a', goggles: 0.13 }),
+      f19_parpart: airman('f19_parpart', 'Radioman Parpart', 'man_casual.glb', 0xa89868, { real: 'taylor', h: 1.72, tints: [{ match: /^Hair$|^Eyebrows$/, color: 0x3a2a1c }, { match: /^Skin$/, color: 0xd9a57c }] }),
       f19_crab: creature('f19_crab', 'Cloud crab', 'crab.glb', 1.05, { idle: 'MonsterArmature|Idle', walk: 'MonsterArmature|Walk', run: 'MonsterArmature|Walk', melee: 'MonsterArmature|Bite_Front', death: 'MonsterArmature|Death', hit: 'MonsterArmature|HitRecieve', jump: 'MonsterArmature|Jump' }, { tint: 0xc8d8ff, timeScale: { melee: 1.2 } }),
       f19_wasp: creature('f19_wasp', 'Squall wasp', 'wasp.glb', 13, { idle: 'WaspArmature|Wasp_Flying', walk: 'WaspArmature|Wasp_Flying', run: 'WaspArmature|Wasp_Flying', melee: 'WaspArmature|Wasp_Attack', death: 'WaspArmature|Wasp_Death' }),
       f19_drone: creature('f19_drone', 'Sentinel', 'alien_flying.glb', 13, { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Fast_Flying', run: 'CharacterArmature|Fast_Flying', melee: 'CharacterArmature|Headbutt', shoot: 'CharacterArmature|Punch', death: 'CharacterArmature|Death', hit: 'CharacterArmature|HitReact' }),
@@ -143,7 +144,7 @@ export default {
     this.sky = name; const C3 = (r, g, b) => new THREE.Color(r, g, b);
     const looks = {
       day:    { env: ['day', { top: 0x1c58b8, horizon: 0xa4cdec, bottom: 0xcfe2f0, haze: 0.22, sunDir: [-0.62, 0.6, 0.38], sunColor: 0xfff1d6, sunIntensity: 3.9, sunSize: 1.1, hemiSky: 0xc8dcff, hemiGround: 0x9a9688, hemiIntensity: 1.05, fog: { color: 0xb2d4ee, density: 0.00034 }, exposure: 1.02 }], light: C3(1.95, 1.92, 1.86), shadow: C3(0.52, 0.62, 0.82), sun: C3(1.5, 1.35, 1.1), storm: C3(0.13, 0.15, 0.2), seaL: C3(1.75, 1.74, 1.7), seaS: C3(0.5, 0.6, 0.8) },
-      storm:  { env: ['day', { top: 0x141e34, horizon: 0x586a80, bottom: 0x46566a, haze: 0.3, sunDir: [-0.62, 0.6, 0.38], sunColor: 0xcfd8e8, sunIntensity: 1.7, sunSize: 2, hemiSky: 0x8a9ab8, hemiGround: 0x4a4a52, hemiIntensity: 0.85, fog: { color: 0x53647a, density: 0.0007 }, exposure: 1.0 }], light: C3(1.0, 1.04, 1.12), shadow: C3(0.24, 0.29, 0.4), sun: C3(0.5, 0.55, 0.7), storm: C3(0.09, 0.1, 0.14), seaL: C3(0.5, 0.55, 0.66), seaS: C3(0.13, 0.17, 0.26) },
+      storm:  { env: ['day', { photo: { gain: 0.3, tint: 0x9aa8c4 }, top: 0x141e34, horizon: 0x586a80, bottom: 0x46566a, haze: 0.3, sunDir: [-0.62, 0.6, 0.38], sunColor: 0xcfd8e8, sunIntensity: 1.7, sunSize: 2, hemiSky: 0x8a9ab8, hemiGround: 0x4a4a52, hemiIntensity: 0.85, fog: { color: 0x53647a, density: 0.0007 }, exposure: 1.0 }], light: C3(1.0, 1.04, 1.12), shadow: C3(0.24, 0.29, 0.4), sun: C3(0.5, 0.55, 0.7), storm: C3(0.09, 0.1, 0.14), seaL: C3(0.5, 0.55, 0.66), seaS: C3(0.13, 0.17, 0.26) },
       clear:  { env: ['day', { top: 0x2258a8, horizon: 0xbcd4e4, bottom: 0xc8d8e4, haze: 0.3, sunDir: [-0.7, 0.42, 0.2], sunColor: 0xffe6c0, sunIntensity: 3.6, sunSize: 1.3, hemiSky: 0xc8d8f4, hemiGround: 0x9a9080, hemiIntensity: 1.0, fog: { color: 0xbcd0e0, density: 0.00042 }, exposure: 1.02 }], light: C3(1.9, 1.8, 1.62), shadow: C3(0.5, 0.56, 0.74), sun: C3(1.8, 1.5, 1.0), storm: C3(0.9, 0.92, 1.0), seaL: C3(1.7, 1.62, 1.5), seaS: C3(0.48, 0.55, 0.72) },
       sunset: { env: ['dusk', { top: 0x1d2a66, horizon: 0xff9c58, bottom: 0xe0946c, haze: 0.62, sunDir: [-0.9, 0.13, -0.24], sunColor: 0xffae6c, sunIntensity: 3.4, sunSize: 2.2, hemiSky: 0xb8a4d0, hemiGround: 0x7a5444, hemiIntensity: 0.95, stars: 0.12, nebula: 0.0, fog: { color: 0xe7a074, density: 0.00042 }, exposure: 1.04, scar: { dir: [0.4, 0.62, 0.5], size: 0.04, power: 0.45 } }], light: C3(2.1, 1.35, 0.92), shadow: C3(0.46, 0.36, 0.62), sun: C3(2.6, 1.3, 0.55), storm: C3(0.8, 0.6, 0.7), seaL: C3(1.9, 1.2, 0.86), seaS: C3(0.42, 0.34, 0.6) },
     };
@@ -280,12 +281,19 @@ export default {
     const hatch = this.hatch = new THREE.Group(); hatch.position.set(0.62, 0.55, 0.52); const hd = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.9, 0.7), shingle); hd.position.set(0, 0.45, -0.35); hatch.add(hd); hatch.rotation.y = 0.9; cap.add(hatch);
     const hole = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.86), new THREE.MeshBasicMaterial({ color: 0x05070a })); hole.position.set(0.44, 1.0, 0.52); hole.rotation.set(-0.33, 0.7, 0, 'YXZ'); cap.add(hole);
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.8, 0.16, 20, 1, true), M(0xe8e8e0, 0.6, 0.2)); band.position.y = 1.0; cap.add(band);
+    // the real thing, if it is there: NASA's Mercury capsule (Freedom 7, public domain) replaces the modelled bell; hatch, window and
+    // the dark doorway stay where they were so the scene with the Colonel plays unchanged
+    { const real = await ctx.assets.model('assets/models/props_real/nasa_mercury_capsule.glb');
+      if (real) { const bb = new THREE.Box3().setFromObject(real), sz = bb.getSize(new THREE.Vector3()), k = 2.9 / Math.max(0.01, sz.y); real.scale.multiplyScalar(k); real.position.set(-(bb.min.x + bb.max.x) / 2 * k, -bb.min.y * k, -(bb.min.z + bb.max.z) / 2 * k);
+        for (const o of [bell, neck, nose, shield, band]) cap.remove(o); for (const o of cap.children.slice()) if (o.geometry && o.geometry.type === 'TorusGeometry') cap.remove(o);
+        real.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); cap.add(real); win.visible = false; } }
     this.capPos = { x: ISLE.x + 2, z: ISLE.z + 34 }; cap.position.set(this.capPos.x, world.heightAt(this.capPos.x, this.capPos.z) - 0.25, this.capPos.z); cap.rotation.set(0.2, 2.5, -0.26); cap.scale.setScalar(1.45); scene.add(cap);
     world.addCircle(this.capPos.x, this.capPos.z, 1.7, { top: ISLE.y + 3.5 });
     const chute = new THREE.Mesh(new THREE.SphereGeometry(4.2, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), M(0xf0ebe0, 0.9, 0, { side: THREE.DoubleSide, vertexColors: false })); chute.scale.set(1, 0.34, 1.25); chute.position.set(this.capPos.x - 6, ISLE.y + 0.3, this.capPos.z + 3.5); chute.rotation.z = 0.12; chute.castShadow = true; scene.add(chute);
     const stripe = new THREE.Mesh(new THREE.SphereGeometry(4.24, 16, 8, 0, Math.PI * 0.5, 0, Math.PI * 0.5), M(0xf07a2a, 0.9, 0, { side: THREE.DoubleSide })); stripe.scale.copy(chute.scale); stripe.position.copy(chute.position); stripe.rotation.copy(chute.rotation); scene.add(stripe);
     // the Colonel's command post: a crate desk, a row of tools laid out square, whitewashed stones in a line
     const desk = props.crate(0.8); desk.position.set(this.capPos.x + 3.2, world.heightAt(this.capPos.x + 3.2, this.capPos.z + 1.5), this.capPos.z + 1.5); scene.add(desk); world.addCircle(desk.position.x, desk.position.z, 0.6, { top: ISLE.y + 1, camera: false });
+    { const inst = await ctx.assets.model('assets/models/props_real/vintage_spacecraft_instrument.glb', { scale: 1.5, castShadow: false }); if (inst) { inst.position.set(desk.position.x, desk.position.y + 0.8, desk.position.z); inst.rotation.y = -0.9; scene.add(inst); } }      // salvaged from the capsule, on the Colonel's desk
     const stones = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.2), M(0xf2f2ea, 0.9), 14), d = new THREE.Object3D(); for (let i = 0; i < 14; i++) { const x = this.capPos.x - 4 + i * 0.75, z = this.capPos.z - 4.6; d.position.set(x, world.heightAt(x, z) + 0.1, z); d.rotation.set(i, i * 2, 0); d.updateMatrix(); stones.setMatrixAt(i, d.matrix); } scene.add(stones);
     for (let i = 0; i < 4; i++) { const t = ctx.makeProp(i % 2 ? 'wrench' : 'blaster'); if (i % 2 === 0) continue; t.position.set(desk.position.x - 0.25 + i * 0.16, desk.position.y + 0.83, desk.position.z - 0.1); t.rotation.y = Math.PI / 2; scene.add(t); }
     // the Nav Gyro, wedged high in the spire

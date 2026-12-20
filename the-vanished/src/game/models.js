@@ -90,6 +90,32 @@ const tallyFace = acc((add) => { const eye = new THREE.MeshBasicMaterial({ color
   add(st, new THREE.CylinderGeometry(0.007, 0.011, 0.2, 6), [0.12, 0.5, -0.06], [0, 0, -0.14]); add(amber, new THREE.SphereGeometry(0.03, 10, 8), [0.134, 0.61, -0.06]); add(st, new THREE.CylinderGeometry(0.026, 0.036, 0.03, 8), [0.106, 0.4, -0.06]); });
 const tallyChest = acc((add) => { const teal = new THREE.MeshBasicMaterial({ color: 0x5fe0d0, toneMapped: false }); teal.color.multiplyScalar(2.2); add(teal, new THREE.CylinderGeometry(0.035, 0.035, 0.012, 16), [0, 0, 0], [PI / 2, 0, 0]); add(M(0x1c2530, 0.4, 0.7), new THREE.TorusGeometry(0.04, 0.008, 6, 16), [0, 0, 0]); });
 
+// ── Realistic cast (assets/models/cast_real, see assets/REAL-ASSETS.md) ─────────────────────────────────────────────
+// h = modelled height, head = head-bone height, top = crown height (metres, rest pose). The engine scales the scene root
+// to the character's `height`, hangs accessories on the old bone names and re-fits them (characters.js → attachToBone).
+const RC = 'assets/models/cast_real/';
+const rig = (id, fam, h, head, top, o) => ({ [id]: Object.assign({ model: RC + id + '.glb', fam, anim: RC + 'anim_' + fam + '.glb', h, head, top }, o) });
+const GARMENT = /viking|robe|boots|sweater|pants/;          // MakeHuman clothing materials (a rig tint recolours clothes, never skin or hair)
+export const REAL_RIGS = Object.assign({},
+  rig('vonderau', 'rb_m', 1.81, 1.587, 1.806), rig('slim', 'rb_m', 1.82, 1.587, 1.825), rig('dottie', 'rb_f', 1.74, 1.522, 1.74), rig('doc', 'rb_m', 1.81, 1.587, 1.809),
+  rig('earhart', 'rb_f', 1.75, 1.522, 1.742), rig('noonan', 'rb_m', 1.82, 1.587, 1.818, { tintMatch: /_body/ }), rig('taylor', 'rb_m', 1.83, 1.587, 1.825), rig('airman_a', 'rb_m', 1.81, 1.587, 1.808),
+  rig('airman_b', 'rb_m', 1.82, 1.587, 1.815), rig('fawcett', 'rb_m', 1.81, 1.587, 1.812, { tintMatch: /_body/ }),
+  rig('marcus', 'mh_m', 1.85, 1.615, 1.84, { tintMatch: GARMENT }), rig('legionary_a', 'mh_m', 1.79, 1.553, 1.78, { tintMatch: GARMENT }), rig('legionary_b', 'mh_m', 1.82, 1.6, 1.81, { tintMatch: GARMENT }),
+  rig('dare', 'mh_f', 1.68, 1.455, 1.66, { tintMatch: GARMENT }), rig('colonist_f', 'mh_f', 1.65, 1.426, 1.63, { tintMatch: GARMENT }), rig('colonist_m_a', 'mh_m', 1.77, 1.542, 1.76, { tintMatch: GARMENT }), rig('colonist_m_b', 'mh_m', 1.74, 1.528, 1.73, { tintMatch: GARMENT }));
+
+// Roanoke dress for the realistic rigs: close linen coif, plain falling collar (on the neck, true metres), tall-crowned hat.
+const LINEN = 0xe6dfcf;
+const coif = acc((add) => { add(cloth(LINEN), new THREE.SphereGeometry(0.128, 14, 10, 0, PI * 2, 0, PI * 0.55), [0, 0, 0], [-0.75, 0, 0], [1, 1, 1.08]); });
+const fallingCollar = acc((add) => { add(M(LINEN, 0.9, 0, { side: THREE.DoubleSide }), new THREE.CylinderGeometry(0.06, 0.125, 0.05, 18, 1, true), [0, 0, 0], [0.12, 0, 0], [1, 1, 0.9]); });
+const capotain = acc((add) => { const m = cloth(0x17171a); add(m, new THREE.CylinderGeometry(0.085, 0.118, 0.2, 14), [0, 0.1, 0]); add(m, new THREE.CylinderGeometry(0.215, 0.215, 0.014, 20)); add(cloth(0x2e2620), new THREE.CylinderGeometry(0.121, 0.123, 0.035, 14), [0, 0.03, 0]); add(M(0xb9a15a, 0.4, 0.8), new THREE.BoxGeometry(0.04, 0.04, 0.012), [0, 0.03, 0.121]); });
+export const REAL_COLLAR = { bone: 'Neck', make: fallingCollar, pos: [0, 0.0, 0.012], fit: false };
+/** 1945 inflatable life vest ("Mae West"): a yellow yoke behind the neck and two lobes down the chest. True metres on the chest bone. */
+export const lifeVest = acc((add) => { const y = M(0xe0ae1a, 0.82), strap = M(0x4a4030, 0.9);
+  for (const x of [-1, 1]) add(y, new THREE.CapsuleGeometry(0.062, 0.2, 4, 10), [x * 0.082, -0.05, 0.168], [-0.24, 0, x * -0.08], [1, 1, 0.6]);
+  add(y, new THREE.TorusGeometry(0.086, 0.036, 8, 16, PI), [0, 0.13, 0.03], [-PI / 2 + 0.5, 0, 0], [1, 1.2, 0.75]);
+  add(strap, new THREE.BoxGeometry(0.31, 0.03, 0.012), [0, -0.19, 0.172]); });
+export const REAL_VEST = { bone: 'Chest', make: lifeVest, pos: [0, 0.03, 0.0], fit: false };
+
 /** Fill in model/animation info on the character definitions for every model file that exists. */
 export function applyModelMap(chars, assets) {
   const set = (id, o) => { if (chars.defs[id] && assets.has(o.model)) Object.assign(chars.defs[id], o); };
@@ -109,7 +135,7 @@ export function applyModelMap(chars, assets) {
   // ── the lost ──
   set('earhart', human('woman_adventurer.glb', { tints: [{ match: /^Green$/, color: 0x6b4526 }, { match: /^LightGreen$/, color: 0xb9a37c }, { match: /^Hair_Brown$/, color: 0xa87848 }, { match: /^Brown$/, color: 0x3a2618 }, { match: /^White$/, color: 0xeee6d6 }, { match: /^Skin$/, color: 0xe2b594 }],
     accessories: [{ bone: 'Head', make: flightCap, pos: [0, 0.13, 0.01] }, { bone: 'Neck', make: scarf, pos: [0, 0.035, 0.0] }] }));
-  set('marcus', human('man_king.glb', { headFrom: C + 'man_beach.glb', clipMap: SWORD_CLIPS, timeScale: SWORD_TIME, tints: [{ match: /^Blue$/, color: 0x8c1c1c }, { match: /^Beige$/, color: 0xb8a078 }, { match: /^Hair$|^Eyebrows$/, color: 0x2a1c14 }, { match: /^Metal$/, color: 0xb8bcc2 }, { match: /^Gold$/, color: 0xd0a24a }], accessories: [{ bone: 'Head', make: crest, pos: [0, 0.14, 0.0] }] }));
+  set('marcus', human('man_king.glb', { headFrom: C + 'man_beach.glb', clipMap: SWORD_CLIPS, timeScale: SWORD_TIME, tints: [{ match: /^Blue$/, color: 0x8c1c1c }, { match: /^Beige$/, color: 0xb8a078 }, { match: /^Hair$|^Eyebrows$/, color: 0x2a1c14 }, { match: /^Metal$/, color: 0xb8bcc2 }, { match: /^Gold$/, color: 0xd0a24a }], accessories: [{ bone: 'Head', make: crest, pos: [0, 0.14, 0.0], real: { pos: [0, 0.172, -0.008] } }] }));
   set('taylor', human('man_worker.glb', { tints: [{ match: /^Worker_Yellow$/, color: 0x9a8c62 }, { match: /^Worker_Vest$/, color: 0x6b4a2c }, { match: /^LightBrown$/, color: 0x8a7c58 }, { match: /^Black$/, color: 0x3a2a1c }], hideMats: /Head.*\|Worker_Yellow$/, accessories: [{ bone: 'Head', make: garrisonCap, pos: [0, 0.225, 0.0] }] }));
   set('dare', human('woman_medieval.glb', { tints: [{ match: /^LightBrown$/, color: 0x4f6274 }, { match: /^DarkBrown$/, color: 0x2a323a }, { match: /^Black$/, color: 0x39424c }, { match: /^White$/, color: 0xe9e2d0 }] }));
   set('fawcett', human('man_adventurer.glb', { tints: [{ match: /^Green$/, color: 0xa89868 }, { match: /^LightGreen$/, color: 0xc8b888 }, { match: /^Hair$|^Eyebrows$/, color: 0xa4a49e }], accessories: [{ bone: 'Head', make: brimHat(0x6a5236, 0.11, 0x2e2216), pos: [0, 0.24, 0.0] }] }));
@@ -117,10 +143,21 @@ export function applyModelMap(chars, assets) {
   set('biscuit', human('man_spacesuit.glb', { height: 1.08, hideHead: true, tints: suit(0xf1f2f3, 0xb9bfc6, 0x7c848e, 0xff7a2a, 0.5), walkSpeed: 1.4, runSpeed: 5.5, portraitY: 0.92, portraitDist: 0.75, accessories: [{ bone: 'Head', make: chimpHelmet, pos: [0, 0.1, 0.01] }, { bone: 'UpperArmL', make: missionPatch, pos: [0.115, 0.066, 0.0] }] }));
   // ── others ──
   set('noonan', human('man_casual2.glb', { tints: [{ match: /^LightBrown$/, color: 0x3a3a44 }, { match: /^LightBlue$/, color: 0x4a4a52 }], accessories: [{ bone: 'Head', make: brimHat(0x2e2a26, 0.1, 0x141210), pos: [0, 0.24, 0.0] }] }));
-  set('legionary', human('man_king.glb', { headFrom: C + 'man_beach.glb', clipMap: SWORD_CLIPS, timeScale: SWORD_TIME, tints: [{ match: /^Blue$/, color: 0x7a1c1c }, { match: /^Gold$/, color: 0x9aa0a6 }, { match: /^Hair$|^Eyebrows$/, color: 0x2a1c14 }], accessories: [{ bone: 'Head', make: crest, pos: [0, 0.14, 0.0] }] }));
+  set('legionary', human('man_king.glb', { headFrom: C + 'man_beach.glb', clipMap: SWORD_CLIPS, timeScale: SWORD_TIME, tints: [{ match: /^Blue$/, color: 0x7a1c1c }, { match: /^Gold$/, color: 0x9aa0a6 }, { match: /^Hair$|^Eyebrows$/, color: 0x2a1c14 }], accessories: [{ bone: 'Head', make: crest, pos: [0, 0.14, 0.0], real: { pos: [0, 0.172, -0.008] } }] }));
   set('airman', human('man_worker.glb', { tints: [{ match: /^Worker_Yellow$/, color: 0x8a7c58 }, { match: /^Worker_Vest$/, color: 0xc8a82c }] }));
   set('colonist', human('man_farmer.glb', { tints: [{ match: /^LightBlue$/, color: 0x5a4a3a }] }));
   set('echo', human('man_swat.glb', { tints: [{ match: /^Swat_Black$/, color: 0x0c1016, rough: 0.35, metal: 0.6 }, { match: /^Swat$/, color: 0x1a222c, rough: 0.4, metal: 0.5 }, { match: /^Skin$/, color: 0x0c1016 }, { match: /^Visor$/, color: 0x35ffd0, emissive: 0x35ffd0, emissiveIntensity: 3 }] }));
+  // ── realistic rigs for the people (Colonel Biscuit, TALLY and the Echoes keep theirs). Each definition above stays as the
+  //    automatic fallback: a missing or failing file, `?cast=old`, or a quality tier with realCast:false uses the low-poly rig.
+  chars.registerReal(REAL_RIGS);
+  const real = (id, spec) => { const d = chars.defs[id]; if (!d) return; d.real = spec; if (!d.clipMap) Object.assign(d, { clipMap: HUMAN_CLIPS, timeScale: HUMAN_TIME, walkSpeed: 1.7, runSpeed: 5.2 }); };
+  real('vonderau', { rig: 'vonderau', accessories: [] });
+  real('slim', { rig: 'slim', accessories: [{ bone: 'Head', make: ballCap(0x8a2a22, 0xe6dcc6), pos: [0, 0.158, -0.012], rot: [-0.12, 0, 0], scale: 1.08 }] }); real('doc', { rig: 'doc', accessories: [{ bone: 'Head', make: glasses, pos: [0, 0.096, 0.119], scale: 0.86, fit: false }, { bone: 'Hips', make: medBag, pos: [-0.215, 0.0, 0.03], rot: [0, -0.5, 0.06] }] }); real('dottie', 'dottie'); real('earhart', 'earhart'); real('noonan', 'noonan'); real('fawcett', 'fawcett');
+  real('marcus', 'marcus'); real('legionary', ['legionary_a', 'legionary_b']);
+  real('taylor', { rig: 'taylor', accessories: [] }); real('airman', { rig: ['airman_a', 'airman_b'], accessories: [] });
+  const COIF = { bone: 'Head', make: coif, pos: [0, 0.125, -0.018], scale: 1.2 }, TALL_HAT = { bone: 'Head', make: capotain, pos: [0, 0.235, 0] };
+  real('dare', { rig: 'dare', accessories: [COIF, REAL_COLLAR] });
+  real('colonist', { rig: ['colonist_m_a', 'colonist_m_b', 'colonist_f'], accessories: (id) => (id === 'colonist_f' ? [COIF, REAL_COLLAR] : [TALL_HAT, REAL_COLLAR]), pick: (d, n) => (d.look && (d.look.skirt || d.look.hat === 'bonnet') ? 'colonist_f' : ['colonist_m_a', 'colonist_m_b'][n % 2]) });
   if (assets.has('assets/models/creatures/alien_large.glb')) Object.assign(chars.defs.echo_brute, { model: 'assets/models/creatures/alien_large.glb', height: 2.7, walkSpeed: 2, runSpeed: 4.5, timeScale: { melee: 1.4 }, tint: 0x6a4a8a });
 }
 

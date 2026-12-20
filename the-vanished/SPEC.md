@@ -21,6 +21,8 @@ relative paths. No build step: plain ES modules, three.js vendored locally in `v
   motion-captured (Mixamo-style) animation. Nothing that looks like placeholder boxes.
 - NO synthesized/text-to-speech voices — he hates them. All dialogue is captions and
   speech bubbles with character portraits/name plates. Sound effects and music are fine.
+  (19 Dec: a "Voices (experimental)" setting exists, OFF by default, so he can hear ten sample
+  clips made with a better free voice model. Captions stay on; nothing else is voiced.)
 - Strong story, humour, easy to learn, hard to master, replayable.
 - Only freely licensed assets (CC0 / MIT / CC-BY with credit). Record every asset and its
   licence in `assets/CREDITS.md`. No real logos or brand marks (no SpaceX wordmark).

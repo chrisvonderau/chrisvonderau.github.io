@@ -174,6 +174,18 @@ export async function buildScene(R, ctx) {
   kit.add('camp/workbench-anvil.glb', 10.5, 0, 8.5, 0.6, 3.2); world.addCircle(10.5, 8.5, 0.6, { top: 1.1, camera: false });
   kit.add('camp/workbench-grind.glb', 12.6, 0, 9.6, -0.4, 3.2); world.addCircle(12.6, 9.6, 0.6, { top: 1.1, camera: false });
   for (const [x, z, r, s] of [[-14, 12.6, 0.3, 3.6], [-5.4, 11.6, 1.1, 3.2], [26.5, -2.2, 0, 3.4], [27.4, -3.4, 0.7, 3.2], [-4.6, -21.6, 0, 3.4], [-27, 24, 0, 3.6], [27, 25, 2, 3.6], [15, 9.5, 0.2, 3.2], [8.4, -5.5, 0.4, 3.2]]) { kit.add('camp/barrel.glb', x, 0, z, r, s); world.addCircle(x, z, 0.45, { top: 1.1, camera: false }); }
+  // photographed dressing where the party stands to talk (assets/models/props_real, Poly Haven CC0); simply absent if the files are
+  { const PR = 'assets/models/props_real/', stone = new THREE.MeshStandardMaterial({ color: 0xb8a58c, roughness: 0.85 });
+    for (const [x, z, ry] of [[-3.4, 4.9, 2.7], [3.4, 4.9, -2.7]]) {
+      const bust = await ctx.assets.model(PR + 'marble_bust_01.glb', { scale: 1.7, castShadow: false }); if (!bust) break;          // the plinth casts; 14k triangles need not go through the shadow map twice
+      const y = world.heightAt(x, z), pl = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.15, 0.62), stone); pl.position.set(x, y + 0.575, z); pl.rotation.y = ry; pl.castShadow = pl.receiveShadow = true; scene.add(pl);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.1, 0.76), stone); cap.position.set(x, y + 1.2, z); cap.rotation.y = ry; cap.castShadow = true; scene.add(cap);
+      bust.position.set(x, y + 1.25, z); bust.rotation.y = ry; scene.add(bust); world.addCircle(x, z, 0.5, { top: 2.2, camera: false });
+    }
+    const lowQ = ctx.quality.particles < 0.6;          // Low keeps the busts only
+    const vase = lowQ ? null : await ctx.assets.model(PR + 'antique_ceramic_vase_01.glb', { scale: 1.6, castShadow: false }); if (vase) { vase.position.set(4.3, world.heightAt(4.3, 5.4), 5.4); scene.add(vase); world.addCircle(4.3, 5.4, 0.3, { top: 0.8, camera: false }); }
+    for (const [x, z, r] of lowQ ? [] : [[14.1, 8.7, 0.5], [9.3, -5.1, 2.0]]) { const b = await ctx.assets.model(PR + 'wine_barrel_01.glb', { scale: 1.2, castShadow: false }); if (b) { b.position.set(x, world.heightAt(x, z), z); b.rotation.y = r; scene.add(b); world.addCircle(x, z, 0.5, { top: 1.1, camera: false }); } }
+  }
   for (const [x, z, r] of [[-27, -5.2, 0.2], [26.5, 10.4, 1.4], [5.2, -21.6, 0], [-10, 25.4, 0.4]]) kit.add('rome/logs.glb', x, 0.25, z, r, 2.2);
   for (const [x, z] of [[-27.2, 21], [27.2, 13], [14.2, 11.6], [17.5, -8.4]]) { kit.add('camp/box-large.glb', x, 0, z, x, 3.4); world.addCircle(x, z, 0.6, { top: 1, camera: false }); }
   // signa lining the roads, and stacked pila with a shield outside the tents: two merged shapes, instanced

@@ -22,6 +22,7 @@ import { Panels } from './panels.js';
 import { SKILLS } from './abilities.js';
 import { playFilm, clipsFromTimeline } from '../engine/film.js';
 import { buildShip } from './ship.js';
+import { Voices } from './voices.js';
 
 export class Game {
   constructor() {
@@ -35,6 +36,7 @@ export class Game {
     this.chars = new CharacterFactory(this.assets); this.chars.register(CHARACTERS); applyModelMap(this.chars, this.assets); registerAudio(this.audio, this.assets);
     this.nav = new Nav(this.input, this.audio);
     this.hud = new HUD(this, this.dom.hud);
+    this.voices = new Voices(this);          // experimental voice samples; silent unless switched on in Settings
     this.dialogue = new Dialogue(this, this.dom.dialogue);
     this.camera = new CameraRig(this);
     this.panels = new Panels(this);

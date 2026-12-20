@@ -507,3 +507,44 @@ Nothing above was renamed or removed.
 - **Portraits** are rendered in a fixed studio set-up, independent of the scene's sky, rim light and fog.
 - **Posture:** the shared human clips are straightened at load (`straighten()` in `characters.js`); pass `posture: false` in a character
   definition to keep a clip library exactly as authored.
+
+## Realistic pass (Dec 19)
+
+Nothing above was renamed or removed. Files and measurements: `assets/REAL-ASSETS.md`; what is wired where: `assets/MANIFEST.md`.
+
+**Realistic cast.** A character definition may carry `real:` next to its low-poly `model:`; the low-poly rig (and behind it the
+procedural figure) stays as the automatic fallback when a file is missing, fails to load, `?cast=old` is in the URL, or the quality
+tier sets `realCast: false` (no tier does today).
+```js
+real: 'marcus'                                   // one rig from REAL_RIGS (src/game/models.js)
+real: ['legionary_a', 'legionary_b']             // alternate between spawns
+real: { rig: 'fawcett', tint: 0x8c7a68,          // tint multiplies the clothing (never skin or hair)
+        accessories: [ … ],                      // replace the definition's accessories on this rig ([] = none; may be (rigId) => [ … ])
+        pick: (def, n) => 'colonist_f', fit: { Head: { s: [x, y, z], off: [x, y, z] } }, height: 1.9 }
+```
+- Two skeleton families: Rocketbox (`rb_*`) and MakeHuman (`mh_*`), each with its own 54-clip library under the **same clip names**, so
+  `clipMap`, `actor.emote('WakeUp')` and `visual.has()` are unchanged. Clips are prepared once per family and shared.
+- **Bone names are aliased**: keep writing `Head Neck Chest Torso Hips ShoulderL/R UpperArmL/R LowerArmL/R HandL/R UpperLegL/R LowerLegL/R FootL/R`.
+- **Accessories are authored exactly as before** (character space, T-pose arms, the big low-poly head) and are re-fitted: scaled and
+  moved onto the real head / chest / hips, turned from the T-pose arm onto the rig's A-pose arm, and anything that hung below the old
+  chin (collars, bands) drops to the real neck. An accessory entry may add `real: { pos, rot, scale, fit }` for these rigs only;
+  `fit: false` places it in true metres at the bone. Rocketbox bones are centimetres under a 0.01-scaled root: the holder cancels that.
+- Posture: every clip's slouch is measured on the posed skeleton and removed when the library is prepared (Idle 13.8° → 4°, Walk 13.4° → 4°,
+  Run 20.7° → 4°, Talk 14.6° → 4°); crouches, rolls, deaths and hits are left alone.
+- `visual._mats` holds the rig's own textured materials (2–3 on Rocketbox, 5–7 on MakeHuman): `setTint(colour)`, `flash()`, `emissive`
+  work; name-matched `tints` do nothing here (the old material names do not exist) — use `real.tint`. `visual.real` is truthy on these rigs.
+- Cost: 2–3 draw calls and ≈ 7–8k triangles (Rocketbox), 5–7 and 9–14k (MakeHuman), plus one per accessory. Low loads 512² colour maps
+  and no normal maps (`quality.realTex`, `quality.realNormals`).
+
+**Skies.** A sky preset may name a photographed sky: `photo: { name, az, mix, gain, tint, stars, clouds, sun, turn }` (see the comment
+above `SKY_PRESETS` in `src/engine/env.js`). It becomes the visible sky and, through the usual bake, the environment light; the scar,
+giant, moons, aurora, stars and nebula are drawn over it. The photo's sun is turned to the preset's `sunDir`. Override per call with
+`ctx.env.set('day', { photo: { gain: 0.3, tint: 0x9aa8c4 } })` or switch it off with `{ photo: null }`. Presets with a photo:
+`hub day fog alien space`; `dusk` stays procedural. `?sky=old` shows the procedural skies. One sky photo is in memory at a time.
+
+**Props.** Photographed props live in `assets/models/props_real/` (metres, PBR, 4–18k triangles each: use a handful per scene, where the
+party stands close). `await ctx.assets.model('assets/models/props_real/wine_barrel_01.glb', { scale: 1.15 })` → `null` if missing.
+
+**Voices (experimental).** `src/game/voices.js`; Settings → "Voices (experimental)", off by default. `game.voices.line(who, text)` is called
+by the dialogue box and plays a clip only for the six lines listed in `VOICE_LINES`; `game.voices.crawl(i)` plays the narrator with the
+crawl. Captions are never affected. §6 and §9 still hold for everything else: no speech.

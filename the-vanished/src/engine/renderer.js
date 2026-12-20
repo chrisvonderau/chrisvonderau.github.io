@@ -12,7 +12,7 @@ import * as THREE from 'three';
 
 export const QUALITY = {
   //            cap on devicePixelRatio │ sun shadow cascades (px each, reach in metres, PCF radius) │ post
-  low:    { label: 'Low',    pixelRatio: 1.25, shadows: true, shadowSize: 768,  shadowFar: 44, shadowRadius: 1.6, bloom: true, bloomLevels: 4, ao: false, msaa: 0, fxaa: true,  shafts: false, grain: 0.022, skyDetail: 0, particles: 0.45, drawDist: 0.75, anisotropy: 2, envSize: 128, blob: true, charShadows: false },
+  low:    { label: 'Low',    pixelRatio: 1.25, shadows: true, shadowSize: 768,  shadowFar: 44, shadowRadius: 1.6, bloom: true, bloomLevels: 4, ao: false, msaa: 0, fxaa: true,  shafts: false, grain: 0.022, skyDetail: 0, particles: 0.45, drawDist: 0.75, anisotropy: 2, envSize: 128, blob: true, charShadows: false, realTex: 512, realNormals: false },
   medium: { label: 'Medium', pixelRatio: 1.5,  shadows: true, shadowSize: 1280, shadowFar: 72, shadowRadius: 2.0, bloom: true, bloomLevels: 5, ao: false, msaa: 2, fxaa: false, shafts: true,  grain: 0.028, skyDetail: 1, particles: 0.75, drawDist: 1.0,  anisotropy: 4, envSize: 256, blob: true, charShadows: true },
   high:   { label: 'High',   pixelRatio: 2.0,  shadows: true, shadowSize: 2048, shadowFar: 96, shadowRadius: 2.4, bloom: true, bloomLevels: 6, ao: true,  msaa: 4, fxaa: false, shafts: true,  grain: 0.03,  skyDetail: 2, particles: 1.0,  drawDist: 1.0,  anisotropy: 8, envSize: 256, blob: false, charShadows: true },
 };

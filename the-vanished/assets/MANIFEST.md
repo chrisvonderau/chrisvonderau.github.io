@@ -385,3 +385,49 @@ Gunshots (CC0 recordings): `gunshot_blackpowder.m4a`, `gunshot_magnum.m4a`, `gun
 - **Music**: all sixteen cues are now real composed tracks (FreePD, CC0), chosen by measurement, not by ear — see the Audio section for the runners-up. Nobody has listened yet: swap any that feel wrong.
 - **A recording of a real rocket launch** and **owl calls**: no CC0 source reachable. The roar is layered from engine rumbles, thunder, a jet fly-by and wind; the Roanoke night loop has crickets and wind but no owls. Crowd, wind, thunder, fire, propeller, bell and footsteps are recordings now.
 
+
+## Realistic pass (19 Dec) — what the game now uses
+
+Full hand-over notes, measurements and rebuild scripts: `REAL-ASSETS.md`. Licences: `CREDITS.md` → "Realistic asset pass".
+Every item below is optional at run time: if a file is missing or fails to load the game shows what it showed before.
+
+**Cast — `models/cast_real/` (17 rigs + 4 clip libraries, meshopt + WebP, 14.6 MB).** Wired in `src/game/models.js` (`REAL_RIGS`, `real(...)`)
+and by `real:` keys in `src/regions/rome/looks.js`, `src/regions/roanoke/cast.js`, `src/regions/flight19.js`.
+
+| Rig | Family / clips | Used for |
+|---|---|---|
+| `vonderau` `slim` `dottie` `doc` | Rocketbox · `anim_rb_m` / `anim_rb_f` | the crew, everywhere (hub, regions, ending, portraits, player-two pick) |
+| `earhart` `noonan` `fawcett` | Rocketbox | Amelia Earhart, Fred Noonan, Col. Fawcett · `noonan` also Master Vale, `fawcett` also Goodman Thorne (Roanoke) |
+| `taylor` `airman_a` `airman_b` | Rocketbox | Lt. Taylor and the Flight 19 airmen (soft caps built in; yellow life vests added in code) |
+| `marcus` `legionary_a` `legionary_b` | MakeHuman · `anim_mh_m` | Centurion Marcus, Drusus, Varro, Cassius, legionaries, sentries, shield-bearers, recruits, Ferox (dark tint) |
+| `dare` `colonist_f` `colonist_m_a` `colonist_m_b` | MakeHuman · `anim_mh_f` / `anim_mh_m` | Eleanor Dare, Widow Lark · Goodwife Ashby, Goodwife Marsh · Fenn, Goodman Pell · the Reverend |
+
+Not replaced (no realistic model exists): Colonel Biscuit, TALLY, the Echoes, wolves, deer, robots, wasps and every other creature.
+Helmets, crests, shields, cloaks, hats, coifs, collars, glasses, caps, belts, bags and hand props are still built in code and hung
+on the new skeletons (same bone names as before; see `ENGINE.md` → "Realistic pass").
+Low quality loads the same rigs with 512² colour maps and no normal maps. `?cast=old` in the URL shows the low-poly cast.
+
+**Skies — `textures/sky_real/` (equirectangular JPG, 4k for display, 1k fallback).** `src/engine/env.js` → `SKY_PRESETS[...].photo`.
+
+| File | Preset | Where |
+|---|---|---|
+| `sky_hub_dusk` | `hub` | the hub and the ending's shore; ringed giant, moons, scar, stars and nebula are still drawn over it |
+| `sky_flight19_highcloud` | `day` | Flight 19 (darkened for the storm look) |
+| `sky_roanoke_overcast_night` | `fog` | Roanoke |
+| `sky_wreck_bluehour` | `alien` | the City of Z, under the aurora |
+| `sky_dawn_launch` | (override) | the ending's launch-day shot (`src/ending/earth.js`) |
+| `starmap` | `space` | the `space` preset, and the picture behind the opening crawl (`src/game/opening.js`) |
+| `sky_rome_golden` | — | **not used**: a flat haze; the procedural dusk with its burning cloud deck looks better in Rome |
+
+`?sky=old` shows the procedural skies.
+
+**Props — `models/props_real/`.** Placed where the party stands close: `stone_fire_pit`, `wine_barrel_01` ×2, `wooden_crate_02`,
+`lantern_01` ×2 and `vintage_spacecraft_instrument` in the hub camp (the last three not on Low); `nasa_mercury_capsule` and the instrument
+at Colonel Biscuit's crash site (Flight 19); `marble_bust_01` ×2 on plinths, `antique_ceramic_vase_01` and `wine_barrel_01` ×2 in the
+Roman plaza (Low: busts only); `wooden_bucket_01`, `wine_barrel_01` ×2 and `wooden_lantern_01` at the Roanoke well (Low: no lantern).
+The small, dense pieces do not cast shadows.
+Not used yet: `nasa_mobile_launcher`, `tree_stump_01`, `dead_tree_trunk`, `rock_07`, `rock_09`, `moon_rock_02`.
+
+**Voices — `audio/voice_samples/` (10 clips).** Settings → "Voices (experimental)", **off by default** (`src/game/voices.js`).
+On: `narrator_crawl_1..3` with the three crawl paragraphs; `earhart`, `vonderau`, `slim`, `dottie`, `doc`, `tally` each on their one
+matching line in the hub intro. Captions are always shown. `tally_plain.m4a` is an unused alternative take.

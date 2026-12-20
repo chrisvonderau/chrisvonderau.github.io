@@ -263,6 +263,94 @@ function applyCharQuality(visual, q) {
   if (visual.blob) visual.blob.visible = !!q.blob;
 }
 
+
+// ---------------------------------------------------------------------------
+// Realistic rigs (assets/models/cast_real, see assets/REAL-ASSETS.md). Two skeleton families: Rocketbox ("rb", bones in
+// centimetres under a 0.01-scaled `rig` node) and MakeHuman ("mh", Mixamo names). Each family has its own clip library with
+// the same 54 clip names as the low-poly library, so clip maps and raw clip names keep working. Region code keeps using the
+// old bone names ('Head', 'HandR', 'LowerArmL', 'Chest' …): they are aliased here, and accessories authored for the big
+// low-poly heads and the T-pose arms are re-fitted (see attachToBone).
+const sides = (o, f) => { for (const s of ['L', 'R']) Object.assign(o, f(s)); return o; };
+const RB_BONES = sides({ Hips: 'Bip01_Pelvis', Abdomen: 'Bip01_Spine', Torso: 'Bip01_Spine1', Chest: 'Bip01_Spine2', Neck: 'Bip01_Neck', Head: 'Bip01_Head' },
+  (s) => ({ ['Shoulder' + s]: `Bip01_${s}_Clavicle`, ['UpperArm' + s]: `Bip01_${s}_UpperArm`, ['LowerArm' + s]: `Bip01_${s}_Forearm`, ['Hand' + s]: `Bip01_${s}_Hand`, ['UpperLeg' + s]: `Bip01_${s}_Thigh`, ['LowerLeg' + s]: `Bip01_${s}_Calf`, ['Foot' + s]: `Bip01_${s}_Foot` }));
+const MH_BONES = sides({ Hips: 'mixamorigHips', Abdomen: 'mixamorigSpine', Torso: 'mixamorigSpine1', Chest: 'mixamorigSpine2', Neck: 'mixamorigNeck', Head: 'mixamorigHead' },
+  (s) => { const S = s === 'L' ? 'Left' : 'Right'; return { ['Shoulder' + s]: `mixamorig${S}Shoulder`, ['UpperArm' + s]: `mixamorig${S}Arm`, ['LowerArm' + s]: `mixamorig${S}ForeArm`, ['Hand' + s]: `mixamorig${S}Hand`, ['UpperLeg' + s]: `mixamorig${S}UpLeg`, ['LowerLeg' + s]: `mixamorig${S}Leg`, ['Foot' + s]: `mixamorig${S}Foot` }; });
+// fit: how an accessory authored for the low-poly rig is scaled / moved on this family, per (old) bone name. Head values are for
+// a head 0.22 m tall from the head bone to the crown and are scaled to each character's own head.
+export const REAL_FAMILIES = {
+  rb: { bones: RB_BONES, still: /Eye|Jaw|Lip|Tongue|Mouth|Masseter|Caninus|Cheek|Eyebrow|Nose|Finger|Toe/,
+        fit: { Head: { s: [0.66, 0.684, 0.76], off: [0, 0.023, 0.012] }, Neck: { s: [0.72, 0.8, 0.76], off: [0, 0.01, 0.01] }, Chest: { s: [0.9, 0.9, 0.9], off: [0, 0.03, 0.02] }, Hips: { s: [0.92, 0.92, 0.92], off: [0, 0.1, 0] }, ShoulderL: { s: [0.66, 0.66, 0.66], off: [0.13, 0.02, 0] }, ShoulderR: { s: [0.66, 0.66, 0.66], off: [-0.13, 0.02, 0] } } },
+  mh: { bones: MH_BONES, still: /Hand(Index|Middle|Pinky|Ring|Thumb)/,
+        fit: { Head: { s: [0.66, 0.684, 0.76], off: [0, 0.023, 0.034] }, Neck: { s: [0.72, 0.8, 0.76], off: [0, 0.01, 0.02] }, Chest: { s: [0.9, 0.9, 0.9], off: [0, 0.07, 0.03] }, Hips: { s: [0.92, 0.92, 0.92], off: [0, 0.13, 0] }, ShoulderL: { s: [0.66, 0.66, 0.66], off: [0.12, 0.02, 0] }, ShoulderR: { s: [0.66, 0.66, 0.66], off: [-0.12, 0.02, 0] } } },
+};
+for (const k in REAL_FAMILIES) { const f = REAL_FAMILIES[k]; f.canon = {}; for (const n in f.bones) f.canon[f.bones[n]] = n; }
+
+/**
+ * Prepare a family's clip library once: drop scale tracks and tracks that never move (fingers, face), and take the authored
+ * slouch out of every clip (same rule as straighten() above, but measured on the posed skeleton, because these bones are not
+ * axis-aligned at rest). The clips are shared by every character of the family. Returns Map(name → clip).
+ */
+function prepRealClips(lib, fam) {
+  const scene = lib.scene, node = {}, rest = {}; scene.updateMatrixWorld(true);
+  scene.traverse((o) => { node[o.name] = o; rest[o.name] = o.quaternion.clone(); });
+  const head = node[fam.bones.Head], chest = node[fam.bones.Chest], out = new Map(), report = {};
+  const hW = head ? head.getWorldQuaternion(new THREE.Quaternion()) : null, cW = chest ? chest.getWorldQuaternion(new THREE.Quaternion()) : null, hInv = hW ? hW.clone().invert() : null;
+  const mixer = new THREE.AnimationMixer(scene), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v3 = new THREE.Vector3();
+  for (const src of lib.animations || []) {
+    const tracks = [];
+    for (const t of src.tracks) {
+      const dot = t.name.lastIndexOf('.'), bone = t.name.slice(0, dot), prop = t.name.slice(dot + 1);
+      if (prop === 'scale' || !node[bone]) continue;
+      if (prop === 'quaternion') {
+        const a = t.values; let still = true; for (let i = 4; i < a.length && still; i++) if (Math.abs(a[i] - a[i % 4]) > 2e-4) still = false;
+        if (still) { if (fam.still.test(bone)) continue; const r = rest[bone]; if (Math.abs(a[0] * r.x + a[1] * r.y + a[2] * r.z + a[3] * r.w) > 0.99999) continue; }
+      }
+      const nt = t.clone();
+      // the controller moves the body: no horizontal root motion (same rule as retargetClip; the hips' parent keeps Y up in both families)
+      if (prop === 'position') { const a = nt.values, x0 = a[0], z0 = a[2]; for (let i = 0; i < a.length; i += 3) { a[i] = x0; a[i + 2] = z0; } }
+      tracks.push(nt);
+    }
+    const clip = new THREE.AnimationClip(src.name, src.duration, tracks);
+    if (head && chest) {
+      const by = {}; for (const t of tracks) if (t.name.endsWith('.quaternion')) by[t.name.slice(0, -11)] = t;
+      const act = mixer.clipAction(clip); act.play();
+      const leanAt = (f) => { act.time = f * clip.duration * 0.999; mixer.update(0); scene.updateMatrixWorld(true); head.getWorldQuaternion(q).multiply(hInv); v3.set(0, 1, 0).applyQuaternion(q); return Math.atan2(v3.z, v3.y); };
+      const l0 = leanAt(0), l1 = leanAt(0.5), l2 = leanAt(1), lo = Math.min(l0, l1, l2);
+      act.stop(); mixer.uncacheAction(clip);
+      const fix = Math.min(0.38, Math.max(0, lo - 0.07));
+      report[clip.name] = [+lo.toFixed(3), fix >= 0.03 ? +fix.toFixed(3) : 0];
+      if (fix >= 0.03) {
+        // rotate about the bone's own side-to-side axis (the axis that lies along world X at rest)
+        const apply = (t, W, ang) => { if (!t) return; q2.set(Math.sin(-ang / 2), 0, 0, Math.cos(-ang / 2)); const c = W.clone().invert().multiply(q2).multiply(W), a = t.values; for (let i = 0; i < a.length; i += 4) { q.fromArray(a, i).multiply(c); q.toArray(a, i); } };
+        const ht = by[fam.bones.Head], ct = by[fam.bones.Chest];
+        if (ht && ct) { apply(ct, cW, fix * 0.4); apply(ht, hW, fix * 0.6); } else apply(ht || ct, ht ? hW : cW, fix);
+      }
+    }
+    out.set(clip.name, clip);
+  }
+  mixer.stopAllAction(); for (const n in node) node[n].quaternion.copy(rest[n]);
+  out.report = report;
+  return out;
+}
+
+/** A realistic rig's material for one character instance: the file's own textures, plus the game's sky-coloured rim light. */
+function realMaterial(src) {
+  const m = src.clone(); m.name = src.name;
+  if (m.transparent) { m.transparent = false; m.alphaTest = 0.34; m.depthWrite = true; }       // hair cards: cut-out sorts correctly against fog and particles
+  m.customProgramCacheKey = () => 'vanished-real';
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uRim = charLook.rim; sh.uniforms.uRimPower = charLook.rimPower;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uRimPower;')
+      .replace('#include <opaque_fragment>', /* glsl */`
+  { float ndv = saturate(dot(normalize(vViewPosition), normal));
+    float rimK = pow(1.0 - ndv, uRimPower) * (0.35 + 0.65 * saturate(normal.y * 0.5 + 0.75));
+    outgoingLight += uRim * rimK * (0.4 + 0.3 * diffuseColor.rgb); }
+  #include <opaque_fragment>`);
+  };
+  return m;
+}
+const _aq = new THREE.Quaternion(), _av = new THREE.Vector3(), _av2 = new THREE.Vector3(), _box = new THREE.Box3();
+
 // ---------------------------------------------------------------------------
 export class RiggedVisual {
   /**
@@ -271,6 +359,7 @@ export class RiggedVisual {
    */
   constructor(gltf, def = {}) {
     this.kind = 'rigged'; this.def = def;
+    if (def.realRig) { this._initReal(gltf, def); return; }
     this.root = new THREE.Group();
     this.model = SkeletonUtils.clone(gltf.scene);
     this.root.add(this.model);
@@ -338,19 +427,90 @@ export class RiggedVisual {
       parent.add(m);
     }
   }
-  /** Parent an object to a bone (name as GLTFLoader gives it, e.g. 'Head', 'HandR'); pos/scale are in metres of the finished character. */
-  attachToBone(boneName, obj, { pos = [0, 0, 0], rot = [0, 0, 0], scale = 1 } = {}) {
-    let bone = boneName && boneName.isBone ? boneName : null; if (!bone) this.model.traverse((o) => { if (o.isBone && o.name === boneName) bone = o; });
-    if (!bone) return null;
-    const holder = new THREE.Group(); bone.add(holder); holder.add(obj);
+  /** Build from a realistic rig (def.realRig = the rig's table entry with its family; def.realClips = the family's prepared clips). */
+  _initReal(gltf, def) {
+    const R = this.real = def.realRig, F = R.family;
+    this.root = new THREE.Group(); this.model = SkeletonUtils.clone(gltf.scene); this.root.add(this.model);
+    if (def.yaw) this.model.rotation.y = def.yaw;
+    // The files are in metres with the feet at y = 0: scale the scene root only (never the rig / armature node inside it).
+    this.height = def.height ?? R.h; const k = this._k = (this.height / R.h) * (def.scale ?? 1); this.model.scale.setScalar(k);
+    this._mats = []; this.body = null; this._merged = false; this._bone = {};
+    const meshes = []; this.model.traverse((o) => { if (o.isBone) this._bone[o.name] = o; else if (o.isSkinnedMesh) meshes.push(o); });
+    const tint = R.tint !== undefined && R.tint !== null ? new THREE.Color(R.tint) : null;
+    let master = null;
+    for (const o of meshes) {
+      o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false;
+      const m = realMaterial(o.material); if (tint && (!R.tintMatch || R.tintMatch.test(m.name))) m.color.multiply(tint);
+      m.userData.base = m.color.clone(); m.userData.meshName = o.name; o.material = m; this._mats.push(m);
+      // garments that share one armature: one Skeleton (one bone texture) for all of them
+      if (!master) master = o; else if (o.skeleton !== master.skeleton && o.skeleton.bones.length === master.skeleton.bones.length && o.skeleton.bones.every((b, i) => b === master.skeleton.bones[i]) && o.skeleton.boneInverses.every((bi, i) => sameMatrix(bi, master.skeleton.boneInverses[i]))) o.bind(master.skeleton, o.bindMatrix);
+    }
+    this.body = meshes[0] || null;
+    // Culling: a skinned mesh has no usable bounds of its own (and these sit under scaled rig nodes), so give every part one
+    // generous sphere round the whole figure (it covers lunges, rolls and a body lying down). Off-screen characters then cost nothing.
+    // Brows, eyes and hair cards are too small to matter in the shadow map: they do not cast.
+    this.root.updateMatrixWorld(true);
+    for (const o of meshes) {
+      const sc = o.getWorldScale(_av2).x || 1;
+      o.boundingSphere = new THREE.Sphere(o.worldToLocal(_av.set(0, this.height * 0.5, 0)).clone(), this.height * 1.3 / sc); o.frustumCulled = true;
+      if (/eyebrow|low-poly|_hair/.test(o.material.name)) o.userData.cast = false;
+    }
+    this.blob = blobShadow((def.radius ?? 0.42) * (this.height / 1.8) * 1.0); this.root.add(this.blob);
+    this.root.userData.onQuality = (q) => applyCharQuality(this, q);
+    this.head = new THREE.Object3D(); this.head.position.y = this.height * 1.02; this.root.add(this.head);
+    this._alias = F.bones; this.headBone = this._bone[F.bones.Head] || null; this.hand = this._bone[F.bones.HandR] || null;
+    this.root.updateMatrixWorld(true);
+    this.headRest = this.headBone ? this.headBone.getWorldQuaternion(new THREE.Quaternion()) : null;
+    // accessories go on in the rest pose, before any clip plays
+    const accs = R.accessories || def.accessories || [];
+    for (const a of accs) { try { this.attachToBone(a.bone, a.make(), a.real ? Object.assign({}, a, a.real) : a); } catch (e) { console.warn('[characters] accessory failed', def.id, e); } }      // an entry may carry `real: {pos, rot, scale, fit}` for these rigs
+    this._accDone = true;
+    this.mixer = new THREE.AnimationMixer(this.model);
+    const byName = this._byName = def.realClips; this.clipNames = [...byName.keys()]; this.clips = {};
+    for (const st of STATES) { const n = def.clipMap && def.clipMap[st], c = (n && byName.get(n)) || [...byName.values()].find((x) => FUZZY[st].test(x.name)) || null; if (c && c.tracks.length) this.clips[st] = c; }
+    this.actions = {}; this.current = null; this.state = null; this._onDone = null;
+    this.mixer.addEventListener('finished', (e) => { if (this.current === e.action && this._onDone) { const f = this._onDone; this._onDone = null; f(); } });
+    if (def.tint !== undefined) this.setTint(def.tint);
+    applyCharQuality(this, live.q);
+    this.play('idle', { fade: 0 });
+  }
+  /**
+   * Parent an object to a bone (name as GLTFLoader gives it, e.g. 'Head', 'HandR'); pos/scale are in metres of the finished character.
+   * On the realistic rigs the same (low-poly) bone names work; the object is authored exactly as before: in character space with the
+   * arms in a T-pose and for the big low-poly head. It is turned onto the rig's real rest arm and fitted to the real head / body
+   * (pass `fit:false` to place it in true metres at the bone instead).
+   */
+  attachToBone(boneName, obj, { pos = [0, 0, 0], rot = [0, 0, 0], scale = 1, fit } = {}) {
+    let bone = boneName && boneName.isBone ? boneName : null;
+    if (!bone && this.real) bone = this._bone[boneName] || this._bone[this._alias[boneName]] || null;
+    else if (!bone) this.model.traverse((o) => { if (o.isBone && o.name === boneName) bone = o; });
+    if (!bone || !obj) return null;
+    const holder = new THREE.Group(); bone.add(holder);
     this.model.updateMatrixWorld(true); this.root.updateMatrixWorld(true);
     // cancel the bone's world rotation/scale so the accessory is authored in character space (Y up, Z forward)
     const q = bone.getWorldQuaternion(new THREE.Quaternion()), rq = this.root.getWorldQuaternion(new THREE.Quaternion());
     holder.quaternion.copy(q.invert().multiply(rq));
     const ws = bone.getWorldScale(new THREE.Vector3()); holder.scale.setScalar(1 / ws.x);
-    const bw = bone.getWorldPosition(new THREE.Vector3()), rw = this.root.getWorldPosition(new THREE.Vector3());
+    if (this.real) {
+      const R = this.real, F = R.family, canon = F.canon[bone.name] || '', k = this._k;
+      // arms: these rigs rest in an A-pose; turn the accessory from the T-pose arm it was authored for onto the real one
+      const arm = /^(Shoulder|UpperArm|LowerArm|Hand)([LR])$/.exec(canon);
+      if (arm) {
+        let a = bone, b = null; if (arm[1] === 'Hand') { b = bone; a = bone.parent; } else b = bone.children.find((c) => c.isBone && !/Twist|Roll/i.test(c.name));
+        if (a && b && a.isBone) { const dir = b.getWorldPosition(_av).sub(a.getWorldPosition(_av2)).applyQuaternion(rq.clone().invert()).normalize(); if (dir.lengthSq() > 0.5) holder.quaternion.multiply(_aq.setFromUnitVectors(_av2.set(arm[2] === 'L' ? 1 : -1, 0, 0), dir)); }
+      }
+      const g = new THREE.Group(); holder.add(g); g.add(obj);
+      const f = fit === false ? null : (R.fit && R.fit[canon]) || F.fit[canon] || null;
+      if (f) { const hk = canon === 'Head' && R.top ? (R.top - R.head) / 0.22 : 1; g.scale.set(f.s[0] * hk * k, f.s[1] * hk * k, f.s[2] * hk * k); g.position.set(f.off[0] * hk * k, f.off[1] * hk * k, f.off[2] * hk * k); }
+      else g.scale.setScalar(k);
+    } else holder.add(obj);
     obj.position.set(pos[0], pos[1], pos[2]); obj.rotation.set(rot[0], rot[1], rot[2]); obj.scale.multiplyScalar(scale);
-    void bw; void rw;
+    // collars, bands and the like were hung just under the low-poly head bone (which sat at the base of the neck); a real head bone
+    // is at the jaw, so anything whose middle was below the old chin drops to the real neck
+    if (this.real && fit !== false && this.real.family.canon[bone.name] === 'Head') {
+      const par = obj.parent; par.remove(obj); obj.updateMatrixWorld(true); const cy = _box.setFromObject(obj).getCenter(_av).y; par.add(obj);
+      if (isFinite(cy) && cy < 0.06) obj.position.y += (0.064 + (cy - 0.06) * 2.06 - (0.684 * cy + 0.023)) / 0.684;
+    }
     return holder;
   }
   _resolve(state) {
@@ -669,7 +829,48 @@ export function makeNamePlate(text, { color = '#dff6f4', sub = '' } = {}) {
  * }
  */
 export class CharacterFactory {
-  constructor(assets) { this.assets = assets; this._libs = new Map(); this.defs = {}; this.portraits = new Map(); }
+  constructor(assets) {
+    this.assets = assets; this._libs = new Map(); this.defs = {}; this.portraits = new Map();
+    // realistic cast: rig table (registerReal), prepared clip libraries per family, round-robin counters for variants.
+    // `?cast=old` in the URL keeps the low-poly rigs (for comparison, and as a switch if a device struggles).
+    this.realRigs = {}; this._realLibs = new Map(); this._rr = {};
+    this.realOff = typeof location !== 'undefined' && /[?&]cast=old\b/.test(location.search);
+  }
+  /** Register realistic rigs: { id: { model, fam:'rb_m'|'rb_f'|'mh_m'|'mh_f', anim, h, head, top, tint?, tintMatch?, fit? } } (see REAL-ASSETS.md). */
+  registerReal(rigs) { Object.assign(this.realRigs, rigs); }
+  /** Which realistic rig (if any) a definition should use right now. def.real: 'id' | ['id', …] | { rig, pick(def, n), tint, accessories, fit }. */
+  _realSpec(def, overrides = {}) {
+    if (this.realOff || !def.real || live.q.realCast === false) return null;
+    if (overrides.model !== undefined) return null;                       // the caller asked for a specific model file
+    const spec = typeof def.real === 'string' || Array.isArray(def.real) ? { rig: def.real } : def.real;
+    let id = spec.rig;
+    if (spec.pick || Array.isArray(id)) { const key = def.id || String(id), n = overrides.realVariant ?? (this._rr[key] = (this._rr[key] ?? -1) + 1); id = spec.pick ? spec.pick(def, n) : id[n % id.length]; }
+    const rig = this.realRigs[id]; if (!rig || !this.assets.has(rig.model) || !this.assets.has(rig.anim)) return null;
+    return { id, rig, spec };
+  }
+  async _realLib(rig) {
+    if (!this._realLibs.has(rig.anim)) this._realLibs.set(rig.anim, (async () => { const lib = await this.assets.gltf(rig.anim); if (!lib || !lib.animations || !lib.animations.length) return null; return prepRealClips(lib, REAL_FAMILIES[rig.fam.slice(0, 2)]); })().catch((e) => { console.warn('[characters] clip library failed', rig.anim, e); return null; }));
+    return this._realLibs.get(rig.anim);
+  }
+  async _createReal(def, r) {
+    const g = await this.assets.gltf(r.rig.model); if (!g) return null;
+    const clips = await this._realLib(r.rig); if (!clips || !clips.size) return null;
+    if (!g.userData.vanishedShared) {
+      // first use of this file: keep its geometry and textures across scene changes, and fit it to the quality tier —
+      // Low (the phone tier) drops the normal maps and halves the colour maps, which cuts the texture memory by about 8×
+      g.userData.vanishedShared = true; const q = live.q, cap = q.realTex || 0, seen = new Set();
+      g.scene.traverse((o) => {
+        if (o.geometry) o.geometry.userData.shared = true;
+        for (const m of o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []) {
+          if (q.realNormals === false && m.normalMap) { m.normalMap = null; m.needsUpdate = true; }
+          for (const k in m) { const t = m[k]; if (!t || !t.isTexture || seen.has(t)) continue; seen.add(t); t.userData.shared = true;
+            const im = t.image; if (cap && im && im.width > cap && typeof document !== 'undefined') { try { const cv = document.createElement('canvas'); cv.width = cap; cv.height = Math.max(1, Math.round(im.height * cap / im.width)); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); t.image = cv; t.needsUpdate = true; } catch (_) { /* keep the full-size map */ } } }
+        }
+      });
+    }
+    const realRig = Object.assign({ id: r.id, family: REAL_FAMILIES[r.rig.fam.slice(0, 2)] }, r.rig, r.spec.tint !== undefined ? { tint: r.spec.tint } : null, r.spec.accessories ? { accessories: typeof r.spec.accessories === 'function' ? r.spec.accessories(r.id, def) : r.spec.accessories } : null, r.spec.fit ? { fit: Object.assign({}, r.rig.fit, r.spec.fit) } : null);
+    return new RiggedVisual(g, Object.assign({}, def, { realRig, realClips: clips }, r.spec.height ? { height: r.spec.height } : null));
+  }
   register(defs) { Object.assign(this.defs, defs); }
   get(idOrDef) { return typeof idOrDef === 'string' ? this.defs[idOrDef] : idOrDef; }
 
@@ -684,14 +885,17 @@ export class CharacterFactory {
   }
 
   /** Preload everything a list of character ids needs (call from region.load). */
-  async preload(ids) { await Promise.all(ids.map(async (id) => { const d = this.get(id); if (d && d.model && this.assets.has(d.model)) { await this.assets.gltf(d.model); await this._clipLib(d.anims); if (d.headFrom) await this.assets.gltf(d.headFrom); } })); }
+  async preload(ids) { await Promise.all(ids.map(async (id) => { const d = this.get(id); if (d && d.real && !this.realOff && live.q.realCast !== false) { const spec = typeof d.real === 'string' || Array.isArray(d.real) ? { rig: d.real } : d.real; for (const rid of [].concat(spec.rig || [])) { const rig = this.realRigs[rid]; if (rig && this.assets.has(rig.model) && this.assets.has(rig.anim)) { await this.assets.gltf(rig.model); await this._realLib(rig); } } if (!spec.pick) return; } if (d && d.model && this.assets.has(d.model)) { await this.assets.gltf(d.model); await this._clipLib(d.anims); if (d.headFrom) await this.assets.gltf(d.headFrom); } })); }
 
   /** Create a visual. Always resolves (procedural fallback). overrides are merged over the def (e.g. {tint, height, look:{…}}). */
   async create(idOrDef, overrides = {}) {
     const base = this.get(idOrDef) || {};
     const def = Object.assign({}, base, overrides, { look: Object.assign({}, base.look, overrides.look) });
     let visual = null;
-    if (def.model && this.assets.has(def.model)) {
+    // realistic rig first; anything missing or failing falls through to the low-poly rig, then to the procedural figure
+    const real = this._realSpec(def, overrides);
+    if (real) { try { visual = await this._createReal(def, real); } catch (e) { console.warn('[characters] realistic rig failed, using the low-poly one:', def.id, e); visual = null; } }
+    if (!visual && def.model && this.assets.has(def.model)) {
       try {
         const g = await this.assets.gltf(def.model);
         if (g) {
@@ -740,13 +944,13 @@ export class CharacterFactory {
     if (!def || !renderer) return null;
     let url = null;
     try {
-      const v = await this.create(def, { prop: null });
+      const v = await this.create(def, { prop: null, realVariant: 0 });
       if (v.blob) v.blob.visible = false;
       v.update(0.016, 0);
       if (v.mixer && v.headBone && v.current) {       // the idle clip glances about: use the moment the head is most upright and square to the lens
         const clip = v.current.getClip(), fw = new THREE.Vector3(), q = new THREE.Quaternion(); let best = 0, bs = -1e9; v.root.updateMatrixWorld(true);
-        const ref = v.headBone.getWorldQuaternion(new THREE.Quaternion()).clone(); void ref;
-        for (let i = 0; i < 12; i++) { const t = clip.duration * i / 12; v.current.time = t; v.mixer.update(0); v.root.updateMatrixWorld(true); v.headBone.getWorldQuaternion(q); fw.set(0, 0, 1).applyQuaternion(q); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q); const sc = -Math.abs(fw.y) * 1.0 - Math.abs(fw.x) * 0.6 + up.y * 0.2; if (sc > bs) { bs = sc; best = t; } }
+        const restInv = v.headRest ? v.headRest.clone().invert() : null;
+        for (let i = 0; i < 12; i++) { const t = clip.duration * i / 12; v.current.time = t; v.mixer.update(0); v.root.updateMatrixWorld(true); v.headBone.getWorldQuaternion(q); if (v.headRest) q.multiply(restInv); fw.set(0, 0, 1).applyQuaternion(q); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q); const sc = -Math.abs(fw.y) * 1.0 - Math.abs(fw.x) * 0.6 + up.y * 0.2; if (sc > bs) { bs = sc; best = t; } }
         v.current.time = best; v.mixer.update(0);
       }
       // studio set-up: warm key, cool fill, a teal kicker from behind. Nothing here comes from the scene the game happens to be
@@ -760,7 +964,7 @@ export class CharacterFactory {
       const rim = new THREE.DirectionalLight(0x7ff0e0, 2.6); rim.position.set(-1.6, 1.8, -2.4); scene.add(rim);
       const worldRim = charLook.rim.value.clone(); charLook.rim.value.set(0x6f8fc8);
       scene.add(v.root); v.root.rotation.y = -0.38;
-      const hy = v.height * (def.portraitY ?? 0.9), dist = v.height * (def.portraitDist ?? 0.52);
+      const hy = v.height * (def.portraitY ?? (v.real ? (v.real.head + 0.068) / v.real.h : 0.9)), dist = v.height * (def.portraitDist ?? (v.real ? 0.34 : 0.52));
       const cam = new THREE.PerspectiveCamera(27, 1, 0.05, 20); cam.position.set(0.02, hy - v.height * 0.07, dist + 0.34); cam.lookAt(0, hy + v.height * 0.012, 0);   // from a little below: faces read under hat brims
       const size = 320, r = renderer.three, rt = new THREE.WebGLRenderTarget(size, size, { colorSpace: THREE.SRGBColorSpace, samples: 4 });
       const prevRT = r.getRenderTarget(), prevTM = r.toneMapping, prevClear = r.getClearColor(new THREE.Color()), prevAlpha = r.getClearAlpha();
