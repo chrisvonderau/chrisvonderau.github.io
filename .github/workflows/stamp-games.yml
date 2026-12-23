@@ -1,0 +1,51 @@
+name: Stamp games catalog
+
+# Whenever a game's index.html lands on main, stamp that game's "updated"
+# time in games.js to now (UTC) and commit the catalog back. The home page
+# sorts New & Updated by "updated", so a freshly posted game goes to #1
+# with no manual games.js edit.
+#
+# The stamp commit carries [stamp] in its message and this workflow skips
+# any push whose head commit contains [stamp], so it never loops.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "*/index.html"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stamp-games
+  cancel-in-progress: false
+
+jobs:
+  stamp:
+    if: ${{ !contains(github.event.head_commit.message, '[stamp]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the push (full history for the diff)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+
+      - name: Stamp changed games in games.js
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: node scripts/stamp-games.mjs
+
+      - name: Commit and push the catalog if it changed
+        run: |
+          if git diff --quiet -- games.js; then
+            echo "games.js unchanged — nothing to stamp."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add games.js
+          git commit -m "Stamp games.js for updated game(s) [stamp]"
+          git push origin HEAD:main
