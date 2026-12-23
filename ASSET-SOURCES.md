@@ -791,3 +791,11 @@ Found while actually shipping the sources above in a game. Read these before rep
   audible gap at the seam.
 - **Voices:** Kokoro lines are wired behind a setting that is off by default. The owner dislikes synthesized voices;
   do not turn them on without him hearing samples first.
+
+## Voices that work: ElevenLabs through the owner's Chrome (Drawbridge Dilemma 2.0, 23 Dec 2026)
+
+- He asked for ElevenLabs voices and is on the Starter plan (40,000 credits a month, about 1 credit per character; music 900 credits a minute per version; sound effects 68 credits for four takes).
+- Record one voice per generation: put every line for that character in one text box, each ending in `[long pause]`, with v4 delivery tags such as `[deadpan]`. Download one MP3 per character.
+- Split it with faster-whisper word timings plus ffmpeg `silencedetect`, then compare the transcript with the script. 123 of 123 lines split correctly.
+- Kenney kits plus the three.js `Water` example and `NeutralToneMapping` give a bright, animated-film look at about 300k triangles a pass.
+
