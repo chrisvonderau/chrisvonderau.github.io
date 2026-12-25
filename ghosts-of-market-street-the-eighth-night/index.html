@@ -1093,6 +1093,34 @@ function drain(){
  for(let [x,z] of [[-2,-14],[2,-29],[-2,-43]]){block('brick',x,2,z,5,5,1);addBox(x-2.5,x+2.5,z-.5,z+.5)}
  for(let z of [-8,-23,-38,-51]){block('iron',0,1,z,1.3,2,.5);L.batch.add(MAT.copper,new THREE.TorusGeometry(.6,.09,8,30),M(0,1.5,z+.35));for(let i=0;i<8;i++)L.batch.add(MAT.copper,boxW(.05,1.2,.05),M(0,1.5,z+.36,0,1,1,1,0,i*.4))}
 }
+// Night I: an actual two-leaf gate, with a clear route after the first exposure.
+function bellamyGate(cx,z){
+ const g={x:cx,z,leaves:[],route:new THREE.Group(),angle:0};
+ for(const sign of [-1,1]){
+   const leaf=new THREE.Group();leaf.position.set(cx+sign*2.5,0,z);L.group.add(leaf);g.leaves.push({leaf,sign});
+   const iron=(w,h,d,x,y)=>{const m=new THREE.Mesh(boxW(w,h,d),MAT.iron);m.position.set(x,y,0);leaf.add(m)};
+   for(const y of [.2,1.27])iron(2.44,.07,.07,-sign*1.22,y);
+   for(let j=0;j<=12;j++)iron(.055,1.35,.055,-sign*(.06+j*.194),.72);
+   iron(.10,1.55,.1,-sign*2.43,.78);
+ }
+ addBox(cx-2.5,cx+2.5,z-.15,z+.15,false);g.lock=L.boxes[L.boxes.length-1];
+ L.group.add(g.route);g.route.visible=false;
+ for(let d=-3;d<=5;d+=1.6){
+   for(const sign of [-1,1]){
+     const m=new THREE.Mesh(boxW(.72,.045,.11),new THREE.MeshBasicMaterial({color:0xffd782,transparent:true,opacity:.94,depthWrite:false}));
+     m.position.set(cx+sign*.26,.24,z+d);m.rotation.y=-sign*Math.PI/4;m.userData.own=1;g.route.add(m);
+   }
+ }
+ for(const sign of [-1,1]){
+   const a=new THREE.Sprite(new THREE.SpriteMaterial({map:MAT.glowTex,color:0xffc85e,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+   a.position.set(cx+sign*2.4,1.55,z);a.scale.setScalar(2.3);a.userData.own=1;g.route.add(a);
+ }
+ L.gate=g;
+}
+function outsideBellamyGate(){return n===0&&k===1&&L.gate&&P.pos.z>L.gate.z-.75}
+function gateWayPoint(){
+ const g=L.gate;return V(g.x,P.pos.y,(Math.abs(P.pos.x-g.x)>1.4&&P.pos.z>g.z+1.6)?g.z+1.3:g.z-2.5);
+}
 function world(i,cover=false){
  clearTimeout(L?.timer);$('proof').className=''
  disposeLevel();L=newLevel();seed(1000+i*77);n=i;k=0;targets=[];secret=enemy=boat=null;curtain=[];elapsed=stun=breath=guide=notice=0;health=3;charge=1;caption('',0)
@@ -1103,6 +1131,7 @@ function world(i,cover=false){
  const woman=buildLady();lady=woman;L.group.add(woman.root);woman.root.position.set(x,0,z-9)
  if(n===0){
  let f=L.arena.z-10
+ bellamyGate(x,f+15)
  woman.root.position.set(x,0,f+8)
  mark('Woman in white',x,1.55,f+8,'A door appears beside the steps.',16)
  mark('Hidden passage',x+6,1.6,f+3.75,'The theatre key was in the lock.',4)
@@ -1140,7 +1169,7 @@ function world(i,cover=false){
  sync()
 }
 function goal(){return [
- ['Photograph the woman through the gate','Enter the grounds. Photograph the revealed door.'],
+ ['Photograph the woman through the closed gate',outsideBellamyGate()?'Gate open! Follow the glowing arrows through the entrance.':'Photograph the revealed door beside the steps.'],
  ['Restore the performance • Cue I','Restore the performance • Cue II','Restore the performance • Cue III','Photograph the actor'],
  ['Light the first pier lantern','Light the second lantern','Reach the pier end. Expose the ship at midnight.'],
  ['Youngest first • Read the three dates','Find the second shortest life','Find the longest life'],
@@ -1152,13 +1181,14 @@ function goal(){return [
 function sync(){
  targets.forEach((t,i)=>t.a.visible=i>=k&&(i===k||([1,7].includes(n)&&i<3)||n===3))
  if(L.door)L.door.visible=k>0
+ if(L.gate){const g=L.gate;if(k>0&&g.lock){const idx=L.boxes.indexOf(g.lock);if(idx!==-1)L.boxes.splice(idx,1);g.lock=null}g.route.visible=!!outsideBellamyGate()&&state!=='title'}
  if(boat)boat.visible=k===2&&elapsed%14>=9
  if(secret)secret.a.visible=P.raised&&!D.pics[n+'x']
  $('task').textContent=goal()
 }
 function setRaised(v){P.raised=v;canvas.classList.toggle('raised',v);$('hud').classList.toggle('focus',v);$('tbCam').classList.toggle('on',v)}
 function face(pos){let d=pos.clone().sub(P.pos);P.yaw=Math.atan2(-d.x,-d.z);P.pitch=Math.atan2(d.y,Math.hypot(d.x,d.z));camera.rotation.set(P.pitch,P.yaw,0)}
-function useSense(){if(state!=='play')return;SFX.sense();guide=3;let choices=targets.filter((t,i)=>i>=k&&i<3);if([1,3,7].includes(n)&&choices.length){L.sense=((L.sense??-1)+1)%choices.length;face(choices[L.sense].pos);caption('Sense cycles the remaining subjects.',1.6)}else face(targets[k].pos)}
+function useSense(){if(state!=='play')return;SFX.sense();guide=3;if(outsideBellamyGate()){face(gateWayPoint());caption('Gate open • follow the glowing arrows straight through.',2.5);return}let choices=targets.filter((t,i)=>i>=k&&i<3);if([1,3,7].includes(n)&&choices.length){L.sense=((L.sense??-1)+1)%choices.length;face(choices[L.sense].pos);caption('Sense cycles the remaining subjects.',1.6)}else face(targets[k].pos)}
 function aim(){
  let dir=camera.getWorldDirection(new THREE.Vector3()),list=targets.filter(t=>t.a.visible)
  if(secret?.a.visible)list.push(secret)
@@ -1191,7 +1221,7 @@ function fire(){
  if(n===2&&k===2)elapsed=0
  if(n===4)charge=Math.min(charge,.38)
  if(n===5&&k===1){caption('Grandfather • “Step into the light. Let me see how you’ve grown.”');say('Step into the light. Let me see how you’ve grown.')}
- if(n===0&&k===1){L.door.visible=true;record(t,'0-0');caption('A door in the photograph. Walk through the gate.');SFX.creak(targets[1].pos)}
+ if(n===0&&k===1){L.door.visible=true;record(t,'0-0');caption('The gate opens! Follow the gold arrows inside, then use Sense to find the door.',6);SFX.creak(V(L.gate.x,1,L.gate.z))}
  if(k===targets.length)return finish()
  sync()
 }
@@ -1207,6 +1237,7 @@ function tick(dt){
  $('aim').textContent=a?(a.t.name+'  ·  '+Math.ceil(a.d)+' m'+(a.d<=a.t.range?'  /  SNAP':'')):(touchMode?'Sense':'Q')+'  ·  '+Math.ceil(d)+' m'
  $('foot').textContent=(enemy?'♥ '.repeat(health)+'   ':'')+(n===4?'Dynamo '+Math.floor(charge*100)+'%  ':'')+(P.light?'Lamp on':'Lamp off')+'   /   '+(k+1)+' of '+targets.length
  $('hint').textContent=n===2&&k===2?(boat.visible?'Midnight • expose now':'Midnight in '+Math.ceil(9-clock)+' s'):touchMode?'Pause • Casebook':'Q  Sense    /    E  Focus    /    B  Casebook'
+ if(outsideBellamyGate())$('hint').textContent=pad?'LB  Face the open gate • left stick forward':touchMode?'Sense • face the open gate • walk through':'Q  Face the open gate • W to walk through';
  if(n===4&&charge<.2)$('hint').textContent='Lamp off to recharge'
  if(boat&&k===2){if(clock>=9&&clock-dt<9)SFX.foghorn();boat.position.set(0,Math.sin(T)*.18,Math.sin(T*.4)*2);target.a.visible=boat.visible}
  if(enemy){
@@ -1226,6 +1257,7 @@ function animate(dt){
  let l=lady.root.position;lady.pose(T,n===0&&k>0?.14:.87,n===0,Math.atan2(camera.position.x-l.x,camera.position.z-l.z))
  for(let t of [...targets,secret])if(t){t.gem.quaternion.copy(camera.quaternion);t.gem.rotateZ(T*.44);t.gem.scale.setScalar(1+.13*Math.sin(T*3))}
  if(state==='title')targets[0].a.visible=false
+ if(L.gate){const g=L.gate;g.angle=lerp(g.angle,k>0?Math.PI/2:0,Math.min(1,dt*4));for(const {leaf,sign} of g.leaves)leaf.rotation.y=-sign*g.angle}
  for(let c of curtain)c.position.x=lerp(c.position.x,c.userData.x+(c.userData.x<0?-1:1)*k*1.45,dt*3)
  updateLamps(dt);updateFogSprites(dt);if(L.sky)L.sky.position.copy(camera.position);if(L.water?.material.bumpMap)L.water.material.bumpMap.offset.y+=dt*.012
  updListener();renderer.render(scene,camera)
