@@ -545,7 +545,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
  -->
 </head>
-<body data-v="2.0">
+<body data-v="2.0.1">
 <canvas id="gl" tabindex="-1"></canvas><div id="vig"></div>
 <div id="ui">
  <div id="touch"></div>
@@ -8266,7 +8266,7 @@ return api;
 <script>/* a_core.js */
 'use strict';
 /* ===== Ice Fishing Havoc — core: utils, data, save, captions, input (keyboard, touch, Xbox pads) ===== */
-const VERSION='2.0';
+const VERSION='2.0.1';
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -8568,7 +8568,7 @@ const anyK=a=>a&&a.some(k=>KB[k]);
 const PADX={ghost:new Set(),pair:{},prev:{},lobby:null};
 function gpads(){try{return navigator.getGamepads?navigator.getGamepads():[];}catch(e){return [];}}
 function padOK(i){if(i==null||PADX.ghost.has(+i))return null;const g=gpads()[i];return g&&g.connected!==false?g:null;}
-function padBits(gp){return gp.buttons.map(b=>b&&(b.pressed||b.value>0.5)?1:0);}
+function padBits(gp){return Array.from(gp.buttons||[],(_,i)=>bdown(gp,i)?1:0)}
 function bdown(gp,i){const b=gp.buttons&&gp.buttons[i];return typeof b==='number'?b>0.4:!!(b&&(b.pressed||Number(b.value)>0.4));}
 function bval(gp,i){const b=gp.buttons&&gp.buttons[i];return b?(typeof b==='number'?b:Number(b.value)||(b.pressed?1:0)):0;}
 /* Some Macs list one Xbox controller twice; the copy mirrors every press. While joining, spot mirrored copies and ignore them. */
@@ -8600,7 +8600,7 @@ function padRead(gp){
   o.up=bdown(gp,12);o.down=bdown(gp,13);o.left=bdown(gp,14);o.right=bdown(gp,15);
   return o;
 }
-function padAny(gp){return gp.buttons.some((b,i)=>i!==16&&b&&(b.pressed||b.value>0.5));}
+function padAny(gp){return Array.prototype.some.call(gp.buttons||[],(_,i)=>i!==16&&bdown(gp,i));}
 
 /* Touch state per view: set by UI touch controls */
 const TOUCHIN=[blankIn(),blankIn()];TOUCHIN.forEach(t=>t.src='touch');
@@ -8631,6 +8631,10 @@ const INPUT={lastKb:0,anyEdge:false,prevMenu:{},
   o.src=src;return o;},
  /* menu navigation edges from any pad / keyboard: returns list of {pad,btn} */
  menuEdges(){const out=[];const gps=gpads();ghostTick();
+  for(const key in this.prevMenu){
+    const id=Number(key.replace(/^r/, ''));
+    if(!gps[id]||gps[id].connected===false)delete this.prevMenu[key];
+  }
   for(let i=0;i<gps.length;i++){const gp=gps[i];if(!gp||gp.connected===false||PADX.ghost.has(i))continue;
    const p=padRead(gp);const st={up:p.up||p.my<-.6,down:p.down||p.my>.6,left:p.left||p.mx<-.6,right:p.right||p.mx>.6,a:p.a,b:p.b,x:p.x,y:p.y,lb:p.lb,rb:p.rb,start:p.start,view:p.view};
    const pv=this.prevMenu[i]||{};const rep=this.prevMenu['r'+i]||{};const now=performance.now();
@@ -10498,7 +10502,7 @@ function dailyEncounter(A){
  if(!G.cfg?.derby||!A.human||A.starWon||ended)return null;
  A.appearances=(A.appearances||0)+1;
  if(A.appearances%3!==2)return null;
- const star=G.cfg.derbyHeat.star;
+ const star=G.cfg?.derbyHeat.star;
  msg(A,'★ '+star.name.toUpperCase()+' · '+star.tell,'#ffdf81',3.1);sfx('crowd_ooh');return star;
 }
 function signature(f){
@@ -10507,7 +10511,7 @@ function signature(f){
  if(f.surge>1.5)f.sh=.56;
 }
 function dailyCatch(A,f){
- const a=G.cfg.derbyHeat;if(!a||!A.human)return;
+ const a=G.cfg?.derbyHeat;if(!a||!A.human)return;
  if(f.legend){
    const p=DERBY.profile();A.starWon=true;
    addBonus(A,'Legend · '+f.legend.name,120);
@@ -10517,13 +10521,13 @@ function dailyCatch(A,f){
  }
 }
 function dailyBonus(A){
- const a=G.cfg.derbyHeat;
+ const a=G.cfg?.derbyHeat;
  if(a&&A.human&&!A.mission&&DERBY.goal(A,a)){
    A.mission=true;addBonus(A,a.label,85);sfx('weigh_ding');msg(A,a.label.toUpperCase()+'  +85','#8bffca',2);
  }
 }
 function fronts(dt){
- const a=G.cfg.derbyHeat;if(!a||mt<=0||ended)return;
+ const a=G.cfg?.derbyHeat;if(!a||mt<=0||ended)return;
  const phase=mt<a.front?0:mt<a.front+18?1:2;
  if(derbyWeather===phase)return;
  derbyWeather=phase;
@@ -10542,13 +10546,13 @@ const wallyJokes=[
  ['BREAKING NEWS','Local gator two bites from retirement.','Back to work on Monday.','Send my mail to the beach.']
 ];
 function inspector(A){
- if(!G.cfg.derbyHeat||!A.human||A.inspection||ended||A.land.rec.legend)return;
+ if(!G.cfg?.derbyHeat||!A.human||A.inspection||ended||A.land.rec.legend)return;
  A.inspection=true;
  const joke=wallyJokes[(G.cfg.derby.day+G.cfg.heat.n)%wallyJokes.length];
  A.land.thief={kind:'gator',t:0,got:0,need:4,win:3.65,ph:'wait',joke};A.lastThief=mt;
 }
 function derbyOverlay(c,H,v,s){
- const a=G.cfg.derbyHeat,diving=diveActive(H),x=v.x+v.w*.5,y=v.y,w=v.w,h=v.h;
+ const a=G.cfg?.derbyHeat,diving=diveActive(H),x=v.x+v.w*.5,y=v.y,w=v.w,h=v.h;
  if(!a&&!diving)return;
  c.save();
  if(diving){
@@ -10697,7 +10701,7 @@ function clearScene() {
   W.removeAllHoles(); W.clearCracks();
 }
 function setupAttract() {
-  G.cfg=null;
+  G.cfg={mode:'attract'};
   attract = true; G.running = false; G.paused = false; ended = false;
   clearScene();
   diff = DATA.DIFFS.pro; look = DATA.LOOKS.goldenDusk;
@@ -10905,6 +10909,14 @@ function updateCam(A, dt) {
 function readInput(A) {
   A.prev = A.inp;
   if (A.human) {
+    if(G.cfg?.derby && A.pin.pad==null && humans.length===1 && !G.paused && !UI.visible){
+      const pads=gpads();
+      for(let id=0;id<pads.length;id++){
+        const pad=pads[id];
+        if(!pad||pad.connected===false||PADX.ghost.has(id)||!bdown(pad,0))continue;
+        A.pin.pad=id;G.cfg.players[0].pad=id;A.src='pad';break;
+      }
+    }
     const i = INPUT.read(A.slot, { pad: A.pin.pad, kb: A.pin.kb, touch: A.pin.touch || touchAuto(), soloKb: humans.length === 1 });
     // extra keys: drag down
     if (A.pin.kb === 0 && (KB.KeyZ)) i.left = 1;
@@ -11005,6 +11017,7 @@ function aiInput(A) {
 
 /* ------------------------------------------------------------------ main frame */
 function frame(dt) {
+  try {
   const nowT = performance.now(); fpsN++; if (!fpsT) fpsT = nowT;
   if (nowT - fpsT > 3000) { const fps = fpsN * 1000 / (nowT - fpsT); fpsN = 0; fpsT = nowT; autoQuality(fps); }
   if (resumeGrace > 0) resumeGrace -= dt;
@@ -11021,7 +11034,7 @@ function frame(dt) {
   W.render(views);
   drawHUD(dt);
   CAP.tick(live || attract ? dt : 0);
-  try { UI.tick(dt); } catch (e) {}
+  } finally { UI.tick(dt); }
 }
 function autoQuality(fps) {
   if (SAVE.data.settings.quality !== 'auto' && SAVE.data.settings.quality) return;
@@ -11386,7 +11399,7 @@ function biteFactor(A) {
   else if (A.lastJig != null && mt - A.lastJig < 5) f *= 1.15;
   if (A.bait === 'glow') f *= W.t > .65 ? 1.3 : .8;
   if (look.squall) f *= 1.1;
-  if(G.cfg.derby)f*=derbyWeather===1?2.15:1.25;
+  if(G.cfg?.derby)f*=derbyWeather===1?2.15:1.25;
   if (A.wakeT > mt) f *= 2.2;
   if (coachOn(A)) f *= 2.5;
   void Z; return f;
@@ -11411,7 +11424,7 @@ function pickSpecies(A) {
 function newEnc(A) {
   const Zn = zoneAt(A.hole.x, A.hole.z), B = DATA.BOSSES[Zn.id];
   let boss = null;
-  if (!G.cfg.derby && A.human && B && !coachOn(A) && !bossDone[Zn.id] && G.cfg.mode !== 'challenge' && mt > Math.min(40, (dur || 180) * .25) && !(dur && dur - mt < 20) && !ended) {
+  if (!G.cfg?.derby && A.human && B && !coachOn(A) && !bossDone[Zn.id] && G.cfg.mode !== 'challenge' && mt > Math.min(40, (dur || 180) * .25) && !(dur && dur - mt < 20) && !ended) {
     if (Math.random() < (CAREER.bossBeaten(Zn.id) ? .06 : .22)) boss = Zn.id;
   }
   let sp = boss ? B.sp : pickSpecies(A);
@@ -11506,7 +11519,7 @@ function btnName(A, b) {
 function startFight(A, perfect) {
   const e = A.enc, S = DATA.SPECIES[e.sp];
   let wally = false;
-  if (!G.cfg.derby && !wallyUsed && A.human && ['inlet', 'pier', 'weed'].includes(zoneAt(A.hole.x, A.hole.z).id) && Math.random() < .05 && mt > 30) { wally = true; wallyUsed = true; }
+  if (!G.cfg?.derby && !wallyUsed && A.human && ['inlet', 'pier', 'weed'].includes(zoneAt(A.hole.x, A.hole.z).id) && Math.random() < .05 && mt > 30) { wally = true; wallyUsed = true; }
   A.fight = { sp: wally ? 'catfish' : e.sp, w: e.w, wally, stam: 1, d: A.depth * .3048 + .5, out: A.depth * .3048 + .5, tn: .4, over: 0, slack: 0, surge: 1, surgeT: rnd(.6, 1.4), surgeOn: 0, ang: e.ang, dirS: Math.random() < .5 ? 1 : -1, sh: 0, paper: 0, t: 0, perfect, charge: 0 };
   if (wally) { A.fight.w = 30; A.fight.style = 'heavy'; }
   A.fight.style = A.fight.style || S.style;
@@ -11669,7 +11682,7 @@ function landFish(A) {
     UI.award('boss1'); if (CAREER.bossCount() >= Object.keys(DATA.BOSSES).length) UI.award('bossall');
     setTimeout(() => { try { UI.flashBanner('BOSS LANDED! ' + B.icon, '#ffd76a'); } catch (e) {} }, 900);
   }
-  if (!G.cfg.derby && A.human && !f.boss && f.sp !== 'omg' && !coachOn(A) && !ended && f.w >= 1 && mt - (A.lastThief || -99) > 40 && Math.random() < (diff === DATA.DIFFS.legend ? .3 : .24)) {
+  if (!G.cfg?.derby && A.human && !f.boss && f.sp !== 'omg' && !coachOn(A) && !ended && f.w >= 1 && mt - (A.lastThief || -99) > 40 && Math.random() < (diff === DATA.DIFFS.legend ? .3 : .24)) {
     A.lastThief = mt; A.land.thief = { kind: Math.random() < .5 ? 'gator' : 'gull', t: 0, got: 0, need: diff === DATA.DIFFS.rookie ? 4 : diff === DATA.DIFFS.pro ? 6 : 8, win: diff === DATA.DIFFS.rookie ? 3 : 2.4, ph: 'wait' };
   }
   if (A.human) {
