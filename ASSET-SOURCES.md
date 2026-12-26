@@ -816,3 +816,9 @@ The waterfront layers [_lynks’ soft rain](https://freesound.org/people/_lynks/
 ## Gridiron Havoc 5.0 • American football
 
 The [American Football Stadium Kit](https://3dassets.dev/packs/american-football-stadium-kit) and [Kayque Rotondo’s rigged characters](https://kkyqr.itch.io/low-poly-characters-rigged-animated) are CC0. Bake the two crowd spectators into four cheer poses and instance them over the front rows. Mix short clips from [practice](https://freesound.org/people/phillyfan972/sounds/322927/), [game night](https://freesound.org/people/cpark12/sounds/648448/) and [a touchdown call](https://freesound.org/people/Sadiquecat/sounds/810902/) under the live action. All three recordings are CC0. Reset trim timestamps before applying fades and check final output levels. See [full credits and licenses](gridiron-havoc-5-rivalry-night/assets/CREDITS.md).
+
+## The Last Will of Magnus Volt • story portraits, rebuilt open-source racer (Dec 2026)
+
+- [Volt 4WD](https://github.com/Xzhisan/volt-4wd) by Wang Sir · Sean (MIT) is a complete neon racer in plain WebGL 2: 40 cars, 9 circuits, replays, touch controls. Its two Suno recordings are licensed separately, so replace the music. Readable source for our edition is in `last-will-of-magnus-volt/source/`.
+- **Rocketbox portraits for dialogue scenes:** the `*_facial.fbx` avatars carry the full ARKit face-shape set. Pose the face and body, light with a warm key plus cyan and magenta rims, and render in Cycles at 32 samples with denoising (1–2 minutes each on 2 CPUs). Heads share one UV layout, so wrinkles and heads can be swapped between bodies. Rocketbox clips, fingers included, copy across with no retargeting.
+- **Music loops:** encode exactly one loop plus 0.02 s of wrapped audio at each end, and set `loopStart` to .02. See `last-will-of-magnus-volt/assets/CREDITS.md`.
