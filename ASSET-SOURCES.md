@@ -799,3 +799,8 @@ Found while actually shipping the sources above in a game. Read these before rep
 - Split it with faster-whisper word timings plus ffmpeg `silencedetect`, then compare the transcript with the script. 123 of 123 lines split correctly.
 - Kenney kits plus the three.js `Water` example and `NeutralToneMapping` give a bright, animated-film look at about 300k triangles a pass.
 
+## Dragon Aces 2.1 · Emberhold Reborn
+
+- [Super Dialogue Audio Pack V1](https://dillonbecker.itch.io/sdap) by Dillon Becker, CC BY 4.0. Human actors, WAV files and a reference sheet. Verified 25 selections across four performers, converted to mono MP3, with matching subtitles. Give the pack and performer credits and document changes.
+- [Animated Dragon Three Motion Loops](https://sketchfab.com/3d-models/animated-dragon-three-motion-loops-eca98cf6cd084c1596cecf716e110c29) by LasquetiSpice, CC BY 4.0. The SceneView GLB records author, source and license in asset.extras. Sampled a 49-frame cycle into a 220-joint palette.
+- [Coastal Cliff 01](https://polyhaven.com/a/coastal_cliff_01) and [Mountainside](https://polyhaven.com/a/mountainside) by Poly Haven, CC0. Cluster vertices with UVs before instancing these scans. See the [full source credits](dragon-aces-2-1-emberhold-reborn/assets/CREDITS.md).
