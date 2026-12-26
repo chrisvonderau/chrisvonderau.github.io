@@ -4073,7 +4073,7 @@ function hurt(a,dmg,e,unblock=false){
  if(e&&run.kit&2)hurtEnemy(e,19);dmg*=.18;sound('door',.4)
  }
  dmg*=run.level==='Squire'?.52:run.level==='Legend'?1.35:1
- if(a===hero&&run.kit&4)dmg*=.82;if(run.plus)dmg*=1.26;a.hp-=dmg;a.inv=.76;burst(a.p,0xff7154);sound('hit2',.56)
+ if(guiding())dmg*=.5;if(a===hero&&run.kit&4)dmg*=.82;if(run.plus)dmg*=1.26;a.hp-=dmg;a.inv=.76;burst(a.p,0xff7154);sound('hit2',.56)
  if(a===hero){if(a.hp<a.max*.32&&a.helm.visible){a.helm.visible=false;burst(a.p,0xffab54,20,2);caption('Helm shattered • Find a tonic!')}hero.chain=0;flash=.65;shake=.32;rumble(.75,160)}
  if(a.hp<=0&&a===hero&&run.charm){run.charm=false;hero.hp=hero.max*.6;hero.inv=3;pulse(hero.p,12,0x65fff3);announce('Ferryman’s mercy');sound('super');save();return}
  if(a.hp<=0){a.dead=true;if(a===hero)defeat(e);else{a.revive=14;caption('Rowan is down. He will rally in 14 seconds.')}}}
@@ -4094,12 +4094,14 @@ function control(dt){
  let x=Number(!!held.KeyD)-Number(!!held.KeyA)+stickX+moveX,z=Number(!!held.KeyW)-Number(!!held.KeyS)-stickZ-moveZ
  let move=front(yaw).multiplyScalar(z).addScaledVector(V(Math.cos(yaw),0,-Math.sin(yaw)),x),speed=Math.min(1,move.length());move.normalize()
  if(tap.KeyL&&a.rollCd<=0){a.roll=.39;a.rollCd=.86;a.rollDir=speed?move.clone():front(a.dir);a.inv=.43;sound('swing1',.42)}
+ if(guiding()&&!pocket&&tap.Space&&closeItem&&['well','seal'].includes(closeItem.type)){tap.Space=false;tap.KeyF=true}
  if(tap.Space&&a.jumps<2&&a.roll<=0){a.vy=9.3;a.jumps++;sound('swing2',.27)}
  a.guard=a.throwCd<1.62&&!!(held.ShiftLeft||held.ShiftRight)&&a.roll<=0&&a.action<=0
  if(tap.ShiftLeft||tap.ShiftRight)a.parry=.235
  if(a.roll>0)move=a.rollDir
  if(a.action<=0||a.roll>0){if(locked&&a.roll<=0)a.dir=angle(toward(a.p,locked.p));else if(move.lengthSq())a.dir+=wrap(angle(move)-a.dir)*Math.min(1,dt*19)}
  a.speed=a.roll>0?13:speed*(a.guard?3:a.action>0?3.6:7.5)
+ gateWalk(a,move,dt)
  a.p.addScaledVector(move,a.speed*dt)
  a.vy-=22*dt;a.p.y+=a.vy*dt;collide(a.p)
  let floor=floorAt(a.p)
@@ -4218,7 +4220,7 @@ function menu(){
 }
 function choose(){
  panel('Chapter I &nbsp; / &nbsp; The Awakening','Choose your oath','<p>A raven lands on your open tomb. A scrap of cloth hangs from its beak. You know the crest. You wore it the night the kingdom burned.</p><p><em>“Go to Ravenhold. Find the man who buried you.”</em></p>',
- ['Knight','Squire','Legend'].map((l,i)=>[[ 'Knight  ·  Standard','Squire  ·  Forgiving','Legend  ·  Merciless'][i],()=>{let r=fresh();r.level=l;firstStart(r)}]).concat([['Back',menu]]),checkpoint?'Beginning a new journey replaces the chapter checkpoint. Your best rank stays.':'Choose Squire for a gentler opening. Your progress saves at milestones.')
+ ['Squire','Knight','Legend'].map((l,i)=>[[ 'Squire  ·  Easy','Knight  ·  Standard','Legend  ·  Merciless'][i],()=>{let r=fresh();r.level=l;firstStart(r)}]).concat([['Back',menu]]),checkpoint?'Beginning a new journey replaces the chapter checkpoint. Your best rank stays.':'Easy assist is on by default. Walk forward to open the gate. Change assist under Options.')
 }
 function help(back){panel('Field manual','Sword & shield','<p>Hold slash for a combo. Heavy attacks stagger enemies. Strike barrels to restore health. Guard as a blow lands to parry, then counter for double damage.</p><p>Jump twice to reach high ground. Collect three lost memories for a second ending. Follow the gold diamonds.</p>',[['Back',back]],tips+'<br><br>'+padTips)}
 
@@ -4249,7 +4251,7 @@ function load(data,newGame=false){
  else if(zone===1){announce('The Cursed Graveyard');if(!run.seals&&!run.cleared)ambush()}
  else {announce('Ravenhold Keep');if(newGame)voice('opening','Long ago, the knights of glory fell. Now the dead march again… and one knight rises.')}
 }
-function defeat(killer){if(timerMode){result(false);return}if(zone===1&&killer?.kind==='skel')checkpoint.rival=Math.min((run.rival||0)+1,5);run.downs++;checkpoint.downs=run.downs;profile.slot=checkpoint;persist()
+function defeat(killer){if(timerMode){result(false);return}if(!guiding()&&zone===1&&killer?.kind==='skel')checkpoint.rival=Math.min((run.rival||0)+1,5);run.downs++;checkpoint.downs=run.downs;profile.slot=checkpoint;persist()
  panel('The ferryman &nbsp; / &nbsp; Fall '+run.downs,'Rise again','<p>“I know that face. You paid me once to carry an entire village across.”</p><p><em>Return with full health. No gold required.</em></p>',[['Rise at checkpoint',()=>load(checkpoint)],['Main menu',menu]],'Roll through attacks or tap guard just before impact. Jump over the orange shockwave.')}
 function memo(o){return o.p.z>0?1:o.p.x<0?2:4}
 function interact(o){
@@ -4264,7 +4266,9 @@ function interact(o){
  }else if(kind==='ally'){
  panel('Ravenhold &nbsp; / &nbsp; Sir Rowan','An old friend','<p>“I put you in that grave myself. I buried the crown somewhere else.”</p><p><em>Rowan fights at your side and recovers after falling.</em></p>',[['Recruit Rowan',()=>{run.ally=true;o.done=true;save();resume();announce('Rowan joins you')}],['Travel alone',resume]])
  }else if(kind==='well'){
- run.oath=true;o.done=true;save();sound('door');caption('The gate yields. Ring both bells to wake the jailer.',4);pulse(o.p,8,0xffd368)
+ run.oath=true;o.done=true;
+ if(guiding()&&!run.gatePurse){run.gatePurse=true;run.gold+=40;hero.hp=hero.max;announce('Gate opened  •  +40 gold',2.3)}
+ save();sound('door');caption(guiding()?'Keep walking forward. Spend your gold in the pause menu under Armory.':'The gate yields. Ring both bells to wake the jailer.',4);pulse(o.p,8,0xffd368)
  }else if(kind==='shard'){
  let bit=memo(o);run.mem|=bit;o.done=true;save();sound('super')
  panel('Memory '+memoryCount()+' of 3',o.name.split('• ')[1],'<p>'+({1:'A small hand slips a signet into yours. “Father, why is there blood on your ring?”',2:'You kneel at the coronation. The Goliath is a man then. He swears to guard the kingdom, even from you.',4:'You hear your own voice above the flames. “Bar the gates. Let no one out.”'})[bit]+'</p>',[['Remember',resume]],memoryCount()===3?'The truth is yours. A second choice awaits.':'Recover every fragment to change the ending.')
@@ -4282,7 +4286,7 @@ function startBoss(){
 }
 function progress(frameDt){
  if(zone===0&&!run.tip&&hero.p.z<27){run.tip=true;caption('Left • Reforge your blade     /     Right • Recruit Rowan',5)}
- if(zone===0&&hero.p.z<5.7){zone=1;hero.hp=hero.max;save();voice('realm_0','The Cursed Graveyard. Here, the dead do not stay buried.');announce('The Cursed Graveyard');ambush()}
+ if(zone===0&&hero.p.z<5.7){zone=1;if(guiding()){hero.inv=4;hero.glory=100}hero.hp=hero.max;save();voice('realm_0','The Cursed Graveyard. Here, the dead do not stay buried.');announce('The Cursed Graveyard');ambush()}
  if(zone===1&&!encounter&&run.seals===3&&hero.p.z<-54){zone=2;hero.hp=hero.max;hero.glory=Math.max(55,hero.glory);save();startBoss()}
  if(encounter&&encounter!=='boss'&&!foes.some(e=>!e.dead)){
  if(encounter==='bell'&&stage===1&&side===2){
@@ -4309,7 +4313,7 @@ function objective(){
  if(boss)return {name:boss.hp>360?'Break the shackles':'Destroy the heart',p:boss.p}
  if(live?.rival)return {name:'Reclaim your crest',p:live.p}
  if(live)return {name:'Defeat the guard  ·  '+foes.filter(o=>!o.dead).length+' left',p:live.p}
- if(!run.oath)return {name:'Awaken the oathstone',p:V(0,0,13)}
+ if(!run.oath)return guiding()?{name:'Walk to the north gate',p:V(0,0,8)}:{name:'Use the oathstone by the gate',p:V(0,0,13)}
  if(!zone)return {name:'Cross the north gate',p:V(0,0,4)}
  if(run.seals!==3){let o=nearestItem(['seal']);return {name:run.seals?'Ring the last bell':'Ring either grave bell',p:o.p}}
  return {name:'Enter the Bone Court',p:V(0,0,-56)}
@@ -4335,10 +4339,11 @@ function hud(){
  $('dir').hidden=!!boss&&!wardTarget||cut>0;$('dir').textContent=(Math.abs(q)<.26?'↑':Math.abs(q)>2.8?'↓':q>0?'←':'→')+'  '+Math.ceil(dist(p,g.p))+' m'
  $('boss').hidden=!boss
  if(boss){$('phase').textContent='Grave Goliath   /   '+(boss.ward?'Shielded':boss.hp>720?'I':boss.hp>360?'II':'III');$('bhp').style.width=Math.max(0,boss.hp/boss.max*100)+'%'}
- closeItem=nearestItem();if(!closeItem||dist(p,closeItem.p)>3.15||Math.abs(p.y-closeItem.base)>1.6||encounter)closeItem=null
+ closeItem=nearestItem();if(!closeItem||dist(p,closeItem.p)>(closeItem.type==='well'?6:guiding()?4.8:3.15)||Math.abs(p.y-closeItem.base)>1.6||encounter)closeItem=null
  $('interact').textContent=closeItem?(pad?'RT':touch?'Use':'F')+'  •  '+closeItem.name:a.counter>0?'Counter now':''
  $('chain').textContent=a.chain>1?'× '+a.chain:''
  $('keys').textContent=pad?padTips:!run.oath?'WASD  Move    /    Drag  Look    /    F  Use    /    C  Face goal    /    Esc  Guide':'J  Slash   •   K  Heavy   •   L  Roll   •   Shift  Guard   •   U  Throw   •   G  Glory   •   R  Lock   •   C  Goal   •   F  Use'
+ gateHints()
  aimRing.visible=!!locked&&!locked.dead;if(aimRing.visible){aimRing.position.set(locked.p.x,.13,locked.p.z);aimRing.scale.setScalar(locked===boss?2.7:1.12)}
 }
 function view(dt){if(pocket){vaultCam();return}
@@ -4388,7 +4393,7 @@ for(let b of document.querySelectorAll('#pad b')){
  b.onpointerup=b.onpointercancel=()=>{b.classList.remove('active');if(k)held[k]=false;else{stickX=stickZ=0;b.firstElementChild.style.transform=''}}
 }
 function poll(dt){
- pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);moveX=moveZ=0
+ pad=pickPad();moveX=moveZ=0
  if(!pad){prev=[];return}
  let map=mode==='play'?['Space','KeyL','KeyJ','KeyK','ShiftLeft','KeyU','ShiftLeft','KeyF','KeyC','Escape','KeyC','KeyR','KeyG','KeyC','KeyC','KeyG']:['Enter','','','','','','','','','Enter','','','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']
  let now=pad.buttons.map(b=>b.pressed)
@@ -4460,7 +4465,7 @@ function journey(){
  let bs=[[!r?'Start campaign':finished?'View chronicle':(r.won?'Continue  ·  ':'Resume  ·  ')+roman[n]+'   '+titles[n],()=>!r?jump('awakening/new'):finished?ledger():jump(routes[n]+'/story')],['Chapter select',()=>selectTrials(false)],['Trials & boss rush',trials],['Chronicle',ledger],['How to play',manual],['Options',()=>settings(journey)]]
  if(book.finished)bs.push(['New Game +',()=>beginConfirm(true)])
  if(r)bs.push(['New campaign',()=>beginConfirm(false)])
- panel('Vonderau Games &nbsp; / &nbsp; 4.1','','<div class="tagline">The Crown of the Damned</div><p>A kingdom of the dead.<br><em>One last promise to your daughter.</em></p>',bs,storeOK?(Object.keys(book.history).length+' / 4 chapters &nbsp; ◆ &nbsp; '+sealCount(r?.runes)+' / 4 royal seals &nbsp; ◆ &nbsp; '+(r?.gold||0)+' gold'):'Saving unavailable in this browser',true)
+ panel('Vonderau Games &nbsp; / &nbsp; 4.1.1','','<div class="tagline">The Crown of the Damned</div><p>A kingdom of the dead.<br><em>One last promise to your daughter.</em></p>',bs,storeOK?(Object.keys(book.history).length+' / 4 chapters &nbsp; ◆ &nbsp; '+sealCount(r?.runes)+' / 4 royal seals &nbsp; ◆ &nbsp; '+(r?.gold||0)+' gold'):'Saving unavailable in this browser',true)
  $('page').querySelector('h3').textContent='Reforged'
  $('page').className='cover'
 }
@@ -4529,6 +4534,7 @@ function tailor(buttons,tag){
  if(pocket&&b.some(x=>x[0]==='Resume'))b=b.map(([k,f])=>k==='Retry checkpoint'||k==='Restart checkpoint'?['Leave vault • Reset checkpoint',f]:[k,f])
  if(b.some(x=>x[0]==='Resume')){
  if(!timerMode&&!run.trial)b.splice(1,0,['Armory  ·  '+run.gold+' gold',armory])
+ if(ch===0&&!timerMode&&!pocket&&zone<2)b.splice(2,0,[zone?'Help  ·  Open second gate':'Help  ·  Cross north gate',()=>gateAid(()=>{mode='play';pause()})])
  if(timerMode)b=b.filter(x=>!x[0].includes('checkpoint'))
  }
  if(run?.won&&/complete|lantern|flight|beacon|dawn|ash|points/i.test(tag)&&!timerMode){
@@ -4574,9 +4580,10 @@ function markSoldier(e){
  }else if(e.kind==='skel'){e.runner=true;mesh(cone,red,0,2.1,0,.27,.59,.27,e.body)}
 }
 function impact(e,d,h,a){
+ if(guiding()&&a===hero)d*=1.35
  if(e.echo||e===boss)return d
  if(e.blocks>0&&e.stun<=0&&toward(e.p,a.p).dot(front(e.dir))>-.4){
- e.blocks-=h?5:1;sound('door',.72,e.p);burst(e.p,0xffe988,10)
+ e.blocks-=h||guiding()?5:1;sound('door',.72,e.p);burst(e.p,0xffe988,10)
  if(e.blocks>0){if(a===hero)caption('Gold guard  •  K to shatter',1);return 1}
  e.buckler.visible=false;cancelWind(e);e.stun=1.1;caption('Guard broken',.85)
  }
@@ -4601,6 +4608,7 @@ function contact(a,dt){
  a.strike=null
  if(a.roll>0)return
  let {heavy,sweep,bonus}=hit,p=a.p,r=sweep?4.6:heavy?3.85:3.25
+ if(guiding()&&a===hero)r+=1.15
  let dmg=(sweep?82:heavy?51:a.combo===3?38:24)*bonus*(a===ally?.55:1)*(a===hero&&run.forge==='ember'?1.35:1)*(a===hero&&!heavy&&run.kit&1?1.2:1)
  let o=mesh(new T.RingGeometry(r*.63,r*.87,40,1,0,sweep?tau:pi*.85),new T.MeshBasicMaterial({color:heavy?0xffba41:0x91ffff,transparent:true,side:T.DoubleSide,depthWrite:false}),p.x,p.y+1,p.z)
  effect(o,.24,(o,t)=>{o.rotation.set(-pi/2,0,a.dir-.42+t*1.06);o.material.opacity=.83*(1-t);o.position.y=p.y+.68+t*.91},true)
@@ -4610,7 +4618,7 @@ function contact(a,dt){
  
  hurtEnemy(e,dmg,heavy,a)
  }
- if(a===hero&&ch===0&&boss?.ward===1&&heavy&&dist(p,wardTarget)<4.1)shatter()
+ if(a===hero&&ch===0&&boss?.ward===1&&(heavy||guiding())&&dist(p,wardTarget)<(guiding()?5.5:4.1))shatter()
  if(a===hero)for(let q of props)if(q.visible&&dist(p,q.position)<r){q.visible=false;burst(q.position,0xffb455);hero.hp=Math.min(hero.max,hero.hp+19);run.gold+=3;sound('coin');caption('Tonic  +19  •  Gold  +3',1.2)}
 }
 function acting(a,dt){
@@ -4686,14 +4694,14 @@ function scoreMix(){
 }
 function settings(back){
  function change(k,v){profile[k]=book.options[k]=v;writeBook();persist();low=!!profile.low;renderer.shadowMap.enabled=!low;resize();if(ambient)ambient.gain.value=profile.mute?0:.18;settings(back)}
- let b=[['Back',back],['Audio · '+(profile.mute?'Off':'On'),()=>change('mute',!profile.mute)],['Shake · '+(profile.steady?'Off':'On'),()=>change('steady',!profile.steady)],['Visuals · '+(low?'Fast':'Quality'),()=>change('low',!low)]]
+ let b=[['Back',back],['Easy assist · '+(book.options.assist!==false?'On':'Off'),()=>change('assist',book.options.assist===false)],['Audio · '+(profile.mute?'Off':'On'),()=>change('mute',!profile.mute)],['Shake · '+(profile.steady?'Off':'On'),()=>change('steady',!profile.steady)],['Visuals · '+(low?'Fast':'Quality'),()=>change('low',!low)]]
  for(let k of ['music','effects','voice'])b.push([k+' · '+((profile[k]??1)*100)+'%',()=>change(k,((profile[k]??1)+.25)%1.25)])
  b.push(['Subtitles · '+(profile.large?'Large':'Normal'),()=>change('large',!profile.large)])
- panel('Reforged  /  4.1','Options','<p>Adjust sound levels in 25% steps. Changes apply across all chapters.</p>',b,'Progress saves locally in this browser. Keep the game at the same location.')
+ panel('Reforged  /  4.1','Options','<p>Easy assist opens the first gate, helps you line up and halves incoming combat damage. Trials keep their original rules.</p>',b,'Progress saves locally in this browser. Keep the game at the same location.')
 }
 // The second time a soldier sees a repeated opening it can answer it.
 function readStrike(e,h,sweep){
- if(e===boss||e.echo||run.level==='Squire'||e.stun>0||sweep)return false
+ if(guiding()||e===boss||e.echo||run.level==='Squire'||e.stun>0||sweep)return false
  if(e.kind==='wisp'&&h){
  let old=e.p.clone(),v=front(e.dir+pi/2)
  e.p.addScaledVector(v,4.7);collide(e.p)
@@ -4839,6 +4847,59 @@ function sayHero(line){if(talk>0){if(!talkLine)talkLine=line;return}
  let at=['Someone tell the dead to stay buried.','I preferred this wall with stairs.','The baker still owes me a loaf.','My boots are frozen solid.','I was rather fond of that helmet.','For the living!','Stay behind me. I’ll hold them!','Mother. I remember the snow.'].indexOf(line)
  if(at>=0)voicePlayer=emit('vo_max'+at,.88)
  talk=3.85;$('speech').textContent='Maximus  ·  “'+line+'”'}
+
+// Keep the saved difficulty and campaign intact. Time trials and Boss Rush stay competitive.
+function guiding(){return !timerMode&&!run?.trial&&book.options.assist!==false}
+let controlling=-1
+function pickPad(){
+ const list=Array.from(navigator.getGamepads?.()||[]),active=b=>b?.connected!==false&&b?.buttons?.some(t=>t.pressed||t.value>.52)
+ let i=active(list[controlling])?controlling:list.findIndex(active)
+ if(i<0)i=list.findIndex(p=>p&&p.connected!==false&&p.axes.slice(0,4).some(a=>Math.abs(a)>.34))
+ if(i<0)i=list[controlling]&&list[controlling].connected!==false?controlling:list.findIndex(p=>p&&p.connected!==false)
+ if(i!==controlling){
+  if(controlling>=0)clear()
+  controlling=i;prev=[]
+ }
+ return list[i]||null
+}
+function gateAid(next){
+ if(ch!==0||timerMode||pocket||zone>1)return
+ const end=zone===1
+ panel('Journey help',end?'Open the Bone Court?':'Cross the north gate?',
+  '<p>'+(end?'Bypass any remaining guards and bell battles. You’ll face the Grave Goliath at full health. Skipped fights give no loot.':'Activate the oathstone, pass through the gate and save in the graveyard. Your gear stays with you.')+'</p>',
+  [[end?'Go to the boss':'Enter the graveyard',()=>{
+   if(!end&&!run.oath)wakeStone()
+   const r={...run,zone:end?2:1,oath:true,cleared:end, seals:end?3:run.seals,rival:0}
+   load(r);hero.inv=3
+  }],['Back',next]])
+}
+function wakeStone(){
+ if(ch||run.oath||pocket||mode!=='play')return
+ const o=items.find(i=>i.type==='well')
+ if(o)interact(o)
+}
+function gateWalk(a,move,dt){
+ if(!guiding()||pocket||zone>1||a.dead||a.roll>0)return
+ const z=zone===0?8:-50,p=a.p
+ if(zone===1&&run.seals!==3)return
+ if(!zone&&!run.oath&&p.z<=16.5&&p.z>=5.7)wakeStone()
+ if(p.z<z-2.1||p.z>z+8.5||move.z>-.32||Math.abs(move.x)>.67)return
+ // Pull an off-centre forward approach into the opening, even when pressed against the wall.
+ let x=clamp(-p.x*.6,-.96,.96)
+ if(Math.abs(p.x)>1.45){move.x=x;move.z=-Math.sqrt(1-x*x)}
+}
+function gateHints(){
+ if(!guiding()||pocket||zone>1||mode!=='play')return
+ const step=pad?'Left stick forward':touch?'Move forward':'Hold W'
+ if(!zone){
+  $('goal').textContent=run.oath?'Gate open  ·  Walk through':'Go straight to the north gate'
+  if(!closeItem||closeItem.type==='well')$('interact').textContent=step+'  •  '+(run.oath?'Through the arch':'Opens automatically')
+ }else if(!encounter&&run.seals===3){
+  $('goal').textContent='Both bells lit  ·  Cross the north gate'
+ }else if(encounter&&zone===1&&!boss){
+  $('goal').textContent=(pad?'Hold X':touch?'Hold Slash':'Hold J')+' to fight  ·  '+foes.filter(v=>!v.dead).length+' left'
+ }else if(closeItem?.type==='seal')$('interact').textContent=(pad?'A or RT':touch?'Use':'F')+'  •  Ring the bell'
+}
 
 
 boot()
@@ -5180,7 +5241,7 @@ function hurt(a,dmg,e,unblock=false){
  if(e&&run.kit&2)hurtEnemy(e,19);dmg*=.18;sound('door',.4)
  }
  dmg*=run.level==='Squire'?.52:run.level==='Legend'?1.35:1
- if(a===hero&&run.kit&4)dmg*=.82;if(run.plus)dmg*=1.26;a.hp-=dmg;a.inv=.76;burst(a.p,0xff7154);sound('hit2',.56)
+ if(guiding())dmg*=.5;if(a===hero&&run.kit&4)dmg*=.82;if(run.plus)dmg*=1.26;a.hp-=dmg;a.inv=.76;burst(a.p,0xff7154);sound('hit2',.56)
  if(a===hero){if(a.hp<a.max*.32&&a.helm.visible){a.helm.visible=false;burst(a.p,0xffab54,20,2);caption('Helm shattered • Find a tonic!')}hero.chain=0;flash=.65;shake=.32;rumble(.75,160)}
  if(a.hp<=0&&a===hero&&run.charm){run.charm=false;hero.hp=hero.max*.6;hero.inv=3;pulse(hero.p,12,0x65fff3);announce('Ferryman’s mercy');sound('super');save();return}
  if(a.hp<=0){a.dead=true;if(a===hero)defeat(e);else{a.revive=14;caption('Rowan is down. He will rally in 14 seconds.')}}}
@@ -5498,7 +5559,7 @@ for(let b of document.querySelectorAll('#pad b')){
  b.onpointerup=b.onpointercancel=()=>{b.classList.remove('active');if(k)held[k]=false;else{stickX=stickZ=0;b.firstElementChild.style.transform=''}}
 }
 function poll(dt){
- pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);moveX=moveZ=0
+ pad=pickPad();moveX=moveZ=0
  if(!pad){prev=[];return}
  let map=mode==='play'?['Space','KeyL','KeyJ','KeyK','ShiftLeft','KeyU','ShiftLeft','KeyF','KeyC','Escape','KeyC','KeyR','KeyG','KeyC','KeyC','KeyG']:['Enter','','','','','','','','','Enter','','','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']
  let now=pad.buttons.map(b=>b.pressed)
@@ -5711,7 +5772,7 @@ function journey(){
  let bs=[[!r?'Start campaign':finished?'View chronicle':(r.won?'Continue  ·  ':'Resume  ·  ')+roman[n]+'   '+titles[n],()=>!r?jump('awakening/new'):finished?ledger():jump(routes[n]+'/story')],['Chapter select',()=>selectTrials(false)],['Trials & boss rush',trials],['Chronicle',ledger],['How to play',manual],['Options',()=>settings(journey)]]
  if(book.finished)bs.push(['New Game +',()=>beginConfirm(true)])
  if(r)bs.push(['New campaign',()=>beginConfirm(false)])
- panel('Vonderau Games &nbsp; / &nbsp; 4.1','','<div class="tagline">The Crown of the Damned</div><p>A kingdom of the dead.<br><em>One last promise to your daughter.</em></p>',bs,storeOK?(Object.keys(book.history).length+' / 4 chapters &nbsp; ◆ &nbsp; '+sealCount(r?.runes)+' / 4 royal seals &nbsp; ◆ &nbsp; '+(r?.gold||0)+' gold'):'Saving unavailable in this browser',true)
+ panel('Vonderau Games &nbsp; / &nbsp; 4.1.1','','<div class="tagline">The Crown of the Damned</div><p>A kingdom of the dead.<br><em>One last promise to your daughter.</em></p>',bs,storeOK?(Object.keys(book.history).length+' / 4 chapters &nbsp; ◆ &nbsp; '+sealCount(r?.runes)+' / 4 royal seals &nbsp; ◆ &nbsp; '+(r?.gold||0)+' gold'):'Saving unavailable in this browser',true)
  $('page').querySelector('h3').textContent='Reforged'
  $('page').className='cover'
 }
@@ -5780,6 +5841,7 @@ function tailor(buttons,tag){
  if(pocket&&b.some(x=>x[0]==='Resume'))b=b.map(([k,f])=>k==='Retry checkpoint'||k==='Restart checkpoint'?['Leave vault • Reset checkpoint',f]:[k,f])
  if(b.some(x=>x[0]==='Resume')){
  if(!timerMode&&!run.trial)b.splice(1,0,['Armory  ·  '+run.gold+' gold',armory])
+ if(ch===0&&!timerMode&&!pocket&&zone<2)b.splice(2,0,[zone?'Help  ·  Open second gate':'Help  ·  Cross north gate',()=>gateAid(()=>{mode='play';pause()})])
  if(timerMode)b=b.filter(x=>!x[0].includes('checkpoint'))
  }
  if(run?.won&&/complete|lantern|flight|beacon|dawn|ash|points/i.test(tag)&&!timerMode){
@@ -5825,9 +5887,10 @@ function markSoldier(e){
  }else if(e.kind==='skel'){e.runner=true;mesh(cone,red,0,2.1,0,.27,.59,.27,e.body)}
 }
 function impact(e,d,h,a){
+ if(guiding()&&a===hero)d*=1.35
  if(e.echo||e===boss)return d
  if(e.blocks>0&&e.stun<=0&&toward(e.p,a.p).dot(front(e.dir))>-.4){
- e.blocks-=h?5:1;sound('door',.72,e.p);burst(e.p,0xffe988,10)
+ e.blocks-=h||guiding()?5:1;sound('door',.72,e.p);burst(e.p,0xffe988,10)
  if(e.blocks>0){if(a===hero)caption('Gold guard  •  K to shatter',1);return 1}
  e.buckler.visible=false;cancelWind(e);e.stun=1.1;caption('Guard broken',.85)
  }
@@ -5852,6 +5915,7 @@ function contact(a,dt){
  a.strike=null
  if(a.roll>0)return
  let {heavy,sweep,bonus}=hit,p=a.p,r=sweep?4.6:heavy?3.85:3.25
+ if(guiding()&&a===hero)r+=1.15
  let dmg=(sweep?82:heavy?51:a.combo===3?38:24)*bonus*(a===ally?.55:1)*(a===hero&&run.forge==='ember'?1.35:1)*(a===hero&&!heavy&&run.kit&1?1.2:1)
  let o=mesh(new T.RingGeometry(r*.63,r*.87,40,1,0,sweep?tau:pi*.85),new T.MeshBasicMaterial({color:heavy?0xffba41:0x91ffff,transparent:true,side:T.DoubleSide,depthWrite:false}),p.x,p.y+1,p.z)
  effect(o,.24,(o,t)=>{o.rotation.set(-pi/2,0,a.dir-.42+t*1.06);o.material.opacity=.83*(1-t);o.position.y=p.y+.68+t*.91},true)
@@ -5861,7 +5925,7 @@ function contact(a,dt){
  
  hurtEnemy(e,dmg,heavy,a)
  }
- if(a===hero&&ch===0&&boss?.ward===1&&heavy&&dist(p,wardTarget)<4.1)shatter()
+ if(a===hero&&ch===0&&boss?.ward===1&&(heavy||guiding())&&dist(p,wardTarget)<(guiding()?5.5:4.1))shatter()
  if(a===hero)for(let q of props)if(q.visible&&dist(p,q.position)<r){q.visible=false;burst(q.position,0xffb455);hero.hp=Math.min(hero.max,hero.hp+19);run.gold+=3;sound('coin');caption('Tonic  +19  •  Gold  +3',1.2)}
 }
 function acting(a,dt){
@@ -5937,14 +6001,14 @@ function scoreMix(){
 }
 function settings(back){
  function change(k,v){profile[k]=book.options[k]=v;writeBook();persist();low=!!profile.low;renderer.shadowMap.enabled=!low;resize();if(ambient)ambient.gain.value=profile.mute?0:.18;settings(back)}
- let b=[['Back',back],['Audio · '+(profile.mute?'Off':'On'),()=>change('mute',!profile.mute)],['Shake · '+(profile.steady?'Off':'On'),()=>change('steady',!profile.steady)],['Visuals · '+(low?'Fast':'Quality'),()=>change('low',!low)]]
+ let b=[['Back',back],['Easy assist · '+(book.options.assist!==false?'On':'Off'),()=>change('assist',book.options.assist===false)],['Audio · '+(profile.mute?'Off':'On'),()=>change('mute',!profile.mute)],['Shake · '+(profile.steady?'Off':'On'),()=>change('steady',!profile.steady)],['Visuals · '+(low?'Fast':'Quality'),()=>change('low',!low)]]
  for(let k of ['music','effects','voice'])b.push([k+' · '+((profile[k]??1)*100)+'%',()=>change(k,((profile[k]??1)+.25)%1.25)])
  b.push(['Subtitles · '+(profile.large?'Large':'Normal'),()=>change('large',!profile.large)])
- panel('Reforged  /  4.1','Options','<p>Adjust sound levels in 25% steps. Changes apply across all chapters.</p>',b,'Progress saves locally in this browser. Keep the game at the same location.')
+ panel('Reforged  /  4.1','Options','<p>Easy assist opens the first gate, helps you line up and halves incoming combat damage. Trials keep their original rules.</p>',b,'Progress saves locally in this browser. Keep the game at the same location.')
 }
 // The second time a soldier sees a repeated opening it can answer it.
 function readStrike(e,h,sweep){
- if(e===boss||e.echo||run.level==='Squire'||e.stun>0||sweep)return false
+ if(guiding()||e===boss||e.echo||run.level==='Squire'||e.stun>0||sweep)return false
  if(e.kind==='wisp'&&h){
  let old=e.p.clone(),v=front(e.dir+pi/2)
  e.p.addScaledVector(v,4.7);collide(e.p)
@@ -6090,6 +6154,59 @@ function sayHero(line){if(talk>0){if(!talkLine)talkLine=line;return}
  let at=['Someone tell the dead to stay buried.','I preferred this wall with stairs.','The baker still owes me a loaf.','My boots are frozen solid.','I was rather fond of that helmet.','For the living!','Stay behind me. I’ll hold them!','Mother. I remember the snow.'].indexOf(line)
  if(at>=0)voicePlayer=emit('vo_max'+at,.88)
  talk=3.85;$('speech').textContent='Maximus  ·  “'+line+'”'}
+
+// Keep the saved difficulty and campaign intact. Time trials and Boss Rush stay competitive.
+function guiding(){return !timerMode&&!run?.trial&&book.options.assist!==false}
+let controlling=-1
+function pickPad(){
+ const list=Array.from(navigator.getGamepads?.()||[]),active=b=>b?.connected!==false&&b?.buttons?.some(t=>t.pressed||t.value>.52)
+ let i=active(list[controlling])?controlling:list.findIndex(active)
+ if(i<0)i=list.findIndex(p=>p&&p.connected!==false&&p.axes.slice(0,4).some(a=>Math.abs(a)>.34))
+ if(i<0)i=list[controlling]&&list[controlling].connected!==false?controlling:list.findIndex(p=>p&&p.connected!==false)
+ if(i!==controlling){
+  if(controlling>=0)clear()
+  controlling=i;prev=[]
+ }
+ return list[i]||null
+}
+function gateAid(next){
+ if(ch!==0||timerMode||pocket||zone>1)return
+ const end=zone===1
+ panel('Journey help',end?'Open the Bone Court?':'Cross the north gate?',
+  '<p>'+(end?'Bypass any remaining guards and bell battles. You’ll face the Grave Goliath at full health. Skipped fights give no loot.':'Activate the oathstone, pass through the gate and save in the graveyard. Your gear stays with you.')+'</p>',
+  [[end?'Go to the boss':'Enter the graveyard',()=>{
+   if(!end&&!run.oath)wakeStone()
+   const r={...run,zone:end?2:1,oath:true,cleared:end, seals:end?3:run.seals,rival:0}
+   load(r);hero.inv=3
+  }],['Back',next]])
+}
+function wakeStone(){
+ if(ch||run.oath||pocket||mode!=='play')return
+ const o=items.find(i=>i.type==='well')
+ if(o)interact(o)
+}
+function gateWalk(a,move,dt){
+ if(!guiding()||pocket||zone>1||a.dead||a.roll>0)return
+ const z=zone===0?8:-50,p=a.p
+ if(zone===1&&run.seals!==3)return
+ if(!zone&&!run.oath&&p.z<=16.5&&p.z>=5.7)wakeStone()
+ if(p.z<z-2.1||p.z>z+8.5||move.z>-.32||Math.abs(move.x)>.67)return
+ // Pull an off-centre forward approach into the opening, even when pressed against the wall.
+ let x=clamp(-p.x*.6,-.96,.96)
+ if(Math.abs(p.x)>1.45){move.x=x;move.z=-Math.sqrt(1-x*x)}
+}
+function gateHints(){
+ if(!guiding()||pocket||zone>1||mode!=='play')return
+ const step=pad?'Left stick forward':touch?'Move forward':'Hold W'
+ if(!zone){
+  $('goal').textContent=run.oath?'Gate open  ·  Walk through':'Go straight to the north gate'
+  if(!closeItem||closeItem.type==='well')$('interact').textContent=step+'  •  '+(run.oath?'Through the arch':'Opens automatically')
+ }else if(!encounter&&run.seals===3){
+  $('goal').textContent='Both bells lit  ·  Cross the north gate'
+ }else if(encounter&&zone===1&&!boss){
+  $('goal').textContent=(pad?'Hold X':touch?'Hold Slash':'Hold J')+' to fight  ·  '+foes.filter(v=>!v.dead).length+' left'
+ }else if(closeItem?.type==='seal')$('interact').textContent=(pad?'A or RT':touch?'Use':'F')+'  •  Ring the bell'
+}
 
 
 boot()
@@ -6421,7 +6538,7 @@ function hurt(a,dmg,e,unblock=false){
  if(e&&run.kit&2)hurtEnemy(e,19);dmg*=.18;sound('door',.4)
  }
  dmg*=run.level==='Squire'?.52:run.level==='Legend'?1.35:1
- if(a===hero&&run.kit&4)dmg*=.82;if(run.plus)dmg*=1.26;a.hp-=dmg;a.inv=.76;burst(a.p,0xff7154);sound('hit2',.56)
+ if(guiding())dmg*=.5;if(a===hero&&run.kit&4)dmg*=.82;if(run.plus)dmg*=1.26;a.hp-=dmg;a.inv=.76;burst(a.p,0xff7154);sound('hit2',.56)
  if(a===hero){if(a.hp<a.max*.32&&a.helm.visible){a.helm.visible=false;burst(a.p,0xffab54,20,2);caption('Helm shattered • Find a tonic!')}hero.chain=0;flash=.65;shake=.32;rumble(.75,160)}
  if(a.hp<=0&&a===hero&&run.charm){run.charm=false;hero.hp=hero.max*.6;hero.inv=3;pulse(hero.p,12,0x65fff3);announce('Ferryman’s mercy');sound('super');save();return}
  if(a.hp<=0){a.dead=true;if(a===hero)defeat(e);else{a.revive=14;caption('Rowan is down. He will rally in 14 seconds.')}}}
@@ -6734,7 +6851,7 @@ for(let b of document.querySelectorAll('#pad b')){
  b.onpointerup=b.onpointercancel=()=>{b.classList.remove('active');if(k)held[k]=false;else{stickX=stickZ=0;b.firstElementChild.style.transform=''}}
 }
 function poll(dt){
- pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);moveX=moveZ=0
+ pad=pickPad();moveX=moveZ=0
  if(!pad){prev=[];return}
  let map=mode==='play'?['Space','KeyL','KeyJ','KeyK','ShiftLeft','KeyU','ShiftLeft','KeyF','KeyC','Escape','KeyC','KeyR','KeyG','KeyC','KeyC','KeyG']:['Enter','','','','','','','','','Enter','','','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']
  let now=pad.buttons.map(b=>b.pressed)
@@ -6921,7 +7038,7 @@ function journey(){
  let bs=[[!r?'Start campaign':finished?'View chronicle':(r.won?'Continue  ·  ':'Resume  ·  ')+roman[n]+'   '+titles[n],()=>!r?jump('awakening/new'):finished?ledger():jump(routes[n]+'/story')],['Chapter select',()=>selectTrials(false)],['Trials & boss rush',trials],['Chronicle',ledger],['How to play',manual],['Options',()=>settings(journey)]]
  if(book.finished)bs.push(['New Game +',()=>beginConfirm(true)])
  if(r)bs.push(['New campaign',()=>beginConfirm(false)])
- panel('Vonderau Games &nbsp; / &nbsp; 4.1','','<div class="tagline">The Crown of the Damned</div><p>A kingdom of the dead.<br><em>One last promise to your daughter.</em></p>',bs,storeOK?(Object.keys(book.history).length+' / 4 chapters &nbsp; ◆ &nbsp; '+sealCount(r?.runes)+' / 4 royal seals &nbsp; ◆ &nbsp; '+(r?.gold||0)+' gold'):'Saving unavailable in this browser',true)
+ panel('Vonderau Games &nbsp; / &nbsp; 4.1.1','','<div class="tagline">The Crown of the Damned</div><p>A kingdom of the dead.<br><em>One last promise to your daughter.</em></p>',bs,storeOK?(Object.keys(book.history).length+' / 4 chapters &nbsp; ◆ &nbsp; '+sealCount(r?.runes)+' / 4 royal seals &nbsp; ◆ &nbsp; '+(r?.gold||0)+' gold'):'Saving unavailable in this browser',true)
  $('page').querySelector('h3').textContent='Reforged'
  $('page').className='cover'
 }
@@ -6990,6 +7107,7 @@ function tailor(buttons,tag){
  if(pocket&&b.some(x=>x[0]==='Resume'))b=b.map(([k,f])=>k==='Retry checkpoint'||k==='Restart checkpoint'?['Leave vault • Reset checkpoint',f]:[k,f])
  if(b.some(x=>x[0]==='Resume')){
  if(!timerMode&&!run.trial)b.splice(1,0,['Armory  ·  '+run.gold+' gold',armory])
+ if(ch===0&&!timerMode&&!pocket&&zone<2)b.splice(2,0,[zone?'Help  ·  Open second gate':'Help  ·  Cross north gate',()=>gateAid(()=>{mode='play';pause()})])
  if(timerMode)b=b.filter(x=>!x[0].includes('checkpoint'))
  }
  if(run?.won&&/complete|lantern|flight|beacon|dawn|ash|points/i.test(tag)&&!timerMode){
@@ -7035,9 +7153,10 @@ function markSoldier(e){
  }else if(e.kind==='skel'){e.runner=true;mesh(cone,red,0,2.1,0,.27,.59,.27,e.body)}
 }
 function impact(e,d,h,a){
+ if(guiding()&&a===hero)d*=1.35
  if(e.echo||e===boss)return d
  if(e.blocks>0&&e.stun<=0&&toward(e.p,a.p).dot(front(e.dir))>-.4){
- e.blocks-=h?5:1;sound('door',.72,e.p);burst(e.p,0xffe988,10)
+ e.blocks-=h||guiding()?5:1;sound('door',.72,e.p);burst(e.p,0xffe988,10)
  if(e.blocks>0){if(a===hero)caption('Gold guard  •  K to shatter',1);return 1}
  e.buckler.visible=false;cancelWind(e);e.stun=1.1;caption('Guard broken',.85)
  }
@@ -7062,6 +7181,7 @@ function contact(a,dt){
  a.strike=null
  if(a.roll>0)return
  let {heavy,sweep,bonus}=hit,p=a.p,r=sweep?4.6:heavy?3.85:3.25
+ if(guiding()&&a===hero)r+=1.15
  let dmg=(sweep?82:heavy?51:a.combo===3?38:24)*bonus*(a===ally?.55:1)*(a===hero&&run.forge==='ember'?1.35:1)*(a===hero&&!heavy&&run.kit&1?1.2:1)
  let o=mesh(new T.RingGeometry(r*.63,r*.87,40,1,0,sweep?tau:pi*.85),new T.MeshBasicMaterial({color:heavy?0xffba41:0x91ffff,transparent:true,side:T.DoubleSide,depthWrite:false}),p.x,p.y+1,p.z)
  effect(o,.24,(o,t)=>{o.rotation.set(-pi/2,0,a.dir-.42+t*1.06);o.material.opacity=.83*(1-t);o.position.y=p.y+.68+t*.91},true)
@@ -7071,7 +7191,7 @@ function contact(a,dt){
  
  hurtEnemy(e,dmg,heavy,a)
  }
- if(a===hero&&ch===0&&boss?.ward===1&&heavy&&dist(p,wardTarget)<4.1)shatter()
+ if(a===hero&&ch===0&&boss?.ward===1&&(heavy||guiding())&&dist(p,wardTarget)<(guiding()?5.5:4.1))shatter()
  if(a===hero)for(let q of props)if(q.visible&&dist(p,q.position)<r){q.visible=false;burst(q.position,0xffb455);hero.hp=Math.min(hero.max,hero.hp+19);run.gold+=3;sound('coin');caption('Tonic  +19  •  Gold  +3',1.2)}
 }
 function acting(a,dt){
@@ -7147,14 +7267,14 @@ function scoreMix(){
 }
 function settings(back){
  function change(k,v){profile[k]=book.options[k]=v;writeBook();persist();low=!!profile.low;renderer.shadowMap.enabled=!low;resize();if(ambient)ambient.gain.value=profile.mute?0:.18;settings(back)}
- let b=[['Back',back],['Audio · '+(profile.mute?'Off':'On'),()=>change('mute',!profile.mute)],['Shake · '+(profile.steady?'Off':'On'),()=>change('steady',!profile.steady)],['Visuals · '+(low?'Fast':'Quality'),()=>change('low',!low)]]
+ let b=[['Back',back],['Easy assist · '+(book.options.assist!==false?'On':'Off'),()=>change('assist',book.options.assist===false)],['Audio · '+(profile.mute?'Off':'On'),()=>change('mute',!profile.mute)],['Shake · '+(profile.steady?'Off':'On'),()=>change('steady',!profile.steady)],['Visuals · '+(low?'Fast':'Quality'),()=>change('low',!low)]]
  for(let k of ['music','effects','voice'])b.push([k+' · '+((profile[k]??1)*100)+'%',()=>change(k,((profile[k]??1)+.25)%1.25)])
  b.push(['Subtitles · '+(profile.large?'Large':'Normal'),()=>change('large',!profile.large)])
- panel('Reforged  /  4.1','Options','<p>Adjust sound levels in 25% steps. Changes apply across all chapters.</p>',b,'Progress saves locally in this browser. Keep the game at the same location.')
+ panel('Reforged  /  4.1','Options','<p>Easy assist opens the first gate, helps you line up and halves incoming combat damage. Trials keep their original rules.</p>',b,'Progress saves locally in this browser. Keep the game at the same location.')
 }
 // The second time a soldier sees a repeated opening it can answer it.
 function readStrike(e,h,sweep){
- if(e===boss||e.echo||run.level==='Squire'||e.stun>0||sweep)return false
+ if(guiding()||e===boss||e.echo||run.level==='Squire'||e.stun>0||sweep)return false
  if(e.kind==='wisp'&&h){
  let old=e.p.clone(),v=front(e.dir+pi/2)
  e.p.addScaledVector(v,4.7);collide(e.p)
@@ -7300,6 +7420,59 @@ function sayHero(line){if(talk>0){if(!talkLine)talkLine=line;return}
  let at=['Someone tell the dead to stay buried.','I preferred this wall with stairs.','The baker still owes me a loaf.','My boots are frozen solid.','I was rather fond of that helmet.','For the living!','Stay behind me. I’ll hold them!','Mother. I remember the snow.'].indexOf(line)
  if(at>=0)voicePlayer=emit('vo_max'+at,.88)
  talk=3.85;$('speech').textContent='Maximus  ·  “'+line+'”'}
+
+// Keep the saved difficulty and campaign intact. Time trials and Boss Rush stay competitive.
+function guiding(){return !timerMode&&!run?.trial&&book.options.assist!==false}
+let controlling=-1
+function pickPad(){
+ const list=Array.from(navigator.getGamepads?.()||[]),active=b=>b?.connected!==false&&b?.buttons?.some(t=>t.pressed||t.value>.52)
+ let i=active(list[controlling])?controlling:list.findIndex(active)
+ if(i<0)i=list.findIndex(p=>p&&p.connected!==false&&p.axes.slice(0,4).some(a=>Math.abs(a)>.34))
+ if(i<0)i=list[controlling]&&list[controlling].connected!==false?controlling:list.findIndex(p=>p&&p.connected!==false)
+ if(i!==controlling){
+  if(controlling>=0)clear()
+  controlling=i;prev=[]
+ }
+ return list[i]||null
+}
+function gateAid(next){
+ if(ch!==0||timerMode||pocket||zone>1)return
+ const end=zone===1
+ panel('Journey help',end?'Open the Bone Court?':'Cross the north gate?',
+  '<p>'+(end?'Bypass any remaining guards and bell battles. You’ll face the Grave Goliath at full health. Skipped fights give no loot.':'Activate the oathstone, pass through the gate and save in the graveyard. Your gear stays with you.')+'</p>',
+  [[end?'Go to the boss':'Enter the graveyard',()=>{
+   if(!end&&!run.oath)wakeStone()
+   const r={...run,zone:end?2:1,oath:true,cleared:end, seals:end?3:run.seals,rival:0}
+   load(r);hero.inv=3
+  }],['Back',next]])
+}
+function wakeStone(){
+ if(ch||run.oath||pocket||mode!=='play')return
+ const o=items.find(i=>i.type==='well')
+ if(o)interact(o)
+}
+function gateWalk(a,move,dt){
+ if(!guiding()||pocket||zone>1||a.dead||a.roll>0)return
+ const z=zone===0?8:-50,p=a.p
+ if(zone===1&&run.seals!==3)return
+ if(!zone&&!run.oath&&p.z<=16.5&&p.z>=5.7)wakeStone()
+ if(p.z<z-2.1||p.z>z+8.5||move.z>-.32||Math.abs(move.x)>.67)return
+ // Pull an off-centre forward approach into the opening, even when pressed against the wall.
+ let x=clamp(-p.x*.6,-.96,.96)
+ if(Math.abs(p.x)>1.45){move.x=x;move.z=-Math.sqrt(1-x*x)}
+}
+function gateHints(){
+ if(!guiding()||pocket||zone>1||mode!=='play')return
+ const step=pad?'Left stick forward':touch?'Move forward':'Hold W'
+ if(!zone){
+  $('goal').textContent=run.oath?'Gate open  ·  Walk through':'Go straight to the north gate'
+  if(!closeItem||closeItem.type==='well')$('interact').textContent=step+'  •  '+(run.oath?'Through the arch':'Opens automatically')
+ }else if(!encounter&&run.seals===3){
+  $('goal').textContent='Both bells lit  ·  Cross the north gate'
+ }else if(encounter&&zone===1&&!boss){
+  $('goal').textContent=(pad?'Hold X':touch?'Hold Slash':'Hold J')+' to fight  ·  '+foes.filter(v=>!v.dead).length+' left'
+ }else if(closeItem?.type==='seal')$('interact').textContent=(pad?'A or RT':touch?'Use':'F')+'  •  Ring the bell'
+}
 
 
 boot()
@@ -7645,7 +7818,7 @@ function hurt(a,dmg,e,unblock=false){
  if(e&&run.kit&2)hurtEnemy(e,19);dmg*=.18;sound('door',.4)
  }
  dmg*=run.level==='Squire'?.52:run.level==='Legend'?1.35:1
- if(a===hero&&run.kit&4)dmg*=.82;if(run.plus)dmg*=1.26;a.hp-=dmg;a.inv=.76;burst(a.p,0xff7154);sound('hit2',.56)
+ if(guiding())dmg*=.5;if(a===hero&&run.kit&4)dmg*=.82;if(run.plus)dmg*=1.26;a.hp-=dmg;a.inv=.76;burst(a.p,0xff7154);sound('hit2',.56)
  if(a===hero){if(a.hp<a.max*.32&&a.helm.visible){a.helm.visible=false;burst(a.p,0xffab54,20,2);caption('Helm shattered • Find a tonic!')}hero.chain=0;flash=.65;shake=.32;rumble(.75,160)}
  if(a.hp<=0&&a===hero&&run.charm){run.charm=false;hero.hp=hero.max*.6;hero.inv=3;pulse(hero.p,12,0x65fff3);announce('Ferryman’s mercy');sound('super');save();return}
  if(a.hp<=0){a.dead=true;if(a===hero)defeat(e);else{a.revive=14;caption('Rowan is down. He will rally in 14 seconds.')}}}
@@ -7829,6 +8002,11 @@ function slide(dt){
  let a=hero,p=a.p
  let steer=clamp((held.KeyD||held.ArrowRight?1:0)-(held.KeyA||held.ArrowLeft?1:0)+stickX+moveX,-1,1)
  let speed=run.level==='Squire'?13:run.level==='Legend'?22:17
+ const next=course[gateNo]
+ if(guiding()&&next){
+  if(!steer)steer=clamp((next.x-p.x)*.39,-1,1)
+  if(next.jump&&!a.jumps&&p.z-next.z<speed*.45)tap.Space=true
+ }
  skid=lerp(skid,steer*15,Math.min(1,dt*11))
  p.x=clamp(p.x+skid*dt,-8.9,8.9);p.z-=speed*dt
  if((tap.Space||tap.KeyJ||tap.KeyF)&&a.jumps<2){a.vy=10.9;a.jumps++;sound('swing1')}
@@ -7956,7 +8134,7 @@ for(let b of document.querySelectorAll('#pad b')){
  b.onpointerup=b.onpointercancel=()=>{b.classList.remove('active');if(k)held[k]=false;else{stickX=stickZ=0;b.firstElementChild.style.transform=''}}
 }
 function poll(dt){
- pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);moveX=moveZ=0
+ pad=pickPad();moveX=moveZ=0
  if(!pad){prev=[];return}
  let map=mode==='play'?['Space','KeyL','KeyJ','KeyK','ShiftLeft','KeyU','ShiftLeft','KeyF','KeyC','Escape','KeyC','KeyR','KeyG','KeyC','KeyC','KeyG']:['Enter','','','','','','','','','Enter','','','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']
  let now=pad.buttons.map(b=>b.pressed)
@@ -8158,7 +8336,7 @@ function journey(){
  let bs=[[!r?'Start campaign':finished?'View chronicle':(r.won?'Continue  ·  ':'Resume  ·  ')+roman[n]+'   '+titles[n],()=>!r?jump('awakening/new'):finished?ledger():jump(routes[n]+'/story')],['Chapter select',()=>selectTrials(false)],['Trials & boss rush',trials],['Chronicle',ledger],['How to play',manual],['Options',()=>settings(journey)]]
  if(book.finished)bs.push(['New Game +',()=>beginConfirm(true)])
  if(r)bs.push(['New campaign',()=>beginConfirm(false)])
- panel('Vonderau Games &nbsp; / &nbsp; 4.1','','<div class="tagline">The Crown of the Damned</div><p>A kingdom of the dead.<br><em>One last promise to your daughter.</em></p>',bs,storeOK?(Object.keys(book.history).length+' / 4 chapters &nbsp; ◆ &nbsp; '+sealCount(r?.runes)+' / 4 royal seals &nbsp; ◆ &nbsp; '+(r?.gold||0)+' gold'):'Saving unavailable in this browser',true)
+ panel('Vonderau Games &nbsp; / &nbsp; 4.1.1','','<div class="tagline">The Crown of the Damned</div><p>A kingdom of the dead.<br><em>One last promise to your daughter.</em></p>',bs,storeOK?(Object.keys(book.history).length+' / 4 chapters &nbsp; ◆ &nbsp; '+sealCount(r?.runes)+' / 4 royal seals &nbsp; ◆ &nbsp; '+(r?.gold||0)+' gold'):'Saving unavailable in this browser',true)
  $('page').querySelector('h3').textContent='Reforged'
  $('page').className='cover'
 }
@@ -8227,6 +8405,7 @@ function tailor(buttons,tag){
  if(pocket&&b.some(x=>x[0]==='Resume'))b=b.map(([k,f])=>k==='Retry checkpoint'||k==='Restart checkpoint'?['Leave vault • Reset checkpoint',f]:[k,f])
  if(b.some(x=>x[0]==='Resume')){
  if(!timerMode&&!run.trial)b.splice(1,0,['Armory  ·  '+run.gold+' gold',armory])
+ if(ch===0&&!timerMode&&!pocket&&zone<2)b.splice(2,0,[zone?'Help  ·  Open second gate':'Help  ·  Cross north gate',()=>gateAid(()=>{mode='play';pause()})])
  if(timerMode)b=b.filter(x=>!x[0].includes('checkpoint'))
  }
  if(run?.won&&/complete|lantern|flight|beacon|dawn|ash|points/i.test(tag)&&!timerMode){
@@ -8272,9 +8451,10 @@ function markSoldier(e){
  }else if(e.kind==='skel'){e.runner=true;mesh(cone,red,0,2.1,0,.27,.59,.27,e.body)}
 }
 function impact(e,d,h,a){
+ if(guiding()&&a===hero)d*=1.35
  if(e.echo||e===boss)return d
  if(e.blocks>0&&e.stun<=0&&toward(e.p,a.p).dot(front(e.dir))>-.4){
- e.blocks-=h?5:1;sound('door',.72,e.p);burst(e.p,0xffe988,10)
+ e.blocks-=h||guiding()?5:1;sound('door',.72,e.p);burst(e.p,0xffe988,10)
  if(e.blocks>0){if(a===hero)caption('Gold guard  •  K to shatter',1);return 1}
  e.buckler.visible=false;cancelWind(e);e.stun=1.1;caption('Guard broken',.85)
  }
@@ -8299,6 +8479,7 @@ function contact(a,dt){
  a.strike=null
  if(a.roll>0)return
  let {heavy,sweep,bonus}=hit,p=a.p,r=sweep?4.6:heavy?3.85:3.25
+ if(guiding()&&a===hero)r+=1.15
  let dmg=(sweep?82:heavy?51:a.combo===3?38:24)*bonus*(a===ally?.55:1)*(a===hero&&run.forge==='ember'?1.35:1)*(a===hero&&!heavy&&run.kit&1?1.2:1)
  let o=mesh(new T.RingGeometry(r*.63,r*.87,40,1,0,sweep?tau:pi*.85),new T.MeshBasicMaterial({color:heavy?0xffba41:0x91ffff,transparent:true,side:T.DoubleSide,depthWrite:false}),p.x,p.y+1,p.z)
  effect(o,.24,(o,t)=>{o.rotation.set(-pi/2,0,a.dir-.42+t*1.06);o.material.opacity=.83*(1-t);o.position.y=p.y+.68+t*.91},true)
@@ -8308,7 +8489,7 @@ function contact(a,dt){
  
  hurtEnemy(e,dmg,heavy,a)
  }
- if(a===hero&&ch===0&&boss?.ward===1&&heavy&&dist(p,wardTarget)<4.1)shatter()
+ if(a===hero&&ch===0&&boss?.ward===1&&(heavy||guiding())&&dist(p,wardTarget)<(guiding()?5.5:4.1))shatter()
  if(a===hero)for(let q of props)if(q.visible&&dist(p,q.position)<r){q.visible=false;burst(q.position,0xffb455);hero.hp=Math.min(hero.max,hero.hp+19);run.gold+=3;sound('coin');caption('Tonic  +19  •  Gold  +3',1.2)}
 }
 function acting(a,dt){
@@ -8384,14 +8565,14 @@ function scoreMix(){
 }
 function settings(back){
  function change(k,v){profile[k]=book.options[k]=v;writeBook();persist();low=!!profile.low;renderer.shadowMap.enabled=!low;resize();if(ambient)ambient.gain.value=profile.mute?0:.18;settings(back)}
- let b=[['Back',back],['Audio · '+(profile.mute?'Off':'On'),()=>change('mute',!profile.mute)],['Shake · '+(profile.steady?'Off':'On'),()=>change('steady',!profile.steady)],['Visuals · '+(low?'Fast':'Quality'),()=>change('low',!low)]]
+ let b=[['Back',back],['Easy assist · '+(book.options.assist!==false?'On':'Off'),()=>change('assist',book.options.assist===false)],['Audio · '+(profile.mute?'Off':'On'),()=>change('mute',!profile.mute)],['Shake · '+(profile.steady?'Off':'On'),()=>change('steady',!profile.steady)],['Visuals · '+(low?'Fast':'Quality'),()=>change('low',!low)]]
  for(let k of ['music','effects','voice'])b.push([k+' · '+((profile[k]??1)*100)+'%',()=>change(k,((profile[k]??1)+.25)%1.25)])
  b.push(['Subtitles · '+(profile.large?'Large':'Normal'),()=>change('large',!profile.large)])
- panel('Reforged  /  4.1','Options','<p>Adjust sound levels in 25% steps. Changes apply across all chapters.</p>',b,'Progress saves locally in this browser. Keep the game at the same location.')
+ panel('Reforged  /  4.1','Options','<p>Easy assist opens the first gate, helps you line up and halves incoming combat damage. Trials keep their original rules.</p>',b,'Progress saves locally in this browser. Keep the game at the same location.')
 }
 // The second time a soldier sees a repeated opening it can answer it.
 function readStrike(e,h,sweep){
- if(e===boss||e.echo||run.level==='Squire'||e.stun>0||sweep)return false
+ if(guiding()||e===boss||e.echo||run.level==='Squire'||e.stun>0||sweep)return false
  if(e.kind==='wisp'&&h){
  let old=e.p.clone(),v=front(e.dir+pi/2)
  e.p.addScaledVector(v,4.7);collide(e.p)
@@ -8537,6 +8718,59 @@ function sayHero(line){if(talk>0){if(!talkLine)talkLine=line;return}
  let at=['Someone tell the dead to stay buried.','I preferred this wall with stairs.','The baker still owes me a loaf.','My boots are frozen solid.','I was rather fond of that helmet.','For the living!','Stay behind me. I’ll hold them!','Mother. I remember the snow.'].indexOf(line)
  if(at>=0)voicePlayer=emit('vo_max'+at,.88)
  talk=3.85;$('speech').textContent='Maximus  ·  “'+line+'”'}
+
+// Keep the saved difficulty and campaign intact. Time trials and Boss Rush stay competitive.
+function guiding(){return !timerMode&&!run?.trial&&book.options.assist!==false}
+let controlling=-1
+function pickPad(){
+ const list=Array.from(navigator.getGamepads?.()||[]),active=b=>b?.connected!==false&&b?.buttons?.some(t=>t.pressed||t.value>.52)
+ let i=active(list[controlling])?controlling:list.findIndex(active)
+ if(i<0)i=list.findIndex(p=>p&&p.connected!==false&&p.axes.slice(0,4).some(a=>Math.abs(a)>.34))
+ if(i<0)i=list[controlling]&&list[controlling].connected!==false?controlling:list.findIndex(p=>p&&p.connected!==false)
+ if(i!==controlling){
+  if(controlling>=0)clear()
+  controlling=i;prev=[]
+ }
+ return list[i]||null
+}
+function gateAid(next){
+ if(ch!==0||timerMode||pocket||zone>1)return
+ const end=zone===1
+ panel('Journey help',end?'Open the Bone Court?':'Cross the north gate?',
+  '<p>'+(end?'Bypass any remaining guards and bell battles. You’ll face the Grave Goliath at full health. Skipped fights give no loot.':'Activate the oathstone, pass through the gate and save in the graveyard. Your gear stays with you.')+'</p>',
+  [[end?'Go to the boss':'Enter the graveyard',()=>{
+   if(!end&&!run.oath)wakeStone()
+   const r={...run,zone:end?2:1,oath:true,cleared:end, seals:end?3:run.seals,rival:0}
+   load(r);hero.inv=3
+  }],['Back',next]])
+}
+function wakeStone(){
+ if(ch||run.oath||pocket||mode!=='play')return
+ const o=items.find(i=>i.type==='well')
+ if(o)interact(o)
+}
+function gateWalk(a,move,dt){
+ if(!guiding()||pocket||zone>1||a.dead||a.roll>0)return
+ const z=zone===0?8:-50,p=a.p
+ if(zone===1&&run.seals!==3)return
+ if(!zone&&!run.oath&&p.z<=16.5&&p.z>=5.7)wakeStone()
+ if(p.z<z-2.1||p.z>z+8.5||move.z>-.32||Math.abs(move.x)>.67)return
+ // Pull an off-centre forward approach into the opening, even when pressed against the wall.
+ let x=clamp(-p.x*.6,-.96,.96)
+ if(Math.abs(p.x)>1.45){move.x=x;move.z=-Math.sqrt(1-x*x)}
+}
+function gateHints(){
+ if(!guiding()||pocket||zone>1||mode!=='play')return
+ const step=pad?'Left stick forward':touch?'Move forward':'Hold W'
+ if(!zone){
+  $('goal').textContent=run.oath?'Gate open  ·  Walk through':'Go straight to the north gate'
+  if(!closeItem||closeItem.type==='well')$('interact').textContent=step+'  •  '+(run.oath?'Through the arch':'Opens automatically')
+ }else if(!encounter&&run.seals===3){
+  $('goal').textContent='Both bells lit  ·  Cross the north gate'
+ }else if(encounter&&zone===1&&!boss){
+  $('goal').textContent=(pad?'Hold X':touch?'Hold Slash':'Hold J')+' to fight  ·  '+foes.filter(v=>!v.dead).length+' left'
+ }else if(closeItem?.type==='seal')$('interact').textContent=(pad?'A or RT':touch?'Use':'F')+'  •  Ring the bell'
+}
 
 
 boot()
