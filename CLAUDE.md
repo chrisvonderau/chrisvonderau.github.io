@@ -40,3 +40,12 @@ Before building or upgrading any game, read `ASSET-SOURCES.md` (repo root): test
 headless pipelines for realistic rigged people, animation, models, skies, textures, sound and music,
 with download recipes and licences. Pick real assets from it first; record each one in the game's
 `assets/CREDITS.md`. Add to the guide when a new source proves out.
+
+## Standing rule: superseded versions live in the game-vault repository
+
+This site must stay under GitHub Pages' 1 GB limit. Older versions live in `chrisvonderau/game-vault`
+(served at `https://chrisvonderau.github.io/game-vault/<slug>/`). Their folders here hold only a small
+forwarding `index.html`, so old links and saves keep working. Leave those forwarding pages in place.
+When a new version replaces an old one: copy the old folder to game-vault, confirm it is live, replace
+the folder here with a forwarding page, set the entry's `cat` to `vault` with a `why`, and put `[stamp]`
+in the commit message so the old game is not re-stamped as updated.
