@@ -68,9 +68,18 @@ figure{padding:11px;background:#decfb4;color:#211e1c;transform:rotate(-1deg);fon
 #proof{position:absolute;right:4vw;top:8vh;width:min(24vw,32vh);border:5px solid #e5d5b5;transform:rotate(4deg);opacity:0;transition:opacity .4s;filter:sepia(.6)}
 #proof.show{opacity:1}
 @media(max-width:1020px){.portrait{position:static;float:right;width:23%;margin:0 8px 14px 16px;border-width:4px}}
+#reward{position:absolute;top:16vh;left:3vw;max-width:70vw;line-height:1.42;background:#04161cee;box-shadow:0 4px 18px #02091066;border-left:3px solid #ecbd74;color:#ffdc9e;padding:9px 14px;font:600 clamp(13px,1.9vmin,18px) system-ui}
+#reward:empty{display:none}.honors{padding:14px 18px;border-left:2px solid var(--gold);background:#16313866;margin:18px 0}.honors p{margin:7px 0}.honors span{display:block;color:var(--mint);font:14px/1.7 system-ui}
+#hint{letter-spacing:.05em;max-width:53vw}#aim{max-width:80vw}
+button:focus{outline:3px solid var(--mint);outline-offset:2px}
+@media(pointer:coarse){#reward{top:25vh;max-width:77vw}#hint{max-width:85vw;bottom:2vh}}
+@media(prefers-reduced-motion:no-preference){
+ #reward:not(:empty){animation:reveal .32s ease-out}
+ @keyframes reveal{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+}
 </style></head><body>
 <canvas id="gl"></canvas><div id="grain"></div><div id="vign"></div><div id="hurt"></div>
-<div id="hud" class="hide"><div id="bar"><span id="place"></span><div id="task"></div></div><img id="proof" alt=""><div id="ret"></div><div id="aim"></div><div id="caption"></div><div id="foot"></div><div id="hint"></div><div id="stam"><div id="stamI"></div></div></div>
+<div id="hud" class="hide"><div id="bar"><span id="place"></span><div id="task"></div></div><div id="reward" aria-live="polite"></div><img id="proof" alt=""><div id="ret"></div><div id="aim"></div><div id="caption"></div><div id="foot"></div><div id="hint"></div><div id="stam"><div id="stamI"></div></div></div>
 <div id="sheet"><main id="page"></main></div><div id="loading">Developing the first plate…</div><span hidden id="pill"></span><span hidden id="padNote"></span>
 <div id="touch" class="hide"><div id="tstick"><div id="tknob"></div></div>
  <div class="tb" id="tbSnap">Snap</div><div class="tb" id="tbCam">Camera</div><div class="tb" id="tbSense">Sense</div>
@@ -829,7 +838,7 @@ document.addEventListener('mousemove',e=>{if(locked||(state==='play'&&e.buttons&
 canvas.addEventListener('mousedown',e=>{gesture();if(state!=='play'||touchMode)return;if(!locked)lockPointer();if(e.button===0)fire();else if(e.button===2)setRaised(!P.raised);});
 window.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('keydown',e=>{gesture();const k=e.code;if(KEYS[k]){if(['Space','ArrowUp','ArrowDown'].includes(k))e.preventDefault();return;}KEYS[k]=true;
-  if(state==='play'){if(k==='KeyB')pauseGame();else if(k==='Space'){e.preventDefault();fire();}else if(k==='KeyE')setRaised(!P.raised);else if(k==='KeyQ')useSense();else if(k==='KeyF')P.light=!P.light;else if(k==='KeyV')P.turn=Math.PI;else if(k==='KeyP'||k==='Escape')pauseGame();}
+  if(state==='play'){if(k==='KeyB')pauseGame();else if(k==='Space'){e.preventDefault();fire();}else if(k==='KeyE')setRaised(!P.raised);else if(k==='KeyQ')useSense();else if(k==='KeyH'&&guided())lead(true);else if(k==='KeyF')P.light=!P.light;else if(k==='KeyV')P.turn=Math.PI;else if(k==='KeyP'||k==='Escape')pauseGame();}
   else menuKey(k,e);});
 window.addEventListener('keyup',e=>{KEYS[e.code]=false;});
 window.addEventListener('blur',()=>{for(const k in KEYS)KEYS[k]=false;if(state==='play'&&!TEST)pauseGame();});
@@ -849,7 +858,9 @@ const tbind=(id,fn)=>$(id).addEventListener('touchstart',e=>{e.preventDefault();
 tbind('tbSnap',()=>fire());tbind('tbCam',()=>{setRaised(!P.raised);$('tbCam').classList.toggle('on',P.raised);});tbind('tbSense',()=>useSense());tbind('tbRun',()=>{TS.run=!TS.run;$('tbRun').classList.toggle('on',TS.run);});
 tbind('tbTurn',()=>P.turn=Math.PI);tbind('tbLight',()=>{P.light=!P.light;$('tbLight').classList.toggle('on',!P.light);});tbind('tbPause',()=>pauseGame());
 let pad=null,padPrev=[],padConnected=false;
-function getPad(){const ps=navigator.getGamepads?navigator.getGamepads():[];for(const p of ps)if(p&&p.connected!==false)return p;return null;}
+function getPad(){const ps=navigator.getGamepads?navigator.getGamepads():[];const a=Array.from(ps).filter(p=>p&&p.connected!==false),active=p=>p.buttons.some(b=>b.pressed||b.value>.35)
+const prior=a.find(p=>p.index===pad?.index),next=(prior&&active(prior)?prior:null)||a.find(active)||a.find(p=>p.axes.some(v=>Math.abs(v)>.3))||prior||a[0]||null
+if(next?.index!==pad?.index){padPrev=[];ltPrev=false}return next;}
 function pollPad(){pad=getPad();const was=padConnected;padConnected=!!pad;if(padConnected!==was)$('padNote').textContent=padConnected?'Controller connected':'';}
 function pb(i){return pad&&pad.buttons[i]?(pad.buttons[i].value>.35||pad.buttons[i].pressed):false;}
 function pressed(i){return pb(i)&&!padPrev[i];}
@@ -868,7 +879,7 @@ function readInput(dt){const o={mx:0,my:0,lx:0,ly:0,run:false};const s=SET.sens,
     const zoom=P.raised?.55:1;o.lx+=rx*Math.abs(rx)*2.9*s*dt*zoom;o.ly+=ry*Math.abs(ry)*2.2*s*dt*inv*zoom;
     if(pb(0)||pb(10))o.run=true;
     const lt=pb(6);if(SET.raise==='hold'){if(lt!==ltPrev||(hunt&&P.raised!==lt))setRaised(lt);}else if(lt&&!ltPrev)setRaised(!P.raised);ltPrev=lt;
-    if(pressed(7)){fire();if(state!=="play")return o;}if(pressed(4)||pressed(5))useSense();if(pressed(3))P.light=!P.light;if(pressed(2))P.turn=Math.PI;if(pressed(9))pauseGame();}
+    if(pressed(7)){fire();if(state!=="play")return o;}if(pressed(4))useSense();else if(pressed(5)){if(guided())lead(true);else useSense()}if(pressed(3))P.light=!P.light;if(pressed(2))P.turn=Math.PI;if(pressed(9))pauseGame();}
   if(P.raised){o.lx*=.75;o.ly*=.75;}
   return o;}
 // ---------- menus
@@ -956,7 +967,7 @@ function buildLady(){
 function huntMesh(parent,geo,mat,x,y,z){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.userData.own=1;parent.add(m);return m;}
 function walk(dt){
   const I=readInput(dt);if(state!=="play")return;
-  // look
+  assistWalk(I,dt);
   P.yaw-=I.lx;P.pitch=clamp(P.pitch-I.ly,-1.35,1.35);
   if(P.turn>0){const s=Math.min(P.turn,dt*Math.PI/.25);P.yaw+=s;P.turn-=s;}
   // move
@@ -998,10 +1009,128 @@ const cliff=[
 ]
 const clues=['Beside the east fence, before the gate.','Look back toward the last row.','Behind you on the boardwalk, south of the pier.','West of the obelisk, on the gravel.','In the right recess after the first relay.','Behind the starting point, by the tracks.','At the far end of the pier.']
 const fragments=['Clara’s hand blocks the lens.','A stage direction in his hand. “Bring me a younger face.”','The pilot struck seven passengers from the register.','Clara died at twenty. Her portrait has aged a century.','The wire runs from the shutter to the telephone.','His watch ticks backward when I breathe.','Seven negatives fit together. The last cue was LIGHT.']
-const controls='WASD move · Mouse or IJKL look · Shift run · E / right click focus · Click / Space expose · Q face clue · F lamp · V turn · B casebook'
+const controls='WASD move · Mouse or IJKL look · Shift run · E / right click focus · Click / Space expose · Q Sense · F lamp · V turn · B casebook'
 const count=()=>fragments.filter((_,i)=>D.pics[i+'x']).length
+// The casebook is the ledger. Replaying the same shot never awards a second copy.
+const guided=()=>D.guided!==false
+const prints=()=>Object.keys(D.pics).filter(id=>/^[0-7](-[0-3]|x)$/.test(id)).length
+const gifts=[
+ [1,'Silver shutter','Camera ready twice as fast.'],
+ [3,'Portrait lens','Three extra metres of reach.'],
+ [6,'Clara’s locket','One more heart on every hunt.'],
+ [9,'Magnesium flash','Repel a spirit for ten seconds.'],
+ [12,'Brass dynamo','The lamp never runs dry.'],
+ [16,'Guardian glass','Clara blocks the first hit each night.'],
+ [21,'Daybreak lens','Another three metres of reach.'],
+ [26,'The family crest','Your photos refill all hearts.']
+]
+const totalMerit=()=>prints()*100+count()*150
+const maxLives=()=>3+(guided()?2:0)+(prints()>=6?1:0)
+const reach=t=>t.foe?t.range:t.range+(guided()?5:0)+(prints()>=3?3:0)+(prints()>=21?3:0)
+const senseKey=()=>pad?'LB':touchMode?'Sense':'Q'
+const shootKey=()=>pad?'RT':touchMode?'Snap':'Space'
+let trail=null,guarded=false,prizeTime=0,foundName='',snapTarget=null
+D.checks??={}
+function merits(){
+ const q=prints(),next=gifts.find(a=>a[0]>q)
+ return '<section class="honors"><small>Photographer • '+totalMerit()+' points &nbsp; / &nbsp; '+q+' prints</small><p>'+(next?(next[0]-q)+' more for '+next[1]+' · '+next[2]:'All camera upgrades recovered')+'</p>'+gifts.filter(a=>a[0]<=q).map(a=>'<span title="'+a[2]+'">✦ '+a[1]+' · '+a[2]+'</span>').join('')+'</section>'
+}
+function prize(id){
+ const q=prints(),gift=gifts.find(a=>a[0]===q)
+ foundName=gift?gift[1]+' • '+gift[2]:''
+ $('reward').textContent='✦ +'+(id.endsWith('x')?250:100)+'   '+(foundName||'Evidence filed  ·  '+totalMerit()+' pts')
+ prizeTime=4
+ if(gift||id.endsWith('x'))SFX.plate()
+ if(q===16)guarded=true
+}
+function safeShot(t,p,r=reach(t)){
+ if(!t||t.pos.distanceTo(p)>r)return false
+ if(n===0&&t===targets[1]&&p.z>L.gate.z-.95)return false
+ return (n===2&&t===targets[2])||losClear(p.x,p.z,t.pos.x,t.pos.z)
+}
+// A short grid search follows the same walls, seats, hedges and fence as the player.
+// Search for a place with an unobstructed shot, never for the centre of a solid mesh.
+function photoPath(t){
+ const start=P.pos.clone(),d=.69,limit=Math.min(reach(t)-.4,Math.max(4,t.range*.83))
+ if(safeShot(t,start,limit))return []
+ const queue=[{p:start,i:0,j:0}],seen=new Set([0])
+ let stop=null
+ for(let h=0;h<queue.length&&h<36000;h++){
+  const node=queue[h],p=node.p
+  if(safeShot(t,p,limit)){stop=node;break}
+  const dirX=t.pos.x>p.x?1:-1,dirZ=t.pos.z>p.z?1:-1
+  for(let [x,z] of [[dirX,dirZ],[0,dirZ],[dirX,0],[-dirX,dirZ],[dirX,-dirZ],[0,-dirZ],[-dirX,0],[-dirX,-dirZ]]){
+   const i=node.i+x,j=node.j+z,key=i*2048+j
+   if(seen.has(key))continue
+   let v=V(start.x+i*d,start.y,start.z+j*d),q=v.clone();collide(q,.4)
+   if(v.distanceToSquared(q)>.00001){seen.add(key);continue}
+   let half=v.clone().lerp(p,.5);q.copy(half);collide(q,.38)
+   if(half.distanceToSquared(q)>.00001)continue
+   seen.add(key);queue.push({i,j,p:v,prev:node})
+  }
+ }
+ if(!stop)return null
+ const path=[]
+ while(stop.prev){path.push(stop.p);stop=stop.prev}
+ return path.reverse()
+}
+function arrive(t){
+ trail=null;snapTarget=t;face(t.pos);camera.position.copy(P.pos);P.turn=0
+ if(n===4){charge=1;P.light=true}
+ if(n===5&&k===2&&t===targets[k])P.light=false
+ if(n===2&&k===2&&t===targets[k]){elapsed=9.12;boat.visible=t.a.visible=true;SFX.foghorn()}
+ if(t===secret){setRaised(true);secret.a.visible=true}
+ caption(t.name+'  •  '+shootKey()+' to photograph',3)
+}
+function lead(blue=false){
+ if(!guided()||state!=='play')return
+ const t=blue&&secret&&!D.pics[n+'x']?secret:targets[k]
+ if(!t)return
+ if(t===secret){setRaised(true);t.a.visible=true}
+ const path=photoPath(t)
+ if(!path){face(t.pos);caption('Move a few steps and tap '+senseKey()+' again.',3);return}
+ snapTarget=null;trail={path,t};stun=Math.max(stun,8)
+ if(!path.length)return arrive(t)
+ caption('Following Clara  •  Move to stop',1.8)
+}
+function assistWalk(I,dt){
+ if(!guided())return
+ if(Math.hypot(I.mx,I.my)>.19||Math.abs(I.lx)+Math.abs(I.ly)>.014||P.turn>0){
+  trail=null;snapTarget=null;return
+ }
+ if(!trail)return
+ let {path,t}=trail,budget=dt*5.4
+ stun=Math.max(stun,5);I.mx=I.my=I.lx=I.ly=0
+ while(path.length&&budget>0){
+  let v=path[0],dist=P.pos.distanceTo(v)
+  P.pos.lerp(v,Math.min(1,budget/Math.max(.00001,dist)))
+  budget-=dist;if(dist<=.00001||P.pos.distanceToSquared(v)<.00001)path.shift()
+ }
+ if(!path.length){arrive(t);return}
+ const q=path[Math.min(3,path.length-1)],dx=q.x-P.pos.x,dz=q.z-P.pos.z
+ let diff=Math.atan2(-dx,-dz)-P.yaw
+ P.yaw+=Math.atan2(Math.sin(diff),Math.cos(diff))*Math.min(1,dt*8)
+ P.pitch*=Math.max(0,1-dt*6)
+ P.bob+=dt*7
+}
+function saveShot(){
+ const p=P.pos
+ D.checks[n]={k,x:p.x,z:p.z,yaw:P.yaw,pitch:P.pitch}
+ save()
+}
+function restoreShot(){
+ const c=D.checks[n]
+ if(!c||!Number.isInteger(c.k)||c.k<1||c.k>=targets.length||![c.x,c.z,c.yaw,c.pitch].every(Number.isFinite))return
+ k=c.k;sync();P.pos.set(c.x,1.7,c.z);collide(P.pos)
+ camera.position.copy(P.pos);camera.rotation.set(P.pitch=c.pitch,P.yaw=c.yaw,0)
+ stun=9;sync()
+}
+function changeGuide(paused){
+ D.guided=!guided();trail=snapTarget=null;health=Math.min(maxLives(),health+(guided()?2:0));save();book(paused)
+}
+
 function save(){if(count()===7&&D.open>=7&&D.ends.length)D.open=8;try{localStorage.setItem(KEY,JSON.stringify(D));storage=true}catch{
- let compact={...D,pics:Object.fromEntries(Object.entries(D.pics).map(([id,p])=>[id,{...p,src:p.thumb||p.src||''}]))}
+ let compact={...D,pics:Object.fromEntries(Object.entries(D.pics).map(([id,p])=>[id,{name:p.name,note:p.note,src:p.thumb||p.src||''}]))}
  try{localStorage.setItem(KEY,JSON.stringify(compact));storage='compact'}catch{
  for(let p of Object.values(compact.pics))p.src=''
  try{localStorage.setItem(KEY,JSON.stringify(compact));storage='notes'}catch{storage=false}
@@ -1018,7 +1147,7 @@ function panel(tag,title,body,actions,foot='',book=false){
 }
 function menuKey(key,e){if(key==='Enter'&&document.activeElement.tagName!=='BUTTON'){$('page').querySelector('button')?.click();e.preventDefault()}}
 function title(){window.speechSynthesis?.cancel();clearInterval(ring);stopLoops();world(0,true);state='title'
- panel('Vonderau Games &nbsp; / &nbsp; Wilmington, N.C.','<h1>Ghosts <i>of</i><br>Market Street</h1><h3>The Eighth Night</h3>','',[...(D.started?[[ 'Continue · '+roman[D.at],()=>start(D.at)]]:[]),[D.started?'Replay opening':'Open the camera',opening],['Casebook',()=>book(false)]],'A photographic ghost story &nbsp; • &nbsp; Headphones recommended')
+ panel('Vonderau Games &nbsp; / &nbsp; Wilmington, N.C.','<h1>Ghosts <i>of</i><br>Market Street</h1><h3>The Eighth Night</h3>','',[...(D.started?[[ 'Continue · '+roman[D.at],()=>start(D.at)]]:[]),[D.started?'Replay opening':'Open the camera',opening],['Casebook',()=>book(false)],['Guided play · '+(guided()?'On':'Off'),()=>{D.guided=!guided();save();title()}]],'A photographic ghost story &nbsp; • &nbsp; Headphones recommended')
  state='title'
 }
 function portrait(){
@@ -1037,23 +1166,26 @@ function opening(){
 }
 function call(){let line='Can you hear me? It’s Granddad. I’m still here, in nineteen twenty-six. You have seven nights to bring me home. Keep that woman in white out of the picture.'
  panel('Long distance &nbsp; / &nbsp; 1926','<h2>A voice on the wire</h2>','<p>“'+line+'”</p><p><em>The telephone has no cord.</em></p>',[['Take the camera',()=>start(0)]]);say(line)}
-function start(i){window.speechSynthesis?.cancel();D.started=true;D.at=i;save();world(i);startAmbience(NIGHTS[[0,1,5,2,3,4,6,0][i]].amb)
- panel('Night '+roman[i]+' &nbsp; / &nbsp; Wilmington','<h2>'+names[i]+'</h2>','<p>'+intro[i]+'</p><p><em>'+goal()+'</em></p>',[['Enter night',play],['Casebook',()=>book(true)]],(touchMode?'Drag left to move, right to look. Camera zooms. Sense turns to the clue. Pause opens the casebook.':controls)+'<br>Gold marks evidence. Focus to see hidden blue plates. Flash a pursuer to drive it back.')
+function start(i){window.speechSynthesis?.cancel();D.started=true;D.at=i;save();world(i);restoreShot();startAmbience(NIGHTS[[0,1,5,2,3,4,6,0][i]].amb)
+ panel('Night '+roman[i]+' &nbsp; / &nbsp; Wilmington','<h2>'+names[i]+'</h2>','<p>'+intro[i]+'</p><p><em>'+goal()+'</em></p>'+(guided()?'<p>Tap '+senseKey()+' to walk to the shot. Press '+shootKey()+' to take it. '+(pad?'RB':touchMode?'Casebook → Find blue plate':'H')+' finds the hidden plate.</p>':''),[[k?'Continue at photo '+(k+1):'Enter night',play],['Casebook',()=>book(true)]],(touchMode?'Drag left to move, right to look. Camera zooms. Sense guides you. Pause opens the casebook.':controls)+'<br>Gold marks evidence. Focus to see hidden blue plates. Flash a pursuer to drive it back.')
 }
 function play(){window.speechSynthesis?.cancel();state='play';$('sheet').className='hide';$('hud').classList.remove('hide');if(touchMode)$('touch').classList.remove('hide');lockPointer();mouseDX=mouseDY=0;last=performance.now()}
 function pauseGame(){if(state==='play')book(true)}
 function book(paused){
  let pics=Object.entries(D.pics).sort().map(([id,p])=>'<figure>'+(p.src?'<img src="'+p.src+'">':'')+'<b>'+roman[+id[0]]+' · '+p.name+'</b><br>'+p.note+'</figure>').join('')
- panel('Casebook &nbsp; / &nbsp; '+count()+' of 7 hidden plates','<h2>'+(paused?names[n]:'The negatives')+'</h2>',(paused?'<p>'+intro[n]+'</p><p><em>'+goal()+'</em></p><p>'+(n===7?'Reverse the theatre cues.':D.pics[n+'x']?'Hidden plate secured.':'Blue plate hint • '+clues[n])+'</p>':'')+'<div class="muted">'+controls+'<br>Controller • Sticks move / look, LT focus, RT expose, bumpers sense, Y light, Start pause, A select.<br>'+(storage==='notes'?'Low space. Only notes and progress saved.':storage==='compact'?'Low space. Small prints and progress saved.':storage?'Saves photos and unlocked nights on this browser. Continue restarts the current night.':'Storage unavailable. Progress lasts this session.')+'<br>Endings • '+(D.ends.join(' / ')||'None yet')+'</div>',[...(paused?[['Resume',play]]:[]),['Title',title],['Voice '+(D.voice?'on':'off'),()=>{D.voice=!D.voice;save();window.speechSynthesis?.cancel();book(paused)}],...names.slice(0,D.open).map((name,i)=>[roman[i]+' · '+name,()=>start(i)])],'<div class="grid">'+pics+'</div>',true)
+ panel('Casebook &nbsp; / &nbsp; '+count()+' of 7 hidden plates','<h2>'+(paused?names[n]:'The negatives')+'</h2>',(paused?'<p>'+intro[n]+'</p><p><em>'+goal()+'</em></p><p>'+(n===7?'Reverse the theatre cues.':D.pics[n+'x']?'Hidden plate secured.':'Blue plate hint • '+clues[n])+'</p>':'')+merits()+'<div class="muted">'+controls+'<br>Controller • Sticks move / look, LT focus, RT expose, bumpers sense, Y light, Start pause, A select.<br>'+(storage==='notes'?'Low space. Only notes and progress saved.':storage==='compact'?'Low space. Small prints and progress saved.':storage?'Saves photos and unlocked nights on this browser. Continue restores your last successful shot.':'Storage unavailable. Progress lasts this session.')+'<br>Endings • '+(D.ends.join(' / ')||'None yet')+'</div>',[...(paused?[['Resume',play],...(guided()?[['Guide me to the shot',()=>{play();lead()}],...(secret&&!D.pics[n+'x']?[['Find blue plate',()=>{play();lead(true)}]]:[])]:[])]:[]),['Guided play · '+(guided()?'On':'Off'),()=>changeGuide(paused)],['Title',title],['Voice '+(D.voice?'on':'off'),()=>{D.voice=!D.voice;save();window.speechSynthesis?.cancel();book(paused)}],...names.slice(0,D.open).map((name,i)=>[roman[i]+' · '+name,()=>start(i)])],'<div class="grid">'+pics+'</div>',true)
 }
 function finish(){
+ delete D.checks[n];trail=snapTarget=null
+ const reward='<section class="honors"><small>✦ Night filed  ·  '+totalMerit()+' points</small><p>'+(foundName|| (D.pics[n+'x']?'Blue plate secured.':'Missing your blue plate? Replay this night and use '+(pad?'RB':touchMode?'Find blue plate':'H')+'.'))+'</p></section>'
+
  D.open=Math.max(D.open,Math.min(n+2,7));D.at=Math.min(n+1,7);if(n===6)D.at=6;save()
- if(n<6){panel('Negative '+roman[n]+' &nbsp; / &nbsp; Filed','<h2>'+['The passage','Curtain call','A one-way ticket','Buried wire','Yesterday','The woman in white'][n]+'</h2>','<p>'+cliff[n]+'</p>',[['Next night',()=>start(n+1)],['Replay night',()=>start(n)],['Casebook',()=>book(false)]],count()+' / 7 hidden plates');if(n===5)say('I’m Clara. I spoiled every photograph he took of you. He needs your years to get home.',true);return}
+ if(n<6){panel('Negative '+roman[n]+' &nbsp; / &nbsp; Filed','<h2>'+['The passage','Curtain call','A one-way ticket','Buried wire','Yesterday','The woman in white'][n]+'</h2>','<p>'+cliff[n]+'</p>'+reward,[['Next night',()=>start(n+1)],['Replay night',()=>start(n)],['Casebook',()=>book(false)]],count()+' / 7 hidden plates');if(n===5)say('I’m Clara. I spoiled every photograph he took of you. He needs your years to get home.',true);return}
  if(n===7)return ending(2)
- panel('The seventh night &nbsp; / &nbsp; 11.59 PM','<h2>One seat home</h2>','<p>“I only need the years you haven’t lived yet.” Grandfather holds out his hand. Clara is trapped behind the glass.</p>',[['Take his hand',()=>ending(0)],['Smash the camera',()=>ending(1)]],count()+' / 7 hidden plates · An ending seals the seventh negative.');say('I only need the years you haven’t lived yet.')
+ panel('The seventh night &nbsp; / &nbsp; 11.59 PM','<h2>One seat home</h2>','<p>“I only need the years you haven’t lived yet.” Grandfather holds out his hand. Clara is trapped behind the glass.</p>'+reward,[['Take his hand',()=>ending(0)],['Smash the camera',()=>ending(1)]],count()+' / 7 hidden plates · An ending seals the seventh negative.');say('I only need the years you haven’t lived yet.')
 }
 function ending(i){let name=['Borrowed years','The broken lens','Daylight'][i];if(!D.ends.includes(name))D.ends.push(name);save();if(D.open===8){D.at=7;save()}
- panel(['Ending I','Ending II','True ending'][i],'<h2>'+name+'</h2>','<p>'+['The morning paper shows a young man in your coat. Your fingers are paper thin. You lift the receiver. Somewhere, a grandchild you have never met picks up.','You wake at home with a shard in your palm. In its reflection Clara is still pounding on the glass. You put it in a drawer. At midnight, the drawer rings.','You turn the first exposure back on its maker. A hundred stolen years return to the streets. Clara steps down from the stage, takes her bow and walks into the sun. At home, you find a picture of yourself alone. It is dated today.'][i]+'</p>',[...(D.open===8&&i!==2?[['Enter Night VIII',()=>start(7)]]:[]),['Casebook',()=>book(false)],['Title',title]],D.open<8?'Recover all seven blue plates through chapter replay to open Night VIII.':'All eight nights unlocked.')
+ panel(['Ending I','Ending II','True ending'][i],'<h2>'+name+'</h2>','<p>'+['The morning paper shows a young man in your coat. Your fingers are paper thin. You lift the receiver. Somewhere, a grandchild you have never met picks up.','You wake at home with a shard in your palm. In its reflection Clara is still pounding on the glass. You put it in a drawer. At midnight, the drawer rings.','You turn the first exposure back on its maker. A hundred stolen years return to the streets. Clara steps down from the stage, takes her bow and walks into the sun. At home, you find a picture of yourself alone. It is dated today.'][i]+'</p>'+merits(),[...(D.open===8&&i!==2?[['Enter Night VIII',()=>start(7)]]:[]),['Casebook',()=>book(false)],['Title',title]],D.open<8?'Recover all seven blue plates through chapter replay to open Night VIII.':'All eight nights unlocked.')
 }
 const V=(x,y,z)=>new THREE.Vector3(x,y,z)
 function block(m,x,y,z,w,h,d,rot=0){L.batch.add(MAT[m],boxW(w,h,d),M(x,y,z,rot))}
@@ -1123,7 +1255,7 @@ function gateWayPoint(){
 }
 function world(i,cover=false){
  clearTimeout(L?.timer);$('proof').className=''
- disposeLevel();L=newLevel();seed(1000+i*77);n=i;k=0;targets=[];secret=enemy=boat=null;curtain=[];elapsed=stun=breath=guide=notice=0;health=3;charge=1;caption('',0)
+ disposeLevel();L=newLevel();seed(1000+i*77);n=i;k=0;targets=[];secret=enemy=boat=null;curtain=[];elapsed=stun=breath=guide=notice=0;trail=snapTarget=null;foundName='';$('reward').textContent='';health=maxLives();guarded=prints()>=16;charge=1;caption('',0)
  let cfg=NIGHTS[[0,1,5,2,3,4,6,0][n]]
  if(n===1||n===7)theatre();else if(n===4)drain();else cfg.build()
  let [x,z,yaw]=[[L.landmark?.x,6,0],[0,13,0],[-9,15,0],[0,22,0],[0,4,0],[18,0,-Math.PI/2],[30,0,Math.PI/2],[0,13,0]][n]
@@ -1182,18 +1314,19 @@ function sync(){
  targets.forEach((t,i)=>t.a.visible=i>=k&&(i===k||([1,7].includes(n)&&i<3)||n===3))
  if(L.door)L.door.visible=k>0
  if(L.gate){const g=L.gate;if(k>0&&g.lock){const idx=L.boxes.indexOf(g.lock);if(idx!==-1)L.boxes.splice(idx,1);g.lock=null}g.route.visible=!!outsideBellamyGate()&&state!=='title'}
- if(boat)boat.visible=k===2&&elapsed%14>=9
- if(secret)secret.a.visible=P.raised&&!D.pics[n+'x']
+ if(boat)boat.visible=k===2&&(guided()||elapsed%14>=9)
+ if(secret)secret.a.visible=(P.raised||trail?.t===secret||snapTarget===secret)&&!D.pics[n+'x']
  $('task').textContent=goal()
 }
 function setRaised(v){P.raised=v;canvas.classList.toggle('raised',v);$('hud').classList.toggle('focus',v);$('tbCam').classList.toggle('on',v)}
 function face(pos){let d=pos.clone().sub(P.pos);P.yaw=Math.atan2(-d.x,-d.z);P.pitch=Math.atan2(d.y,Math.hypot(d.x,d.z));camera.rotation.set(P.pitch,P.yaw,0)}
-function useSense(){if(state!=='play')return;SFX.sense();guide=3;if(outsideBellamyGate()){face(gateWayPoint());caption('Gate open • follow the glowing arrows straight through.',2.5);return}let choices=targets.filter((t,i)=>i>=k&&i<3);if([1,3,7].includes(n)&&choices.length){L.sense=((L.sense??-1)+1)%choices.length;face(choices[L.sense].pos);caption('Sense cycles the remaining subjects.',1.6)}else face(targets[k].pos)}
+function useSense(){if(state!=='play')return;SFX.sense();if(guided())return lead();guide=3;if(outsideBellamyGate()){face(gateWayPoint());caption('Gate open • follow the glowing arrows straight through.',2.5);return}let choices=targets.filter((t,i)=>i>=k&&i<3);if([1,3,7].includes(n)&&choices.length){L.sense=((L.sense??-1)+1)%choices.length;face(choices[L.sense].pos);caption('Sense cycles the remaining subjects.',1.6)}else face(targets[k].pos)}
 function aim(){
  let dir=camera.getWorldDirection(new THREE.Vector3()),list=targets.filter(t=>t.a.visible)
  if(secret?.a.visible)list.push(secret)
  if(enemy&&stun<=0)list.push({pos:enemy.position,name:'Repel',range:20,foe:true})
- return list.map(t=>{let v=t.pos.clone().sub(camera.position),d=v.length(),dot=dir.dot(v.normalize());return {t,d,dot}}).filter(o=>o.dot>(o.d<3?.92:P.raised?.986:.969)).sort((a,b)=>b.dot-a.dot)[0]
+ if(guided()&&snapTarget&&list.includes(snapTarget)&&safeShot(snapTarget,P.pos))return {t:snapTarget,d:snapTarget.pos.distanceTo(P.pos),dot:1}
+ return list.map(t=>{let v=t.pos.clone().sub(camera.position),d=v.length(),dot=dir.dot(v.normalize());return {t,d,dot}}).filter(o=>o.dot>(guided()?.892:o.d<3?.92:P.raised?.986:.969)).sort((a,b)=>b.dot-a.dot)[0]
 }
 function srcProof(c){return c.toDataURL('image/jpeg',.77)}
 function record(t,id){
@@ -1201,54 +1334,69 @@ function record(t,id){
  g.drawImage(canvas,(w-s*384)/2,(h-s*240)/2,s*384,s*240,0,0,384,240)
  $('proof').src=srcProof(c);$('proof').className='show';clearTimeout(L.timer);L.timer=setTimeout(()=>$('proof').className='',2400)
  let mini=mkCanvas(144,90);mini.getContext('2d').drawImage(c,0,0,144,90)
- D.pics[id]={name:t.name,note:t.note,src:c.toDataURL('image/jpeg',.61),thumb:mini.toDataURL('image/jpeg',.45)};save()
+ let fresh=!D.pics[id];D.pics[id]={name:t.name,note:t.note,src:c.toDataURL('image/jpeg',.61),thumb:mini.toDataURL('image/jpeg',.45)}
+ if(fresh)prize(id);else foundName=''
+ health=prints()>=26?maxLives():Math.min(maxLives(),health+1)
+ stun=Math.max(stun,guided()?8:2);save()
 }
 function fire(){
  if(state!=='play'||P.flashCD>0)return
- let o=aim();SFX.shutter(.75);P.flashCD=.8;flashL.intensity=50
- if(!o)return caption('No subject • Q or Sense turns to the clue',2)
+ if(trail)return caption('Nearly there  •  Wait for the shutter prompt',1.1)
+ let o=aim();SFX.shutter(.75);P.flashCD=prints()?.4:.8;flashL.intensity=50
+ if(!o)return caption('Tap '+senseKey()+' for the next shot',2)
  let {t,d}=o
- if(d>t.range)return caption('Move closer • within '+t.range+' m',2)
- if(t.foe){stun=6;enemy.position.addScaledVector(enemy.position.clone().sub(P.pos).normalize(),10);SFX.moan(enemy.position);return caption('Driven back • six seconds',2)}
+ if(d>reach(t))return caption('Move closer  •  '+senseKey()+' for help',2)
+ if(guided()&&t===targets[1]&&outsideBellamyGate())return lead()
+ if(t.foe){stun=prints()>=9?10:6;enemy.position.addScaledVector(enemy.position.clone().sub(P.pos).normalize(),10);SFX.moan(enemy.position);return caption('Driven back • '+stun+' seconds',2)}
  if(!(n===2&&t===targets[2])&&!losClear(P.pos.x,P.pos.z,t.pos.x,t.pos.z))return caption('The view is blocked. Find a clear angle.',2)
- if(t===secret){record(t,n+'x');SFX.plate();sync();return caption('Blue plate • '+t.note)}
- if(t!==targets[k]){if(enemy)stun=0;SFX.stinger();return caption(n===3?'Count years lived, not the year of death.':'Wrong cue. Check the prompt book.',3)}
+ trail=snapTarget=null
+ if(t===secret){record(t,n+'x');if(k)saveShot();sync();return caption('Blue plate • '+t.note)}
+ if(t!==targets[k]){if(guided())return lead();if(enemy)stun=0;SFX.stinger();return caption(n===3?'Count years lived, not the year of death.':'Wrong cue. Check the prompt book.',3)}
  if(n===2&&k===2&&!boat.visible)return caption('Wait for midnight.',2)
+ if(guided()&&n===4){charge=1;P.light=true}
+ if(guided()&&n===5&&k===2)P.light=false
  if(n===4&&(!P.light||charge<.2))return caption('Switch F off to recharge, then on to expose.',3)
  if(n===5&&k===2&&P.light)return caption('F • Put out the light.',2)
  record(t,n+'-'+k);caption(t.note);k++;guide=0
  if(t.name==='Bell')SFX.bell();else if(t.name==='Storm')SFX.roar(t.pos);else if(n===2)SFX.foghorn();else SFX.pickup()
- if(n===2&&k===2)elapsed=0
- if(n===4)charge=Math.min(charge,.38)
+ if(n===2&&k===2)elapsed=guided()?9.1:0
+ if(n===4&&prints()<12&&!guided())charge=Math.min(charge,.38)
  if(n===5&&k===1){caption('Grandfather • “Step into the light. Let me see how you’ve grown.”');say('Step into the light. Let me see how you’ve grown.')}
- if(n===0&&k===1){L.door.visible=true;record(t,'0-0');caption('The gate opens! Follow the gold arrows inside, then use Sense to find the door.',6);SFX.creak(V(L.gate.x,1,L.gate.z))}
+ if(n===0&&k===1){L.door.visible=true;caption(guided()?'Gate open! Tap '+senseKey()+' to walk through and line up the door.':'The gate opens! Follow the gold arrows inside.',6);SFX.creak(V(L.gate.x,1,L.gate.z))}
  if(k===targets.length)return finish()
- sync()
+ sync();saveShot()
 }
 function tick(dt){
  elapsed+=dt;notice-=dt;guide-=dt;stun-=dt;breath-=dt
  if(notice<=0)$('caption').textContent=''
+ if((prizeTime-=dt)<=0)$('reward').textContent=''
  walk(dt);if(state!=='play')return
- if(n===4)charge=clamp(charge+(P.light?-.067:.24)*dt,0,1)
+ if(n===4)charge=prints()>=12?1:clamp(charge+(P.light?(guided()?-.028:-.067):.24)*dt,0,1)
  torch.intensity=P.light?(n===4&&charge<.2?Math.random()*8:54):0
  flashL.intensity=Math.max(0,flashL.intensity-dt*165)
  sync();let target=targets[k],d=target.pos.distanceTo(P.pos)
  let a=aim(),clock=elapsed%14
- $('aim').textContent=a?(a.t.name+'  ·  '+Math.ceil(a.d)+' m'+(a.d<=a.t.range?'  /  SNAP':'')):(touchMode?'Sense':'Q')+'  ·  '+Math.ceil(d)+' m'
+ $('aim').textContent=a?(a.t.name+'  ·  '+Math.ceil(a.d)+' m'+(a.d<=reach(a.t)?'  /  SNAP':'')):(touchMode?'Sense':'Q')+'  ·  '+Math.ceil(d)+' m'
  $('foot').textContent=(enemy?'♥ '.repeat(health)+'   ':'')+(n===4?'Dynamo '+Math.floor(charge*100)+'%  ':'')+(P.light?'Lamp on':'Lamp off')+'   /   '+(k+1)+' of '+targets.length
  $('hint').textContent=n===2&&k===2?(boat.visible?'Midnight • expose now':'Midnight in '+Math.ceil(9-clock)+' s'):touchMode?'Pause • Casebook':'Q  Sense    /    E  Focus    /    B  Casebook'
  if(outsideBellamyGate())$('hint').textContent=pad?'LB  Face the open gate • left stick forward':touchMode?'Sense • face the open gate • walk through':'Q  Face the open gate • W to walk through';
  if(n===4&&charge<.2)$('hint').textContent='Lamp off to recharge'
+ if(guided()){
+  if(n===0&&!k&&L.gate&&!trail&&!snapTarget&&P.pos.z<L.gate.z+1.3&&Math.abs(P.pos.x-L.gate.x)<2.6&&safeShot(targets[0],P.pos))arrive(targets[0])
+  $('hint').textContent=senseKey()+' Guide   /   '+shootKey()+' Photo'+(secret&&!D.pics[n+'x']?'   /   '+(pad?'RB':touchMode?'Casebook':'H')+' Blue plate':'')
+  $('aim').textContent=trail?'Following Clara  ·  '+trail.t.name:snapTarget?shootKey()+'  •  '+snapTarget.name:a&&a.d<=reach(a.t)?shootKey()+'  •  '+a.t.name:senseKey()+'  •  Guide me to the shot'
+ }
  if(boat&&k===2){if(clock>=9&&clock-dt<9)SFX.foghorn();boat.position.set(0,Math.sin(T)*.18,Math.sin(T*.4)*2);target.a.visible=boat.visible}
  if(enemy){
  let delta=P.pos.clone().sub(enemy.position),dist=delta.length(),seen=camera.getWorldDirection(new THREE.Vector3()).dot(delta.normalize())<-.86
  enemy.material.opacity=stun>0?.16:.92;enemy.position.y=1.5+.18*Math.sin(T*3)
  if(stun<=0){
- enemy.position.addScaledVector(delta,dt*(n===3&&seen?.22:n===6?2.25:n===4&&!P.light?.45:1.48))
+ enemy.position.addScaledVector(delta,dt*(guided()?.55:1)*(n===3&&seen?.22:n===6?2.25:n===4&&!P.light?.45:1.48))
  if(breath<0){breath=clamp(dist/6,.45,3);SFX.heart(.46);SFX.whisper(enemy.position)}
  if(dist<8)$('hint').textContent=(seen?'Flash the pursuer':'Behind or beside you • turn')+'   '+Math.ceil(dist)+' m'
+ if(dist<1.4&&guarded){guarded=false;stun=10;enemy.position.addScaledVector(delta,-12);SFX.plate();caption('Clara blocked the hit • Guardian glass',3);return}
  if(dist<1.4){P.hurt=1;P.shake=.6;SFX.hit(enemy.position);stun=4;enemy.position.addScaledVector(delta,-12);health--
- if(!health)return panel('Plate ruined','<h2>Out of time</h2>','<p>The last photograph is of your back. Your casebook survived.</p>',[['Retry night',()=>start(n)],['Title',title]])}
+ if(!health)return panel('Plate ruined','<h2>Out of time</h2>','<p>The last photograph is of your back. Your casebook survived.</p>',[[k?'Resume at last photo':'Retry night',()=>start(n)],['Title',title]])}
  }
  }
 }
@@ -1265,9 +1413,9 @@ function animate(dt){
 function loopFrame(time){
  let dt=Math.min(.075,(time-last)/1000);last=time;T+=dt;pollPad()
  if(state==='play')tick(dt)
- else if(pad){let buttons=[...document.querySelectorAll('button')],j=buttons.indexOf(document.activeElement)
- if(pressed(12)||pressed(14))buttons[(j+buttons.length-1)%buttons.length]?.focus()
- if(pressed(13)||pressed(15))buttons[(j+1)%buttons.length]?.focus()
+ else if(pad){let buttons=[...$('page').querySelectorAll('nav button')],j=buttons.indexOf(document.activeElement)
+ if(pressed(12)||pressed(14))buttons[j<0?buttons.length-1:(j+buttons.length-1)%buttons.length]?.focus()
+ if(pressed(13)||pressed(15))buttons[((j<0?0:j)+1)%buttons.length]?.focus()
  if(pressed(0))buttons[Math.max(0,j)]?.click()}
  savePadPrev();animate(dt);requestAnimationFrame(loopFrame)
 }
