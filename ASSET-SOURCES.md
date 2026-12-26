@@ -255,6 +255,10 @@ Processing recipe (ffmpeg is installed): `ffmpeg -i in.wav -af "loudnorm=I=-16:T
 
 ---
 
+### Pool table recordings used in Hustler 1.0
+
+For a consistent set of billiard sounds, start with AmberdeMeillon’s [break](https://freesound.org/people/AmberdeMeillon/sounds/443052/), [ball hit](https://freesound.org/people/AmberdeMeillon/sounds/443067/) and [pocket](https://freesound.org/people/AmberdeMeillon/sounds/443066/). The public HQ MP3 previews were usable after trimming and leveling. Each of these recordings was marked CC0 when checked on 2026-12-26. Check each item again before reuse. [Full recording credits](hustler-1-0-the-breakwater/assets/CREDITS.md).
+
 ## 7b. Voices — Tier A (tested), with an honest verdict
 
 The owner dislikes robotic text-to-speech. Default stays: **no synthetic voices unless he asks.** What exists if he does:
