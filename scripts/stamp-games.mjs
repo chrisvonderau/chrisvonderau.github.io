@@ -49,34 +49,19 @@ if (slugs.length === 0) {
 }
 
 const catalogPath = "games.js";
-const lines = readFileSync(catalogPath, "utf8").split("\n");
+const source = readFileSync(catalogPath, "utf8");
+const start = source.indexOf("[", source.indexOf("window.VG_GAMES"));
+const end = source.lastIndexOf("]") + 1;
+const games = JSON.parse(source.slice(start, end));
 const now = Date.now();
 let stamped = 0;
-
-slugs.forEach((slug, i) => {
-  const stamp = new Date(now + i * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
-  const needle = `"slug":"${slug}"`;
-  const idx = lines.findIndex((line) => line.includes(needle));
-  if (idx === -1) {
-    console.log(`No games.js entry for "${slug}" — skipped.`);
-    return;
-  }
-  const updatedLine = lines[idx].replace(
-    /"updated":"[^"]*"/,
-    `"updated":"${stamp}"`
-  );
-  if (updatedLine === lines[idx]) {
-    console.log(`Entry for "${slug}" has no "updated" field — skipped.`);
-    return;
-  }
-  lines[idx] = updatedLine;
-  stamped += 1;
-  console.log(`Stamped ${slug} -> ${stamp}`);
-});
-
-if (stamped > 0) {
-  writeFileSync(catalogPath, lines.join("\n"));
-  console.log(`games.js updated (${stamped} game(s) stamped).`);
-} else {
-  console.log("No catalog entries stamped.");
+for (const slug of slugs) {
+  const game = games.find(g => g.slug === slug && g.cat !== "vault");
+  if (!game) continue;
+  game.updated = new Date(now + stamped * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  stamped++;
+}
+if (stamped) {
+  const list = "[\n" + games.map(g => JSON.stringify(g)).join(",\n") + "\n]";
+  writeFileSync(catalogPath,source.slice(0,start)+list+source.slice(end));
 }

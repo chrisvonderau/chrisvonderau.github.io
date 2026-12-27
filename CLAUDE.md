@@ -1,3 +1,15 @@
+# Play Pier release checklist
+
+For every new game and upgrade, including games hosted in separate repos, update the entry in games.js in the same release. Keep the window.VG_GAMES assignment as strict JSON. Include an ISO UTC updated timestamp, versioned name, href, category, description, search tags and cover. Use the following plain text fields.
+
+- series gives the stable family name shared with earlier editions. Keep it identical on Vault rows.
+- changes describes only what changed in this release. Replace the previous value.
+- howToPlay explains the objective and first steps.
+- controls lists verified keyboard, controller and touch inputs by player. Replace obsolete bindings on each upgrade.
+
+Mark superseded editions cat vault and include why. Retain working archive links. Never include private information. A separate game repository must also publish the corresponding games.js change here.
+Run python3 scripts/snacks.py with Python 3.10+ and commit snacks-guides.json with the release. Review extracted tips and fill gaps with explicit controls. The workflow also refreshes guides after a push. Captain Snacks checks the public catalog on demand. No Worker redeployment is required for game changes. Verify the public card, ask Captain Snacks what changed, request controls, and check the returned play link. Check that Vault versions are only offered when requested.
+
 # Vonderau Games hub — how this repo works
 
 The home page (`index.html`) is built in the browser from **`games.js`**, one entry per game.
