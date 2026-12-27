@@ -12,7 +12,7 @@ const title=g=>g.name===g.name.toUpperCase()?g.name.toLowerCase().replace(/\b\w/
 const panel=$('#panel'), chat=$('#chat'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
 let filter='all',favorites=read('favorites',[]),recent=read('recent',[]),timer
 function notify(s){$('#notice').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('#notice').textContent='',2300)}
-function modal(s){if(chat.open)chat.close();for(const v of $$('video'))v.pause();panel.innerHTML='<button data-close aria-label="Close">×</button>'+s;if(!panel.open)panel.showModal();panel.scrollTop=0}
+function modal(s){panel.removeAttribute("aria-labelledby");if(chat.open)chat.close();for(const v of $$('video'))v.pause();panel.innerHTML='<button data-close aria-label="Close">×</button>'+s;if(!panel.open)panel.showModal();panel.scrollTop=0}
 function closeModal(){panel.close();panel.innerHTML=''}
 panel.addEventListener('close',()=>{if(!panel.open)panel.innerHTML=''})
 for(const d of [panel,chat])d.addEventListener('click',e=>{if(e.target.closest('[data-close]'))d.close();else if(e.target===d){let r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}})
@@ -23,9 +23,10 @@ function beginClip(el,force=false){let v=el?.querySelector('video');if(!v||reduc
 function endClip(el){let v=el.querySelector('video');if(v){v.pause();v.classList.remove('running')}}
 function card(g,dated=false){
  const debut=g.debutAt===g.updated
- const label=dated?'<span class="badge release '+(debut?'debut':'upgrade')+'">'+(debut?'NEW':'UPDATED')+'</span>':''
+ const label=!dated?'':debut?'<span class="badge release debut">NEW</span>':
+  '<button class="badge release upgrade" data-notes="'+esc(g.slug)+'" aria-haspopup="dialog" aria-label="Updated — what’s new in '+esc(title(g))+'?" title="See what changed">UPDATED</button>'
  const stamp=dated?' · <time datetime="'+esc(g.updated)+'">'+releaseDate.format(new Date(g.updated))+'</time>':''
- const saved=favorites.includes(g.slug),clip=clips[g.slug];return '<article class="card"><button data-game="'+g.slug+'">'+media(g)+label+(clip?'<span class="badge">▶ Preview</span>':'')+'<span class="caption"><b>'+esc(title(g))+'</b><small>'+esc(g.cat==='vault'?'Vault':sport(g)?'Sports':cats[g.cat]||g.cat)+stamp+'</small></span></button><button aria-pressed="'+saved+'" aria-label="Favorite '+esc(title(g))+'" class="heart '+(saved?'on':'')+'" data-fav="'+g.slug+'">'+(saved?'♥':'♡')+'</button></article>'}
+ const saved=favorites.includes(g.slug),clip=clips[g.slug];return '<article class="card"><button data-game="'+g.slug+'">'+media(g)+(clip?'<span class="badge'+(dated?' belowRelease':'')+'">▶ Preview</span>':'')+'<span class="caption"><b>'+esc(title(g))+'</b><small>'+esc(g.cat==='vault'?'Vault':sport(g)?'Sports':cats[g.cat]||g.cat)+stamp+'</small></span></button>'+label+'<button aria-pressed="'+saved+'" aria-label="Favorite '+esc(title(g))+'" class="heart '+(saved?'on':'')+'" data-fav="'+g.slug+'">'+(saved?'♥':'♡')+'</button></article>'}
 function cards(el,gs){el.innerHTML=gs.map(g=>card(g,el.id==='latestStrip'||(el.id==='grid'&&filter==='latest'))).join('');el.querySelectorAll('.card').forEach(a=>{a.onpointerenter=e=>{if(e.pointerType!=='touch')beginClip(a)};a.onpointerleave=()=>endClip(a);a.onfocusin=()=>beginClip(a);a.onfocusout=()=>endClip(a)})}
 cards($('#latestStrip'),latest)
 $('#seeLatest').textContent='See all '+latest.length
@@ -56,6 +57,14 @@ function paint(){
 function go(k){filter=k;$('#search').value='';paint();$('#library').scrollIntoView()}
 $('#search').oninput=paint;$('#find').onclick=()=>{go('all');$('#search').focus({preventScroll:true})}
 function play(g,label='Play now ↗'){return '<a class="yellow" data-launch="'+g.slug+'" href="'+esc(g.href)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>'}
+function showNotes(g){
+ const notes=g.changesAt===g.updated && typeof g.changes==='string' && g.changes.trim()
+ const text=notes||'Release notes for this version haven’t been posted yet.'
+ modal('<div class="inner releaseNotes"><small>What’s new · '+releaseDate.format(new Date(g.updated))+'</small>'+
+  '<h2 id="notesTitle">'+esc(title(g))+'</h2><p>'+esc(text)+'</p>'+
+  '<div class="actions">'+play(g)+'<button class="plain" data-game="'+esc(g.slug)+'">Game details</button></div></div>')
+ panel.setAttribute('aria-labelledby','notesTitle')
+}
 function detail(g){modal('<div class="detail">'+media(g,true)+'<div class="inner"><small>'+esc(cats[g.cat]||g.cat)+'</small><h2>'+esc(title(g))+'</h2><p>'+esc(g.blurb)+'</p><div class="actions">'+play(g)+(g.cat==='vault'?'':'<button class="plain" data-guide="'+g.slug+'">How to play</button>')+(clips[g.slug]?'<button class="plain" id="toggleClip">Play preview</button>':'')+'<button class="plain" data-ask="'+g.slug+'">Ask Snacks</button></div></div></div>')
  let v=panel.querySelector('video');if(v){v.onplaying=()=>$('#toggleClip')&&($('#toggleClip').textContent='Pause clip');v.onpause=()=>$('#toggleClip')&&($('#toggleClip').textContent='Play preview');$('#toggleClip').onclick=()=>v.paused?beginClip(panel,true):v.pause();beginClip(panel)}}
 $('#random').onclick=()=>detail(all[Math.floor(Math.random()*all.length)])
@@ -66,6 +75,7 @@ document.addEventListener('click',e=>{
  if(d.tab){filter=d.tab;paint();$('#tabs [data-tab="'+filter+'"]').focus({preventScroll:true})}
  if(d.fav){let id=d.fav,s=favorites.includes(id);favorites=s?favorites.filter(i=>i!==id):[id,...favorites];save('favorites',favorites);$$('[data-fav="'+id+'"]').forEach(n=>{n.textContent=s?'♡':'♥';n.classList.toggle('on',!s);n.setAttribute('aria-pressed',!s)});if(filter==='saved')paint();notify(s?'Removed from favorites':'Saved to favorites')}
  if(d.guide)showGuide(by(d.guide))
+ if(d.notes)showNotes(by(d.notes))
  if(d.game)detail(by(d.game))
  if('ask'in d)openChat(d.ask)
  if('night'in d)night()

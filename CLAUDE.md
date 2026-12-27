@@ -5,7 +5,7 @@ For the How to play panel, update scripts/snacks-notes.json under the exact slug
 For every new game and upgrade, including games hosted in separate repos, update the entry in games.js in the same release. Keep the window.VG_GAMES assignment as strict JSON. Include an ISO UTC updated timestamp, versioned name, href, category, description, search tags and cover. Use the following plain text fields.
 
 - series gives the stable family name shared with earlier editions. Keep it identical on Vault rows.
-- changes describes only what changed in this release. Replace the previous value.
+- changes describes only what changed in this release. Replace the previous value. For every upgrade include two or three short, verified player-facing sentences in changes and set changesAt to the exact updated timestamp. Click UPDATED in both Fresh on the Pier views and verify the notes and Play now link. A timestamp mismatch hides stale notes.
 - howToPlay explains the objective and first steps.
 - controls lists verified keyboard, controller and touch inputs by player. Replace obsolete bindings on each upgrade.
 
