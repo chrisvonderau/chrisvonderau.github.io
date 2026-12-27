@@ -822,3 +822,10 @@ The [American Football Stadium Kit](https://3dassets.dev/packs/american-football
 - [Volt 4WD](https://github.com/Xzhisan/volt-4wd) by Wang Sir · Sean (MIT) is a complete neon racer in plain WebGL 2: 40 cars, 9 circuits, replays, touch controls. Its two Suno recordings are licensed separately, so replace the music. Readable source for our edition is in `last-will-of-magnus-volt/source/`.
 - **Rocketbox portraits for dialogue scenes:** the `*_facial.fbx` avatars carry the full ARKit face-shape set. Pose the face and body, light with a warm key plus cyan and magenta rims, and render in Cycles at 32 samples with denoising (1–2 minutes each on 2 CPUs). Heads share one UV layout, so wrinkles and heads can be swapped between bodies. Rocketbox clips, fingers included, copy across with no retargeting.
 - **Music loops:** encode exactly one loop plus 0.02 s of wrapped audio at each end, and set `loopStart` to .02. See `last-will-of-magnus-volt/assets/CREDITS.md`.
+
+## Snow mountains and riders (proved in Fall Line 2.0, Dec 2026)
+- **Rimefall** (github.com/ammosu/rimefall, MIT, copyright 2026 ammosu): plain three.js snow mountain with carved trenches that stay, powder spray, cliffs, forest, crowd, start and finish areas, carving physics and an autopilot. Adapted source is in `fall-line-2/source/src/engine`.
+- **Immortalpowder** (MIT, park and grabs) and **apex-overdrive** (MIT, split screen and catch-up AI): good code to read. Skip Immortalpowder's resort map data (ODbL) and apex-overdrive's models.
+- Skinned riders: Rocketbox bodies padded, repainted and solved onto the board, `fall-line-2/source/src/racer3d.js`.
+- Snow, carve, rail and avalanche recordings: Freesound ids are listed in `fall-line-2/licenses/credits-sound.md`.
+- OpenGameArt asks automated agents not to crawl it. Use the CC0 GitHub mirror (zuujis-cc0) or have a person download from the site.

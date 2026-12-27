@@ -1,0 +1,12 @@
+import {rollup} from 'rollup';import {nodeResolve} from '@rollup/plugin-node-resolve';import {minify} from 'terser';import {mkdirSync,writeFileSync,readFileSync,existsSync,cpSync,rmSync} from 'node:fs';
+const dev=process.argv.includes('--dev'),out=process.argv[2]&&!process.argv[2].startsWith('--')?process.argv[2]:'out';
+mkdirSync(out,{recursive:true});
+const entry=process.argv.includes('--rig')?'src/dev.js':'src/main.js';
+const b=await rollup({input:entry,plugins:[nodeResolve()],onwarn(w,d){if(w.code!=='CIRCULAR_DEPENDENCY')d(w)}});
+const {output}=await b.generate({format:'es',inlineDynamicImports:true});let code=output[0].code;
+if(!dev)code=(await minify(code,{module:true,compress:{passes:2},mangle:true})).code;
+writeFileSync(out+'/game.js',code);
+const css=existsSync('src/shell.css')?readFileSync('src/shell.css','utf8'):'';
+const html=existsSync('src/index.html')?readFileSync('src/index.html','utf8').replace('/*CSS*/',()=>css).replace('__V__',Date.now()):'<!doctype html><meta charset=utf8><style>html,body{margin:0;background:#123;overflow:hidden}canvas{position:fixed;inset:0;width:100%;height:100%}'+css+'</style><body><script type=module src=game.js></script>';
+writeFileSync(out+'/index.html',html);if(existsSync('assets'))cpSync('assets',out+'/assets',{recursive:true});
+console.log((code.length/1024|0)+' KB',out);
