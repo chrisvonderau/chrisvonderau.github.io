@@ -1,4 +1,4 @@
-import{N as e,P as t,_ as n,d as r,o as i,v as a,y as o}from"./main-BpuV-TIm.js";import{L as s,j as c}from"./ui-DAw6cBO1.js";var l=`// Things beside the road: marker posts, snow poles, tape, arrow boards, signs, fences, culverts, timber. Data: pipeline/stage/make_props.py (docs/stage.md). Comes after SHARED_GROUND.
+import{N as e,P as t,_ as n,d as r,o as i,v as a,y as o}from"./main-D66hh03K.js";import{L as s,j as c}from"./ui-BsE2CqZj.js";var l=`// Things beside the road: marker posts, snow poles, tape, arrow boards, signs, fences, culverts, timber. Data: pipeline/stage/make_props.py (docs/stage.md). Comes after SHARED_GROUND.
 struct PropsNode { lo: vec4f, size: vec4f }                                // box of 50 m of the stage, world
 struct PropsPiece { foot: vec4f, a: vec4f, b: vec4f, c: vec4f }            // something that the car can knock over: foot at rest (world), w = 1 when it has moved; rows of its turn about the foot, w = how far the foot has moved
 @group(2) @binding(0) var propsSampler: sampler;
