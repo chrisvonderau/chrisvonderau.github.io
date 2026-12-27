@@ -58,6 +58,12 @@ let stamped = 0;
 for (const slug of slugs) {
   const game = games.find(g => g.slug === slug && g.cat !== "vault");
   if (!game) continue;
+  // Preserve an explicit release timestamp supplied with this build.
+  if (before && !zeroSha && game.updated) {
+    const prior = execFileSync("git",["show",before+":games.js"],{encoding:"utf8"});
+    const old = JSON.parse(prior.slice(prior.indexOf("[",prior.indexOf("window.VG_GAMES")),prior.lastIndexOf("]")+1)).find(g=>g.slug===slug);
+    if (old?.updated !== game.updated) continue;
+  }
   game.updated = new Date(now + stamped * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
   stamped++;
 }
