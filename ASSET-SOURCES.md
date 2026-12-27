@@ -848,3 +848,11 @@ The [American Football Stadium Kit](https://3dassets.dev/packs/american-football
 - **Comic sound (all CC0, Freesound HQ previews):** screams (man, woman, old lady, cartoon), swanee whistle, spring boing, crowd gasp/aww/laugh/cheer, game-show stings, bell, buzzer, drumroll, cymbal. IDs in `reverse-bowling/assets/CREDITS.md`.
 - **Music:** "Funshine" (Kevin MacLeod, CC0 via the FreePD mirror). The mirror's folder listing cannot be read from the sandbox; fetch raw files by exact title. Titles confirmed present: Funshine, Wakka Wakka, Silly Intro, Stereotype News, Happy Whistling Ukulele, Circus of Freaks, Comic Game Loop - Mischief, Ukulele Song.
 - **Loops:** pad 0.06 s of wrapped audio at each end and play with `loopStart`/`loopEnd`; plain MP3 looping clicks.
+
+## APEX THUNDER • Himalayan jet combat (Dec 2026)
+
+- **Safed Sagar** (`2600th/oss-web-3d`, MIT, copyright 2026 Pranshul Chandhok) is a complete WebGPU/WebGL2 MiG-21 combat game over real Kargil elevation. Clone it for the optimized GLBs, terrain packs, Poly Haven ground layers, VFX sprites, star catalogue and audio. APEX THUNDER serves those files from `__cursor/assets/` with relative URLs so the game can sit in a GitHub Pages subdirectory.
+- **Aircraft:** "MiG-21 Bison Indian (War Thunder)" by KojfDiscord, CC BY 4.0. Keep the Sketchfab credit, licence link and a note of the web optimizations. Hostile livery is a derivative with markings removed.
+- **Ground:** NASA SRTM elevation (public domain) packed as `.stp`; Poly Haven CC0 layers `rock_ground_02`, `rock_face_03`, `cliff_side`, `snow_02`, `grass_ground`, `ganges_river_pebbles`, `gray_rocks`.
+- **Audio:** music from VSCO 2 CE and VCSL (CC0); original SFX. Ship both `.webm` and `.m4a`.
+- Keep `LICENSE` and `THIRD_PARTY_NOTICES.txt` with the published build. See `apex-thunder/assets/CREDITS.md`.
