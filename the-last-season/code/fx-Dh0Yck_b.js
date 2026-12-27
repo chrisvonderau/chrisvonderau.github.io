@@ -1,4 +1,4 @@
-import{C as e,D as t,E as n,F as r,O as i,P as a,S as o,T as s,_ as c,a as l,h as u,j as d,k as f,l as p,m,v as h,w as g,y as _}from"./main-C8atrvg3.js";import{F as v,N as y,j as b}from"./ui-Ds9_nF1j.js";var x=`// Part 2: births. A job is one wheel, one kind of water and 1/240 s. Drops do not leave the tyre evenly but in sheets and strings: speeds and angles follow a smooth noise of time and angle.
+import{C as e,D as t,E as n,F as r,O as i,P as a,S as o,T as s,_ as c,a as l,h as u,j as d,k as f,l as p,m,v as h,w as g,y as _}from"./main-Bq2ByUwo.js";import{F as v,N as y,j as b}from"./ui-_R2qWLVa.js";var x=`// Part 2: births. A job is one wheel, one kind of water and 1/240 s. Drops do not leave the tyre evenly but in sheets and strings: speeds and angles follow a smooth noise of time and angle.
 @group(1) @binding(1) var<storage, read> jobs: array<Job>;
 @group(1) @binding(2) var<storage, read_write> drops: array<Drop>;
 @group(1) @binding(3) var<storage, read_write> puffs: array<Puff>;

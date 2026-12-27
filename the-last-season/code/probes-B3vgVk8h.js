@@ -1,4 +1,4 @@
-import{A as e,F as t,P as n,a as r,h as i,j as a,m as o,r as s,v as c,y as l}from"./main-C8atrvg3.js";import{L as u}from"./ui-Ds9_nF1j.js";import{t as d}from"./road_common-DcaTSwS8.js";var f=`// The world mirrored at the plane of the road: finish the picture (fog, distance) and blur it for water films of different roughness. Used by probes.ts, read by around.wgsl. Needs the shared text in front of it.
+import{A as e,F as t,P as n,a as r,h as i,j as a,m as o,r as s,v as c,y as l}from"./main-Bq2ByUwo.js";import{L as u}from"./ui-_R2qWLVa.js";import{t as d}from"./road_common-DcaTSwS8.js";var f=`// The world mirrored at the plane of the road: finish the picture (fog, distance) and blur it for water films of different roughness. Used by probes.ts, read by around.wgsl. Needs the shared text in front of it.
 struct FullOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
 @vertex fn full_vertex(@builtin(vertex_index) i: u32) -> FullOut { let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)); var o: FullOut; o.pos = vec4f(p.x * 2 - 1, 1 - p.y * 2, 0, 1); o.uv = p; return o; }
 
