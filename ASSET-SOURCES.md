@@ -838,3 +838,13 @@ The [American Football Stadium Kit](https://3dassets.dev/packs/american-football
 - **freepd.com has closed.** The `SoundSafari/CC0-1.0-Music` mirror is now the only route to that music.
 - three.js r128 `PMREMGenerator.fromScene` on a scene of custom shaders gave blown-out reflections; a stand-in room of plain coloured boxes works.
 - The League Night bowling kit on itch.io is no longer free (paid download as of 27 Dec 2026).
+
+
+## Reverse Bowling 2.0 • cartoon game show (Dec 2026)
+
+- **Cartoon people without downloads:** vinyl-toy figures modelled in code (merged vertex-coloured body + two shared arm meshes, 3 draw calls and under 1,800 triangles each, face states swapped as pre-built geometry). 20 on screen in two viewports ran fine. Source: `reverse-bowling` build, actors.js.
+- **Instant replay for free:** record each frame's object transforms during the shot, then play them back slowed down with a second camera. No physics re-run needed.
+- **Split screen:** one scene, two cameras, `setViewport` + `setScissor`; render the shadow map once per frame (`shadowMap.autoUpdate=false`).
+- **Comic sound (all CC0, Freesound HQ previews):** screams (man, woman, old lady, cartoon), swanee whistle, spring boing, crowd gasp/aww/laugh/cheer, game-show stings, bell, buzzer, drumroll, cymbal. IDs in `reverse-bowling/assets/CREDITS.md`.
+- **Music:** "Funshine" (Kevin MacLeod, CC0 via the FreePD mirror). The mirror's folder listing cannot be read from the sandbox; fetch raw files by exact title. Titles confirmed present: Funshine, Wakka Wakka, Silly Intro, Stereotype News, Happy Whistling Ukulele, Circus of Freaks, Comic Game Loop - Mischief, Ukulele Song.
+- **Loops:** pad 0.06 s of wrapped audio at each end and play with `loopStart`/`loopEnd`; plain MP3 looping clicks.
