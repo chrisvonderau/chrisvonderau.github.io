@@ -22,8 +22,10 @@ function media(g,big=false){let c=clips[g.slug];return '<span class="media"><img
 function beginClip(el,force=false){let v=el?.querySelector('video');if(!v||reduce&&!force)return;for(let a of $$('video'))if(a!==v){a.pause();a.classList.remove('running')}if(!v.getAttribute('src'))v.src=v.dataset.clip;v.muted=true;v.play().then(()=>{if(!v.paused)v.classList.add('running')}).catch(()=>{})}
 function endClip(el){let v=el.querySelector('video');if(v){v.pause();v.classList.remove('running')}}
 function card(g,dated=false){
+ const debut=g.debutAt===g.updated
+ const label=dated?'<span class="badge release '+(debut?'debut':'upgrade')+'">'+(debut?'NEW':'UPDATED')+'</span>':''
  const stamp=dated?' · <time datetime="'+esc(g.updated)+'">'+releaseDate.format(new Date(g.updated))+'</time>':''
- const saved=favorites.includes(g.slug),clip=clips[g.slug];return '<article class="card"><button data-game="'+g.slug+'">'+media(g)+(clip?'<span class="badge">▶ Preview</span>':'')+'<span class="caption"><b>'+esc(title(g))+'</b><small>'+esc(g.cat==='vault'?'Vault':sport(g)?'Sports':cats[g.cat]||g.cat)+stamp+'</small></span></button><button aria-pressed="'+saved+'" aria-label="Favorite '+esc(title(g))+'" class="heart '+(saved?'on':'')+'" data-fav="'+g.slug+'">'+(saved?'♥':'♡')+'</button></article>'}
+ const saved=favorites.includes(g.slug),clip=clips[g.slug];return '<article class="card"><button data-game="'+g.slug+'">'+media(g)+label+(clip?'<span class="badge">▶ Preview</span>':'')+'<span class="caption"><b>'+esc(title(g))+'</b><small>'+esc(g.cat==='vault'?'Vault':sport(g)?'Sports':cats[g.cat]||g.cat)+stamp+'</small></span></button><button aria-pressed="'+saved+'" aria-label="Favorite '+esc(title(g))+'" class="heart '+(saved?'on':'')+'" data-fav="'+g.slug+'">'+(saved?'♥':'♡')+'</button></article>'}
 function cards(el,gs){el.innerHTML=gs.map(g=>card(g,el.id==='latestStrip'||(el.id==='grid'&&filter==='latest'))).join('');el.querySelectorAll('.card').forEach(a=>{a.onpointerenter=e=>{if(e.pointerType!=='touch')beginClip(a)};a.onpointerleave=()=>endClip(a);a.onfocusin=()=>beginClip(a);a.onfocusout=()=>endClip(a)})}
 cards($('#latestStrip'),latest)
 $('#seeLatest').textContent='See all '+latest.length
