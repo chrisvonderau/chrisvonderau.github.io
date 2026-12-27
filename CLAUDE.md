@@ -19,7 +19,7 @@ Don't hand-edit game cards in `index.html`; edit `games.js`.
 
 ## Keep Fresh on the Pier first
 
-For a brand-new title set debutAt to the exact same timestamp string as updated in games.js. This marks that release NEW. For upgrades preserve the original debutAt if available and advance updated only. For a replacement under a new slug carry over the earlier debutAt or omit it. An absent or older debutAt marks the release UPDATED. Version numbers and new folder names do not establish a debut. Verify the badge in the shelf and See all 20 before finishing a release.
+For a brand-new title set debutAt to the exact same timestamp string as updated in games.js. This marks that release NEW. Write a one or two sentence intro describing the premise and a concise howToPlay with the first move and verified controls. Test NEW in the first row and See all 20. Check Play now and Full controls against this edition. Refresh howToPlay on upgrades. For upgrades preserve the original debutAt if available and advance updated only. For a replacement under a new slug carry over the earlier debutAt or omit it. An absent or older debutAt marks the release UPDATED. Version numbers and new folder names do not establish a debut. Verify the badge in the shelf and See all 20 before finishing a release.
 
 For every release or upgrade, including separate repositories, set updated in games.js to its actual ISO UTC release time. Verify the newest release leads Fresh on the Pier and All games. The first shelf and its library filter automatically show the 20 latest dated active games, newest first. Vault entries and undated games stay off that shelf. Keep Living covers below it.
 

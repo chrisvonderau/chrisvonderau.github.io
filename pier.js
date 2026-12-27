@@ -23,7 +23,7 @@ function beginClip(el,force=false){let v=el?.querySelector('video');if(!v||reduc
 function endClip(el){let v=el.querySelector('video');if(v){v.pause();v.classList.remove('running')}}
 function card(g,dated=false){
  const debut=g.debutAt===g.updated
- const label=!dated?'':debut?'<span class="badge release debut">NEW</span>':
+ const label=!dated?'':debut?'<button class="badge release debut" data-intro="'+esc(g.slug)+'" aria-haspopup="dialog" aria-label="New — about '+esc(title(g))+' and how to play" title="About this game and how to play">NEW</button>':
   '<button class="badge release upgrade" data-notes="'+esc(g.slug)+'" aria-haspopup="dialog" aria-label="Updated — what’s new in '+esc(title(g))+'?" title="See what changed">UPDATED</button>'
  const stamp=dated?' · <time datetime="'+esc(g.updated)+'">'+releaseDate.format(new Date(g.updated))+'</time>':''
  const saved=favorites.includes(g.slug),clip=clips[g.slug];return '<article class="card"><button data-game="'+g.slug+'">'+media(g)+(clip?'<span class="badge'+(dated?' belowRelease':'')+'">▶ Preview</span>':'')+'<span class="caption"><b>'+esc(title(g))+'</b><small>'+esc(g.cat==='vault'?'Vault':sport(g)?'Sports':cats[g.cat]||g.cat)+stamp+'</small></span></button>'+label+'<button aria-pressed="'+saved+'" aria-label="Favorite '+esc(title(g))+'" class="heart '+(saved?'on':'')+'" data-fav="'+g.slug+'">'+(saved?'♥':'♡')+'</button></article>'}
@@ -57,6 +57,14 @@ function paint(){
 function go(k){filter=k;$('#search').value='';paint();$('#library').scrollIntoView()}
 $('#search').oninput=paint;$('#find').onclick=()=>{go('all');$('#search').focus({preventScroll:true})}
 function play(g,label='Play now ↗'){return '<a class="yellow" data-launch="'+g.slug+'" href="'+esc(g.href)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>'}
+function showIntro(g){
+ const steps=g.howToPlay||'Open Full controls for the objective and your first moves with Captain Snacks.'
+ modal('<div class="inner releaseNotes debutIntro"><small>New on the Pier · '+releaseDate.format(new Date(g.updated))+'</small>'+
+  '<h2 id="introTitle">'+esc(title(g))+'</h2><p>'+esc(g.intro||g.blurb)+'</p>'+
+  '<h3>How to play</h3><p>'+esc(steps)+'</p>'+
+  '<div class="actions">'+play(g)+'<button class="plain" data-guide="'+esc(g.slug)+'">Full controls</button></div></div>')
+ panel.setAttribute('aria-labelledby','introTitle')
+}
 function showNotes(g){
  const notes=g.changesAt===g.updated && typeof g.changes==='string' && g.changes.trim()
  const text=notes||'Release notes for this version haven’t been posted yet.'
@@ -75,6 +83,7 @@ document.addEventListener('click',e=>{
  if(d.tab){filter=d.tab;paint();$('#tabs [data-tab="'+filter+'"]').focus({preventScroll:true})}
  if(d.fav){let id=d.fav,s=favorites.includes(id);favorites=s?favorites.filter(i=>i!==id):[id,...favorites];save('favorites',favorites);$$('[data-fav="'+id+'"]').forEach(n=>{n.textContent=s?'♡':'♥';n.classList.toggle('on',!s);n.setAttribute('aria-pressed',!s)});if(filter==='saved')paint();notify(s?'Removed from favorites':'Saved to favorites')}
  if(d.guide)showGuide(by(d.guide))
+ if(d.intro)showIntro(by(d.intro))
  if(d.notes)showNotes(by(d.notes))
  if(d.game)detail(by(d.game))
  if('ask'in d)openChat(d.ask)
@@ -109,7 +118,7 @@ async function showGuide(g){
   const row=guideCache[g.slug]
   if(row&&row.name===g.name&&row.updated===(g.updated??null)&&new URL(row.href,location.href).href===new URL(g.href,location.href).href)tip=row.tips
  }catch{}
- if(g.controls||g.howToPlay)tip=[g.howToPlay||g.blurb,g.controls||tip].filter(Boolean).join('\n')
+ if(g.controls||g.howToPlay)tip=[g.howToPlay||g.blurb,g.controls||tip.replace(/^[^\n]+\n(?=Keyboard \/ mouse: )/,'')].filter(Boolean).join('\n')
  if(!/^.+\nKeyboard \/ mouse: .+\nXbox: .+\nTouch: .+$/s.test(tip))tip=tip.replace(/\s*\n\s*/g,' ')
  if(!tip)tip=g.blurb+' Full controls aren’t available for this edition yet.'
  const [goal,...inputs]=tip.split('\n')
