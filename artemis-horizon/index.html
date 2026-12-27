@@ -1,0 +1,2677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>ARTEMIS HORIZON: LUNAR GENESIS v2.0 — Definitive Edition</title>
+<style>
+  :root {
+    --cyan: #38bdf8;
+    --cyan-glow: rgba(56, 189, 248, 0.35);
+    --amber: #f59e0b;
+    --emerald: #10b981;
+    --rose: #f43f5e;
+    --violet: #a855f7;
+    --bg-panel: rgba(8, 13, 24, 0.84);
+    --border-panel: rgba(56, 189, 248, 0.28);
+    --font-display: "Arial Black", "Impact", "SF Pro Display", system-ui, -apple-system, sans-serif;
+    --font-ui: "SF Pro Text", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", "Consolas", monospace;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #03050a;
+    color: #f1f5f9;
+    font-family: var(--font-ui);
+  }
+  #glCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 1;
+  }
+  #fxCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  /* Glassmorphism Panels */
+  .glass {
+    background: var(--bg-panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border-panel);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+  }
+
+  /* Title Screen */
+  #titleScreen {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 35%, rgba(15, 28, 54, 0.62) 0%, rgba(3, 5, 10, 0.92) 85%);
+    padding: 24px;
+    transition: opacity 0.45s ease;
+  }
+  #titleScreen.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .badge-top {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 3px;
+    color: var(--cyan);
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+    text-transform: uppercase;
+  }
+  .game-title {
+    font-family: var(--font-display);
+    font-size: clamp(32px, 6vw, 66px);
+    letter-spacing: 3px;
+    text-align: center;
+    line-height: 1.02;
+    background: linear-gradient(180deg, #ffffff 15%, #93c5fd 60%, #38bdf8 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 6px 24px rgba(56, 189, 248, 0.4));
+    margin-bottom: 8px;
+  }
+  .game-subtitle {
+    font-size: clamp(13px, 1.8vw, 17px);
+    color: #94a3b8;
+    max-width: 720px;
+    text-align: center;
+    margin-bottom: 22px;
+    line-height: 1.45;
+  }
+
+  .title-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    width: 100%;
+    max-width: 820px;
+    margin-bottom: 22px;
+  }
+  .mode-card {
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+    text-align: left;
+  }
+  .mode-card:hover, .mode-card.active {
+    transform: translateY(-2px);
+    border-color: var(--cyan);
+    background: rgba(14, 29, 56, 0.92);
+  }
+  .mode-card .mc-title {
+    font-weight: 800;
+    font-size: 14px;
+    color: #fff;
+    margin-bottom: 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .mode-card .mc-desc {
+    font-size: 12px;
+    color: #94a3b8;
+    line-height: 1.35;
+  }
+
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: center;
+    margin-bottom: 18px;
+  }
+  .btn-primary {
+    font-family: var(--font-display);
+    font-size: 16px;
+    letter-spacing: 1.5px;
+    padding: 14px 28px;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+    color: #030712;
+    background: linear-gradient(135deg, #38bdf8 0%, #818cf8 100%);
+    box-shadow: 0 0 28px rgba(56, 189, 248, 0.45);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .btn-primary:hover {
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 0 38px rgba(56, 189, 248, 0.7);
+  }
+  .btn-secondary {
+    font-weight: 700;
+    font-size: 14px;
+    padding: 13px 22px;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.8);
+    color: #e2e8f0;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .btn-secondary:hover {
+    border-color: var(--cyan);
+    background: rgba(30, 41, 59, 0.9);
+  }
+  .btn-gold {
+    border-color: rgba(245, 158, 11, 0.55);
+    color: #fde68a;
+    background: rgba(120, 53, 15, 0.35);
+  }
+
+  .controller-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #cbd5e1;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.75);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+  }
+  .dot-live {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #64748b;
+  }
+  .dot-live.on {
+    background: var(--emerald);
+    box-shadow: 0 0 10px var(--emerald);
+  }
+
+  /* In-Game HUD */
+  #hud {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    display: none;
+  }
+  #hud.active {
+    display: block;
+  }
+
+  /* Top Resource & Telemetry Bar */
+  .hud-top {
+    position: absolute;
+    top: max(12px, env(safe-area-inset-top));
+    left: 14px;
+    right: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .res-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+    pointer-events: auto;
+  }
+  .res-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.75);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  .res-label {
+    color: #94a3b8;
+    font-size: 10px;
+    text-transform: uppercase;
+  }
+  .res-val {
+    font-weight: 700;
+    color: #f8fafc;
+  }
+
+  .mission-box {
+    padding: 9px 14px;
+    max-width: 420px;
+    text-align: right;
+  }
+  .phase-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--cyan);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .mission-text {
+    font-size: 13px;
+    font-weight: 700;
+    color: #fff;
+    margin-top: 2px;
+  }
+  .mission-sub {
+    font-size: 11px;
+    color: #94a3b8;
+    margin-top: 2px;
+  }
+
+  /* Crew & ARIA-9 Left Panel */
+  .crew-panel {
+    position: absolute;
+    top: 78px;
+    left: 14px;
+    width: 245px;
+    padding: 10px;
+    pointer-events: auto;
+  }
+  .panel-hdr {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--cyan);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+  .crew-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.7);
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    margin-bottom: 5px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .crew-card.selected {
+    border-color: var(--cyan);
+    background: rgba(14, 116, 144, 0.25);
+  }
+  .crew-card.p2 {
+    border-color: var(--amber);
+  }
+  .crew-name {
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .crew-role {
+    font-size: 10px;
+    color: #94a3b8;
+  }
+  .hp-bar {
+    width: 68px;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 3px;
+  }
+  .hp-fill {
+    height: 100%;
+    background: var(--emerald);
+    transition: width 0.2s;
+  }
+  .order-pills {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .order-btn {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 5px 2px;
+    border-radius: 6px;
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    background: rgba(15, 23, 42, 0.85);
+    color: #cbd5e1;
+    cursor: pointer;
+    text-align: center;
+  }
+  .order-btn.active, .order-btn:hover {
+    background: var(--cyan);
+    color: #020617;
+    font-weight: 800;
+  }
+
+  /* Bottom Radial / Dock Build & Action Bar */
+  .hud-bottom {
+    position: absolute;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+    width: min(96vw, 900px);
+  }
+  .build-dock {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 10px;
+    width: 100%;
+  }
+  .build-slot {
+    flex: 1 1 102px;
+    max-width: 126px;
+    padding: 7px 8px;
+    border-radius: 9px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    cursor: pointer;
+    text-align: left;
+    transition: transform 0.12s, border-color 0.12s, background 0.12s;
+    position: relative;
+  }
+  .build-slot:hover, .build-slot.selected {
+    transform: translateY(-2px);
+    border-color: var(--cyan);
+    background: rgba(14, 116, 144, 0.32);
+  }
+  .build-slot.built {
+    border-color: rgba(16, 185, 129, 0.45);
+  }
+  .bs-key {
+    position: absolute;
+    top: 5px;
+    right: 6px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--cyan);
+    background: rgba(56, 189, 248, 0.14);
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+  .bs-name {
+    font-size: 11px;
+    font-weight: 800;
+    color: #f8fafc;
+    margin-bottom: 2px;
+  }
+  .bs-cost {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: #94a3b8;
+  }
+
+  /* Quick Utility Buttons Top-Right */
+  .util-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+    justify-content: flex-end;
+    pointer-events: auto;
+  }
+  .util-btn {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 5px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: rgba(15, 23, 42, 0.85);
+    color: #e2e8f0;
+    cursor: pointer;
+  }
+  .util-btn:hover {
+    border-color: var(--cyan);
+    color: #fff;
+  }
+
+  /* Launch Telemetry Overlay */
+  #launchOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    pointer-events: none;
+    display: none;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 24px;
+  }
+  #launchOverlay.active {
+    display: flex;
+  }
+  .launch-banner {
+    align-self: center;
+    text-align: center;
+    padding: 14px 28px;
+  }
+  .t-minus {
+    font-family: var(--font-display);
+    font-size: clamp(28px, 5vw, 52px);
+    color: #fff;
+    letter-spacing: 2px;
+    text-shadow: 0 0 24px rgba(245, 158, 11, 0.65);
+  }
+  .launch-telemetry {
+    display: flex;
+    gap: 18px;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--cyan);
+    margin-top: 6px;
+  }
+
+  /* ARIA-9 AI Mainframe Modal / Directive Drawer */
+  #ariaModal, #pauseModal, #victoryModal {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(2, 6, 16, 0.78);
+    backdrop-filter: blur(8px);
+    padding: 20px;
+  }
+  #ariaModal.active, #pauseModal.active, #victoryModal.active {
+    display: flex;
+  }
+  .modal-card {
+    width: min(94vw, 660px);
+    padding: 24px;
+  }
+  .modal-title {
+    font-family: var(--font-display);
+    font-size: 22px;
+    letter-spacing: 1px;
+    color: var(--cyan);
+    margin-bottom: 6px;
+  }
+  .directive-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin: 16px 0;
+  }
+  .dir-card {
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    background: rgba(15, 23, 42, 0.85);
+    cursor: pointer;
+  }
+  .dir-card.active {
+    border-color: var(--emerald);
+    background: rgba(6, 78, 59, 0.45);
+  }
+
+  /* Toast Feed */
+  #toastFeed {
+    position: fixed;
+    top: 78px;
+    right: 14px;
+    z-index: 18;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: none;
+    max-width: 310px;
+  }
+  .toast {
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: rgba(8, 15, 30, 0.9);
+    border-left: 3px solid var(--cyan);
+    font-size: 12px;
+    color: #f1f5f9;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    animation: slideIn 0.2s ease;
+  }
+  .toast.warn { border-left-color: var(--rose); }
+  .toast.good { border-left-color: var(--emerald); }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(14px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  /* Touch Controls (Mobile / iPad Only) */
+  #touchUI {
+    position: fixed;
+    inset: 0;
+    z-index: 14;
+    pointer-events: none;
+    display: none;
+  }
+  body.touch-enabled #touchUI {
+    display: block;
+  }
+  .stick-zone {
+    position: absolute;
+    bottom: 92px;
+    left: 22px;
+    width: 116px;
+    height: 116px;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.45);
+    border: 2px solid rgba(56, 189, 248, 0.35);
+    pointer-events: auto;
+    touch-action: none;
+  }
+  .stick-knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
+    border-radius: 50%;
+    background: rgba(56, 189, 248, 0.75);
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.5);
+  }
+  .touch-actions {
+    position: absolute;
+    bottom: 92px;
+    right: 20px;
+    display: grid;
+    grid-template-columns: repeat(2, 58px);
+    gap: 10px;
+    pointer-events: auto;
+  }
+  .t-btn {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    background: rgba(15, 23, 42, 0.75);
+    color: #fff;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+  }
+  .t-btn:active {
+    background: var(--cyan);
+    color: #020617;
+  }
+
+  @media (max-width: 768px) {
+    .crew-panel { width: 195px; top: 108px; }
+    .mission-box { text-align: left; }
+  }
+</style>
+</head>
+<body>
+<canvas id="glCanvas"></canvas>
+<canvas id="fxCanvas"></canvas>
+
+<!-- TITLE SCREEN -->
+<div id="titleScreen">
+  <div class="badge-top">DEFINITIVE EDITION v2.0 • 1–2P XBOX CO-OP &amp; AI SQUAD</div>
+  <h1 class="game-title">ARTEMIS HORIZON<br/>LUNAR GENESIS</h1>
+  <p class="game-subtitle">
+    Command a 5-astronaut expedition from Cape Canaveral Launch Complex 39A to the Lunar South Pole.
+    Mine regolith, construct pressurized habitats, power ARIA-9 AI mainframes, pilot a 6x6 Lunar Rover,
+    defeat subterranean Leviathans &amp; surface raiders, and transform the Moon into a glowing metropolis.
+  </p>
+
+  <div class="title-grid">
+    <div class="mode-card glass active" data-diff="cadet" onclick="selectDiff('cadet', this)">
+      <div class="mc-title"><span>CADET EXPEDITION</span><span style="color:var(--emerald)">RELAXED</span></div>
+      <div class="mc-desc">Generous starter resources, calmer enemy waves, and fast shuttle colonization.</div>
+    </div>
+    <div class="mode-card glass" data-diff="commander" onclick="selectDiff('commander', this)">
+      <div class="mc-title"><span>COMMANDER</span><span style="color:var(--cyan)">STANDARD</span></div>
+      <div class="mc-desc">Balanced survival, tactical subterranean &amp; surface assaults, full base logistics.</div>
+    </div>
+    <div class="mode-card glass" data-diff="apex" onclick="selectDiff('apex', this)">
+      <div class="mc-title"><span>APEX PIONEER</span><span style="color:var(--rose)">INTENSE</span></div>
+      <div class="mc-desc">Relentless Leviathan breaches, heavy Marauder patrols, and elite boss raids.</div>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn-primary" onclick="startGame(true)">LAUNCH FROM CAPE CANAVERAL</button>
+    <button class="btn-secondary" onclick="startGame(false)">DIRECT LUNAR TOUCHDOWN</button>
+    <button class="btn-secondary btn-gold" id="continueBtn" style="display:none" onclick="loadSavedColony()">CONTINUE SAVED COLONY</button>
+    <button class="btn-secondary" onclick="toggleFullscreen()">FULLSCREEN</button>
+  </div>
+
+  <div class="controller-pill">
+    <span class="dot-live" id="pad1Dot"></span>
+    <span id="padStatusText">XBOX CONTROLLERS: Ready (Press any button on P1 / P2 pad to join) • Keyboard + Touch Supported</span>
+  </div>
+</div>
+
+<!-- LAUNCH TELEMETRY OVERLAY -->
+<div id="launchOverlay">
+  <div class="launch-banner glass">
+    <div class="phase-tag">CAPE CANAVERAL • LAUNCH COMPLEX 39A • ARTEMIS HEAVY</div>
+    <div class="t-minus" id="tMinusText">T-MINUS 00:05</div>
+    <div class="launch-telemetry">
+      <span id="telAlt">ALT: 0.0 km</span>
+      <span id="telVel">VEL: 0 m/s</span>
+      <span id="telStage">STAGE: IGNITION SEQUENCE</span>
+    </div>
+  </div>
+  <div style="align-self:center; pointer-events:auto;">
+    <button class="btn-secondary" onclick="skipLaunch()">SKIP TO LUNAR DESCENT [A / SPACE]</button>
+  </div>
+</div>
+
+<!-- IN-GAME HUD -->
+<div id="hud">
+  <div class="hud-top">
+    <div class="res-strip glass">
+      <div class="res-item"><span class="res-label">Regolith</span><span class="res-val" id="resReg">180</span></div>
+      <div class="res-item"><span class="res-label">Helium-3</span><span class="res-val" id="resHe3" style="color:#38bdf8">90</span></div>
+      <div class="res-item"><span class="res-label">Power</span><span class="res-val" id="resPow" style="color:#f59e0b">+0 MW</span></div>
+      <div class="res-item"><span class="res-label">Food / O₂</span><span class="res-val" id="resFood" style="color:#10b981">100%</span></div>
+      <div class="res-item"><span class="res-label">Colonists</span><span class="res-val" id="resPop" style="color:#c084fc">5 / 100</span></div>
+      <div class="res-item"><span class="res-label">Threat</span><span class="res-val" id="resWave" style="color:#f43f5e">WAVE 1</span></div>
+    </div>
+
+    <div>
+      <div class="mission-box glass">
+        <div class="phase-tag" id="phaseTag">PHASE 1 • BASE ESTABLISHMENT</div>
+        <div class="mission-text" id="missionText">Construct Habitat Dome, Fusion Array &amp; Greenhouse</div>
+        <div class="mission-sub" id="missionSub">Use [RT / Click] to Fire • [X / E] to Mine &amp; Interact • [B / Q] to Place Module</div>
+      </div>
+      <div class="util-row">
+        <button class="util-btn" onclick="openAriaModal()">ARIA-9 AI [Y]</button>
+        <button class="util-btn" onclick="saveColony()">SAVE</button>
+        <button class="util-btn" onclick="toggleMute()" id="muteBtn">AUDIO: ON</button>
+        <button class="util-btn" onclick="toggleFullscreen()">⛶</button>
+        <button class="util-btn" onclick="togglePause()">PAUSE [START]</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5-Person Crew & AI Squad Orders -->
+  <div class="crew-panel glass">
+    <div class="panel-hdr">
+      <span>EXPEDITION CREW (5)</span>
+      <span id="p2Badge" style="color:#94a3b8">P2: PRESS START</span>
+    </div>
+    <div id="crewList"></div>
+    <div class="panel-hdr" style="margin-top:8px; margin-bottom:4px;">
+      <span>AI SQUAD DIRECTIVE [D-PAD]</span>
+    </div>
+    <div class="order-pills">
+      <div class="order-btn active" data-order="follow" onclick="setSquadOrder('follow')">FOLLOW</div>
+      <div class="order-btn" data-order="harvest" onclick="setSquadOrder('harvest')">MINE</div>
+      <div class="order-btn" data-order="guard" onclick="setSquadOrder('guard')">GUARD</div>
+      <div class="order-btn" data-order="attack" onclick="setSquadOrder('attack')">HUNT</div>
+    </div>
+  </div>
+
+  <!-- Bottom Construction & Vehicle Dock -->
+  <div class="hud-bottom">
+    <div class="build-dock glass" id="buildDock"></div>
+  </div>
+</div>
+
+<!-- TOAST NOTIFICATIONS -->
+<div id="toastFeed"></div>
+
+<!-- TOUCH OVERLAY -->
+<div id="touchUI">
+  <div class="stick-zone" id="stickZone"><div class="stick-knob" id="stickKnob"></div></div>
+  <div class="touch-actions">
+    <div class="t-btn" id="tFire">FIRE</div>
+    <div class="t-btn" id="tDash">BOOST</div>
+    <div class="t-btn" id="tInteract">MINE</div>
+    <div class="t-btn" id="tBuild">BUILD</div>
+  </div>
+</div>
+
+<!-- ARIA-9 AI MAINFRAME MODAL -->
+<div id="ariaModal">
+  <div class="modal-card glass">
+    <div class="modal-title">ARIA-9 AUTONOMOUS COLONY MAINFRAME</div>
+    <p style="font-size:13px; color:#cbd5e1; line-height:1.45;">
+      Select ARIA-9's active neural protocol. Building the <strong>ARIA-9 Mainframe</strong> unlocks autonomous
+      colony repair drones, predictive subterranean seismic warnings, and orbital shuttle guidance.
+    </p>
+    <div class="directive-grid" id="ariaDirectives">
+      <div class="dir-card active" data-dir="balanced" onclick="setAriaDirective('balanced', this)">
+        <div style="font-weight:800; color:#38bdf8; font-size:13px;">AEGIS BALANCED</div>
+        <div style="font-size:11px; color:#94a3b8; margin-top:4px;">+15% Turret tracking, automatic habitat hull nanite repair, balanced drone mining.</div>
+      </div>
+      <div class="dir-card" data-dir="harvest" onclick="setAriaDirective('harvest', this)">
+        <div style="font-weight:800; color:#10b981; font-size:13px;">HELIUM OVERDRIVE</div>
+        <div style="font-size:11px; color:#94a3b8; margin-top:4px;">+45% Regolith &amp; Helium-3 extraction yield and faster hydroponic crop growth.</div>
+      </div>
+      <div class="dir-card" data-dir="defense" onclick="setAriaDirective('defense', this)">
+        <div style="font-weight:800; color:#f43f5e; font-size:13px;">SENTINEL DEFENSE</div>
+        <div style="font-size:11px; color:#94a3b8; margin-top:4px;">+40% Plasma weapon &amp; turret fire rate; highlights subterranean burrowing tremors early.</div>
+      </div>
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:10px;">
+      <button class="btn-primary" style="padding:10px 20px; font-size:13px;" onclick="closeAriaModal()">CONFIRM PROTOCOL</button>
+    </div>
+  </div>
+</div>
+
+<!-- PAUSE / CONTROLS GUIDE MODAL -->
+<div id="pauseModal">
+  <div class="modal-card glass">
+    <div class="modal-title">MISSION CONTROL &amp; XBOX / KEYBOARD CONTROLS</div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:14px 0; font-size:12px; color:#cbd5e1;">
+      <div style="background:rgba(15,23,42,0.7); padding:12px; border-radius:8px;">
+        <div style="color:var(--cyan); font-weight:800; margin-bottom:6px;">XBOX CONTROLLER (1P &amp; 2P CO-OP)</div>
+        <div>• <strong>Left Stick:</strong> Move Astronaut / Drive Rover</div>
+        <div>• <strong>Right Stick:</strong> Aim Plasma Rifle / Turret</div>
+        <div>• <strong>RT:</strong> Fire Weapon / Overcharge Pulse</div>
+        <div>• <strong>LT:</strong> Jetpack Thruster Dash</div>
+        <div>• <strong>X:</strong> Mine Crystal / Board or Exit Rover</div>
+        <div>• <strong>B:</strong> Construct Selected Base Module</div>
+        <div>• <strong>LB / RB:</strong> Cycle Blueprints</div>
+        <div>• <strong>Y:</strong> ARIA-9 AI Mainframe • <strong>D-Pad:</strong> AI Orders</div>
+      </div>
+      <div style="background:rgba(15,23,42,0.7); padding:12px; border-radius:8px;">
+        <div style="color:var(--amber); font-weight:800; margin-bottom:6px;">KEYBOARD &amp; MOUSE</div>
+        <div>• <strong>WASD / Arrows:</strong> Move / Drive Rover</div>
+        <div>• <strong>Mouse Aim + Left Click:</strong> Fire</div>
+        <div>• <strong>Shift / Space:</strong> Jetpack Dash</div>
+        <div>• <strong>E:</strong> Mine Node / Enter or Exit Rover</div>
+        <div>• <strong>1–7:</strong> Select Base Module Blueprint</div>
+        <div>• <strong>Q / Right Click:</strong> Place Module</div>
+        <div>• <strong>Tab:</strong> Switch Controlled Astronaut</div>
+        <div>• <strong>F1–F4:</strong> AI Squad Orders</div>
+      </div>
+    </div>
+    <div style="display:flex; justify-content:space-between; gap:10px;">
+      <button class="btn-secondary" onclick="returnToTitle()">ABORT TO MAIN MENU</button>
+      <button class="btn-primary" style="padding:10px 22px; font-size:13px;" onclick="togglePause()">RESUME MISSION</button>
+    </div>
+  </div>
+</div>
+
+<!-- VICTORY / LUNAR METROPOLIS MODAL -->
+<div id="victoryModal">
+  <div class="modal-card glass" style="text-align:center;">
+    <div class="badge-top" style="margin:0 auto 10px;">HUMANITY IS NOW MULTI-PLANETARY</div>
+    <div class="modal-title" style="font-size:28px;">LUNAR METROPOLIS ESTABLISHED!</div>
+    <p style="font-size:14px; color:#cbd5e1; margin:10px 0 18px; line-height:1.5;">
+      From 5 pioneers launching out of Cape Canaveral to a thriving 100-colonist lunar city—powered by
+      Helium-3 fusion, sustained by orbital hydroponic domes, and protected by ARIA-9!
+      Keep playing in <strong>Endless Metropolis Mode</strong> to expand your skyline even further.
+    </p>
+    <div class="btn-row" style="margin-bottom:0;">
+      <button class="btn-primary" onclick="continueEndless()">CONTINUE IN METROPOLIS SANDBOX</button>
+      <button class="btn-secondary" onclick="returnToTitle()">MAIN MENU</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================================
+   ARTEMIS HORIZON: LUNAR GENESIS v2.0 — SELF-CONTAINED 3D WEBGL2 ENGINE
+   Zero external dependencies. Custom PBR-inspired GLSL lighting, shadows,
+   terrain heightfield, Earthrise skybox, articulated 3D astronauts, 6x6 rover,
+   subterranean Leviathans, surface Marauders, procedural Web Audio & Xbox Co-Op.
+   ============================================================================ */
+
+// ---------- 1. PROCEDURAL WEB AUDIO & DYNAMIC SCORE SYNTHESIZER ----------
+class SoundSystem {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.step = 0;
+    this.musicTimer = 0;
+    this.scale = [110, 130.81, 146.83, 164.81, 196.0, 220.0, 261.63]; // A minor pentatonic/Dorian
+  }
+  init() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  }
+  playTone(freq, endFreq, dur, type = 'sawtooth', vol = 0.14, delay = 0) {
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(vol, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+  playNoise(dur, filterFreq = 800, vol = 0.18) {
+    if (this.muted || !this.ctx) return;
+    const len = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.45));
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = filterFreq;
+    filter.Q.value = 1.2;
+    const gain = this.ctx.createGain();
+    gain.gain.value = vol;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start();
+  }
+  laser(heavy = false) {
+    this.init();
+    this.playTone(heavy ? 520 : 880, heavy ? 95 : 190, heavy ? 0.22 : 0.12, 'sawtooth', heavy ? 0.16 : 0.11);
+    this.playTone(heavy ? 180 : 320, 55, 0.15, 'triangle', 0.12);
+  }
+  explosion(big = false) {
+    this.init();
+    this.playNoise(big ? 0.85 : 0.42, big ? 240 : 420, big ? 0.28 : 0.18);
+    this.playTone(big ? 110 : 150, 26, big ? 0.75 : 0.35, 'sine', big ? 0.28 : 0.18);
+  }
+  build() {
+    this.init();
+    this.playTone(330, 660, 0.16, 'triangle', 0.14, 0);
+    this.playTone(495, 990, 0.22, 'sine', 0.14, 0.1);
+  }
+  mine() {
+    this.init();
+    this.playTone(620, 1240, 0.09, 'sine', 0.09);
+  }
+  rumbleRocket() {
+    this.init();
+    this.playNoise(0.55, 160, 0.24);
+    this.playTone(75, 42, 0.5, 'sawtooth', 0.16);
+  }
+  alert() {
+    this.init();
+    this.playTone(580, 580, 0.12, 'square', 0.1, 0);
+    this.playTone(440, 440, 0.18, 'square', 0.1, 0.14);
+  }
+  updateMusic(dt, intensity = 0) {
+    if (this.muted || !this.ctx) return;
+    this.musicTimer -= dt;
+    if (this.musicTimer <= 0) {
+      const bpm = intensity > 0 ? 132 : 96;
+      this.musicTimer = 60 / bpm / 2;
+      const s = this.step++;
+      const root = this.scale[s % this.scale.length];
+      if (s % 4 === 0) {
+        this.playTone(root * 0.5, root * 0.49, 0.38, 'triangle', 0.055);
+      }
+      if (intensity > 0 && s % 2 === 0) {
+        this.playTone(root * 2, root * 1.98, 0.14, 'sawtooth', 0.032);
+      } else if (s % 8 === 3) {
+        this.playTone(root * 3, root * 3.01, 0.55, 'sine', 0.03);
+      }
+    }
+  }
+}
+const SFX = new SoundSystem();
+
+// ---------- 2. LIGHTWEIGHT CUSTOM 3D WEBGL ENGINE (ZERO EXTERNAL CDN) ----------
+// Purpose-built 3D renderer with directional sun lighting, hemisphere ambient,
+// dynamic point light, ground contact shadows, procedural lunar regolith & Earth textures,
+// and high-detail multi-part 3D models.
+const Mat4 = {
+  create() { return new Float32Array(16); },
+  identity(out) {
+    out.fill(0); out[0] = out[5] = out[10] = out[15] = 1; return out;
+  },
+  perspective(out, fovy, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovy / 2);
+    out.fill(0);
+    out[0] = f / aspect;
+    out[5] = f;
+    out[10] = (far + near) / (near - far);
+    out[11] = -1;
+    out[14] = (2 * far * near) / (near - far);
+    return out;
+  },
+  lookAt(out, eye, center, up) {
+    let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+    let len = Math.hypot(zx, zy, zz) || 1;
+    zx /= len; zy /= len; zz /= len;
+    let xx = up[1] * zz - up[2] * zy;
+    let xy = up[2] * zx - up[0] * zz;
+    let xz = up[0] * zy - up[1] * zx;
+    len = Math.hypot(xx, xy, xz) || 1;
+    xx /= len; xy /= len; xz /= len;
+    const yx = zy * xz - zz * xy;
+    const yy = zz * xx - zx * xz;
+    const yz = zx * xy - zy * xx;
+    out[0] = xx; out[1] = yx; out[2] = zx; out[3] = 0;
+    out[4] = xy; out[5] = yy; out[6] = zy; out[7] = 0;
+    out[8] = xz; out[9] = yz; out[10] = zz; out[11] = 0;
+    out[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
+    out[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
+    out[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
+    out[15] = 1;
+    return out;
+  },
+  trs(out, pos, rotY, scale, rotX = 0, rotZ = 0) {
+    const cy = Math.cos(rotY), sy = Math.sin(rotY);
+    const cx = Math.cos(rotX), sx = Math.sin(rotX);
+    const cz = Math.cos(rotZ), sz = Math.sin(rotZ);
+    // R = Ry * Rx * Rz
+    const r00 = cy * cz + sy * sx * sz;
+    const r01 = cy * sz - sy * sx * cz;
+    const r02 = sy * cx;
+    const r10 = -cx * sz;
+    const r11 = cx * cz;
+    const r12 = sx;
+    const r20 = -sy * cz + cy * sx * sz;
+    const r21 = -sy * sz - cy * sx * cz;
+    const r22 = cy * cx;
+    out[0] = r00 * scale[0]; out[1] = r10 * scale[0]; out[2] = r20 * scale[0]; out[3] = 0;
+    out[4] = r01 * scale[1]; out[5] = r11 * scale[1]; out[6] = r21 * scale[1]; out[7] = 0;
+    out[8] = r02 * scale[2]; out[9] = r12 * scale[2]; out[10] = r22 * scale[2]; out[11] = 0;
+    out[12] = pos[0]; out[13] = pos[1]; out[14] = pos[2]; out[15] = 1;
+    return out;
+  }
+};
+
+class Engine3D {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.gl = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' }) ||
+              canvas.getContext('webgl', { antialias: true });
+    const gl = this.gl;
+    this.meshes = {};
+    this.textures = {};
+    this.proj = Mat4.create();
+    this.view = Mat4.create();
+    this.model = Mat4.create();
+    this.sunDir = [0.58, 0.68, -0.45];
+    this.skyColor = [0.02, 0.03, 0.06];
+    this.pointLight = { pos: [0, 4, 0], color: [0.22, 0.74, 0.98], intensity: 0 };
+    this.initShaders();
+    this.initPrimitives();
+    this.initProceduralTextures();
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  initShaders() {
+    const gl = this.gl;
+    const vs = `
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      attribute vec2 aUv;
+      uniform mat4 uProj;
+      uniform mat4 uView;
+      uniform mat4 uModel;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      varying vec2 vUv;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vNorm = normalize(mat3(uModel) * aNorm);
+        vUv = aUv;
+        gl_Position = uProj * uView * wp;
+      }
+    `;
+    const fs = `
+      precision highp float;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      varying vec2 vUv;
+      uniform vec3 uColor;
+      uniform vec3 uEmissive;
+      uniform float uAlpha;
+      uniform float uRoughness;
+      uniform float uUseTex;
+      uniform float uTexScale;
+      uniform sampler2D uTex;
+      uniform vec3 uSunDir;
+      uniform vec3 uCamPos;
+      uniform vec3 uSkyColor;
+      uniform vec3 uPointPos;
+      uniform vec3 uPointColor;
+      uniform float uPointInt;
+
+      void main() {
+        vec3 n = normalize(vNorm);
+        vec3 base = uColor;
+        if (uUseTex > 0.5) {
+          vec4 tx = texture2D(uTex, vUv * uTexScale);
+          base *= tx.rgb;
+        }
+        vec3 l = normalize(uSunDir);
+        float ndotl = max(dot(n, l), 0.0);
+        // Crisp terminator + subtle earthshine bounce
+        float wrap = max(dot(n, l) * 0.85 + 0.15, 0.0);
+        vec3 hemi = mix(vec3(0.05, 0.07, 0.11), vec3(0.24, 0.34, 0.52), n.y * 0.5 + 0.5);
+
+        // Specular rim & metallic sheen
+        vec3 v = normalize(uCamPos - vWorldPos);
+        vec3 h = normalize(l + v);
+        float specPow = mix(48.0, 6.0, uRoughness);
+        float spec = pow(max(dot(n, h), 0.0), specPow) * (1.0 - uRoughness * 0.75) * step(0.01, ndotl);
+        float rim = pow(1.0 - max(dot(n, v), 0.0), 3.2) * 0.28;
+
+        // Dynamic point light (explosions / plasma / fusion core)
+        vec3 pVec = uPointPos - vWorldPos;
+        float pDist = length(pVec);
+        float pAtt = uPointInt / (1.0 + pDist * pDist * 0.08);
+        float pDiff = max(dot(n, normalize(pVec)), 0.0) * pAtt;
+
+        vec3 lit = base * (hemi * 0.65 + vec3(1.05, 1.02, 0.96) * (ndotl * 0.95 + wrap * 0.18))
+                 + vec3(0.95, 0.98, 1.0) * spec * 0.55
+                 + vec3(0.35, 0.65, 1.0) * rim
+                 + base * uPointColor * pDiff
+                 + uEmissive;
+
+        // Atmospheric / distance horizon blend
+        float dist = length(uCamPos - vWorldPos);
+        float fog = smoothstep(58.0, 145.0, dist);
+        lit = mix(lit, uSkyColor, fog * 0.85);
+
+        // ACES-like tone curve
+        lit = (lit * (2.51 * lit + 0.03)) / (lit * (2.43 * lit + 0.59) + 0.14);
+        gl_FragColor = vec4(pow(clamp(lit, 0.0, 1.0), vec3(0.92)), uAlpha);
+      }
+    `;
+    const compile = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
+    };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+    this.prog = prog;
+    this.loc = {
+      aPos: gl.getAttribLocation(prog, 'aPos'),
+      aNorm: gl.getAttribLocation(prog, 'aNorm'),
+      aUv: gl.getAttribLocation(prog, 'aUv'),
+      uProj: gl.getUniformLocation(prog, 'uProj'),
+      uView: gl.getUniformLocation(prog, 'uView'),
+      uModel: gl.getUniformLocation(prog, 'uModel'),
+      uColor: gl.getUniformLocation(prog, 'uColor'),
+      uEmissive: gl.getUniformLocation(prog, 'uEmissive'),
+      uAlpha: gl.getUniformLocation(prog, 'uAlpha'),
+      uRoughness: gl.getUniformLocation(prog, 'uRoughness'),
+      uUseTex: gl.getUniformLocation(prog, 'uUseTex'),
+      uTexScale: gl.getUniformLocation(prog, 'uTexScale'),
+      uTex: gl.getUniformLocation(prog, 'uTex'),
+      uSunDir: gl.getUniformLocation(prog, 'uSunDir'),
+      uCamPos: gl.getUniformLocation(prog, 'uCamPos'),
+      uSkyColor: gl.getUniformLocation(prog, 'uSkyColor'),
+      uPointPos: gl.getUniformLocation(prog, 'uPointPos'),
+      uPointColor: gl.getUniformLocation(prog, 'uPointColor'),
+      uPointInt: gl.getUniformLocation(prog, 'uPointInt'),
+    };
+  }
+
+  uploadMesh(name, pos, norm, uv, idx) {
+    const gl = this.gl;
+    const vao = { count: idx.length };
+    const makeBuf = (arr, target = gl.ARRAY_BUFFER) => {
+      const b = gl.createBuffer();
+      gl.bindBuffer(target, b);
+      gl.bufferData(target, arr, gl.STATIC_DRAW);
+      return b;
+    };
+    vao.pos = makeBuf(new Float32Array(pos));
+    vao.norm = makeBuf(new Float32Array(norm));
+    vao.uv = makeBuf(new Float32Array(uv));
+    vao.idx = makeBuf(new Uint16Array(idx), gl.ELEMENT_ARRAY_BUFFER);
+    this.meshes[name] = vao;
+  }
+
+  initPrimitives() {
+    // 1. Box
+    {
+      const p = [], n = [], u = [], idx = [];
+      const faces = [
+        [[0,0,1], [1,0,0], [0,1,0]],
+        [[0,0,-1], [-1,0,0], [0,1,0]],
+        [[1,0,0], [0,0,-1], [0,1,0]],
+        [[-1,0,0], [0,0,1], [0,1,0]],
+        [[0,1,0], [1,0,0], [0,0,-1]],
+        [[0,-1,0], [1,0,0], [0,0,1]],
+      ];
+      faces.forEach(([nz, nx, ny], f) => {
+        const base = f * 4;
+        [[-0.5,-0.5],[0.5,-0.5],[0.5,0.5],[-0.5,0.5]].forEach(([sx, sy]) => {
+          p.push(nz[0]*0.5 + nx[0]*sx + ny[0]*sy, nz[1]*0.5 + nx[1]*sx + ny[1]*sy, nz[2]*0.5 + nx[2]*sx + ny[2]*sy);
+          n.push(nz[0], nz[1], nz[2]);
+          u.push(sx + 0.5, sy + 0.5);
+        });
+        idx.push(base, base+1, base+2, base, base+2, base+3);
+      });
+      this.uploadMesh('box', p, n, u, idx);
+    }
+
+    // 2. Sphere & Dome
+    const buildSphere = (name, segX, segY, maxPhi = Math.PI) => {
+      const p = [], n = [], u = [], idx = [];
+      for (let y = 0; y <= segY; y++) {
+        const v = y / segY;
+        const phi = v * maxPhi;
+        for (let x = 0; x <= segX; x++) {
+          const uu = x / segX;
+          const theta = uu * Math.PI * 2;
+          const nx = Math.sin(phi) * Math.cos(theta);
+          const ny = Math.cos(phi);
+          const nz = Math.sin(phi) * Math.sin(theta);
+          p.push(nx * 0.5, ny * 0.5, nz * 0.5);
+          n.push(nx, ny, nz);
+          u.push(uu, v);
+        }
+      }
+      for (let y = 0; y < segY; y++) {
+        for (let x = 0; x < segX; x++) {
+          const a = y * (segX + 1) + x;
+          const b = a + segX + 1;
+          idx.push(a, a + 1, b, b, a + 1, b + 1);
+        }
+      }
+      this.uploadMesh(name, p, n, u, idx);
+    };
+    buildSphere('sphere', 20, 14, Math.PI);
+    buildSphere('dome', 22, 10, Math.PI * 0.5);
+
+    // 3. Cylinder / Cone
+    const buildCyl = (name, topR, botR, seg = 16) => {
+      const p = [], n = [], u = [], idx = [];
+      for (let y = 0; y <= 1; y++) {
+        const r = y === 0 ? botR : topR;
+        const py = y - 0.5;
+        for (let x = 0; x <= seg; x++) {
+          const t = (x / seg) * Math.PI * 2;
+          const cx = Math.cos(t), cz = Math.sin(t);
+          p.push(cx * r, py, cz * r);
+          n.push(cx, 0.25, cz);
+          u.push(x / seg, y);
+        }
+      }
+      for (let x = 0; x < seg; x++) {
+        const a = x, b = x + seg + 1;
+        idx.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+      // Top cap
+      const topCenter = p.length / 3;
+      p.push(0, 0.5, 0); n.push(0, 1, 0); u.push(0.5, 0.5);
+      for (let x = 0; x < seg; x++) idx.push(topCenter, seg + 1 + x + 1, seg + 1 + x);
+      this.uploadMesh(name, p, n, u, idx);
+    };
+    buildCyl('cyl', 0.5, 0.5, 16);
+    buildCyl('cone', 0.02, 0.5, 16);
+
+    // 4. Sculpted Lunar Cratered Terrain Grid
+    {
+      const size = 150, seg = 96;
+      const p = [], n = [], u = [], idx = [];
+      const hFn = (x, z) => getTerrainHeight(x, z);
+      for (let gz = 0; gz <= seg; gz++) {
+        for (let gx = 0; gx <= seg; gx++) {
+          const x = (gx / seg - 0.5) * size;
+          const z = (gz / seg - 0.5) * size;
+          const y = hFn(x, z);
+          p.push(x, y, z);
+          const e = 0.6;
+          const hl = hFn(x - e, z), hr = hFn(x + e, z);
+          const hd = hFn(x, z - e), hu = hFn(x, z + e);
+          const nx = hl - hr, ny = 2 * e, nz = hd - hu;
+          const l = Math.hypot(nx, ny, nz) || 1;
+          n.push(nx / l, ny / l, nz / l);
+          u.push(gx / seg, gz / seg);
+        }
+      }
+      for (let gz = 0; gz < seg; gz++) {
+        for (let gx = 0; gx < seg; gx++) {
+          const a = gz * (seg + 1) + gx;
+          const b = a + seg + 1;
+          idx.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+      }
+      this.uploadMesh('terrain', p, n, u, idx);
+    }
+  }
+
+  initProceduralTextures() {
+    const makeTex = (name, drawFn) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 512;
+      drawFn(c.getContext('2d'), 512);
+      const gl = this.gl;
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      this.textures[name] = tex;
+    };
+
+    // Regolith texture
+    makeTex('regolith', (ctx, s) => {
+      ctx.fillStyle = '#9ca3af';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 4500; i++) {
+        const x = Math.random() * s, y = Math.random() * s, r = Math.random() * 3.5 + 0.5;
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.12)';
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      }
+      for (let i = 0; i < 42; i++) {
+        const x = Math.random() * s, y = Math.random() * s, r = Math.random() * 18 + 6;
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      }
+    });
+
+    // Earth texture
+    makeTex('earth', (ctx, s) => {
+      const g = ctx.createLinearGradient(0, 0, 0, s);
+      g.addColorStop(0, '#e0f2fe'); g.addColorStop(0.15, '#0284c7');
+      g.addColorStop(0.5, '#0369a1'); g.addColorStop(0.85, '#0284c7'); g.addColorStop(1, '#e0f2fe');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = '#15803d';
+      for (let i = 0; i < 24; i++) {
+        ctx.beginPath();
+        ctx.ellipse(Math.random() * s, 90 + Math.random() * (s - 180), 35 + Math.random() * 55, 22 + Math.random() * 35, Math.random(), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.42)';
+      for (let i = 0; i < 45; i++) {
+        ctx.beginPath();
+        ctx.ellipse(Math.random() * s, Math.random() * s, 55 + Math.random() * 80, 7 + Math.random() * 10, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+
+    // Solar Panel Grid
+    makeTex('solar', (ctx, s) => {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = '#1d4ed8';
+      const step = 64;
+      for (let y = 0; y < s; y += step) {
+        for (let x = 0; x < s; x += step) {
+          ctx.fillRect(x + 3, y + 3, step - 6, step - 6);
+        }
+      }
+    });
+  }
+
+  beginFrame(camPos, camTarget) {
+    const gl = this.gl;
+    if (this.canvas.width !== window.innerWidth || this.canvas.height !== window.innerHeight) {
+      this.canvas.width = window.innerWidth;
+      this.canvas.height = window.innerHeight;
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    }
+    gl.clearColor(this.skyColor[0], this.skyColor[1], this.skyColor[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    Mat4.perspective(this.proj, (44 * Math.PI) / 180, this.canvas.width / Math.max(1, this.canvas.height), 0.3, 280);
+    Mat4.lookAt(this.view, camPos, camTarget, [0, 1, 0]);
+    gl.uniformMatrix4fv(this.loc.uProj, false, this.proj);
+    gl.uniformMatrix4fv(this.loc.uView, false, this.view);
+    gl.uniform3fv(this.loc.uSunDir, this.sunDir);
+    gl.uniform3fv(this.loc.uCamPos, camPos);
+    gl.uniform3fv(this.loc.uSkyColor, this.skyColor);
+    gl.uniform3fv(this.loc.uPointPos, this.pointLight.pos);
+    gl.uniform3fv(this.loc.uPointColor, this.pointLight.color);
+    gl.uniform1f(this.loc.uPointInt, this.pointLight.intensity);
+  }
+
+  draw(meshName, pos, scale, rotY = 0, color = [1,1,1], opts = {}) {
+    const gl = this.gl;
+    const m = this.meshes[meshName];
+    if (!m) return;
+    Mat4.trs(this.model, pos, rotY, scale, opts.rotX || 0, opts.rotZ || 0);
+    gl.uniformMatrix4fv(this.loc.uModel, false, this.model);
+    gl.uniform3fv(this.loc.uColor, color);
+    gl.uniform3fv(this.loc.uEmissive, opts.emissive || [0, 0, 0]);
+    gl.uniform1f(this.loc.uAlpha, opts.alpha !== undefined ? opts.alpha : 1.0);
+    gl.uniform1f(this.loc.uRoughness, opts.roughness !== undefined ? opts.roughness : 0.55);
+
+    if (opts.tex && this.textures[opts.tex]) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.textures[opts.tex]);
+      gl.uniform1i(this.loc.uTex, 0);
+      gl.uniform1f(this.loc.uUseTex, 1.0);
+      gl.uniform1f(this.loc.uTexScale, opts.texScale || 1.0);
+    } else {
+      gl.uniform1f(this.loc.uUseTex, 0.0);
+    }
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.pos);
+    gl.enableVertexAttribArray(this.loc.aPos);
+    gl.vertexAttribPointer(this.loc.aPos, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.norm);
+    gl.enableVertexAttribArray(this.loc.aNorm);
+    gl.vertexAttribPointer(this.loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.uv);
+    gl.enableVertexAttribArray(this.loc.aUv);
+    gl.vertexAttribPointer(this.loc.aUv, 2, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.idx);
+    gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
+  }
+}
+
+// ---------- 3. LUNAR HEIGHTFIELD & COLONY DATA DEFINITIONS ----------
+const CRATERS = [
+  { x: -18, z: -16, r: 8.5, d: 1.3 },
+  { x: 22, z: -12, r: 10.0, d: 1.5 },
+  { x: -24, z: 20, r: 9.0, d: 1.2 },
+  { x: 26, z: 22, r: 11.0, d: 1.6 },
+  { x: 0, z: -32, r: 12.0, d: 1.8 },
+  { x: -34, z: -2, r: 7.5, d: 1.1 },
+];
+
+function getTerrainHeight(x, z) {
+  const distCenter = Math.hypot(x, z);
+  // Keep central landing & base flat
+  const flatMask = Math.min(1, Math.max(0, (distCenter - 11) / 8));
+  let h = (Math.sin(x * 0.08) * Math.cos(z * 0.08) * 0.9 + Math.sin(x * 0.21 + z * 0.17) * 0.35) * flatMask;
+  for (const c of CRATERS) {
+    const d = Math.hypot(x - c.x, z - c.z);
+    if (d < c.r * 1.35) {
+      const t = d / c.r;
+      if (t < 1.0) h -= Math.cos(t * Math.PI * 0.5) * c.d;
+      else h += Math.sin(((t - 1.0) / 0.35) * Math.PI) * (c.d * 0.28);
+    }
+  }
+  return h;
+}
+
+const BLUEPRINTS = [
+  { id: 'habitat', name: 'Habitat Dome', reg: 60, he3: 20, pow: -15, pop: 15, desc: 'Pressurized crew quarters & life support' },
+  { id: 'fusion', name: 'He-3 Reactor', reg: 50, he3: 30, pow: 45, pop: 0, desc: 'Clean Helium-3 fusion power generator' },
+  { id: 'greenhouse', name: 'Bio-Greenhouse', reg: 55, he3: 15, pow: -10, pop: 5, desc: 'Hydroponic crops & oxygen recycling' },
+  { id: 'aria', name: 'ARIA-9 Core', reg: 80, he3: 50, pow: -20, pop: 0, desc: 'AI Mainframe, repair drones & seismic radar' },
+  { id: 'roverbay', name: '6x6 Rover Bay', reg: 70, he3: 25, pow: -5, pop: 0, desc: 'Deploys armed 6-wheel lunar exploration rover' },
+  { id: 'turret', name: 'Plasma Turret', reg: 40, he3: 15, pow: -8, pop: 0, desc: 'Automated point-defense rail/plasma cannon' },
+  { id: 'shuttlepad', name: 'Earth Shuttle Pad', reg: 110, he3: 60, pow: -15, pop: 25, desc: 'Calls Earth colonist & supply starships' },
+];
+
+const CREW_PROFILES = [
+  { name: 'Cmdr. Vance', role: 'Mission Lead', color: [0.95, 0.96, 0.98], visor: [0.98, 0.72, 0.18], accent: [0.22, 0.74, 0.98] },
+  { name: 'Dr. Chen', role: 'Astro-Botanist', color: [0.92, 0.96, 0.94], visor: [0.16, 0.85, 0.65], accent: [0.16, 0.85, 0.65] },
+  { name: 'Eng. Kowalski', role: 'Systems & AI', color: [0.96, 0.94, 0.9], visor: [0.98, 0.45, 0.15], accent: [0.98, 0.55, 0.15] },
+  { name: 'Lt. Mercer', role: 'Security Chief', color: [0.9, 0.92, 0.97], visor: [0.95, 0.25, 0.45], accent: [0.95, 0.25, 0.45] },
+  { name: 'Spec. Okafor', role: 'Geo-Miner', color: [0.95, 0.93, 0.98], visor: [0.75, 0.45, 0.98], accent: [0.75, 0.45, 0.98] },
+];
+
+// ---------- 4. GAME STATE & INITIALIZATION ----------
+const STATE = {
+  screen: 'title', // title | launch | play | victory
+  paused: false,
+  difficulty: 'cadet',
+  launchTime: 0,
+  time: 0,
+  shake: 0,
+  camPos: [0, 24, 28],
+  camTarget: [0, 0, 0],
+  resources: { regolith: 180, he3: 90, power: 10, food: 100, colonists: 5, maxColonists: 100 },
+  wave: 1,
+  waveTimer: 26,
+  squadOrder: 'follow',
+  ariaDirective: 'balanced',
+  selectedBlueprint: 0,
+  p1Index: 0,
+  p2Index: -1, // -1 until P2 pad presses Start/A
+  inRover: -1, // crew index driving rover, or -1
+  crew: [],
+  buildings: [],
+  nodes: [],
+  enemies: [],
+  projectiles: [],
+  particles: [],
+  drones: [],
+  shuttle: null,
+  rover: null,
+  metropolisTowers: [],
+  victoryShown: false,
+  stars: Array.from({ length: 240 }, () => ({
+    x: (Math.random() - 0.5) * 240,
+    y: 25 + Math.random() * 90,
+    z: -45 - Math.random() * 110,
+    s: 0.18 + Math.random() * 0.35
+  }))
+};
+
+const engine = new Engine3D(document.getElementById('glCanvas'));
+const fxCanvas = document.getElementById('fxCanvas');
+const fxCtx = fxCanvas.getContext('2d');
+
+// Check saved progress
+if (localStorage.getItem('artemis_horizon_save_v2')) {
+  document.getElementById('continueBtn').style.display = 'inline-block';
+}
+
+function selectDiff(diff, el) {
+  STATE.difficulty = diff;
+  document.querySelectorAll('.mode-card').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  SFX.init();
+  SFX.mine();
+}
+
+function toast(msg, type = 'info') {
+  const feed = document.getElementById('toastFeed');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  feed.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }, 3400);
+}
+
+function initWorld() {
+  const diffMult = STATE.difficulty === 'cadet' ? 1.4 : STATE.difficulty === 'apex' ? 0.8 : 1.0;
+  STATE.resources = {
+    regolith: Math.round(180 * diffMult),
+    he3: Math.round(95 * diffMult),
+    power: 15,
+    food: 100,
+    colonists: 5,
+    maxColonists: 100
+  };
+  STATE.wave = 1;
+  STATE.waveTimer = STATE.difficulty === 'cadet' ? 35 : 24;
+  STATE.p1Index = 0;
+  STATE.p2Index = -1;
+  STATE.inRover = -1;
+  STATE.victoryShown = false;
+
+  // 5-Person Crew around Lander
+  STATE.crew = CREW_PROFILES.map((p, i) => {
+    const ang = (i / 5) * Math.PI * 2;
+    const x = Math.cos(ang) * 4.2;
+    const z = Math.sin(ang) * 4.2 + 2;
+    return {
+      ...p,
+      id: i,
+      x, y: getTerrainHeight(x, z), z,
+      vx: 0, vz: 0,
+      rotY: 0,
+      hp: 100, maxHp: 100,
+      fireCd: 0,
+      dashCd: 0,
+      walkPhase: i * 1.2
+    };
+  });
+
+  // Initial Lunar Lander Core
+  STATE.buildings = [
+    { id: 'lander', name: 'Artemis Descent Lander', x: 0, z: -2, hp: 600, maxHp: 600, pow: 15, pop: 5 }
+  ];
+
+  // Regolith & Helium-3 Mining Nodes
+  STATE.nodes = [];
+  for (let i = 0; i < 24; i++) {
+    const ang = (i / 24) * Math.PI * 2 + Math.random() * 0.25;
+    const dist = 13 + Math.random() * 34;
+    const x = Math.cos(ang) * dist;
+    const z = Math.sin(ang) * dist;
+    const isHe3 = i % 3 === 0;
+    STATE.nodes.push({
+      x, z, y: getTerrainHeight(x, z),
+      type: isHe3 ? 'he3' : 'regolith',
+      amount: isHe3 ? 65 : 95,
+      maxAmount: isHe3 ? 65 : 95
+    });
+  }
+
+  STATE.enemies = [];
+  STATE.projectiles = [];
+  STATE.particles = [];
+  STATE.drones = [];
+  STATE.rover = null;
+  STATE.shuttle = null;
+  STATE.metropolisTowers = [];
+
+  buildDockUI();
+  updateCrewUI();
+}
+
+function startGame(withLaunch) {
+  SFX.init();
+  SFX.build();
+  initWorld();
+  document.getElementById('titleScreen').classList.add('hidden');
+  if (withLaunch) {
+    STATE.screen = 'launch';
+    STATE.launchTime = 0;
+    document.getElementById('launchOverlay').classList.add('active');
+    SFX.rumbleRocket();
+  } else {
+    enterLunarPlay();
+  }
+}
+
+function skipLaunch() {
+  if (STATE.screen === 'launch') enterLunarPlay();
+}
+
+function enterLunarPlay() {
+  STATE.screen = 'play';
+  document.getElementById('launchOverlay').classList.remove('active');
+  document.getElementById('hud').classList.add('active');
+  toast('Touchdown at Shackleton Rim! Build Habitat, Fusion Reactor & Greenhouse.', 'good');
+  spawnEnemyWave(1);
+}
+
+// ---------- 5. INPUT HANDLING (XBOX CONTROLLERS, KEYBOARD, MOUSE, TOUCH) ----------
+const KEYS = {};
+const MOUSE = { x: 0, y: 0, worldX: 0, worldZ: 0, down: false };
+const TOUCH = { moveX: 0, moveZ: 0, fire: false, dash: false, interact: false };
+const PAD_PREV = [{}, {}];
+
+window.addEventListener('keydown', e => {
+  KEYS[e.code] = true;
+  if (STATE.screen === 'launch' && (e.code === 'Space' || e.code === 'Enter')) skipLaunch();
+  if (STATE.screen !== 'play') return;
+  if (e.code >= 'Digit1' && e.code <= 'Digit7') {
+    STATE.selectedBlueprint = parseInt(e.code.replace('Digit', ''), 10) - 1;
+    buildDockUI();
+  }
+  if (e.code === 'KeyQ') tryPlaceBuilding(STATE.crew[STATE.p1Index]);
+  if (e.code === 'KeyE') tryInteract(STATE.p1Index);
+  if (e.code === 'Tab') { e.preventDefault(); cycleControlledCrew(); }
+  if (e.code === 'KeyY') openAriaModal();
+  if (e.code === 'Escape') togglePause();
+  if (e.code === 'F1') setSquadOrder('follow');
+  if (e.code === 'F2') setSquadOrder('harvest');
+  if (e.code === 'F3') setSquadOrder('guard');
+  if (e.code === 'F4') setSquadOrder('attack');
+});
+window.addEventListener('keyup', e => { KEYS[e.code] = false; });
+
+window.addEventListener('mousemove', e => {
+  MOUSE.x = e.clientX;
+  MOUSE.y = e.clientY;
+});
+window.addEventListener('mousedown', e => {
+  if (STATE.screen !== 'play' || STATE.paused) return;
+  if (e.target.id !== 'glCanvas') return;
+  SFX.init();
+  if (e.button === 0) MOUSE.down = true;
+  if (e.button === 2) tryPlaceBuilding(STATE.crew[STATE.p1Index]);
+});
+window.addEventListener('mouseup', e => { if (e.button === 0) MOUSE.down = false; });
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+// Touch detection & virtual stick
+if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+  document.body.classList.add('touch-enabled');
+}
+const stickZone = document.getElementById('stickZone');
+const stickKnob = document.getElementById('stickKnob');
+stickZone.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  const r = stickZone.getBoundingClientRect();
+  const dx = t.clientX - (r.left + r.width / 2);
+  const dy = t.clientY - (r.top + r.height / 2);
+  const max = r.width * 0.38;
+  const dist = Math.min(max, Math.hypot(dx, dy));
+  const ang = Math.atan2(dy, dx);
+  const nx = (Math.cos(ang) * dist) / max;
+  const ny = (Math.sin(ang) * dist) / max;
+  TOUCH.moveX = nx;
+  TOUCH.moveZ = ny;
+  stickKnob.style.transform = `translate(${nx * max}px, ${ny * max}px)`;
+}, { passive: false });
+stickZone.addEventListener('touchend', () => {
+  TOUCH.moveX = TOUCH.moveZ = 0;
+  stickKnob.style.transform = 'translate(0px, 0px)';
+});
+const bindTouchBtn = (id, fnDown, fnUp) => {
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', e => { e.preventDefault(); SFX.init(); fnDown(); }, { passive: false });
+  el.addEventListener('touchend', e => { e.preventDefault(); if (fnUp) fnUp(); }, { passive: false });
+};
+bindTouchBtn('tFire', () => { TOUCH.fire = true; }, () => { TOUCH.fire = false; });
+bindTouchBtn('tDash', () => { TOUCH.dash = true; }, () => { TOUCH.dash = false; });
+bindTouchBtn('tInteract', () => tryInteract(STATE.p1Index));
+bindTouchBtn('tBuild', () => tryPlaceBuilding(STATE.crew[STATE.p1Index]));
+
+function rumblePad(idx, strong = 0.4, weak = 0.2, ms = 120) {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const p = pads[idx];
+  if (p && p.vibrationActuator && p.vibrationActuator.playEffect) {
+    p.vibrationActuator.playEffect('dual-rumble', {
+      startDelay: 0, duration: ms, weakMagnitude: weak, strongMagnitude: strong
+    }).catch(() => {});
+  }
+}
+
+function pollGamepads() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const p0 = pads[0], p1 = pads[1];
+  const dot = document.getElementById('pad1Dot');
+  const txt = document.getElementById('padStatusText');
+  if (p0 || p1) {
+    dot.classList.add('on');
+    txt.textContent = `XBOX ACTIVE: ${p0 ? 'P1 Connected' : ''}${p1 ? ' + P2 Co-Op Connected!' : ' (Press Start on Pad 2 for 2P Co-Op)'}`;
+  }
+
+  const readPad = (pad, slot) => {
+    if (!pad) return null;
+    const prev = PAD_PREV[slot];
+    const btn = i => !!(pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.45));
+    const just = i => btn(i) && !prev[i];
+    const dead = v => Math.abs(v) < 0.22 ? 0 : v;
+    const out = {
+      lx: dead(pad.axes[0] || 0),
+      ly: dead(pad.axes[1] || 0),
+      rx: dead(pad.axes[2] || 0),
+      ry: dead(pad.axes[3] || 0),
+      fire: btn(7), // RT
+      dash: btn(6), // LT
+      justA: just(0),
+      justB: just(1),
+      justX: just(2),
+      justY: just(3),
+      justLB: just(4),
+      justRB: just(5),
+      justStart: just(9),
+      justUp: just(12),
+      justDown: just(13),
+      justLeft: just(14),
+      justRight: just(15),
+    };
+    for (let i = 0; i < pad.buttons.length; i++) prev[i] = btn(i);
+    return out;
+  };
+
+  const g1 = readPad(p0, 0);
+  const g2 = readPad(p1, 1);
+
+  if (STATE.screen === 'title') {
+    if (g1 && (g1.justA || g1.justStart)) startGame(true);
+    return { g1, g2 };
+  }
+  if (STATE.screen === 'launch') {
+    if (g1 && (g1.justA || g1.justStart)) skipLaunch();
+    return { g1, g2 };
+  }
+
+  // Player 2 seamless drop-in
+  if (g2 && STATE.p2Index === -1 && (g2.justStart || g2.justA || Math.hypot(g2.lx, g2.ly) > 0.4)) {
+    STATE.p2Index = (STATE.p1Index + 1) % STATE.crew.length;
+    document.getElementById('p2Badge').textContent = `P2: ${STATE.crew[STATE.p2Index].name}`;
+    document.getElementById('p2Badge').style.color = '#f59e0b';
+    toast(`Player 2 joined as ${STATE.crew[STATE.p2Index].name}!`, 'good');
+    updateCrewUI();
+  }
+
+  if (g1) {
+    if (g1.justStart) togglePause();
+    if (!STATE.paused) {
+      if (g1.justLB) { STATE.selectedBlueprint = (STATE.selectedBlueprint + BLUEPRINTS.length - 1) % BLUEPRINTS.length; buildDockUI(); }
+      if (g1.justRB) { STATE.selectedBlueprint = (STATE.selectedBlueprint + 1) % BLUEPRINTS.length; buildDockUI(); }
+      if (g1.justB) tryPlaceBuilding(STATE.crew[STATE.p1Index]);
+      if (g1.justX) tryInteract(STATE.p1Index);
+      if (g1.justY) openAriaModal();
+      if (g1.justUp) setSquadOrder('follow');
+      if (g1.justRight) setSquadOrder('harvest');
+      if (g1.justDown) setSquadOrder('guard');
+      if (g1.justLeft) setSquadOrder('attack');
+    }
+  }
+  if (g2 && STATE.p2Index !== -1 && !STATE.paused) {
+    if (g2.justB) tryPlaceBuilding(STATE.crew[STATE.p2Index]);
+    if (g2.justX) tryInteract(STATE.crew[STATE.p2Index]);
+  }
+  return { g1, g2 };
+}
+
+// ---------- 6. BASE BUILDING, ROVER, AI CREW & COMBAT SYSTEMS ----------
+function tryPlaceBuilding(builder) {
+  if (!builder) return;
+  const bp = BLUEPRINTS[STATE.selectedBlueprint];
+  if (STATE.resources.regolith < bp.reg || STATE.resources.he3 < bp.he3) {
+    toast(`Insufficient resources for ${bp.name} (${bp.reg} Reg, ${bp.he3} He-3)`, 'warn');
+    SFX.alert();
+    return;
+  }
+  const px = builder.x + Math.sin(builder.rotY) * 3.4;
+  const pz = builder.z + Math.cos(builder.rotY) * 3.4;
+
+  // Prevent overlap
+  for (const b of STATE.buildings) {
+    if (Math.hypot(b.x - px, b.z - pz) < 3.6) {
+      toast('Too close to an existing structure!', 'warn');
+      return;
+    }
+  }
+
+  STATE.resources.regolith -= bp.reg;
+  STATE.resources.he3 -= bp.he3;
+  STATE.resources.power += bp.pow;
+  STATE.resources.colonists = Math.min(STATE.resources.maxColonists, STATE.resources.colonists + bp.pop);
+
+  const bld = {
+    id: bp.id, name: bp.name,
+    x: px, z: pz, y: getTerrainHeight(px, pz),
+    hp: 350, maxHp: 350,
+    pow: bp.pow, pop: bp.pop,
+    cd: 0
+  };
+  STATE.buildings.push(bld);
+  SFX.build();
+  rumblePad(0, 0.35, 0.25, 160);
+  spawnBurst(px, bld.y + 1.2, pz, [0.22, 0.74, 0.98], 18);
+  toast(`${bp.name} constructed!`, 'good');
+
+  // Special module activations
+  if (bp.id === 'roverbay' && !STATE.rover) {
+    STATE.rover = {
+      x: px + 3.2, z: pz + 2.0, y: getTerrainHeight(px + 3.2, pz + 2.0),
+      rotY: 0, speed: 0, wheelSpin: 0, hp: 500, maxHp: 500, fireCd: 0
+    };
+    toast('6x6 Lunar Rover deployed! Press [X / E] near Rover to drive.', 'good');
+  }
+  if (bp.id === 'aria') {
+    STATE.drones.push(
+      { x: px + 1.5, z: pz, y: 2.5, ang: 0, targetNode: null },
+      { x: px - 1.5, z: pz, y: 2.5, ang: Math.PI, targetNode: null }
+    );
+    toast('ARIA-9 AI Mainframe online! Autonomous drones launched.', 'good');
+  }
+  if (bp.id === 'shuttlepad') {
+    launchColonistShuttle(px, pz);
+  }
+  if (bp.pop > 0) expandLunarSkyline(bp.pop);
+  buildDockUI();
+}
+
+function launchColonistShuttle(padX, padZ) {
+  STATE.shuttle = {
+    x: padX, y: 38, z: padZ,
+    phase: 'descend', timer: 0
+  };
+  SFX.rumbleRocket();
+  toast('Earth Supply & Colonist Starship inbound!', 'good');
+}
+
+function expandLunarSkyline(count) {
+  for (let i = 0; i < Math.ceil(count / 5); i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 16 + Math.random() * 28;
+    const x = Math.cos(ang) * dist;
+    const z = Math.sin(ang) * dist;
+    if (STATE.buildings.some(b => Math.hypot(b.x - x, b.z - z) < 4.5)) continue;
+    STATE.metropolisTowers.push({
+      x, z, y: getTerrainHeight(x, z),
+      h: 2.2 + Math.random() * 4.5,
+      r: 1.1 + Math.random() * 1.1,
+      hasDome: Math.random() > 0.35
+    });
+  }
+}
+
+function tryInteract(crewIdx) {
+  const c = STATE.crew[crewIdx];
+  if (!c) return;
+
+  // Toggle Rover boarding
+  if (STATE.inRover === crewIdx && STATE.rover) {
+    STATE.inRover = -1;
+    c.x = STATE.rover.x + 2.2;
+    c.z = STATE.rover.z;
+    toast(`${c.name} exited the Lunar Rover.`);
+    return;
+  }
+  if (STATE.rover && STATE.inRover === -1 && Math.hypot(c.x - STATE.rover.x, c.z - STATE.rover.z) < 3.6) {
+    STATE.inRover = crewIdx;
+    toast(`${c.name} piloting 6x6 Lunar Rover! [RT / Click] fires roof cannon.`, 'good');
+    SFX.build();
+    return;
+  }
+
+  // Mine nearest Regolith / Helium-3 crystal
+  let best = null, bestD = 4.2;
+  for (const n of STATE.nodes) {
+    if (n.amount <= 0) continue;
+    const d = Math.hypot(c.x - n.x, c.z - n.z);
+    if (d < bestD) { best = n; bestD = d; }
+  }
+  if (best) {
+    const mult = STATE.ariaDirective === 'harvest' ? 1.45 : 1.0;
+    const mined = Math.min(best.amount, Math.round(18 * mult));
+    best.amount -= mined;
+    if (best.type === 'he3') STATE.resources.he3 += mined;
+    else STATE.resources.regolith += mined;
+    SFX.mine();
+    rumblePad(crewIdx === STATE.p2Index ? 1 : 0, 0.2, 0.35, 80);
+    spawnBurst(best.x, best.y + 0.8, best.z, best.type === 'he3' ? [0.22, 0.74, 0.98] : [0.95, 0.65, 0.2], 10);
+    toast(`+${mined} ${best.type === 'he3' ? 'Helium-3' : 'Regolith'}`);
+  }
+}
+
+function firePlasma(x, y, z, dirX, dirZ, isEnemy = false, heavy = false) {
+  const len = Math.hypot(dirX, dirZ) || 1;
+  const spd = isEnemy ? 16 : (heavy ? 32 : 28);
+  STATE.projectiles.push({
+    x, y, z,
+    vx: (dirX / len) * spd,
+    vz: (dirZ / len) * spd,
+    isEnemy,
+    heavy,
+    dmg: isEnemy ? 12 : (heavy ? 48 : 24),
+    life: 1.6
+  });
+  if (!isEnemy) SFX.laser(heavy);
+}
+
+function spawnBurst(x, y, z, color, count = 12) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = 1.5 + Math.random() * 5.5;
+    STATE.particles.push({
+      x, y, z,
+      vx: Math.cos(a) * spd,
+      vy: 1.5 + Math.random() * 4.5,
+      vz: Math.sin(a) * spd,
+      color,
+      size: 0.14 + Math.random() * 0.22,
+      life: 0.45 + Math.random() * 0.4
+    });
+  }
+}
+
+function spawnEnemyWave(waveNum) {
+  const diffScale = STATE.difficulty === 'cadet' ? 0.7 : STATE.difficulty === 'apex' ? 1.45 : 1.0;
+  const count = Math.max(3, Math.round((2 + waveNum * 2) * diffScale));
+  SFX.alert();
+  toast(`ALERT: Wave ${waveNum} — Subterranean & Surface Contacts Detected!`, 'warn');
+
+  for (let i = 0; i < count; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 26 + Math.random() * 18;
+    const x = Math.cos(ang) * dist;
+    const z = Math.sin(ang) * dist;
+    // Alternate between Subterranean Leviathan Worms and Surface Marauder Mechs
+    const isSubterranean = i % 2 === 0;
+    STATE.enemies.push({
+      type: isSubterranean ? 'leviathan' : 'marauder',
+      x, z, y: getTerrainHeight(x, z),
+      rotY: 0,
+      hp: (isSubterranean ? 125 : 85) + waveNum * 22,
+      maxHp: (isSubterranean ? 125 : 85) + waveNum * 22,
+      burrowTimer: isSubterranean ? 2.5 : 0,
+      emerged: !isSubterranean,
+      fireCd: 1.2 + Math.random(),
+      phase: Math.random() * 6.28
+    });
+  }
+}
+
+// ---------- 7. MAIN SIMULATION UPDATE ----------
+function updateSimulation(dt) {
+  STATE.time += dt;
+  STATE.shake = Math.max(0, STATE.shake - dt * 2.8);
+  engine.pointLight.intensity = Math.max(0, engine.pointLight.intensity - dt * 14);
+
+  const { g1, g2 } = pollGamepads();
+
+  if (STATE.screen === 'launch') {
+    STATE.launchTime += dt;
+    const t = STATE.launchTime;
+    const tMinus = Math.max(0, 5 - t);
+    document.getElementById('tMinusText').textContent = t < 5 ? `T-MINUS 00:0${Math.ceil(tMinus)}` : 'LIFTOFF! STAGE 1 BURN';
+    const alt = t < 5 ? 0 : Math.pow(t - 5, 2.15) * 2.4;
+    const vel = t < 5 ? 0 : Math.round((t - 5) * 420);
+    document.getElementById('telAlt').textContent = `ALT: ${alt.toFixed(1)} km`;
+    document.getElementById('telVel').textContent = `VEL: ${vel} m/s`;
+    document.getElementById('telStage').textContent = t < 5 ? 'STAGE: MAIN ENGINE CHILLDOWN' : (t < 9 ? 'STAGE: SOLID ROCKET BOOSTERS' : 'STAGE: TRANS-LUNAR INJECTION');
+    if (t >= 5) {
+      STATE.shake = 0.45;
+      rumblePad(0, 0.35, 0.45, 80);
+    }
+    if (t >= 11.5) enterLunarPlay();
+    return;
+  }
+
+  if (STATE.screen !== 'play' || STATE.paused) return;
+
+  SFX.updateMusic(dt, STATE.enemies.length);
+
+  // Passive Colony Economy
+  const hasGreenhouse = STATE.buildings.some(b => b.id === 'greenhouse');
+  const hasAria = STATE.buildings.some(b => b.id === 'aria');
+  if (hasGreenhouse) STATE.resources.food = Math.min(100, STATE.resources.food + dt * 1.4);
+  if (STATE.resources.power > 0) {
+    STATE.resources.regolith += dt * (0.6 + STATE.buildings.length * 0.25);
+  }
+  if (hasAria && STATE.ariaDirective === 'balanced') {
+    for (const b of STATE.buildings) b.hp = Math.min(b.maxHp, b.hp + dt * 4.5);
+  }
+
+  // Wave Escalation
+  if (STATE.enemies.length === 0) {
+    STATE.waveTimer -= dt;
+    if (STATE.waveTimer <= 0) {
+      STATE.wave++;
+      STATE.waveTimer = STATE.difficulty === 'cadet' ? 34 : 25;
+      spawnEnemyWave(STATE.wave);
+    }
+  }
+
+  // Update 5-Person Crew (P1 Human, optional P2 Human, and Smart AI Crewmates)
+  const fireRateMult = STATE.ariaDirective === 'defense' ? 0.72 : 1.0;
+
+  STATE.crew.forEach((c, idx) => {
+    c.fireCd = Math.max(0, c.fireCd - dt);
+    c.dashCd = Math.max(0, c.dashCd - dt);
+
+    const isP1 = idx === STATE.p1Index;
+    const isP2 = idx === STATE.p2Index;
+
+    if (isP1 || isP2) {
+      // Human Input
+      let mx = 0, mz = 0, ax = 0, az = 0, firing = false, dashing = false;
+      if (isP1) {
+        if (KEYS['KeyW'] || KEYS['ArrowUp']) mz -= 1;
+        if (KEYS['KeyS'] || KEYS['ArrowDown']) mz += 1;
+        if (KEYS['KeyA'] || KEYS['ArrowLeft']) mx -= 1;
+        if (KEYS['KeyD'] || KEYS['ArrowRight']) mx += 1;
+        mx += TOUCH.moveX; mz += TOUCH.moveZ;
+        if (g1) { mx += g1.lx; mz += g1.ly; ax = g1.rx; az = g1.ry; firing = g1.fire; dashing = g1.dash; }
+        if (MOUSE.down || TOUCH.fire) firing = true;
+        if (KEYS['ShiftLeft'] || KEYS['Space'] || TOUCH.dash) dashing = true;
+        if (Math.hypot(ax, az) < 0.25 && (MOUSE.x || MOUSE.y)) {
+          // Project screen cursor relative to screen center
+          ax = (MOUSE.x - window.innerWidth * 0.5);
+          az = (MOUSE.y - window.innerHeight * 0.52);
+        }
+      } else if (isP2 && g2) {
+        mx = g2.lx; mz = g2.ly; ax = g2.rx; az = g2.ry; firing = g2.fire; dashing = g2.dash;
+      }
+
+      if (STATE.inRover === idx && STATE.rover) {
+        // Drive 6x6 Lunar Rover
+        const rv = STATE.rover;
+        const mLen = Math.hypot(mx, mz);
+        if (mLen > 0.15) {
+          const targetRot = Math.atan2(mx, mz);
+          rv.rotY = targetRot;
+          rv.speed = Math.min(15, rv.speed + dt * 24);
+        } else {
+          rv.speed *= Math.pow(0.08, dt);
+        }
+        rv.x = Math.max(-52, Math.min(52, rv.x + Math.sin(rv.rotY) * rv.speed * dt));
+        rv.z = Math.max(-52, Math.min(52, rv.z + Math.cos(rv.rotY) * rv.speed * dt));
+        rv.y = getTerrainHeight(rv.x, rv.z);
+        rv.wheelSpin += rv.speed * dt * 1.4;
+        c.x = rv.x; c.y = rv.y + 0.6; c.z = rv.z;
+        rv.fireCd = Math.max(0, rv.fireCd - dt);
+        if (firing && rv.fireCd <= 0) {
+          const aimAng = Math.hypot(ax, az) > 0.2 ? Math.atan2(ax, az) : rv.rotY;
+          firePlasma(rv.x, rv.y + 1.5, rv.z, Math.sin(aimAng), Math.cos(aimAng), false, true);
+          rv.fireCd = 0.28 * fireRateMult;
+          rumblePad(isP2 ? 1 : 0, 0.35, 0.2, 90);
+        }
+        return;
+      }
+
+      const len = Math.hypot(mx, mz);
+      const speed = dashing && c.dashCd <= 0 ? 15.5 : 8.2;
+      if (dashing && c.dashCd <= 0 && len > 0.1) {
+        c.dashCd = 1.1;
+        spawnBurst(c.x, c.y + 0.4, c.z, [0.35, 0.85, 1.0], 8);
+      }
+      if (len > 0.12) {
+        c.x = Math.max(-54, Math.min(54, c.x + (mx / Math.max(1, len)) * speed * dt));
+        c.z = Math.max(-54, Math.min(54, c.z + (mz / Math.max(1, len)) * speed * dt));
+        c.walkPhase += dt * 11;
+      }
+      if (Math.hypot(ax, az) > 0.2) c.rotY = Math.atan2(ax, az);
+      else if (len > 0.12) c.rotY = Math.atan2(mx, mz);
+      c.y = getTerrainHeight(c.x, c.z);
+
+      if (firing && c.fireCd <= 0) {
+        firePlasma(c.x, c.y + 1.1, c.z, Math.sin(c.rotY), Math.cos(c.rotY), false, false);
+        c.fireCd = 0.22 * fireRateMult;
+        rumblePad(isP2 ? 1 : 0, 0.15, 0.1, 45);
+      }
+    } else {
+      // Autonomous AI Crewmate Behavior
+      const leader = STATE.crew[STATE.p1Index];
+      let tx = leader.x + Math.cos(idx * 1.8) * 3.4;
+      let tz = leader.z + Math.sin(idx * 1.8) * 3.4;
+
+      // Nearest enemy
+      let nearE = null, nearED = 22;
+      for (const e of STATE.enemies) {
+        if (!e.emerged) continue;
+        const d = Math.hypot(e.x - c.x, e.z - c.z);
+        if (d < nearED) { nearE = e; nearED = d; }
+      }
+
+      if (STATE.squadOrder === 'guard') {
+        tx = Math.cos(idx * 1.5) * 6.5;
+        tz = Math.sin(idx * 1.5) * 6.5;
+      } else if (STATE.squadOrder === 'harvest' && !nearE) {
+        const node = STATE.nodes.find(n => n.amount > 0);
+        if (node) {
+          tx = node.x; tz = node.z;
+          if (Math.hypot(c.x - node.x, c.z - node.z) < 2.4 && c.fireCd <= 0) {
+            node.amount = Math.max(0, node.amount - 5);
+            if (node.type === 'he3') STATE.resources.he3 += 5;
+            else STATE.resources.regolith += 5;
+            c.fireCd = 0.9;
+          }
+        }
+      } else if (STATE.squadOrder === 'attack' && nearE) {
+        tx = nearE.x - 6; tz = nearE.z - 6;
+      }
+
+      const dx = tx - c.x, dz = tz - c.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.8) {
+        c.x += (dx / dist) * 6.6 * dt;
+        c.z += (dz / dist) * 6.6 * dt;
+        c.walkPhase += dt * 9;
+        if (!nearE) c.rotY = Math.atan2(dx, dz);
+      }
+      c.y = getTerrainHeight(c.x, c.z);
+
+      if (nearE) {
+        c.rotY = Math.atan2(nearE.x - c.x, nearE.z - c.z);
+        if (c.fireCd <= 0) {
+          firePlasma(c.x, c.y + 1.1, c.z, nearE.x - c.x, nearE.z - c.z, false, false);
+          c.fireCd = 0.45 * fireRateMult;
+        }
+      }
+    }
+  });
+
+  // Automated Base Turrets
+  for (const b of STATE.buildings) {
+    if (b.id !== 'turret') continue;
+    b.cd = Math.max(0, b.cd - dt);
+    const target = STATE.enemies.find(e => e.emerged && Math.hypot(e.x - b.x, e.z - b.z) < 24);
+    if (target && b.cd <= 0) {
+      firePlasma(b.x, b.y + 2.1, b.z, target.x - b.x, target.z - b.z, false, true);
+      b.cd = STATE.ariaDirective === 'defense' ? 0.55 : 0.8;
+    }
+  }
+
+  // ARIA-9 Autonomous Drones
+  for (const d of STATE.drones) {
+    d.ang += dt * 1.4;
+    const node = STATE.nodes.find(n => n.amount > 0);
+    if (node) {
+      d.x += (node.x - d.x) * dt * 1.2;
+      d.z += (node.z - d.z) * dt * 1.2;
+      if (Math.hypot(node.x - d.x, node.z - d.z) < 1.5 && Math.random() < dt * 2) {
+        node.amount = Math.max(0, node.amount - 2);
+        if (node.type === 'he3') STATE.resources.he3 += 2;
+        else STATE.resources.regolith += 2;
+      }
+    }
+  }
+
+  // Earth Colonist Shuttle Animation
+  if (STATE.shuttle) {
+    const sh = STATE.shuttle;
+    sh.timer += dt;
+    if (sh.phase === 'descend') {
+      sh.y = Math.max(1.8, sh.y - dt * 14);
+      spawnBurst(sh.x, sh.y - 1.2, sh.z, [0.98, 0.65, 0.2], 2);
+      if (sh.y <= 1.85) {
+        sh.phase = 'landed';
+        sh.timer = 0;
+        STATE.resources.colonists = Math.min(STATE.resources.maxColonists, STATE.resources.colonists + 20);
+        STATE.resources.regolith += 80;
+        STATE.resources.he3 += 40;
+        expandLunarSkyline(20);
+        toast('+20 Colonists arrived from Earth! Lunar Skyline expanding!', 'good');
+      }
+    } else if (sh.phase === 'landed' && sh.timer > 2.5) {
+      sh.phase = 'ascend';
+    } else if (sh.phase === 'ascend') {
+      sh.y += dt * 18;
+      spawnBurst(sh.x, sh.y - 1.2, sh.z, [0.35, 0.8, 1.0], 2);
+      if (sh.y > 46) STATE.shuttle = null;
+    }
+  }
+
+  // Enemies Update (Subterranean Leviathans & Surface Marauders)
+  for (let i = STATE.enemies.length - 1; i >= 0; i--) {
+    const e = STATE.enemies[i];
+    e.phase += dt * 5;
+    if (e.type === 'leviathan' && !e.emerged) {
+      e.burrowTimer -= dt;
+      // Move underground toward base
+      const d = Math.hypot(e.x, e.z) || 1;
+      e.x -= (e.x / d) * 5.2 * dt;
+      e.z -= (e.z / d) * 5.2 * dt;
+      e.y = getTerrainHeight(e.x, e.z);
+      if (e.burrowTimer <= 0 || d < 12) {
+        e.emerged = true;
+        SFX.explosion(false);
+        STATE.shake = 0.35;
+        spawnBurst(e.x, e.y + 0.5, e.z, [0.65, 0.55, 0.45], 16);
+      }
+      continue;
+    }
+
+    // Target nearest crew member or building
+    let target = STATE.buildings[0];
+    let bestD = Math.hypot(target.x - e.x, target.z - e.z);
+    for (const c of STATE.crew) {
+      const d = Math.hypot(c.x - e.x, c.z - e.z);
+      if (d < bestD) { target = c; bestD = d; }
+    }
+    const dx = target.x - e.x, dz = target.z - e.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    e.rotY = Math.atan2(dx, dz);
+    const stopRange = e.type === 'marauder' ? 11 : 3.2;
+    if (dist > stopRange) {
+      const spd = e.type === 'leviathan' ? 4.4 : 3.6;
+      e.x += (dx / dist) * spd * dt;
+      e.z += (dz / dist) * spd * dt;
+    } else if (e.type === 'leviathan') {
+      target.hp = Math.max(10, target.hp - dt * 14);
+    }
+    e.y = getTerrainHeight(e.x, e.z);
+
+    e.fireCd -= dt;
+    if (e.type === 'marauder' && dist < 18 && e.fireCd <= 0) {
+      firePlasma(e.x, e.y + 1.3, e.z, dx, dz, true, false);
+      e.fireCd = 1.9;
+    }
+  }
+
+  // Projectiles Update & Collisions
+  for (let i = STATE.projectiles.length - 1; i >= 0; i--) {
+    const p = STATE.projectiles[i];
+    p.x += p.vx * dt;
+    p.z += p.vz * dt;
+    p.life -= dt;
+    let hit = p.life <= 0;
+
+    if (!p.isEnemy) {
+      for (let j = STATE.enemies.length - 1; j >= 0; j--) {
+        const e = STATE.enemies[j];
+        if (!e.emerged) continue;
+        if (Math.hypot(p.x - e.x, p.z - e.z) < 1.65) {
+          e.hp -= p.dmg;
+          hit = true;
+          engine.pointLight.pos = [p.x, p.y + 0.5, p.z];
+          engine.pointLight.color = [0.22, 0.78, 1.0];
+          engine.pointLight.intensity = 5.5;
+          spawnBurst(p.x, p.y, p.z, [0.22, 0.78, 1.0], 7);
+          if (e.hp <= 0) {
+            SFX.explosion(true);
+            STATE.shake = 0.4;
+            STATE.resources.regolith += 22;
+            STATE.resources.he3 += 12;
+            spawnBurst(e.x, e.y + 1.0, e.z, [0.98, 0.45, 0.15], 20);
+            STATE.enemies.splice(j, 1);
+          }
+          break;
+        }
+      }
+    } else {
+      for (const c of STATE.crew) {
+        if (Math.hypot(p.x - c.x, p.z - c.z) < 1.1) {
+          c.hp = Math.max(15, c.hp - p.dmg);
+          hit = true;
+          spawnBurst(p.x, p.y, p.z, [0.95, 0.25, 0.35], 6);
+          break;
+        }
+      }
+    }
+    if (hit) STATE.projectiles.splice(i, 1);
+  }
+
+  // Particles
+  for (let i = STATE.particles.length - 1; i >= 0; i--) {
+    const pt = STATE.particles[i];
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.z += pt.vz * dt;
+    pt.vy -= 4.2 * dt; // Lunar 1/6th gravity!
+    pt.life -= dt;
+    if (pt.life <= 0) STATE.particles.splice(i, 1);
+  }
+
+  // Victory Check: 100 Colonists + Populated Moon
+  if (STATE.resources.colonists >= 100 && !STATE.victoryShown) {
+    STATE.victoryShown = true;
+    SFX.build();
+    document.getElementById('victoryModal').classList.add('active');
+  }
+
+  updateHUD();
+}
+
+// ---------- 8. 3D SCENE RENDERING ----------
+function renderScene() {
+  if (STATE.screen === 'launch') {
+    // Cape Canaveral Launch Complex 39A Cinematic Scene
+    engine.skyColor = [0.07, 0.14, 0.28];
+    engine.sunDir = [0.6, 0.75, 0.4];
+    const t = STATE.launchTime;
+    const rocketY = t < 5 ? 0 : Math.pow(t - 5, 2.15) * 4.5;
+    const sx = (Math.random() - 0.5) * STATE.shake;
+    engine.beginFrame([18 + sx, 10 + rocketY * 0.85, 24], [0, 7 + rocketY * 0.9, 0]);
+
+    // Atlantic Coastline & Concrete Pad
+    engine.draw('box', [0, -0.5, 0], [160, 1, 160], 0, [0.14, 0.24, 0.18]);
+    engine.draw('box', [36, -0.45, -20], [90, 1, 160], 0, [0.06, 0.22, 0.42]);
+    engine.draw('box', [0, 0.1, 0], [16, 0.4, 16], 0, [0.45, 0.48, 0.52]);
+
+    // Launch Umbilical Tower
+    engine.draw('box', [-5.5, 9, 0], [2.2, 18, 2.2], 0, [0.75, 0.22, 0.18]);
+    const armRot = t > 4.2 ? Math.min(1.1, (t - 4.2) * 1.5) : 0;
+    engine.draw('box', [-2.8, 13, 0], [4.2, 0.6, 0.8], armRot, [0.85, 0.85, 0.88]);
+
+    // Artemis Heavy Launch Vehicle
+    engine.draw('cyl', [0, 8 + rocketY, 0], [2.2, 14, 2.2], 0, [0.95, 0.96, 0.98], { roughness: 0.25 });
+    engine.draw('cone', [0, 16.5 + rocketY, 0], [2.2, 3.2, 2.2], 0, [0.95, 0.96, 0.98]);
+    engine.draw('cyl', [-1.8, 6.5 + rocketY, 0], [1.1, 11, 1.1], 0, [0.92, 0.92, 0.94]);
+    engine.draw('cyl', [1.8, 6.5 + rocketY, 0], [1.1, 11, 1.1], 0, [0.92, 0.92, 0.94]);
+
+    if (t >= 4.6) {
+      const fScale = 1.6 + Math.sin(t * 45) * 0.35;
+      engine.pointLight.pos = [0, rocketY + 1, 0];
+      engine.pointLight.color = [1.0, 0.62, 0.18];
+      engine.pointLight.intensity = 18;
+      engine.draw('cone', [0, rocketY - 1.2, 0], [2.6 * fScale, 5.5 * fScale, 2.6 * fScale], 0, [1.0, 0.72, 0.2], {
+        emissive: [1.0, 0.55, 0.1], rotX: Math.PI
+      });
+    }
+    return;
+  }
+
+  // Lunar Surface & Earthrise Camera
+  engine.skyColor = [0.015, 0.022, 0.045];
+  engine.sunDir = [0.58, 0.68, -0.45];
+
+  const lead = STATE.screen === 'play' && STATE.crew[STATE.p1Index] ? STATE.crew[STATE.p1Index] : { x: 0, y: 0, z: 0 };
+  const targetCam = [lead.x, lead.y + 21, lead.z + 23];
+  STATE.camPos[0] += (targetCam[0] - STATE.camPos[0]) * 0.08;
+  STATE.camPos[1] += (targetCam[1] - STATE.camPos[1]) * 0.08;
+  STATE.camPos[2] += (targetCam[2] - STATE.camPos[2]) * 0.08;
+  STATE.camTarget[0] += (lead.x - STATE.camTarget[0]) * 0.1;
+  STATE.camTarget[2] += (lead.z - STATE.camTarget[2]) * 0.1;
+
+  const sx = (Math.random() - 0.5) * STATE.shake;
+  const sz = (Math.random() - 0.5) * STATE.shake;
+  engine.beginFrame([STATE.camPos[0] + sx, STATE.camPos[1], STATE.camPos[2] + sz], STATE.camTarget);
+
+  // Starfield & Glowing Blue Earth in Lunar Sky
+  for (const st of STATE.stars) {
+    engine.draw('sphere', [st.x + STATE.camPos[0] * 0.7, st.y, st.z], [st.s, st.s, st.s], 0, [1, 1, 1], { emissive: [0.85, 0.9, 1.0] });
+  }
+  engine.draw('sphere', [-24 + STATE.camPos[0] * 0.6, 36, -68], [16, 16, 16], STATE.time * 0.03, [1, 1, 1], {
+    tex: 'earth', emissive: [0.08, 0.22, 0.45], roughness: 0.4
+  });
+
+  // Sculpted Cratered Lunar Regolith Terrain
+  engine.draw('terrain', [0, 0, 0], [1, 1, 1], 0, [0.78, 0.8, 0.84], { tex: 'regolith', texScale: 18, roughness: 0.92 });
+
+  // Resource Nodes (Regolith & Glowing Helium-3 Crystals)
+  for (const n of STATE.nodes) {
+    if (n.amount <= 0) continue;
+    const sc = 0.5 + (n.amount / n.maxAmount) * 0.75;
+    if (n.type === 'he3') {
+      engine.draw('cone', [n.x, n.y + 0.6 * sc, n.z], [0.9 * sc, 1.6 * sc, 0.9 * sc], STATE.time * 0.5, [0.22, 0.82, 1.0], {
+        emissive: [0.1, 0.45, 0.75], roughness: 0.2
+      });
+    } else {
+      engine.draw('sphere', [n.x, n.y + 0.4 * sc, n.z], [1.4 * sc, 0.9 * sc, 1.2 * sc], 0.5, [0.55, 0.52, 0.48], { roughness: 0.9 });
+    }
+  }
+
+  // Colony Buildings
+  for (const b of STATE.buildings) {
+    if (b.id === 'lander') {
+      engine.draw('cyl', [b.x, b.y + 1.4, b.z], [3.2, 2.2, 3.2], 0, [0.92, 0.72, 0.22], { roughness: 0.25 });
+      engine.draw('dome', [b.x, b.y + 2.5, b.z], [2.8, 2.0, 2.8], 0, [0.95, 0.96, 0.98], { roughness: 0.3 });
+    } else if (b.id === 'habitat') {
+      engine.draw('dome', [b.x, b.y, b.z], [5.4, 4.4, 5.4], 0, [0.92, 0.95, 0.98], { roughness: 0.25 });
+      engine.draw('box', [b.x, b.y + 0.7, b.z + 2.5], [1.4, 1.4, 1.6], 0, [0.22, 0.74, 0.98], { emissive: [0.05, 0.25, 0.45] });
+    } else if (b.id === 'fusion') {
+      engine.draw('cyl', [b.x, b.y + 1.2, b.z], [2.6, 2.4, 2.6], 0, [0.35, 0.4, 0.48], { roughness: 0.3 });
+      engine.draw('sphere', [b.x, b.y + 2.8, b.z], [1.6, 1.6, 1.6], STATE.time * 2, [0.22, 0.85, 1.0], { emissive: [0.2, 0.65, 1.0] });
+      engine.draw('box', [b.x + 2.6, b.y + 1.4, b.z], [2.2, 0.15, 1.6], 0, [1, 1, 1], { tex: 'solar', rotZ: 0.35 });
+    } else if (b.id === 'greenhouse') {
+      engine.draw('dome', [b.x, b.y, b.z], [5.2, 3.8, 5.2], 0, [0.35, 0.95, 0.65], { alpha: 0.55, emissive: [0.05, 0.28, 0.14], roughness: 0.15 });
+      engine.draw('cyl', [b.x, b.y + 0.4, b.z], [3.8, 0.7, 3.8], 0, [0.12, 0.65, 0.28], { emissive: [0.04, 0.22, 0.08] });
+    } else if (b.id === 'aria') {
+      engine.draw('box', [b.x, b.y + 1.8, b.z], [2.4, 3.6, 2.4], 0, [0.12, 0.16, 0.26], { roughness: 0.2 });
+      engine.draw('sphere', [b.x, b.y + 4.1, b.z], [1.2, 1.2, 1.2], STATE.time * 3, [0.68, 0.35, 0.98], { emissive: [0.45, 0.2, 0.85] });
+    } else if (b.id === 'roverbay') {
+      engine.draw('box', [b.x, b.y + 0.15, b.z], [4.6, 0.3, 4.6], 0, [0.3, 0.34, 0.4]);
+      engine.draw('box', [b.x - 1.8, b.y + 1.4, b.z], [0.6, 2.6, 4.2], 0, [0.95, 0.6, 0.15]);
+    } else if (b.id === 'turret') {
+      engine.draw('cyl', [b.x, b.y + 0.8, b.z], [1.5, 1.6, 1.5], 0, [0.3, 0.35, 0.42]);
+      engine.draw('box', [b.x, b.y + 1.8, b.z], [0.7, 0.6, 2.2], STATE.time * 1.5, [0.22, 0.74, 0.98], { emissive: [0.1, 0.35, 0.6] });
+    } else if (b.id === 'shuttlepad') {
+      engine.draw('cyl', [b.x, b.y + 0.15, b.z], [6.4, 0.3, 6.4], 0, [0.25, 0.28, 0.35]);
+      engine.draw('cyl', [b.x, b.y + 0.2, b.z], [4.8, 0.32, 4.8], 0, [0.95, 0.65, 0.15], { emissive: [0.25, 0.15, 0.02] });
+    }
+  }
+
+  // Populated Lunar Metropolis Towers (appear as Colonists arrive!)
+  for (const tw of STATE.metropolisTowers) {
+    engine.draw('cyl', [tw.x, tw.y + tw.h * 0.5, tw.z], [tw.r * 2, tw.h, tw.r * 2], 0, [0.85, 0.9, 0.96], { roughness: 0.3 });
+    if (tw.hasDome) {
+      engine.draw('dome', [tw.x, tw.y + tw.h, tw.z], [tw.r * 2.4, tw.r * 1.8, tw.r * 2.4], 0, [0.38, 0.82, 1.0], {
+        alpha: 0.65, emissive: [0.12, 0.38, 0.65]
+      });
+    }
+  }
+
+  // 6x6 Lunar Rover
+  if (STATE.rover) {
+    const rv = STATE.rover;
+    engine.draw('box', [rv.x, rv.y + 0.85, rv.z], [2.2, 0.75, 3.6], rv.rotY, [0.95, 0.96, 0.98], { roughness: 0.25 });
+    engine.draw('dome', [rv.x, rv.y + 1.2, rv.z + 0.3], [1.7, 1.1, 1.9], rv.rotY, [0.22, 0.74, 0.98], { alpha: 0.65, emissive: [0.05, 0.25, 0.45] });
+    // 6 Articulated Wheels
+    [-1.2, 0, 1.2].forEach(wz => {
+      [-1.25, 1.25].forEach(wx => {
+        const rx = rv.x + wx * Math.cos(rv.rotY) + wz * Math.sin(rv.rotY);
+        const rz = rv.z - wx * Math.sin(rv.rotY) + wz * Math.cos(rv.rotY);
+        engine.draw('cyl', [rx, rv.y + 0.45, rz], [0.42, 0.85, 0.85], rv.rotY, [0.15, 0.17, 0.2], { rotZ: Math.PI * 0.5 });
+      });
+    });
+  }
+
+  // Earth Colonist Starship
+  if (STATE.shuttle) {
+    const sh = STATE.shuttle;
+    engine.draw('cyl', [sh.x, sh.y + 3.2, sh.z], [2.4, 6.4, 2.4], 0, [0.95, 0.96, 0.98], { roughness: 0.2 });
+    engine.draw('cone', [sh.x, sh.y + 7.6, sh.z], [2.4, 2.4, 2.4], 0, [0.95, 0.96, 0.98]);
+  }
+
+  // 5 Articulated Astronauts
+  STATE.crew.forEach((c, idx) => {
+    if (STATE.inRover === idx) return;
+    const bob = Math.abs(Math.sin(c.walkPhase)) * 0.14;
+    // Boots & Legs
+    engine.draw('box', [c.x - 0.22, c.y + 0.45 + bob, c.z], [0.26, 0.85, 0.28], c.rotY, c.color);
+    engine.draw('box', [c.x + 0.22, c.y + 0.45 + (0.14 - bob), c.z], [0.26, 0.85, 0.28], c.rotY, c.color);
+    // Torso & Life Support PLSS Backpack
+    engine.draw('box', [c.x, c.y + 1.15 + bob, c.z], [0.76, 0.82, 0.48], c.rotY, c.color, { roughness: 0.35 });
+    engine.draw('box', [c.x - Math.sin(c.rotY) * 0.34, c.y + 1.2 + bob, c.z - Math.cos(c.rotY) * 0.34], [0.56, 0.68, 0.32], c.rotY, c.accent);
+    // Helmet & Gold/Tinted Visor
+    engine.draw('sphere', [c.x, c.y + 1.82 + bob, c.z], [0.64, 0.64, 0.64], c.rotY, c.color, { roughness: 0.2 });
+    engine.draw('sphere', [c.x + Math.sin(c.rotY) * 0.18, c.y + 1.82 + bob, c.z + Math.cos(c.rotY) * 0.18], [0.5, 0.42, 0.46], c.rotY, c.visor, {
+      emissive: [c.visor[0] * 0.35, c.visor[1] * 0.35, c.visor[2] * 0.35], roughness: 0.1
+    });
+    // Selection Ring
+    if (idx === STATE.p1Index || idx === STATE.p2Index) {
+      const ringCol = idx === STATE.p1Index ? [0.22, 0.78, 1.0] : [0.98, 0.65, 0.15];
+      engine.draw('cyl', [c.x, c.y + 0.05, c.z], [1.45, 0.06, 1.45], 0, ringCol, { emissive: ringCol, alpha: 0.65 });
+    }
+  });
+
+  // ARIA-9 Scout Drones
+  for (const d of STATE.drones) {
+    engine.draw('sphere', [d.x, d.y + Math.sin(d.ang * 2) * 0.25, d.z], [0.75, 0.4, 0.75], d.ang, [0.22, 0.78, 1.0], {
+      emissive: [0.1, 0.45, 0.75]
+    });
+  }
+
+  // Dual Enemies: Subterranean Leviathans & Surface Marauder Mechs
+  for (const e of STATE.enemies) {
+    if (!e.emerged) {
+      // Seismic Dirt Mound Warning
+      const pulse = 1.2 + Math.sin(STATE.time * 18) * 0.35;
+      engine.draw('sphere', [e.x, e.y + 0.15, e.z], [2.4 * pulse, 0.45, 2.4 * pulse], 0, [0.95, 0.3, 0.2], {
+        emissive: [0.65, 0.12, 0.08]
+      });
+      continue;
+    }
+    if (e.type === 'leviathan') {
+      // Segmented Subterranean Lunar Worm
+      for (let s = 0; s < 4; s++) {
+        const segY = e.y + 0.7 + Math.sin(e.phase - s * 0.7) * 0.45 + (3 - s) * 0.38;
+        const ox = -Math.sin(e.rotY) * s * 0.75;
+        const oz = -Math.cos(e.rotY) * s * 0.75;
+        const rad = 1.35 - s * 0.18;
+        engine.draw('sphere', [e.x + ox, segY, e.z + oz], [rad, rad, rad], e.rotY, [0.42, 0.24, 0.55], {
+          emissive: s === 0 ? [0.75, 0.15, 0.35] : [0.12, 0.04, 0.18], roughness: 0.35
+        });
+      }
+    } else {
+      // Surface Vanguard Marauder Mech
+      engine.draw('box', [e.x, e.y + 1.1, e.z], [1.4, 1.3, 1.1], e.rotY, [0.24, 0.26, 0.32], { roughness: 0.3 });
+      engine.draw('box', [e.x, e.y + 1.85, e.z], [0.85, 0.55, 0.85], e.rotY, [0.95, 0.22, 0.28], {
+        emissive: [0.65, 0.1, 0.12]
+      });
+      engine.draw('box', [e.x - 0.42, e.y + 0.45, e.z], [0.35, 0.8, 0.45], e.rotY, [0.18, 0.2, 0.24]);
+      engine.draw('box', [e.x + 0.42, e.y + 0.45, e.z], [0.35, 0.8, 0.45], e.rotY, [0.18, 0.2, 0.24]);
+    }
+  }
+
+  // Plasma Bolts & Particles
+  for (const p of STATE.projectiles) {
+    const col = p.isEnemy ? [1.0, 0.25, 0.3] : [0.22, 0.88, 1.0];
+    const sz = p.heavy ? 0.55 : 0.32;
+    engine.draw('sphere', [p.x, p.y, p.z], [sz, sz, sz * 2.1], Math.atan2(p.vx, p.vz), col, { emissive: col });
+  }
+  for (const pt of STATE.particles) {
+    engine.draw('box', [pt.x, pt.y, pt.z], [pt.size, pt.size, pt.size], STATE.time * 4, pt.color, { emissive: pt.color });
+  }
+}
+
+// ---------- 9. UI SYNC & CONTROLS ----------
+function buildDockUI() {
+  const dock = document.getElementById('buildDock');
+  dock.innerHTML = BLUEPRINTS.map((bp, i) => {
+    const sel = i === STATE.selectedBlueprint ? 'selected' : '';
+    const built = STATE.buildings.some(b => b.id === bp.id) ? 'built' : '';
+    return `
+      <div class="build-slot ${sel} ${built}" onclick="STATE.selectedBlueprint=${i}; buildDockUI();">
+        <span class="bs-key">${i + 1}</span>
+        <div class="bs-name">${bp.name}</div>
+        <div class="bs-cost">${bp.reg} REG • ${bp.he3} He3</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function updateCrewUI() {
+  const list = document.getElementById('crewList');
+  list.innerHTML = STATE.crew.map((c, i) => {
+    const isP1 = i === STATE.p1Index;
+    const isP2 = i === STATE.p2Index;
+    return `
+      <div class="crew-card ${isP1 ? 'selected' : ''} ${isP2 ? 'p2' : ''}" onclick="STATE.p1Index=${i}; updateCrewUI();">
+        <div>
+          <div class="crew-name">${c.name} ${isP1 ? '[P1]' : isP2 ? '[P2]' : ''}</div>
+          <div class="crew-role">${c.role}</div>
+        </div>
+        <div class="hp-bar"><div class="hp-fill" style="width:${(c.hp / c.maxHp) * 100}%"></div></div>
+      </div>
+    `;
+  }).join('');
+}
+
+function updateHUD() {
+  document.getElementById('resReg').textContent = Math.floor(STATE.resources.regolith);
+  document.getElementById('resHe3').textContent = Math.floor(STATE.resources.he3);
+  const pEl = document.getElementById('resPow');
+  pEl.textContent = `${STATE.resources.power >= 0 ? '+' : ''}${STATE.resources.power} MW`;
+  pEl.style.color = STATE.resources.power >= 0 ? '#f59e0b' : '#f43f5e';
+  document.getElementById('resFood').textContent = `${Math.round(STATE.resources.food)}%`;
+  document.getElementById('resPop').textContent = `${STATE.resources.colonists} / ${STATE.resources.maxColonists}`;
+  document.getElementById('resWave').textContent = STATE.enemies.length > 0 ? `WAVE ${STATE.wave} (${STATE.enemies.length})` : `NEXT: ${Math.ceil(STATE.waveTimer)}s`;
+
+  // Dynamic Mission Guidance
+  const ids = new Set(STATE.buildings.map(b => b.id));
+  const tag = document.getElementById('phaseTag');
+  const mText = document.getElementById('missionText');
+  if (!ids.has('habitat') || !ids.has('fusion') || !ids.has('greenhouse')) {
+    tag.textContent = 'PHASE 1 • CORE LIFE SUPPORT';
+    mText.textContent = 'Build Habitat Dome, He-3 Reactor & Bio-Greenhouse';
+  } else if (!ids.has('aria') || !ids.has('roverbay')) {
+    tag.textContent = 'PHASE 2 • AI MAINFRAME & MOBILITY';
+    mText.textContent = 'Deploy ARIA-9 AI Mainframe & 6x6 Lunar Rover';
+  } else if (STATE.resources.colonists < 100) {
+    tag.textContent = 'PHASE 3 • LUNAR METROPOLIS EXPANSION';
+    mText.textContent = `Build Earth Shuttle Pads & Habitats (${STATE.resources.colonists}/100 Colonists)`;
+  } else {
+    tag.textContent = 'PHASE 4 • MULTI-PLANETARY CIVILIZATION';
+    mText.textContent = 'Thriving Lunar Metropolis Online — Defend & Expand!';
+  }
+}
+
+function cycleControlledCrew() {
+  STATE.p1Index = (STATE.p1Index + 1) % STATE.crew.length;
+  updateCrewUI();
+  toast(`Controlling ${STATE.crew[STATE.p1Index].name}`);
+}
+
+function setSquadOrder(order) {
+  STATE.squadOrder = order;
+  document.querySelectorAll('.order-btn').forEach(b => b.classList.toggle('active', b.dataset.order === order));
+  toast(`AI Squad Directive: ${order.toUpperCase()}`);
+}
+
+function openAriaModal() {
+  if (!STATE.buildings.some(b => b.id === 'aria')) {
+    toast('Construct the ARIA-9 Core module first to unlock AI neural protocols!', 'warn');
+    return;
+  }
+  STATE.paused = true;
+  document.getElementById('ariaModal').classList.add('active');
+}
+function closeAriaModal() {
+  STATE.paused = false;
+  document.getElementById('ariaModal').classList.remove('active');
+}
+function setAriaDirective(dir, el) {
+  STATE.ariaDirective = dir;
+  document.querySelectorAll('.dir-card').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  SFX.build();
+}
+
+function togglePause() {
+  STATE.paused = !STATE.paused;
+  document.getElementById('pauseModal').classList.toggle('active', STATE.paused);
+}
+
+function toggleMute() {
+  SFX.muted = !SFX.muted;
+  document.getElementById('muteBtn').textContent = `AUDIO: ${SFX.muted ? 'OFF' : 'ON'}`;
+}
+
+function toggleFullscreen() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen().catch(() => {});
+}
+
+function saveColony() {
+  const payload = {
+    difficulty: STATE.difficulty,
+    resources: STATE.resources,
+    wave: STATE.wave,
+    buildings: STATE.buildings,
+    metropolisTowers: STATE.metropolisTowers
+  };
+  localStorage.setItem('artemis_horizon_save_v2', JSON.stringify(payload));
+  toast('Colony state saved to device storage!', 'good');
+}
+
+function loadSavedColony() {
+  const raw = localStorage.getItem('artemis_horizon_save_v2');
+  if (!raw) return;
+  const data = JSON.parse(raw);
+  STATE.difficulty = data.difficulty || 'cadet';
+  initWorld();
+  STATE.resources = data.resources;
+  STATE.wave = data.wave || 1;
+  STATE.buildings = data.buildings || STATE.buildings;
+  STATE.metropolisTowers = data.metropolisTowers || [];
+  document.getElementById('titleScreen').classList.add('hidden');
+  enterLunarPlay();
+  toast('Saved Lunar Colony restored!', 'good');
+}
+
+function continueEndless() {
+  document.getElementById('victoryModal').classList.remove('active');
+  STATE.resources.maxColonists = 500;
+  toast('Endless Metropolis Mode unlocked! Max population raised to 500.', 'good');
+}
+
+function returnToTitle() {
+  STATE.screen = 'title';
+  STATE.paused = false;
+  document.getElementById('hud').classList.remove('active');
+  document.getElementById('pauseModal').classList.remove('active');
+  document.getElementById('victoryModal').classList.remove('active');
+  document.getElementById('titleScreen').classList.remove('hidden');
+}
+
+// ---------- 10. MAIN ANIMATION LOOP ----------
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  updateSimulation(dt);
+  renderScene();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
