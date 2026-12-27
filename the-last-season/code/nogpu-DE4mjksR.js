@@ -1,1 +1,0 @@
-import{o as e,t}from"./ui-_R2qWLVa.js";var n=()=>{},r=`This browser has no WebGPU.`;new t(document.body,e(),{start:n,restart:n,resume:n,menu:n,replay:n,settings:n,fullscreen:n},{test:!0}).unsupported(r),window.__fail=r;

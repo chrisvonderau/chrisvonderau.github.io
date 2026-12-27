@@ -1,4 +1,4 @@
-import{a as e}from"./pack-BKHz802k.js";import{N as t,P as n,_ as r,f as i,o as a,p as o,u as s,v as c,y as l}from"./main-Bq2ByUwo.js";import{B as u,L as d,R as f,et as p,j as m}from"./ui-_R2qWLVa.js";import{t as h}from"./road_common-DcaTSwS8.js";var g=`// Writes the tracks of the tyres: old ones fade, the stretch in front of the car is emptied, every wheel adds the piece it has rolled since the last frame. See src/render/outside_tracks.ts.
+import{a as e}from"./pack-BKHz802k.js";import{N as t,P as n,_ as r,f as i,o as a,p as o,u as s,v as c,y as l}from"./main-BpuV-TIm.js";import{B as u,L as d,R as f,et as p,j as m}from"./ui-DAw6cBO1.js";import{t as h}from"./road_common-DcaTSwS8.js";var g=`// Writes the tracks of the tyres: old ones fade, the stretch in front of the car is emptied, every wheel adds the piece it has rolled since the last frame. See src/render/outside_tracks.ts.
 struct Step { from_: vec2f, to: vec2f, half: f32, press: f32, foam: f32, scrape: f32 }          // places in the strip: metres to the right, metres along (not wrapped)
 @group(0) @binding(0) var<uniform> S: array<Step, 4>;
 const WIDE = 12.0; const LONG = 102.4;
