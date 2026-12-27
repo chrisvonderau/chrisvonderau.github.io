@@ -1,5 +1,7 @@
 # Play Pier release checklist
 
+For the How to play panel, update scripts/snacks-notes.json under the exact slug on every release. Copy name, href and updated from the new catalog entry. Write tips as four lines in one JSON string, using escaped newlines. Start with the objective and a first move, then use the exact prefixes “Keyboard / mouse: ”, “Xbox: ” and “Touch: ”. State any unverified or unavailable input instead of guessing. Verify against the current game code, including modes and player assignments. Regenerate snacks-guides.json, then test all three input buttons and a free-form chat question. Keep any controls field on the catalog entry consistent with the guide.
+
 For every new game and upgrade, including games hosted in separate repos, update the entry in games.js in the same release. Keep the window.VG_GAMES assignment as strict JSON. Include an ISO UTC updated timestamp, versioned name, href, category, description, search tags and cover. Use the following plain text fields.
 
 - series gives the stable family name shared with earlier editions. Keep it identical on Vault rows.

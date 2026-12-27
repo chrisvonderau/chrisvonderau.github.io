@@ -36,7 +36,7 @@ function paint(){
 function go(k){filter=k;$('#search').value='';paint();$('#library').scrollIntoView()}
 $('#search').oninput=paint;$('#find').onclick=()=>{go('all');$('#search').focus({preventScroll:true})}
 function play(g,label='Play now ↗'){return '<a class="yellow" data-launch="'+g.slug+'" href="'+esc(g.href)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>'}
-function detail(g){modal('<div class="detail">'+media(g,true)+'<div class="inner"><small>'+esc(cats[g.cat]||g.cat)+'</small><h2>'+esc(title(g))+'</h2><p>'+esc(g.blurb)+'</p><div class="actions">'+play(g)+(clips[g.slug]?'<button class="plain" id="toggleClip">Play preview</button>':'')+'<button class="plain" data-ask="'+g.slug+'">Ask Snacks</button></div></div></div>')
+function detail(g){modal('<div class="detail">'+media(g,true)+'<div class="inner"><small>'+esc(cats[g.cat]||g.cat)+'</small><h2>'+esc(title(g))+'</h2><p>'+esc(g.blurb)+'</p><div class="actions">'+play(g)+(g.cat==='vault'?'':'<button class="plain" data-guide="'+g.slug+'">How to play</button>')+(clips[g.slug]?'<button class="plain" id="toggleClip">Play preview</button>':'')+'<button class="plain" data-ask="'+g.slug+'">Ask Snacks</button></div></div></div>')
  let v=panel.querySelector('video');if(v){v.onplaying=()=>$('#toggleClip')&&($('#toggleClip').textContent='Pause clip');v.onpause=()=>$('#toggleClip')&&($('#toggleClip').textContent='Play preview');$('#toggleClip').onclick=()=>v.paused?beginClip(panel,true):v.pause();beginClip(panel)}}
 $('#random').onclick=()=>detail(all[Math.floor(Math.random()*all.length)])
 document.addEventListener('click',e=>{
@@ -45,6 +45,7 @@ document.addEventListener('click',e=>{
  if(d.go)go(d.go)
  if(d.tab){filter=d.tab;paint();$('#tabs [data-tab="'+filter+'"]').focus({preventScroll:true})}
  if(d.fav){let id=d.fav,s=favorites.includes(id);favorites=s?favorites.filter(i=>i!==id):[id,...favorites];save('favorites',favorites);$$('[data-fav="'+id+'"]').forEach(n=>{n.textContent=s?'♡':'♥';n.classList.toggle('on',!s);n.setAttribute('aria-pressed',!s)});if(filter==='saved')paint();notify(s?'Removed from favorites':'Saved to favorites')}
+ if(d.guide)showGuide(by(d.guide))
  if(d.game)detail(by(d.game))
  if('ask'in d)openChat(d.ask)
  if('night'in d)night()
@@ -58,6 +59,63 @@ hello()
 async function status(){let ready=false;try{ready=(await (await fetch('https://captain-snacks.nclaw98.workers.dev/status')).json()).ready}catch{}$('#aiStatus').textContent=ready?'● Cloudflare AI':location.protocol==='file:'?'Run Open Play Pier.command':'Catalog mode';return ready}
 function openChat(slug){for(const v of $$('video'))v.pause();if(panel.open)closeModal();if(!chat.open)chat.showModal();snacks.open();status();$('#question').focus();if(slug)$('#question').value='Tell me about '+by(slug).name+'. ';bottom()}
 $('#clear').onclick=()=>{if(!busy){turns=[];snacks.reset();hello();$('#question').value=''}}
+let guideCache,guideTime=0
+async function showGuide(g){
+ if(busy){notify('Wait for the current reply, then try again.');return}
+ openChat()
+ $('#question').value=''
+ busy=true;$('#send').disabled=$('#clear').disabled=true
+ const q='How do I play '+g.name+'?'
+ message(q,true)
+ const m=message('Checking the pier…')
+ snacks.thinking()
+ let tip=''
+ try{
+  if(!guideCache||Date.now()-guideTime>120000){
+   const r=await fetch('/snacks-guides.json?pier='+Math.floor(Date.now()/120000))
+   if(!r.ok)throw Error()
+   guideCache=await r.json();guideTime=Date.now()
+  }
+  const row=guideCache[g.slug]
+  if(row&&row.name===g.name&&row.updated===(g.updated??null)&&new URL(row.href,location.href).href===new URL(g.href,location.href).href)tip=row.tips
+ }catch{}
+ if(g.controls||g.howToPlay)tip=[g.howToPlay||g.blurb,g.controls||tip].filter(Boolean).join('\n')
+ if(!/^.+\nKeyboard \/ mouse: .+\nXbox: .+\nTouch: .+$/s.test(tip))tip=tip.replace(/\s*\n\s*/g,' ')
+ if(!tip)tip=g.blurb+' Full controls aren’t available for this edition yet.'
+ const [goal,...inputs]=tip.split('\n')
+ const heading=title(g)+'\n'
+ const answer=heading+goal
+ m.textContent=answer
+ snacks.answer(answer,q)
+ turns=turns.concat({role:'user',content:q},{role:'assistant',content:answer}).slice(-6)
+ const details=document.createElement('p')
+ details.hidden=true
+ const keys=document.createElement('div')
+ keys.style.cssText='display:flex;flex-wrap:wrap;gap:6px'
+ for(const line of inputs){
+  const btn=document.createElement('button')
+  btn.textContent=line.split(':')[0]
+  btn.setAttribute('aria-pressed','false')
+  btn.onclick=()=>{
+   if(busy)return
+   for(const other of keys.children){other.style.background='';other.setAttribute('aria-pressed','false')}
+   btn.setAttribute('aria-pressed','true');btn.style.background='#304a68'
+   details.hidden=false;details.textContent=line
+   snacks.answer(line,btn.textContent)
+   turns=turns.concat({role:'user',content:btn.textContent+' controls for '+g.name},{role:'assistant',content:line}).slice(-6)
+   details.scrollIntoView({block:'nearest'})
+  }
+  keys.append(btn)
+ }
+ const start=document.createElement('a')
+ start.href=g.href;start.textContent='▶ Play '+title(g);start.dataset.launch=g.slug
+ start.className='yellow';start.target='_blank';start.rel='noopener noreferrer'
+ start.style.cssText='display:inline-block;margin:4px 0 16px'
+ $('#messages').append(keys,details,start)
+ busy=false;$('#send').disabled=$('#clear').disabled=false
+ bottom()
+}
+
 async function talk(text){
  const q=text.trim();if(busy||!q)return
  busy=true;$('#send').disabled=$('#clear').disabled=true;$('#question').value='';message(q,true)
