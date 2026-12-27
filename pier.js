@@ -4,7 +4,9 @@ const read=(k,d)=>{try{return JSON.parse(localStorage.getItem('pier1.'+k))??d}ca
 function save(k,v){try{localStorage.setItem('pier1.'+k,JSON.stringify(v));return true}catch{return false}}
 const all=catalog.filter(g=>g.cat!='vault').sort((a,b)=>(Date.parse(b.updated)||0)-(Date.parse(a.updated)||0)), by=id=>catalog.find(g=>g.slug===id)
 const clips={'hat-trick-havoc':'hockey','wrightsville-surf-3-0':'surf','wingsuit-beyond-the-summit':'wings','hoop-havoc':'hoop','reverse-bowling':'reverse','ice-fishing-havoc-2-0':'ice','redline-and-rust':'race','pin-havoc':'pins','racquetball-havoc':'racquet'}
-const cats={all:'All games',recent:'Recently opened',saved:'Favorites',sports:'Sports',action:'Action',racing:'Racing',adventure:'Adventure',party:'Party',strategy:'Strategy',shooters:'Shooters',puzzles:'Puzzles',family:'Family',vault:'Vault'}
+const latest=all.filter(g=>Number.isFinite(Date.parse(g.updated))).slice(0,20)
+const releaseDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'America/New_York'})
+const cats={all:'All games',latest:'Fresh on the Pier',recent:'Recently opened',saved:'Favorites',sports:'Sports',action:'Action',racing:'Racing',adventure:'Adventure',party:'Party',strategy:'Strategy',shooters:'Shooters',puzzles:'Puzzles',family:'Family',vault:'Vault'}
 const sport=g=>/hat-trick|hoop-havoc|pin-havoc|bowling|gridiron|hustler|fishing|lacrosse|racquetball|fall-line|wrightsville-surf|byrnes-pool/.test(g.slug)
 const title=g=>g.name===g.name.toUpperCase()?g.name.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()):g.name
 const panel=$('#panel'), chat=$('#chat'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -19,14 +21,30 @@ $('#slogan').textContent=all.length+' games. One pier. No quarters required.'
 function media(g,big=false){let c=clips[g.slug];return '<span class="media"><img '+(big?'':'loading="lazy"')+' alt="" src="'+esc(g.slug==='hoop-havoc'?'art/hoop.jpg':g.cover)+'">'+(c?'<video playsinline muted loop preload="none" data-clip="clips/'+c+'.mp4"></video>':'')+'</span>'}
 function beginClip(el,force=false){let v=el?.querySelector('video');if(!v||reduce&&!force)return;for(let a of $$('video'))if(a!==v){a.pause();a.classList.remove('running')}if(!v.getAttribute('src'))v.src=v.dataset.clip;v.muted=true;v.play().then(()=>{if(!v.paused)v.classList.add('running')}).catch(()=>{})}
 function endClip(el){let v=el.querySelector('video');if(v){v.pause();v.classList.remove('running')}}
-function card(g){const saved=favorites.includes(g.slug),clip=clips[g.slug];return '<article class="card"><button data-game="'+g.slug+'">'+media(g)+(clip?'<span class="badge">▶ Preview</span>':'')+'<span class="caption"><b>'+esc(title(g))+'</b><small>'+esc(g.cat==='vault'?'Vault':sport(g)?'Sports':cats[g.cat]||g.cat)+'</small></span></button><button aria-pressed="'+saved+'" aria-label="Favorite '+esc(title(g))+'" class="heart '+(saved?'on':'')+'" data-fav="'+g.slug+'">'+(saved?'♥':'♡')+'</button></article>'}
-function cards(el,gs){el.innerHTML=gs.map(card).join('');el.querySelectorAll('.card').forEach(a=>{a.onpointerenter=e=>{if(e.pointerType!=='touch')beginClip(a)};a.onpointerleave=()=>endClip(a);a.onfocusin=()=>beginClip(a);a.onfocusout=()=>endClip(a)})}
-cards($('#strip'),Object.keys(clips).map(by))
+function card(g,dated=false){
+ const stamp=dated?' · <time datetime="'+esc(g.updated)+'">'+releaseDate.format(new Date(g.updated))+'</time>':''
+ const saved=favorites.includes(g.slug),clip=clips[g.slug];return '<article class="card"><button data-game="'+g.slug+'">'+media(g)+(clip?'<span class="badge">▶ Preview</span>':'')+'<span class="caption"><b>'+esc(title(g))+'</b><small>'+esc(g.cat==='vault'?'Vault':sport(g)?'Sports':cats[g.cat]||g.cat)+stamp+'</small></span></button><button aria-pressed="'+saved+'" aria-label="Favorite '+esc(title(g))+'" class="heart '+(saved?'on':'')+'" data-fav="'+g.slug+'">'+(saved?'♥':'♡')+'</button></article>'}
+function cards(el,gs){el.innerHTML=gs.map(g=>card(g,el.id==='latestStrip'||(el.id==='grid'&&filter==='latest'))).join('');el.querySelectorAll('.card').forEach(a=>{a.onpointerenter=e=>{if(e.pointerType!=='touch')beginClip(a)};a.onpointerleave=()=>endClip(a);a.onfocusin=()=>beginClip(a);a.onfocusout=()=>endClip(a)})}
+cards($('#latestStrip'),latest)
+$('#seeLatest').textContent='See all '+latest.length
+cards($('#strip'),all.filter(g=>clips[g.slug]))
 if(reduce||matchMedia('(hover:none)').matches)$('#hint').textContent='Open a card to preview'
-for(let [id,d] of [['prev',-1],['next',1]])$('#'+id).onclick=()=>{const s=$('#strip');let pos=s.scrollLeft+d*(s.firstChild.offsetWidth+parseFloat(getComputedStyle(s).gap));if(d===1&&s.scrollLeft+s.clientWidth>=s.scrollWidth-5)pos=0;if(d===-1&&s.scrollLeft<5)pos=s.scrollWidth;s.scrollTo({left:pos,behavior:reduce?'instant':'smooth'})}
+function wireShelf(s,prev,next,paged=false){
+ for(const [button,d] of [[prev,-1],[next,1]])button.onclick=()=>{
+  const gap=parseFloat(getComputedStyle(s).gap)
+  const stride=s.firstElementChild.offsetWidth+gap
+  const count=paged?Math.max(1,Math.floor((s.clientWidth+gap)/stride)):1
+  let pos=s.scrollLeft+d*stride*count
+  if(d===1&&s.scrollLeft+s.clientWidth>=s.scrollWidth-5)pos=0
+  if(d===-1&&s.scrollLeft<5)pos=s.scrollWidth
+  s.scrollTo({left:pos,behavior:reduce?'instant':'smooth'})
+ }
+}
+wireShelf($('#latestStrip'),$('#olderBack'),$('#olderNext'),true)
+wireShelf($('#strip'),$('#prev'),$('#next'))
 function paint(){
  const q=$('#search').value.toLowerCase().trim().split(/\s+/)
- let gs=filter==='vault'?catalog.filter(g=>g.cat==='vault'):filter==='saved'?favorites.map(by).filter(Boolean):filter==='recent'?recent.map(by).filter(Boolean):filter==='all'?all:all.filter(g=>filter==='sports'?sport(g)||g.cat==='sports':g.cat===filter)
+ let gs=filter==='vault'?catalog.filter(g=>g.cat==='vault'):filter==='saved'?favorites.map(by).filter(Boolean):filter==='recent'?recent.map(by).filter(Boolean):filter==='all'?all:filter==='latest'?latest:all.filter(g=>filter==='sports'?sport(g)||g.cat==='sports':g.cat===filter)
  gs=gs.filter(g=>q.every(t=>(g.name+' '+g.blurb+' '+g.tags+' '+g.slug).toLowerCase().includes(t)))
  $('#libname').textContent=cats[filter]+' · '+gs.length
  $('#tabs').innerHTML=Object.entries(cats).map(([id,t])=>'<button class="chip '+(filter===id?'active':'')+'" aria-pressed="'+(filter===id)+'" data-tab="'+id+'">'+t+'</button>').join('')

@@ -17,14 +17,10 @@ Run python3 scripts/snacks.py with Python 3.10+ and commit snacks-guides.json wi
 The home page (`index.html`) is built in the browser from **`games.js`**, one entry per game.
 Don't hand-edit game cards in `index.html`; edit `games.js`.
 
-## Standing rule: an updated game jumps to the front of New
+## Keep Fresh on the Pier first
 
-Every time a game is added or updated (here or in its own repo), set that game's
-`updated` field in `games.js` to the current time in UTC (`2026-12-10T19:20:54Z` style)
-and push this repo. The page sorts by `updated`, so the game moves to #1 in
-**New & Updated**, the scrolling ticker and the featured hero.
+For every release or upgrade, including separate repositories, set updated in games.js to its actual ISO UTC release time. Verify the newest release leads Fresh on the Pier and All games. The first shelf and its library filter automatically show the 20 latest dated active games, newest first. Vault entries and undated games stay off that shelf. Keep Living covers below it.
 
-- New holds the 25 most recently updated games, newest first (Vault games never appear there).
 - A brand-new game: add an entry with `slug`, `name`, `href`, `cat`, `updated`, `blurb`,
   `tags` (search words), `cover` (image path) and `emblem` (one emoji).
 - `href`: `slug/` for a game folder in this repo, `https://chrisvonderau.github.io/<repo>/`
