@@ -829,3 +829,12 @@ The [American Football Stadium Kit](https://3dassets.dev/packs/american-football
 - Skinned riders: Rocketbox bodies padded, repainted and solved onto the board, `fall-line-2/source/src/racer3d.js`.
 - Snow, carve, rail and avalanche recordings: Freesound ids are listed in `fall-line-2/licenses/credits-sound.md`.
 - OpenGameArt asks automated agents not to crawl it. Use the CC0 GitHub mirror (zuujis-cc0) or have a person download from the site.
+
+## Pin Havoc 4.0 • bowling (Dec 2026)
+
+- **People without mocap:** Rocketbox adults cut to 23 joints and driven by a small pose table (approach, slide, release, cheer, slump) hold up well; no free bowling motion capture was found. Converter and shirt repaint mask: `pin-havoc/assets/CREDITS.md` lists the avatars.
+- **Whole-room baked light:** one mesh, Blender Cycles DIFFUSE bake at 1024 px and 64 samples takes about 45 s a theme on 2 CPUs; 2048 px did not finish in 20 minutes. Store sqrt(light/8) in WebP. Keep close-up surfaces (kickbacks, pit) off the lightmap.
+- **Bowling sounds:** CC0 Freesound recordings by CHallSmith (870831, 870832), Rehanjo (593593), ZusIsKing (766871), felix.blume (684422), Santi171 (655945). No clean gutter-ball recording exists; build one from a ball drop plus a roll.
+- **freepd.com has closed.** The `SoundSafari/CC0-1.0-Music` mirror is now the only route to that music.
+- three.js r128 `PMREMGenerator.fromScene` on a scene of custom shaders gave blown-out reflections; a stand-in room of plain coloured boxes works.
+- The League Night bowling kit on itch.io is no longer free (paid download as of 27 Dec 2026).
