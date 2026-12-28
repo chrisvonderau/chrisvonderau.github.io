@@ -111,7 +111,7 @@ Object.defineProperties(H,Object.getOwnPropertyDescriptors({options,get G(){retu
 (async()=>{
  match=createMatch({ui:{toast:(...a)=>ui.toast(...a),banner:(...a)=>ui.banner(...a),choice:(...a)=>ui.choice(...a)},audio,rumble:(a,b,c,p)=>options.rumble&&rumble(a,b,c,p),event});G=match.G;G.settings=options;
  ui=createUI(document.getElementById('ui'),actions,options);ui.progress(.05,'Chalking up');applyAudio();requestAnimationFrame(frame);
- post=createPost(renderer);table=createTable(scene,{renderer,quality:quality()});post.setQuality(quality());size();addEventListener('resize',size);visualViewport?.addEventListener('resize',size);
+ post=createPost(renderer);table=createTable(scene,{renderer,quality:quality()});post.setQuality(quality());cams.cueRise=table.cueRise;size();addEventListener('resize',size);visualViewport?.addEventListener('resize',size);
  G.actorReady=()=>{const w=G.players[G.activePlayer]?.who,p=people[w];return !p||!p.ready||p.ready()};
  const home=save.started&&!save.finished?save.hall:0;ui.progress(.25,'Opening '+halls[home].name);await Promise.all([table.ready,enter(home,[])]);ui.progress(.85,'Turning on the lamps');
  match.G.mode='title';audio.setCamera(cams.camera);ready=true;input=createInput(canvas,{shoot:(p,x,y)=>match.shoot(p,x,y),commitPlace:match.commitPlace,cyclePocket:match.cyclePocket,choosePocket:match.choosePocket,toggleView:match.toggleView,pause:actions.pause,replay:()=>match.replay(),replayCtl:match.replayCtl,skipReplay:match.skipReplay,coach:match.coach,pushOut:match.pushOut,pick:cams.pick,toScreen:cams.toScreen,ui,settings:options,sound:{uiMove:()=>audio.play('move'),uiBack:()=>audio.play('back'),unlock:()=>audio.unlock()}});

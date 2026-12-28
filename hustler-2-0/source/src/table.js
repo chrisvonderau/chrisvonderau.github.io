@@ -185,6 +185,8 @@ export function createTable(scene,{renderer,quality='high'}={}){
     if(s0<CUE_LENGTH){at(s0,T.railTopZ+.004+cueR(s0));at(min(s1,CUE_LENGTH),T.railWoodZ+.007+cueR(min(s1,CUE_LENGTH)))}
     for(const b of G.balls||[]){if(!b||!b.onTable||(b.id===0))continue;const dx=b.x-tx,dy=b.y-ty,s=dx*bx+dy*by;if(s<-.01||s>CUE_LENGTH)continue;const lat=abs(dx*by-dy*bx),rr=R+cueR(max(s,0))+.003;if(lat<rr)at(max(s,.03),R+sqrt(rr*rr-lat*lat))}
     return min(e,.62)}
+  // how steep the cue must be for the shot being aimed; the aiming camera rises with it
+  function cueRise(G){const c=G.balls&&G.balls[0];if(!c||!c.onTable)return .075;const aim=G.aim||{},a=(G.line!=null?G.line:+aim.angle)||0,ca=cos(a),sn=sin(a),ox=clamp(+aim.spinX||0,-1,1)*.5*R,oz=clamp(+aim.spinY||0,-1,1)*.5*R,d=sqrt(max(0,R*R-ox*ox-oz*oz))+.015;return clearance(G,c.x-sn*ox-ca*d,c.y+ca*ox-sn*d,R+oz,ca,sn)}
   function cues(G,dt,t){const c=G.balls&&G.balls[0],sa=G.strikeAnim||0,aim=G.aim||{};if(G.cue)setCue(G.cue);
     const show=(G.mode==='aim'||G.mode==='cpu-shoot')&&!G.replaying&&c&&c.onTable,strike=sa>.04&&!G.replaying&&(G.mode==='rolling'||show);
     if(sa>cs.was+.3)cs.gap0=cs.gap;cs.was=sa;if(G.hideCue||!show&&!strike){pose.visible=cue.visible=false;U.uCa.value.w=0;cs.init=false;return}
@@ -232,7 +234,7 @@ export function createTable(scene,{renderer,quality='high'}={}){
   function setQuality(q){quality=q;const hq=q!=='low';if(!!ballMat.defines.HQ!==hq){if(hq)ballMat.defines.HQ=1;else delete ballMat.defines.HQ;ballMat.needsUpdate=true}
     spot.castShadow=hq;const s=q==='high'?1024:512;if(spot.shadow.mapSize.x!==s){spot.shadow.mapSize.set(s,s);spot.shadow.map?.dispose();spot.shadow.map=null}if(hq){renderer.shadowMap.enabled=true}fadeSet=-1}
   setEnv(null);setLamp();setQuality(quality);
-  const api={root,cues:CUES,cuePose:pose,lampGroup:lampG,spot,setCloth,setCue,setEnv,setLamp,setQuality,puff,
+  const api={root,cues:CUES,cuePose:pose,cueRise,lampGroup:lampG,spot,setCloth,setCue,setEnv,setLamp,setQuality,puff,
     setCasting(k){brass.color.set(k==='black'?0x1b1a1c:0xc08a3e);brass.roughness=k==='black'?.42:.24},
     ready:null,
     update(G,dt=0,t=0,camera){uT.value=t%1000;balls(G);cues(G,dt,t);guides(G,t);lampFade(camera,dt);if(dust.length||puffM.visible)stepDust(dt)},
