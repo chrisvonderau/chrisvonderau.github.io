@@ -13,7 +13,7 @@ const touch=matchMedia('(pointer:coarse)').matches,small=Math.min(screen.width,s
 const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false});renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x050403);
 const audio=createAudio(),cams=createCameras(canvas);let post,table,hall,hallId=-1,people={},ui,input,match,G,ready=false,loading=null,run=null,barkT=0,flash=0,lastT=0,live=false;
-const auto=Object.assign({q:touch||small?'medium':'high',s:1},store.get('perf2',{}),{ms:16,t:0});const quality=()=>options.quality==='auto'?auto.q:options.quality;
+const auto=Object.assign({q:touch||small?'medium':'high',s:1},store.get('perf3',{}),{ms:16,t:0});const quality=()=>options.quality==='auto'?auto.q:options.quality;
 const applyAudio=()=>audio.set({music:options.music,sfx:options.sfx,voices:options.voices});
 // ---------- rooms and people
 const need=(who)=>who&&!people[who]?createPerson(scene,who,{quality:quality()}).then(p=>{people[who]=p;p.setRole('hide')}).catch(e=>console.warn('person',who,e)):null;
@@ -91,8 +91,9 @@ const actions={
 // ---------- picture
 function size(){const w=innerWidth,h=innerHeight,q=quality(),au=options.quality==='auto',fit=Math.sqrt({high:1.85e6,medium:1.45e6,low:1.05e6}[q]/Math.max(1,w*h));const d=au?Math.max(.6,Math.min(devicePixelRatio||1,fit)*auto.s):Math.min(devicePixelRatio||1,{high:2,medium:1.5,low:1.15}[q]);renderer.setPixelRatio(d);renderer.setSize(w,h,false);post.resize(w,h,d);cams.resize(w,h)}
 function requality(){const q=quality();post.setQuality(q);table.setQuality?.(q);size()}
-function pace(ms,dt){if(options.quality!=='auto'||document.hidden||ms>150)return;auto.ms+=(ms-auto.ms)*.04;auto.t+=dt;if(auto.t<3)return;
- if(auto.ms>21.5){auto.t=0;auto.ms=16;if(auto.s>.8)auto.s-=.12;else if(auto.q==='high'){auto.q='medium';auto.s=1}else if(auto.q==='medium'){auto.q='low';auto.s=1}store.set('perf2',{q:auto.q,s:auto.s});requality()}}
+const win=[];let calm=0; // judge only live play, by the middle frame of a second and a half, so loading hiccups never cost sharpness
+function pace(ms,dt,on){if(options.quality!=='auto'||document.hidden||!on||loading){win.length=0;calm=0;return}calm+=dt;if(calm<3)return;win.push(ms);if(win.length<90)return;const m=win.slice().sort((a,b)=>a-b)[45];win.length=0;auto.ms=m;
+ if(m>20.5){calm=1;if(auto.s>.8)auto.s-=.12;else if(auto.q==='high'){auto.q='medium';auto.s=1}else if(auto.q==='medium'){auto.q='low';auto.s=1}store.set('perf3',{q:auto.q,s:auto.s});requality()}}
 const view={focus:1,dof:0,grade:1,flash:0,vignette:.6};
 const held=new Set();let hurryTip=0;addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='Enter')held.add('k')});addEventListener('keyup',e=>held.delete('k'));canvas.addEventListener('pointerdown',()=>held.add('p'));for(const n of['pointerup','pointercancel'])addEventListener(n,()=>held.delete('p'));addEventListener('blur',()=>held.clear());
 function pace2(){const p=G.players[G.activePlayer];if(!p?.isCPU||!['cpu','cpu-shoot','rolling'].includes(G.mode)||match.replaying)return 1;if(hurryTip<2&&G.mode==='cpu'&&run){hurryTip++;if(hurryTip===2)ui.toast(ui.device?.()==='pad'?'Hold A to hurry them along':'Hold to hurry them along','info')}
@@ -103,7 +104,7 @@ function frame(now){
  const fast=pace2(),steps=fast>1?3:1,gd=dt*fast;for(let i=0;i<steps;i++)match.update(gd/steps);{const m=ui.safe?.();if(m)cams.top=m.top}cams.update(G,dt,options.calmCamera);const t=now/1000,cam=cams.camera;ui.update(G,dt);
  const scr=ui.screen?.(),covered=scr==='scene'||scr==='map'||!run&&!!scr&&scr!=='loading';
  if(!covered){hall?.update(t,dt);hall?.setCamera(cam);if(hall?.root)for(const o of hall.root.children)if(o.renderOrder===5)o.visible=cam.position.y<1.9;{const p=G.players?.[G.activePlayer];G.hideCue=!!(p?.isCPU&&people[p.who])}table.update(G,dt,t,cam);for(const w in people){people[w].nearLimit=cams.kind()==='rival'?2.1:cams.kind()==='aim'?1.25:1.6;people[w].update(G,Math.min(.08,gd),t,cam)};view.focus=cams.focus;view.dof=quality()==='high'?cams.dof:0;post.render(scene,cam,view,dt)}
- audio.update(G,dt);pace(ms,dt)}
+ audio.update(G,dt);pace(ms,dt,!!run&&!covered&&!scr&&['aim','place','rolling','cpu','cpu-shoot'].includes(G.mode))}
 // ---------- boot
 Object.defineProperties(H,Object.getOwnPropertyDescriptors({options,get G(){return G},get run(){return run},get ui(){return ui},get match(){return match},cams,renderer,scene,actions,people,audio,auto,get save(){return save},step(ms=33){lastT=performance.now()-ms;frame(performance.now())},THREE}));
 (async()=>{
