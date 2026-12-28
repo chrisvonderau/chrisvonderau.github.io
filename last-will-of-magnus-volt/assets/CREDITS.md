@@ -166,3 +166,22 @@ All effects: mono, faded at the ends, peak set to about -2 dB, encoded as AAC 96
 | sfx/finallap.m4a | Race Finish music & Jingle: Final Lap (Jingle) | MintoDog | https://opengameart.org/content/racing-game-finish-jingle | CC0 1.0 | extra; tail faded, mono |
 
 OpenGameArt files were downloaded from the CC0 mirror github.com/zuujis-cc0. The licence was read on each OpenGameArt page on 2026-12-26. Freesound files are the public HQ previews, found with the site's CC0 licence filter on 2026-12-26; the pages for the gavel, the stamp and "Paper Throw Into Air(fuller) 2" were also opened and show CC0. Licence texts are in `licenses/`.
+
+
+---
+
+# Voices
+
+All 151 spoken lines were written for this game and generated with ElevenLabs (Eleven v4) on the owner's paid Starter plan, under the ElevenLabs paid-plan terms.
+
+| Character | ElevenLabs voice |
+|---|---|
+| Dell Pruitt | Dale - Deadpan & Southern |
+| Marge Okafor | Judith Josephine - Calm |
+| Prudence Thistlewood | Michelle C - Warm older British narrator |
+| Cornelius Volt III | Tarquin - Posh & English RP |
+| Baroness Ottoline | Irene - Wise & Confident |
+| Dr. Philippa Volt | Dot - Dry, Sarcastic |
+| Chip and Skip Volt | Valf - Young, Playful & Sarcastic |
+| Beau Volt | Boone - Warm Southern Country |
+| Magnus Volt, Number Seven | Spuds Oxley - Grandpa |

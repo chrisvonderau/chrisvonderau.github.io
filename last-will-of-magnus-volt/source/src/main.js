@@ -166,13 +166,14 @@ function start(){
      race.assist=[race.level===0||opt.assist,race.level===0||opt.assist];
      race.deferPlaces=true;G.reel=new RaceReel();
      G.race=race;visual.loadRace(race);
-     quality=1;pace.start();screen('race');audioEngine.sample('startgrid',.6);resize();createHUD(race);
+     quality=1;pace.start();screen('race');audioEngine.sample('startgrid',.6);Voice.warm(race);resize();createHUD(race);
      audioEngine.frame(race,true);document.activeElement?.blur()
    }catch(e){panic(e)}
  }))
 }
 function pause(){
  if(G.screen!=='race'||G.race?.finish)return;
+ Voice.hush();
  if(G.race.a.spray)stopJet(G.race.a);
  G.race.pressed.nitro=false;
  screen('paused');audioEngine.frame(G.race,false);pauseSheet();if(pads.count)Nav.ensure()
@@ -239,7 +240,7 @@ function doAction(key,node=null){
    case 'help':helpSheet();break;
    case 'set':{
      const name=node.dataset.key;opt[name]=typeof opt[name]==='boolean'?!opt[name]:id;
-     persist();audioEngine.set(opt.sound,opt.music);audioEngine.event('ui');settingsSheet();
+     persist();audioEngine.set(opt.sound,opt.music);if(!opt.voice||!opt.sound)Voice.hush();audioEngine.event('ui');settingsSheet();
      if(!G.race)updateGarage();
      if(name==='quality'){quality=1;invalid()}break
    }
@@ -437,7 +438,7 @@ function frameLoop(now){
        const prior=pace.target,next=pace.raceFrame(raw,quality,opt.quality===0&&(r.countdown<2.5||r.clock>0));
        if(next!==quality||prior!==pace.target){quality=next;invalid()}
      }
-     for(const v of r.views)visual.events(v,audioEngine,opt.calm);
+     for(const v of r.views){for(const q of v.events)Voice.court(v,q.type);visual.events(v,audioEngine,opt.calm)}
      if(r.base===undefined&&r.views[0]!==r)visual.events(r,audioEngine,true);
      const cams=visual.drive(r,dt,clock,opt.calm,opt.quality===2?.69:quality);
      if(r.views.length<2)refreshHUD(r);

@@ -36,7 +36,7 @@ const Story={
    if(!this.queue)return;
    const txt=el('line');
    if(!first&&this.full&&txt.textContent.length<this.full.length){txt.textContent=this.full;clearInterval(this.timer);return}
-   this.index++;
+   this.index++;Voice.hush();
    if(this.index>=this.queue.length){this.end();return}
    let row=this.queue[this.index];
    if(row[0]==='G'||row[0]==='O'){this.back(row[0]);row=row.slice(1)}
@@ -47,12 +47,15 @@ const Story={
    if(mood==='shock'){img.classList.remove('jolt');void img.offsetWidth;img.classList.add('jolt')}
    el('speaker').textContent=h.full||h.name;el('speakerRole').textContent=h.role||'';el('talk').dataset.side=side;
    if(cue)audioEngine.sample(cue,.9);
-   this.full=line;txt.textContent='';clearInterval(this.timer);let n=0;
-   if(opt.calm){txt.textContent=line}else this.timer=setInterval(()=>{n+=2;txt.textContent=line.slice(0,n);if(n>=line.length)clearInterval(this.timer)},22);
+   this.full=line;txt.textContent='';clearInterval(this.timer);
+   // Captions keep pace with the voice. Without one they type at the old speed.
+   const spoken=Voice.say(who,line),step=spoken?max(14,spoken*820/line.length):11;let n=0;
+   for(const q of this.queue.slice(this.index+1,this.index+3)){const l=q[0]==='G'||q[0]==='O'?q.slice(1):q;Voice.ready(l[0],l[2])}
+   if(opt.calm){txt.textContent=line}else{const t0=performance.now();this.timer=setInterval(()=>{n=floor((performance.now()-t0)/step)+1;txt.textContent=line.slice(0,n);if(n>=line.length)clearInterval(this.timer)},22)}
    if(this.index)audioEngine.sample('tick',.25)
  },
  skip(){if(this.choices()){if(this.leave)this.leave();return}if(this.queue)this.end()},
- end(){clearInterval(this.timer);this.queue=null;this.full='';const d=this.done;this.done=null;for(const s of ['left','right']){const f=el(s+'Face');f.classList.remove('talking')}d?.()},
+ end(){clearInterval(this.timer);Voice.hush();this.queue=null;this.full='';const d=this.done;this.done=null;for(const s of ['left','right']){const f=el(s+'Face');f.classList.remove('talking')}d?.()},
  // a parchment with something to sign
  deed(html,back,song,leave,cls=''){
    const s=el('scene');s.hidden=false;this.queue=null;this.leave=leave;el('talk').hidden=true;
@@ -61,7 +64,7 @@ const Story={
    const d=el('deed');d.hidden=false;d.className='deed '+cls;d.innerHTML=html;Nav.clear();
    if(pads.count)Nav.ensure()
  },
- close(){el('scene').hidden=true;el('deed').hidden=true;this.leave=null;Nav.clear();changed=true}
+ close(){Voice.hush();el('scene').hidden=true;el('deed').hidden=true;this.leave=null;Nav.clear();changed=true}
 };
 const sealImg=(on,label)=>`<span class="wax ${on?'on':''}"><img src="${ASSET}props/seal.webp" alt=""><small>${label}</small></span>`;
 function goalText(c){return c.goal.label}

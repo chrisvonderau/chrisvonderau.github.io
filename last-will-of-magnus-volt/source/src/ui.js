@@ -7,7 +7,7 @@ const photo=i=>previews[i]||'';
 const touchDevice=window.matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
 const local={get(k,d=null){try{const s=localStorage.getItem('magnus-volt.1.'+k);if(s)return JSON.parse(s)}catch(_){}return d},
  set(k,value){try{localStorage.setItem('magnus-volt.1.'+k,JSON.stringify(value));return true}catch(_){return false}}};
-const defaults={rumble:true,mate:true,cheat:true,assist:false,allcars:false,split:0,duo:0,car2:1,paint2:0,car:16,paint:0,course:0,mode:0,level:1,sound:true,music:true,auto:touchDevice,quality:0,calm:matchMedia('(prefers-reduced-motion: reduce)').matches};
+const defaults={rumble:true,mate:true,cheat:true,assist:false,allcars:false,split:0,duo:0,car2:1,paint2:0,car:16,paint:0,course:0,mode:0,level:1,sound:true,voice:true,music:true,auto:touchDevice,quality:0,calm:matchMedia('(prefers-reduced-motion: reduce)').matches};
 function loadSettings(){
  const cfg={...defaults},stored=local.get('config',{});
  for(let [k,v] of Object.entries(defaults)){
@@ -152,6 +152,7 @@ function settingsSheet(){
    row('calm','Reduce motion','Softer camera stretch, no shake or speed lines')+
    statsRow()+
    row('sound','Game sound','Motors, cues and music')+
+   row('voice','Voices','The cast speaks out loud. Captions always stay on')+
    row('music','Music','Loops during the race')+
    (opt.music&&opt.sound?`<div class="songRow"><div>${icon('sound')}${songs['t'+opt.course]?.title||'Race music'}<small>${songs['t'+opt.course]?.author||''}</small></div><button data-act="listen" id="listen">${audioEngine.audition?'Stop':'Preview'}</button></div>`:''));
  $('.sheetBody').scrollTop=scroll;wheelChanged()

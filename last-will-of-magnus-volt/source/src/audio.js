@@ -97,9 +97,15 @@ class AudioEngine {
    const start=mod(offset,period);s.start(this.epoch,.02+start);
    this.epoch-=start;
    this.song.gain.cancelScheduledValues(c.currentTime);
-   this.mixTarget=this.mood?(this.mood==='will'?.5:.6):this.audition?.8:.74;
+   this.mixTarget=this.mood?(this.mood==='will'?.5:.6)*(Voice.source?.42:1):this.audition?.8:.74;
    this.song.gain.setTargetAtTime(this.mixTarget,c.currentTime,.03);
    if(this.audition)this.previewEnd=setTimeout(()=>this.stopSong(),15000)
+ }
+ // Music steps back while somebody is speaking.
+ duck(on){
+   if(!this.ctx||!this.song||this.playing||!this.source)return;
+   const v=(this.mood==='will'?.5:.6)*(on?.42:1);
+   if(this.mixTarget!==v){this.mixTarget=v;this.song.gain.setTargetAtTime(v,this.ctx.currentTime,on?.06:.35)}
  }
  stopSong(save=false){
    if(this.audition){this.audition=false;clearTimeout(this.previewEnd);this.refreshPreview()}
