@@ -13,7 +13,7 @@ const touch=matchMedia('(pointer:coarse)').matches,small=Math.min(screen.width,s
 const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false});renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x050403);
 const audio=createAudio(),cams=createCameras(canvas);let post,table,hall,hallId=-1,people={},ui,input,match,G,ready=false,loading=null,run=null,barkT=0,flash=0,lastT=0,live=false;
-const auto=Object.assign({q:touch||small?'medium':'high',s:1},store.get('perf',{}),{ms:16,t:0});const quality=()=>options.quality==='auto'?auto.q:options.quality;
+const auto=Object.assign({q:touch||small?'medium':'high',s:1},store.get('perf2',{}),{ms:16,t:0});const quality=()=>options.quality==='auto'?auto.q:options.quality;
 const applyAudio=()=>audio.set({music:options.music,sfx:options.sfx,voices:options.voices});
 // ---------- rooms and people
 const need=(who)=>who&&!people[who]?createPerson(scene,who,{quality:quality()}).then(p=>{people[who]=p;p.setRole('hide')}).catch(e=>console.warn('person',who,e)):null;
@@ -89,10 +89,10 @@ const actions={
  setting(k,v){options[k]=v;applyAudio();if(k==='quality')requality();persist()},sound(n){audio.play(n==='start'?'ok':n)},
  trickList:()=>tricks.map((t,i)=>({...t,id:i,note:t.text,done:!!save.bets[i]}))};
 // ---------- picture
-function size(){const w=innerWidth,h=innerHeight,max={high:touch?2:2,medium:1.5,low:1.15}[quality()];const d=Math.min(devicePixelRatio||1,max)*(options.quality==='auto'?auto.s:1);renderer.setPixelRatio(d);renderer.setSize(w,h,false);post.resize(w,h,d);cams.resize(w,h)}
+function size(){const w=innerWidth,h=innerHeight,q=quality(),au=options.quality==='auto',fit=Math.sqrt({high:1.85e6,medium:1.45e6,low:1.05e6}[q]/Math.max(1,w*h));const d=au?Math.max(.6,Math.min(devicePixelRatio||1,fit)*auto.s):Math.min(devicePixelRatio||1,{high:2,medium:1.5,low:1.15}[q]);renderer.setPixelRatio(d);renderer.setSize(w,h,false);post.resize(w,h,d);cams.resize(w,h)}
 function requality(){const q=quality();post.setQuality(q);table.setQuality?.(q);size()}
-function pace(ms,dt){if(options.quality!=='auto'||document.hidden||ms>150)return;auto.ms+=(ms-auto.ms)*.04;auto.t+=dt;if(auto.t<2.5)return;
- if(auto.ms>21.5){auto.t=0;auto.ms=16;if(auto.s>.72)auto.s=Math.max(.7,auto.s-.15);else if(auto.q==='high'){auto.q='medium';auto.s=1}else if(auto.q==='medium'){auto.q='low';auto.s=1}store.set('perf',{q:auto.q,s:auto.s});requality()}}
+function pace(ms,dt){if(options.quality!=='auto'||document.hidden||ms>150)return;auto.ms+=(ms-auto.ms)*.04;auto.t+=dt;if(auto.t<3)return;
+ if(auto.ms>21.5){auto.t=0;auto.ms=16;if(auto.s>.8)auto.s-=.12;else if(auto.q==='high'){auto.q='medium';auto.s=1}else if(auto.q==='medium'){auto.q='low';auto.s=1}store.set('perf2',{q:auto.q,s:auto.s});requality()}}
 const view={focus:1,dof:0,grade:1,flash:0,vignette:.6};
 const held=new Set();let hurryTip=0;addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='Enter')held.add('k')});addEventListener('keyup',e=>held.delete('k'));canvas.addEventListener('pointerdown',()=>held.add('p'));for(const n of['pointerup','pointercancel'])addEventListener(n,()=>held.delete('p'));addEventListener('blur',()=>held.clear());
 function pace2(){const p=G.players[G.activePlayer];if(!p?.isCPU||!['cpu','cpu-shoot','rolling'].includes(G.mode)||match.replaying)return 1;if(hurryTip<2&&G.mode==='cpu'&&run){hurryTip++;if(hurryTip===2)ui.toast(ui.device?.()==='pad'?'Hold A to hurry them along':'Hold to hurry them along','info')}
