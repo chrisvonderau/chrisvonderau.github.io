@@ -856,3 +856,11 @@ The [American Football Stadium Kit](https://3dassets.dev/packs/american-football
 - **Ground:** NASA SRTM elevation (public domain) packed as `.stp`; Poly Haven CC0 layers `rock_ground_02`, `rock_face_03`, `cliff_side`, `snow_02`, `grass_ground`, `ganges_river_pebbles`, `gray_rocks`.
 - **Audio:** music from VSCO 2 CE and VCSL (CC0); original SFX. Ship both `.webm` and `.m4a`.
 - Keep `LICENSE` and `THIRD_PARTY_NOTICES.txt` with the published build. See `apex-thunder/assets/CREDITS.md`.
+
+## Hustler 2.0 • realistic pool halls and 3D rivals (Dec 2026)
+
+- **Rooms:** Poly Haven models and textures lit and baked in Blender (Cycles) to two light textures per room. Each room is 1.2 to 1.6 MB and 35,000 to 71,000 triangles, and draws in 20 to 29 calls with the table. Period photos: Library of Congress, public domain.
+- **People:** Microsoft Rocketbox (MIT), re-dressed. Walks and gestures are motion clips; the pool stance is solved live so hands stay on the cue for any aim.
+- **Sound:** 61 CC0 Freesound recordings and ten jazz, blues and roots tunes by Kevin MacLeod and Jason Shaw (CC BY 4.0). List in `hustler-2-0/assets/CREDITS.md`.
+- **Voices:** ElevenLabs Eleven v4, one take per character with `[long pause]` between lines, then cut and checked against the script.
+- **Pool physics, rules and shot controls:** reuse the Byrnes Pool Hall modules in `hustler-2-0/source/src/engine`.
