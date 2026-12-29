@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>The Vanished 2.0 • Beyond the Black Hole</title>
+<title>The Vanished 2.5 • Beyond the Black Hole</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#04070d">
 <meta name="description" content="A crew pulled through a black hole wakes on the world where everything lost washes up. Repair the ship. Choose who comes home.">
-<meta property="og:title" content="The Vanished 2.0 • Beyond the Black Hole">
+<meta property="og:title" content="The Vanished 2.5 • Beyond the Black Hole">
 <meta property="og:image" content="cover.jpg">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="src/ui.css">
@@ -57,6 +57,7 @@
 <script type=module>
 import {Game} from './src/game/game.js'
 import {REGIONS,CHARACTERS} from './src/game/data.js'
+import {installConsequences,relayMoment,relayStakes} from './src/two/consequences.js'
 const g=new Game(), D=()=>g.save.data
 const links=()=>Object.values(D().flags.beacons||{}).filter(Boolean).length
 const sky=Array.from({length:480},()=>[Math.random()*6.283,Math.random(),Math.random()])
@@ -104,44 +105,7 @@ function choice(tag,title,story,options,tone=1){
  select(0)
  })
 }
-function fly(final=false){
- return new Promise(resolve=>{
- let x=0,target=null,count=0,hits=0,paused=false,boost=0,cool=0,elapsed=0
- const root=display('<aside></aside><footer><span>Steer with A/D, stick or drag • P2 presses A to widen gates</span><button>Pause</button><button>'+(final?'Abort':'Skip')+'</button></footer>',step)
- const cv=root.firstChild,[pause,skip]=root.querySelectorAll('button')
- pause.onclick=()=>{paused=!paused;pause.textContent=paused?'Resume':'Pause'}
- skip.onclick=()=>end(final?-1:0)
- function end(n){g.onFrame=null;root.remove();resolve(n)}
- cv.onpointermove=e=>{if(e.buttons)target=e.clientX/innerWidth*2-1}
- cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);target=e.clientX/innerWidth*2-1}
- cv.onpointerup=cv.onpointercancel=()=>target=null
- function step(r,dt,t){
- const [p,q]=g.input.players
- if(t>.25&&(g.input.menu.start||g.input.menu.back))pause.onclick()
- if(paused){r.querySelector('aside').innerHTML='<strong>Flight paused</strong>';return}
- elapsed+=Math.min(.1,dt);cool-=dt;boost-=dt
- if(q.pressed('a')&&cool<=0){boost=1.6;cool=3;g.audio.sfx('part')}
- const w=innerWidth,h=innerHeight,b=space(cv,elapsed),u=Math.min(w,h)
- const axis=p.move.x||(+g.input.keys.has('ArrowRight')-g.input.keys.has('ArrowLeft'))
- x=Math.max(-.88,Math.min(.88,x+(target===null?axis*dt*1.48:Math.sign(target-x)*Math.min(Math.abs(target-x),dt*2))))
- const period=final?2.45:2.8,f=Math.min(1,elapsed/period),lane=[-.48,.32,.71,-.28,-.72,.1,.59,-.38][count]*(final?-1:1)
- const size=(boost>0?.39:D().difficulty==='easy'?.265:.20)
- const px=w*(.5+x*.5),py=h*.735
- b.strokeStyle='#fff6';b.beginPath();b.moveTo(w*.04,py);b.lineTo(w*.96,py);b.stroke()
- b.fillStyle='#5fffe844';b.fillRect(w*(.5+(lane-size)/2),py-8,w*size,16)
- b.strokeStyle='#80ffef';b.lineWidth=4;b.beginPath();b.ellipse(w*(.5+lane*f/2),h*(.45+.285*f),w*size*f/2+2,4+u*.07*f,0,0,7);b.stroke()
- b.save();b.translate(px,py);b.scale(u/520,u/520);b.fillStyle='#ffad57';b.beginPath();b.moveTo(-5,8);b.lineTo(0,27+Math.sin(t*44)*6);b.lineTo(5,8);b.fill()
- b.fillStyle='#fdf2cf';b.beginPath();b.moveTo(0,-26);b.lineTo(24,13);b.lineTo(0,7);b.lineTo(-24,13);b.fill();b.fillStyle='#23789e';b.fillRect(-3,-11,6,12);b.restore()
- r.querySelector('aside').innerHTML=(final?'Return corridor • need 4':'Black hole • lock 4 for supplies')+' / '+hits+' hits'+(boost>0?' • amplified':'')+'<strong>Fly through the turquoise gates · '+(count+1)+'/8</strong>'
- if(f>=1){
- const ok=Math.abs(x-lane)<=size
- if(ok)hits++
- g.audio.sfx(ok?'part':'deny');g.input.rumbleAll({strong:ok?.1:.5,weak:.25},145)
- elapsed=0;if(++count===8)end(hits)
- }
- }
- })
-}
+const fly=async(final=false)=>{const {diveRun}=await import('./src/two/dive.js');return diveRun(g,{final})}
 const requests={
  rome:'The Ninth can melt its shields into a long antenna. The smith wants current for the forge. In return, his sentries will keep watch for the colony.',
  flight19:'The pilots have one battery left. Feed their radio and they can relay Amelia’s signal across the sea. Strip it and the ship gets the charge.',
@@ -153,17 +117,17 @@ g.goTitle=async()=>{
  await title()
  const s=g.dom.screen
  s.querySelector('.sub').innerHTML='<i></i>Beyond the Black Hole'
- const foot=s.querySelector('.foot');foot.lastChild.textContent=' · 2.0'
+ const foot=s.querySelector('.foot');foot.lastChild.textContent=' · 2.5'
 }
 g.newGame=async difficulty=>{
  g.save.newGame(difficulty);g.save.settings.difficulty=difficulty;g.save.saveSettings()
  g.dom.screen.classList.add('hidden')
+ await (await import('./src/game/opening.js')).playOpening(g)
+ g._whiteOut=false;g.dom.fade.style.transitionDuration='700ms';g.dom.fade.style.opacity=0
  const n=await fly()
  if(n>=4){D().inv.cell++;D().inv.scrap+=3}
  D().flags.approach=n;g.save.commit()
- const fast=await choice('TALLY  /  flight recorder',n>=4?'Cargo secured':'Signal lost',n>=4?'We saved a power cell and three scrap. The recorder survived, too. Want to see how we got here?':'I found our launch on the recorder. The last frame shows a beach. We launched from Florida, Commander. That is not Florida.',['Play launch film','Wake on the beach'])
- if(!fast)await (await import('./src/game/opening.js')).playOpening(g)
- else g.audio.music(null,{fade:.4})
+ await choice('TALLY  /  flight recorder',n>=4?'Cargo secured':'Signal lost',n>=4?'We saved a power cell and three scrap. The recorder survived too. Its last frame shows a beach, and it is not the one we launched from.':'The recorder has one last frame: a beach. It is not the Texas beach we launched from, Commander. I have checked. Twice.',['Wake on the beach'])
  await g.goHub({intro:true})
 }
 const hub=g.goHub.bind(g)
@@ -186,13 +150,14 @@ g.goHub=async(params={})=>{
  for(const id of d.regionsDone){
  if(!requests[id]||Object.hasOwn(map,id))continue
  const cost=Math.min(12,d.power)
- const answer=await choice('Relay '+(Object.keys(map).length+1)+' / 04   •   '+d.power+'% power',REGIONS[id].name,requests[id]+'<br><br>Four live relays open a route for everyone. Each ally supplies one ration.',[
+ const answer=await choice('Relay '+(Object.keys(map).length+1)+' / 04   •   '+d.power+'% power',REGIONS[id].name,requests[id]+'<br><br>'+relayStakes[id],[
  'Power the relay  ·  −'+cost+'% power'+(cost<12?' + emergency reserve':''),
  'Salvage  ·  +20% power, +3 scrap, lose this relay'])
  map[id]=answer===0
  if(!answer){d.power-=cost;d.inv.ration++}
  else{d.power=Math.min(g.save.powerMax,d.power+20);d.inv.scrap+=3}
  g.save.commit()
+  await relayMoment(g,id,map[id])
  }
  await hub(params)
 }
@@ -214,25 +179,20 @@ g.launchEnding=async seats=>{
  const routes=['escape','risk','sacrifice']
  const labels=['Follow the safe course  ·  original film','Fly the unstable passage  ·  4 gates required','Stay and guide the others through']
  if(links()>=2&&seats.length){routes.push('history');labels.push('Return passengers to their own time')}
- if(links()===4){routes.push('rescue');labels.push('Open all four relays  ·  rescue everyone · 4 gates')}
+ if(links()===4){routes.push('rescue');labels.push('Open all four relays  ·  rescue everyone')}
  let route=routes[await choice('Departure  /  '+links()+' of 4 relays','One last transmission','Aboard with you: '+manifest+'. Tally can hold a course to Earth. Two relays can steer through time. Four can bring everyone through.',labels,2)]
- if(route==='risk'||route==='rescue'){
+ if(route==='risk'){
  const score=await fly(true)
  if(score<0){await g.goHub();return}
- route=score<4?'stranded':route==='risk'?'escape':'rescue'
+ route=score<4?'stranded':'escape'
  }
  f.outcome=route;f.finished=true;g.save.commit()
  if(route==='escape')return originalEnding(seats)
- const [name,story,coda,tone]={
- sacrifice:['The Sacrifice','Vonderau unclips his harness. '+(spare?CHARACTERS[spare].name+' takes his seat.':'The commander’s chair sits empty.')+' Tally counts down from orbit. On the beach, the Commander holds the switch until the last light disappears.','Every dawn, the radio clicks twice. Two short taps. The crew’s old signal for “still here.”',3],
- history:['The Altered Timeline',manifest+' slip out of the cabin between two ticks of the clock. At home, a museum stands where the launch tower used to be.','Inside is a photograph of '+manifest+' beside a sketch of your ship. The caption reads “Design for the first rescue mission.”',4],
- stranded:['The Stranded','The corridor twists shut. Tally fires the landing jets just in time. By winter, the wings are a roof and the cargo bay is a school.','The children learn to count by following the stars. Tally keeps one column open for a second attempt.',2],
- rescue:['The Impossible Rescue','The Ninth lifts its antenna. The colony lights the coast. Five planes climb through the gap, and the city rises behind them. For once, Tally runs out of numbers.','At sunrise the last boat lands on Earth. The chimp is still guarding two empty seats. Nobody has the heart to move him.',5]
- }[route]
- await choice('Beyond the Black Hole  /  final transmission',name,story,['Six months later'],tone)
- await choice('Vonderau Games  /  2.0',name,coda,['Return to title'],tone)
+ const {playEnding}=await import('./src/two/ending.js')
+ await playEnding(g,{route,seats,spare,beacons:f.beacons||{}})
  await g.goTitle()
 }
+installConsequences(g)
 g.start()
 await g.goTitle()
 </script></body></html>
