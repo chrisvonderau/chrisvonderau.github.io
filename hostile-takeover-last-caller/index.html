@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Hostile Takeover: Last Caller</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#070b18;color:#fff4dc;font:16px/1.4 "Avenir Next","Segoe UI",system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+[hidden]{display:none!important}
+h1{font:900 clamp(34px,8vw,76px)/.95 Impact,"Arial Narrow",sans-serif;color:#ff805b;text-transform:uppercase;text-shadow:4px 4px 0 #05060b}
+h2{font:900 clamp(18px,3.5vw,30px)/1 Impact,"Arial Narrow",sans-serif;letter-spacing:.14em;text-shadow:3px 3px 0 #05060b}
+.panel{background:rgba(8,12,28,.86);border:3px solid #05060b;box-shadow:5px 5px 0 rgba(0,0,0,.6)}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:safe center;gap:8px;padding:max(16px,env(safe-area-inset-top)) max(5vw,env(safe-area-inset-left)) 16px;background:linear-gradient(90deg,rgba(5,8,20,.94),rgba(5,8,20,.7) 45%,rgba(5,8,20,.1));overflow-y:auto}
+#menuHead{max-width:640px}#menuHead>p{margin:8px 0;max-width:460px}
+#menuItems{display:flex;flex-direction:column;gap:6px;max-width:440px}
+#menu button{font:inherit;text-align:left;color:#fff4dc;background:#131c38;border:3px solid #05060b;padding:8px 14px;cursor:pointer;flex-shrink:0}
+#menu button span{display:block;font-size:12px;opacity:.75}
+#menu button.sel{background:#ffbd64;color:#14100a;transform:translateX(8px)}
+.card{display:flex;gap:18px;align-items:center;margin-bottom:12px}.card canvas{width:clamp(90px,20vw,200px);height:auto;border:4px solid #05060b;box-shadow:6px 6px 0 rgba(0,0,0,.6)}
+.card p{font-size:clamp(17px,2.6vw,24px)}.card small{color:#7ee8ff;letter-spacing:.2em}
+#top{position:fixed;left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));display:flex;justify-content:space-between;gap:8px;pointer-events:none;align-items:flex-start}
+#top>div{padding:8px 12px}
+#status{width:clamp(150px,22vw,250px)}
+.bar{height:10px;background:#05060b;margin:4px 0;border:1px solid #2a3560}.bar i{display:block;height:100%;width:0;background:#d9ff3f}
+#stayBox i{background:#7ee8ff}#stayBox.ready{color:#7ee8ff;animation:pulse .7s infinite alternate}
+@keyframes pulse{to{text-shadow:0 0 10px #7ee8ff}}
+#status small{font-size:11px}
+#obj{text-align:center;max-width:460px}#obj b{display:block;color:#ffbd64;text-transform:uppercase;letter-spacing:.08em}#obj span{font-size:13px}#extra{display:block;font-size:13px;color:#7ee8ff}
+#btns{display:flex;gap:6px;pointer-events:auto;background:none;border:0;box-shadow:none;padding:0!important}
+#btns button{width:40px;height:40px;background:#131c38;color:#fff;border:3px solid #05060b;font-size:18px}
+#talk{position:fixed;left:50%;transform:translateX(-50%);bottom:42px;width:min(620px,94vw);display:flex;gap:12px;padding:10px;pointer-events:none}
+#face{width:76px;height:76px;flex:none;border:3px solid #05060b}#talkName{display:block;font-size:12px;letter-spacing:.12em}
+#memory{position:fixed;left:50%;top:22%;transform:translateX(-50%);width:min(520px,90vw);text-align:center;pointer-events:none;animation:flash .5s}
+#memory small{color:#d9ff3f;letter-spacing:.3em}#memory p{font:italic 20px/1.35 Georgia,serif;text-shadow:0 2px 8px #000,0 0 20px #000}
+@keyframes flash{from{opacity:0;filter:blur(8px)}}
+.bubble{position:fixed;transform:translate(-50%,-100%);background:#fff4dc;color:#14100a;border:3px solid #05060b;border-radius:14px;padding:2px 10px;font-weight:800;font-size:13px;white-space:nowrap;pointer-events:none}
+#edge{position:fixed;font-size:34px;color:#ffa53a;text-shadow:0 0 6px #000;pointer-events:none}
+#controls{position:fixed;bottom:max(8px,env(safe-area-inset-bottom));width:100%;text-align:center;font-size:12px;opacity:.8;pointer-events:none;text-shadow:0 1px 3px #000}
+#touch{display:none}
+body.touch #touch{display:block}
+.stick{position:fixed;left:calc(22px + env(safe-area-inset-left));bottom:26px;width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.35)}
+.stick i{position:absolute;left:36px;top:36px;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.4)}
+#touch [data-a]{position:fixed;width:66px;height:66px;border-radius:50%;border:3px solid #05060b;background:rgba(19,28,56,.82);color:#fff;font:800 12px system-ui;display:flex;align-items:center;justify-content:center}
+#touch [data-a=leap]{right:26px;bottom:98px;width:88px;height:88px;background:rgba(150,190,30,.85)}
+#touch [data-a=attack]{right:122px;bottom:30px;width:80px;height:80px;background:rgba(190,60,45,.85)}
+#touch [data-a=special]{right:34px;bottom:20px}#touch [data-a=use]{right:128px;bottom:126px}#touch [data-a=stay]{right:36px;bottom:202px}
+body.touch #talk{bottom:auto;top:96px}body.touch #controls{display:none}
+#loading{position:fixed;inset:0;display:grid;place-content:center;gap:12px;text-align:center}#loading div{width:240px;height:8px;background:#131c38}#loading i{display:block;height:100%;width:5%;background:#ffbd64}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);padding:10px 16px;width:max-content;max-width:92vw;z-index:5}
+@media (max-height:520px){#menu{gap:4px;padding-top:8px;overflow-y:auto}#menuHead h1{font-size:26px;line-height:1;margin:0}#menuHead small{display:none}#menuHead>p{margin:2px 0;font-size:12px}#menuItems{display:grid;grid-template-columns:1fr 1fr;max-width:620px}#menu button{padding:5px 10px}#menu button span{font-size:10px}}
+@media (max-width:620px){#obj span{display:none}#top>div{padding:5px 8px;font-size:13px}}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" hidden>
+  <div id="top">
+    <div id="status" class="panel"><b id="hostName"></b><div class="bar"><i id="hp"></i></div><div id="stayBox"><small>AUTOMATIC STAY</small><div class="bar"><i id="stay"></i></div></div><small id="lives"></small></div>
+    <div id="obj" class="panel"><b id="objTitle"></b><span id="objHint"></span><span id="extra"></span></div>
+    <div id="btns"><button id="fs" aria-label="Full screen">⛶</button><button id="pauseBtn" aria-label="Pause">❚❚</button></div>
+  </div>
+  <div id="edge" hidden>➤</div>
+  <div id="controls"></div>
+  <div id="touch">
+    <div class="stick"><i></i></div>
+    <div data-a="leap">LEAP</div><div data-a="attack">CLAW</div><div data-a="special">SPECIAL</div><div data-a="use">USE</div><div data-a="stay">STAY</div>
+  </div>
+</div>
+<div id="bubbles"></div>
+<div id="memory" hidden><small>MEMORY</small><p></p></div>
+<div id="talk" class="panel" hidden><canvas id="face" width="152" height="152"></canvas><div><b id="talkName"></b><span id="talkText"></span></div></div>
+<div id="menu" hidden><div id="menuHead"></div><div id="menuItems"></div></div>
+<div id="loading"><h2>LAST CALLER</h2><div><i id="loadBar"></i></div></div>
+<div id="toast" class="panel" hidden></div>
+<script src="game.js"></script>
+<script src="/recent.js" async></script>
+</body>
+</html>
