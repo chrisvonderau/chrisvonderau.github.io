@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Aether Vanguard: Last Bridge Out</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌉</text></svg>">
+<style>
+:root{--c:#6fe0ff;--w:#ffb057;--f:"Avenir Next Condensed","Avenir Next","Helvetica Neue",Arial Narrow,Arial,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#e8f4ff;font-family:var(--f);touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+#loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;letter-spacing:.4em;font-size:13px;background:#02050a;z-index:30}
+#loading div{width:240px;height:2px;background:#16283a}#loadbar{display:block;height:2px;width:0;background:var(--c)}
+#title{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 16px 11vh;text-align:center;cursor:pointer}
+#title .logo{position:absolute;top:11vh;left:0;right:0;font-weight:800;font-size:clamp(28px,5.4vw,76px);letter-spacing:.2em;color:#eaf6ff;text-shadow:0 0 28px #3fb8ff99,0 3px 0 #000}#title .logo small{display:block;margin-top:6px;font-size:.3em;letter-spacing:.8em;color:#ffb347;font-weight:600}
+#title .press{font-size:clamp(16px,2.2vw,24px);letter-spacing:.55em;animation:pulse 1.8s infinite;text-shadow:0 0 18px #000}
+#title .sub{margin-top:8px;font-size:12px;letter-spacing:.2em;opacity:.65;text-shadow:0 0 8px #000}
+#strip{margin-top:22px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;font-size:13px;letter-spacing:.12em}
+#strip span,#cont{padding:7px 13px;border:1px solid #6fe0ff44;background:#04101caa;border-radius:3px}#strip b{color:var(--w)}#strip i{font-style:normal;opacity:.5}
+#cont{margin-top:10px;font-size:13px;letter-spacing:.14em;cursor:pointer;color:var(--c)}
+@keyframes pulse{50%{opacity:.35}}
+.corner{position:fixed;top:max(8px,env(safe-area-inset-top));z-index:40;background:#04101c99;color:#cfeaff;border:1px solid #6fe0ff55;border-radius:4px;width:36px;height:32px;font-size:16px;cursor:pointer}
+#fs{right:10px}#pauseBtn{right:52px}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5;text-shadow:0 1px 3px #000,0 0 10px #000a}
+.view{position:absolute;top:0;bottom:0;overflow:hidden}
+.panel{position:absolute;left:18px;bottom:18px;width:min(250px,42%)}
+.who{font-size:13px;letter-spacing:.22em;color:var(--c);margin-bottom:5px}
+.hp{height:9px;background:#0008;border:1px solid #fff3;transform:skewX(-20deg)}.hpfill{display:block;height:100%;background:linear-gradient(90deg,#3fd0ff,#c6f4ff);transition:width .15s}
+.low .hpfill{background:linear-gradient(90deg,#ff3a20,#ff9a40);animation:pulse .7s infinite}
+.score{font-size:24px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
+.reticle{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px;border:1.5px solid #ffffffb0;border-radius:50%;box-shadow:0 0 6px #000}
+.reticle::after{content:'';position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px;background:#fff;border-radius:2px}
+.reticle.big{width:44px;height:44px;margin:-22px;border-style:dashed}
+.reticle.on{border-color:#ff7a50;box-shadow:0 0 12px #ff5020}
+.reticle.hit::before{content:"\2715";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:30px;line-height:1;color:#ffd24a;text-shadow:0 0 6px #000}
+.mark,.matemark{position:absolute;transform:translate(-50%,-50%);text-align:center;white-space:nowrap}
+.mark i,.matemark i{display:block;width:12px;height:12px;margin:0 auto 4px;transform:rotate(45deg);border:2px solid var(--w);box-shadow:0 0 10px var(--w)}
+.matemark i{border-color:#7fffb0;box-shadow:0 0 10px #7fffb0}.mark b,.matemark b{font-size:11px;letter-spacing:.2em}
+.mark{margin-top:-34px}
+.prompt{position:absolute;left:0;right:0;top:12%;text-align:center;font-size:clamp(14px,1.7vw,19px);letter-spacing:.14em;padding:0 10px}
+.prompt em{font-style:normal;color:var(--w);font-weight:700;font-size:1.25em}
+kbd{font-family:var(--f);border:1px solid #fff9;border-radius:4px;padding:0 7px;background:#000a;margin:0 3px;font-size:.9em}
+.ripbar{display:block;width:220px;max-width:70%;height:10px;margin:10px auto;border:1px solid #fff7;background:#0008}.ripbar i{display:block;height:100%;background:linear-gradient(90deg,#20ffd0,#fff)}
+#bossname{white-space:nowrap}#boss{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:min(440px,52vw);text-align:center}
+#bossname{font-size:13px;letter-spacing:.4em;margin-bottom:5px}#boss .bar{height:6px;background:#0009;border:1px solid #fff3}#bossfill{display:block;height:100%;background:linear-gradient(90deg,#ff4a28,#ffb057);transition:width .25s}
+#meter{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);width:min(280px,26vw);text-align:center}
+body.split .prompt{top:14%}body.split #meter{bottom:auto;top:40px;width:min(240px,22vw)}
+#meter small{font-size:10px;letter-spacing:.45em}#meter .bar{height:8px;margin-top:4px;background:#0009;border:1px solid #6fe0ff66;transform:skewX(-20deg)}#meterfill{display:block;height:100%;width:0;background:linear-gradient(90deg,#7a5cff,#6fe0ff)}
+#meter.ready .bar{box-shadow:0 0 18px var(--c);animation:pulse .6s infinite}
+#caption{position:fixed;left:50%;bottom:max(12.5vh,86px);transform:translateX(-50%);z-index:6;width:min(760px,84vw);text-align:center;opacity:0;transition:opacity .18s;pointer-events:none;text-shadow:0 1px 3px #000,0 0 14px #000}
+#caption.on{opacity:1}#caption span{display:block;font-size:11px;letter-spacing:.35em;margin-bottom:3px;font-weight:700}#caption p{display:inline-block;font-size:clamp(15px,1.8vw,21px);line-height:1.35;background:#02060ca8;padding:4px 14px;border-radius:4px}
+#gripring{position:fixed;top:47%;left:50%;width:54px;height:54px;margin:-27px;z-index:6;pointer-events:none}#gripring i,#gripring b{position:absolute;inset:0;border-radius:50%;border:4px solid #ffb347}#gripring b{border:3px dashed #ffffffaa}#gripring.now i,#gripring.now b{border-color:#70ffb0;box-shadow:0 0 18px #30ff90}
+#gripbar{position:fixed;left:50%;bottom:46px;transform:translateX(-50%);width:180px;text-align:center;z-index:6}#gripbar small{font-size:10px;letter-spacing:.45em}#gripbar div{height:7px;margin-top:3px;background:#0009;border:1px solid #ffb34777}#gripfill{display:block;height:100%;width:100%;background:#ffb347}
+#banner{position:fixed;left:0;right:0;top:17%;z-index:7;text-align:center;opacity:0;pointer-events:none;text-shadow:0 2px 4px #000,0 0 30px #000}
+#banner h2{font-size:clamp(30px,5.4vw,70px);letter-spacing:.24em;font-weight:800;background:linear-gradient(#fff 30%,#8fdcff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 0 16px #2090ff88)}
+#banner p{font-size:clamp(12px,1.4vw,16px);letter-spacing:.24em;margin-top:6px;padding:0 10px}
+#banner.on{animation:banner 3s ease both}
+@keyframes banner{0%{opacity:0;transform:scale(1.14)}12%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0}}
+#menu,#end{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;text-align:center}
+#menu{background:radial-gradient(ellipse at center,#071526dd,#01040aee)}
+h1{font-size:clamp(26px,4.4vw,52px);letter-spacing:.3em;font-weight:800}
+#menuSub{max-width:640px;font-size:12px;opacity:.7;margin:8px 0 18px;line-height:1.6}
+#menuItems{display:flex;flex-direction:column;gap:6px;width:min(440px,100%)}
+button{font-family:var(--f)}
+#menuItems button,#endBtns button{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:9px 16px;background:#0a1c30cc;border:1px solid #6fe0ff33;color:#e8f4ff;font-size:16px;letter-spacing:.1em;border-radius:3px;cursor:pointer}
+#menuItems em{font-style:normal;color:var(--w)}button.sel{border-color:var(--c)!important;background:#12456acc!important;box-shadow:0 0 14px #30a0ff66}
+#end{justify-content:flex-end;padding-bottom:2.5vh;background:linear-gradient(#0000 25%,#01040ae8 72%);animation:fadein 1.4s}
+@keyframes fadein{from{opacity:0}}
+#end h3{font-size:12px;letter-spacing:.55em;color:var(--w);margin-bottom:6px}
+#endsub{font-size:13px;letter-spacing:.2em;margin:8px 0 10px}
+#end table{border-collapse:collapse;margin-bottom:14px;font-size:17px;letter-spacing:.1em}#end td{padding:3px 18px;text-align:left;font-variant-numeric:tabular-nums}#end tr.top{color:var(--w)}
+.credits{margin-top:12px;font-size:9.5px;line-height:1.45;opacity:.62;letter-spacing:.02em;max-width:96vw}.credits b{letter-spacing:.4em;font-size:9px}.credits p{font-family:Arial,sans-serif;-webkit-user-select:text;user-select:text}
+#menu .credits{margin-top:16px}
+#endBtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#touch{display:none;position:fixed;inset:0;z-index:4}
+body.touch #touch{display:block}
+.stick{position:absolute;left:30px;top:calc(100% - 190px);width:120px;height:120px;border-radius:50%;border:1.5px solid #fff5;background:#0003;pointer-events:none}.stick i{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#fff6}
+#touch button{position:absolute;width:66px;height:66px;border-radius:50%;border:1.5px solid #fff7;background:#04101c88;color:#fff;font-size:12px;letter-spacing:.08em}
+[data-a=rt]{right:34px;bottom:110px;width:88px!important;height:88px!important}[data-a=a]{right:140px;bottom:50px}[data-a=x]{right:140px;bottom:140px}[data-a=y]{right:40px;bottom:220px}[data-a=b]{right:230px;bottom:40px}
+body.touch .prompt{top:14%;padding:0 30px;font-size:14px}
+body.touch .panel{bottom:auto;top:12px}body.touch #meter{bottom:6px}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="touch"><div class="stick"><i></i></div><button data-a="rt">FIRE</button><button data-a="a">JUMP</button><button data-a="x">USE</button><button data-a="y">FUSE</button><button data-a="b">ROLL</button></div>
+<div id="hud" class="hidden">
+  <div class="view" id="v0"><div class="reticle"></div><div class="mark"><i></i><b></b></div><div class="matemark"><i></i><b></b></div><div class="prompt"></div><div class="panel"><div class="who"></div><div class="hp"><span class="hpfill"></span></div><div class="score">0</div></div></div>
+  <div class="view" id="v1"><div class="reticle"></div><div class="mark"><i></i><b></b></div><div class="matemark"><i></i><b></b></div><div class="prompt"></div><div class="panel"><div class="who"></div><div class="hp"><span class="hpfill"></span></div><div class="score">0</div></div></div>
+  <div id="gripring" class="hidden"><i></i><b></b></div><div id="gripbar" class="hidden"><small>GRIP</small><div><span id="gripfill"></span></div></div>
+<div id="boss"><div id="bossname"></div><div class="bar"><span id="bossfill"></span></div></div>
+  <div id="meter"><small>VANGUARD</small><div class="bar"><span id="meterfill"></span></div></div>
+</div>
+<div id="caption"><span id="capName"></span><p id="capText"></p></div>
+<div id="banner"></div>
+<div id="title" class="hidden"><div class="logo">AETHER VANGUARD<small>LAST BRIDGE OUT</small></div><div class="press">PRESS ANY BUTTON</div><div class="sub">sound on · Xbox controller, keyboard + mouse, or touch</div><div id="strip"></div><div id="cont" class="hidden">X · continue from last checkpoint</div></div>
+<div id="menu" class="hidden"><h1 id="menuTitle">PAUSED</h1><p id="menuSub"></p><div id="menuItems"></div><div class="credits"><b>MUSIC</b><p>"Oppressive Gloom" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/</p><p>"Volatile Reaction" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/</p><p>"Clash Defiant" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/</p><p>"Heroic Age" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/</p><p>Music excerpted and looped. Sound effects: CC0, Freesound. Full credits in assets/.</p></div></div>
+<div id="end" class="hidden"><h3>TO BE CONTINUED</h3><h1>THE BATTLESHIP NORTH CAROLINA</h1><div id="endsub"></div><table id="scores"></table><div id="endBtns"><button id="again">Play again</button><button id="harder">Play harder</button></div><div class="credits"><b>MUSIC</b><p>"Oppressive Gloom" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/</p><p>"Volatile Reaction" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/</p><p>"Clash Defiant" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/</p><p>"Heroic Age" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/</p><p>Music excerpted and looped. Sound effects: CC0, Freesound. Full credits in assets/.</p></div></div>
+<div id="loading">SPOOLING UP<div><span id="loadbar"></span></div></div>
+<button class="corner" id="pauseBtn" title="Pause">❚❚</button>
+<button class="corner" id="fs" title="Full screen">⛶</button>
+<script src="game.js"></script>
+<script src="../recent.js" defer></script>
+</body></html>
