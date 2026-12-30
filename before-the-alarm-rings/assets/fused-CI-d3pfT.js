@@ -1,4 +1,4 @@
-import{v as he,S as pe,V as we,aF as ee,aG as ye,a4 as ge,a5 as be,t as xe,x as ve,aH as Me,aI as Se,aJ as Ae,aK as ke,aL as q,aM as je,aN as Be,u as De,B as te,aO as Ie,E as Ce,aP as Ee}from"./index-AvtrBSDG.js";const _e=4;Object.assign(Ee,{skinbase_vertex:`#ifdef USE_SKINNING
+import{v as he,S as pe,V as we,aF as ee,aG as ye,a4 as ge,a5 as be,t as xe,x as ve,aH as Me,aI as Se,aJ as Ae,aK as ke,aL as q,aM as je,aN as Be,u as De,B as te,aO as Ie,E as Ce,aP as Ee}from"./index-GSnmTMdJ.js";const _e=4;Object.assign(Ee,{skinbase_vertex:`#ifdef USE_SKINNING
   mat4 bone = getBoneMatrix( skinIndex.x );
 #endif`,skinnormal_vertex:`#ifdef USE_SKINNING
   mat3 way = mat3( bone );
