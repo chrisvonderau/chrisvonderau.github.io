@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A two-delivery courier puzzle in a neighborhood where streets trade their length.">
+<meta name="theme-color" content="#101c21">
+<title>Borrowed Distance</title>
+<style>
+:root{color-scheme:dark;--bg:#101c21;--panel:#17272e;--line:#31464c;--light:#f5f2df;--muted:#a8bdba;--mint:#adecd0;--orange:#f5a38c;--target:#ffd578;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 11% 0%,#20343b 0,transparent 39rem),var(--bg);color:var(--light)}
+button,select{font:inherit}
+button,select,a{-webkit-tap-highlight-color:transparent}
+button{cursor:pointer}
+button:disabled{cursor:default;opacity:.45}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--target);outline-offset:3px}
+.mast{border-bottom:1px solid var(--line);padding:.85rem max(1.15rem,calc((100% - 1340px)/2));display:flex;justify-content:space-between;align-items:center;gap:.45rem}
+.wordmark{text-decoration:none;color:var(--light);font-size:.8rem;font-weight:850;letter-spacing:.13em;display:flex;align-items:center;gap:.6rem}
+.brandmark{display:grid;width:25px;height:25px;transform:rotate(-12deg);gap:2px;padding:3px}
+.brandmark i{border:1px solid var(--mint);border-radius:2px}.brandmark i:nth-child(2){width:15px;margin:auto}.brandmark i:nth-child(3){width:11px}
+.mast-actions{display:flex;gap:.45rem;flex-shrink:0}
+.quiet,.textbutton{border:1px solid var(--line);color:var(--light);background:transparent;border-radius:8px;padding:.55rem .72rem;font-size:.82rem;font-weight:650}
+.quiet:hover,.textbutton:hover:not(:disabled){background:#253b42}
+main{max-width:1376px;margin:auto;padding:1.15rem 1.15rem 0}
+.intro{display:flex;justify-content:space-between;align-items:end;margin-bottom:1.05rem;gap:.5rem}
+.eyebrow{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.76rem;letter-spacing:.15em;color:var(--mint);font-weight:700;margin:0 0 .38rem}
+.eyebrow span{color:var(--muted)}
+h1{margin:0;font-size:clamp(2.8rem,7.1vw,6rem);font-family:Georgia,serif;line-height:.93;font-weight:400;letter-spacing:-.055em}
+h1 em{color:var(--mint);font-weight:400}
+.shift-summary{display:grid;text-align:right;align-self:end;min-width:max-content;color:var(--muted);font:700 .73rem ui-monospace,monospace;letter-spacing:.12em;padding-bottom:.2rem}
+.shift-summary strong{font:400 1.6rem Georgia,serif;letter-spacing:0;color:var(--light);margin-bottom:.2rem}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(265px,320px);align-items:start;gap:1rem}
+.map-panel,.console{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.map-head,.map-foot{display:flex;align-items:center;justify-content:space-between;gap:.4rem;padding:.76rem .95rem;color:var(--muted);font:700 .68rem ui-monospace,monospace;letter-spacing:.08em}
+.map-head span:first-child{display:flex;align-items:center;gap:.45rem}
+.live,.legend{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mint)}
+.map-head #mode-label{color:var(--target)}
+.map-wrap{position:relative;aspect-ratio:820/590;background:#172b31;border-block:1px solid var(--line)}
+canvas{display:block;width:100%;height:100%;touch-action:manipulation;cursor:pointer}
+.map-grain{pointer-events:none;position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 3px,#1222261d 4px 5px);opacity:.32}
+.map-foot{justify-content:flex-start;gap:1.05rem;font:500 .77rem system-ui,sans-serif;letter-spacing:0;flex-wrap:wrap}
+.map-foot span{display:flex;align-items:center;gap:.38rem}.legend.goal{background:var(--target)}.legend.you{background:#f8f6e6}.legend.long{background:var(--orange)}
+.console section{padding:.95rem 1rem}.console section+section{border-top:1px solid var(--line)}
+.job{background:linear-gradient(145deg,#22383e,#17272e 77%)}
+.job h2{margin:.22rem 0 .45rem;font:400 clamp(1.52rem,2.4vw,2.1rem)/1.05 Georgia,serif}
+.job p:not(.eyebrow),.tool p{color:var(--muted);font-size:.9rem;line-height:1.39;margin:.4rem 0 .8rem}
+.destination{border-top:1px solid var(--line);padding-top:.65rem;display:flex;justify-content:space-between;align-items:baseline;gap:.5rem}
+.destination span,.tool label{font:650 .68rem ui-monospace,monospace;letter-spacing:.08em;color:var(--muted)}
+.destination b{font-size:.84rem;color:var(--target);text-align:right}
+.tool-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.tool-head h2{font-size:.93rem;margin:0;font-weight:750}
+.tool-head .textbutton{padding:.22rem .47rem}
+.primary{min-height:42px;border:0;border-radius:8px;background:var(--mint);color:#112823;font-weight:800;padding:.62rem .78rem}
+.primary:hover:not(:disabled){background:#d0fae8}
+.tool .primary{width:100%}
+.gauge-fields{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin-bottom:.45rem}
+.gauge-fields label{min-width:0;display:grid;gap:.28rem}
+.gauge-fields select{width:100%;min-height:36px;background:#20363e;color:var(--light);border:1px solid var(--line);border-radius:6px;font:650 .80rem system-ui,sans-serif}
+#walk-meter{color:var(--muted);font:600 .74rem ui-monospace,monospace;white-space:nowrap}
+#walk-list{display:grid;gap:.38rem;margin-top:.62rem}
+.route{display:grid;grid-template-columns:1.4rem minmax(0,1fr) max-content;align-items:center;gap:.45rem;text-align:left;color:var(--light);background:#20333b;border:1px solid #354c53;border-radius:7px;padding:.35rem .5rem;min-height:39px}
+.route:hover:not(:disabled){border-color:var(--mint);background:#274449}
+.route b{display:block;font-size:.8rem;line-height:1.1}.route small{display:block;color:var(--muted);font-size:.72rem;line-height:1.2;margin-top:.12rem}
+.route strong{font:650 .75rem ui-monospace,monospace}.mint{color:var(--mint)}.coral{color:var(--orange)}
+kbd{font:650 .69rem ui-monospace,monospace;background:#18272e;color:var(--muted);border:1px solid #3b4f55;border-radius:4px;padding:2px 4px}
+footer{display:flex;justify-content:space-between;align-items:baseline;gap:.8rem;padding:.8rem .12rem 1rem;color:var(--muted);font-size:.83rem}
+#report{min-height:1.2em}.key-hint{white-space:nowrap}
+dialog{border:1px solid var(--line);border-radius:15px;background:#1b3037;color:var(--light);max-width:460px;width:calc(100% - 2rem);padding:0}
+dialog::backdrop{background:#071115bb;backdrop-filter:blur(4px)}
+.dialog-content{padding:1.55rem}.dialog-content h2{font:400 2rem/1.04 Georgia,serif;margin:.3rem 0 .75rem}
+.dialog-content p,.dialog-content li{color:var(--muted);line-height:1.5}.dialog-content li{margin:.35rem 0}
+#stats{margin:.8rem 0;color:var(--mint);font-weight:700}.finish-actions{display:flex;gap:.55rem;flex-wrap:wrap}
+@media(max-width:820px){.board{grid-template-columns:minmax(0,1fr) 250px;gap:.65rem}main{padding-inline:.65rem}.console section{padding:.75rem}.map-head,.map-foot{padding:.58rem}.map-foot{gap:.55rem}}
+@media(max-width:650px){.board{grid-template-columns:1fr}.map-wrap{aspect-ratio:820/590}.key-hint{display:none}.mast{padding:.55rem .65rem}.wordmark{font-size:.64rem;letter-spacing:.08em}.quiet{font-size:.74rem}.intro{margin-bottom:.65rem}.intro h1{font-size:clamp(2.7rem,10vw,4.3rem)}main{padding-top:.7rem}.map-foot{font-size:.72rem}.console{display:grid;grid-template-columns:1fr 1fr}.console .job{grid-column:1/-1}.console .tool{border-right:1px solid var(--line)}.gauge-fields{grid-template-columns:1fr}.console section{min-width:0}.job h2{max-width:25ch}.console .route{grid-template-columns:minmax(0,1fr) max-content;gap:.25rem}.route kbd{display:none}.route strong{font-size:.69rem}}
+@media(prefers-reduced-motion:reduce){dialog::backdrop{backdrop-filter:none}}
+
+</style>
+
+</head>
+<body>
+<header class="mast">
+  <a class="wordmark" href="#district" aria-label="Borrowed Distance"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span> BORROWED DISTANCE</a>
+  <div class="mast-actions"><button id="sound" class="quiet" aria-pressed="false">Sound off</button><button id="help" class="quiet">How to play</button></div>
+</header>
+<main>
+  <section class="intro" aria-labelledby="district">
+    <div><p class="eyebrow">NIGHT COURIER <span> / </span> FIRST SHIFT</p><h1 id="district">Brindle <em>Quay</em></h1></div>
+    <div class="shift-summary"><strong id="completed">0 / 2</strong><span>DELIVERIES</span></div>
+  </section>
+  <div class="board">
+    <section class="map-panel" aria-label="Neighborhood map">
+      <div class="map-head"><span><i class="live"></i> BRINDLE QUAY STREET MAP</span><span id="mode-label">WALK MODE</span></div>
+      <div class="map-wrap"><canvas id="map" width="820" height="590" aria-label="Interactive map. You can also choose a connected street in the panel beside or below the map."></canvas><div class="map-grain"></div></div>
+      <div class="map-foot"><span><i class="legend you"></i> You</span><span><i class="legend goal"></i> Destination</span><span><i class="legend short"></i> Shortened</span><span><i class="legend long"></i> Lengthened</span></div>
+    </section>
+    <aside class="console" aria-label="Courier controls">
+      <section class="job">
+        <p class="eyebrow" id="job-index">DELIVERY 01</p>
+        <h2 id="job-title">A clock that lost a minute</h2>
+        <p id="job-copy">Carry the escapement from Dispatch to the Clocktower.</p>
+        <div class="destination"><span>DESTINATION</span><b id="destination">Clocktower</b></div>
+      </section>
+      <section class="tool">
+        <div class="tool-head"><h2>Distance gauge</h2><button id="undo" class="textbutton" disabled>Undo</button></div>
+        <p id="tool-note">Borrow 90 m from Lockbridge. Give it to Lantern Lane.</p>
+        <div id="tool-controls"></div>
+      </section>
+      <section class="travel">
+        <div class="tool-head"><h2 id="walk-head">Walk from Dispatch</h2><span id="walk-meter" aria-label="Meters walked">0 m</span></div>
+        <div id="walk-list"></div>
+      </section>
+    </aside>
+  </div>
+  <footer><span id="report" role="status" aria-live="polite">Ready at Dispatch.</span><span class="key-hint"><kbd>1</kbd>–<kbd>4</kbd> Walk <kbd>F</kbd> Fold <kbd>Z</kbd> Undo</span></footer>
+</main>
+<dialog id="guide" aria-labelledby="dialog-title">
+  <div class="dialog-content">
+    <p class="eyebrow">COURIER HANDBOOK</p><h2 id="dialog-title">The city keeps the meters</h2>
+    <p>When you shorten one street, the same distance gets added to another. Watch the mint and coral routes change, then walk the streets you’ve reshaped.</p>
+    <ul><li>Tap a landmark to plot a route, or choose a single street in the Walk panel.</li><li>Press 1–4 for the listed streets, F to open or apply the gauge, and Z to undo the last transfer.</li><li>Finish both deliveries and see how much distance you walked. Your last intersection is saved on this device.</li></ul>
+    <button class="primary" id="close-help">Back to the quay</button>
+  </div>
+</dialog>
+<dialog id="finish" aria-labelledby="finish-title">
+  <div class="dialog-content">
+    <p class="eyebrow">SHIFT COMPLETE</p><h2 id="finish-title">Both parcels delivered.</h2>
+    <p id="finish-copy"></p><div id="stats"></div>
+    <div class="finish-actions"><button class="primary" id="replay">Play another shift</button><button class="quiet" id="close-finish">View the quay</button></div>
+  </div>
+</dialog>
+<!-- Original artwork, interface, audio effects and code. No third-party assets. -->
+<script>
+"use strict";
+
+const points = {
+  depot: {x:108,y:145,label:"Dispatch",symbol:"D",side:"left"},
+  west: {x:307,y:242,label:"West Steps",symbol:"W"},
+  east: {x:510,y:242,label:"East Steps",symbol:"E"},
+  tower: {x:710,y:138,label:"Clocktower",symbol:"T"},
+  clinic: {x:112,y:447,label:"Free Clinic",symbol:"+",side:"left"},
+  mill: {x:447,y:489,label:"Tide Mill",symbol:"M"},
+  market: {x:687,y:423,label:"Night Market",symbol:"N"}
+};
+const streets = [
+  {id:"dispatch",name:"Foundry Row",a:"depot",b:"west",base:45,min:30,label:[207,143],via:[[189,145],[255,210]]},
+  {id:"bridge",name:"Lockbridge",a:"west",b:"east",base:135,min:45,label:[405,201],via:[]},
+  {id:"tower",name:"Clock Hill",a:"east",b:"tower",base:55,min:25,label:[614,179],via:[[565,214],[624,138]]},
+  {id:"lane",name:"Lantern Lane",a:"depot",b:"clinic",base:60,min:30,label:[73,302],via:[]},
+  {id:"stairs",name:"Boiler Steps",a:"west",b:"clinic",base:70,min:40,label:[247,356],via:[[257,310],[257,408],[193,447]]},
+  {id:"quay",name:"Lower Quay",a:"clinic",b:"mill",base:110,min:50,label:[273,487],via:[[198,503],[372,522]]},
+  {id:"canal",name:"Mill Cut",a:"mill",b:"market",base:60,min:30,label:[574,496],via:[[529,489],[618,469]]},
+  {id:"market",name:"Market Walk",a:"east",b:"market",base:80,min:20,label:[671,304],via:[[559,312],[658,328],[686,364]]}
+];
+const streetById = Object.fromEntries(streets.map(street => [street.id, street]));
+const totalDistance = streets.reduce((sum,street) => sum + street.base, 0);
+const storageKey = "borrowed-distance-brindle-quay-v1";
+const canvas = document.getElementById("map");
+const ctx = canvas.getContext("2d");
+const $ = id => document.getElementById(id);
+const theme = {ink:"#eff2db",muted:"#a4bcb5",mint:"#a8f1d0",coral:"#ffa88e",gold:"#ffd57a"};
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const startingState = () => ({
+  at:"depot", phase:0, lengths:Object.fromEntries(streets.map(street => [street.id,street.base])),
+  walked:0, folds:0, crossed:false, coldStart:null, coldDistance:0, history:[]
+});
+let state = restore();
+let travel = null;
+let queue = [];
+let tick = 0;
+let previousFrame = 0;
+let flash = null;
+let audio = null;
+let soundOn = false;
+let donor = "lane";
+let recipient = "market";
+const shown = {...state.lengths};
+
+function restore() {
+  const clean = startingState();
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (!saved || !points[saved.at] || ![0,1,2,3].includes(saved.phase) ||
+        !Number.isFinite(saved.walked) || saved.walked < 0 || !Number.isInteger(saved.folds) || saved.folds < 0 ||
+        !Array.isArray(saved.history) || !Number.isFinite(saved.coldDistance)) return clean;
+    if (!streets.every(street => Number.isInteger(saved.lengths?.[street.id]) &&
+        saved.lengths[street.id] >= street.min) ||
+        streets.reduce((sum,street) => sum + saved.lengths[street.id],0) !== totalDistance) return clean;
+    if (saved.phase >= 2 && (!Number.isFinite(saved.coldStart) || saved.coldStart > saved.walked)) return clean;
+    return saved;
+  } catch {return clean;}
+}
+function save() {
+  try {localStorage.setItem(storageKey, JSON.stringify(state));} catch {}
+}
+function report(message) {$("report").textContent = message;}
+function distance(id) {return state.lengths[id];}
+function passable(street) {return street.id !== "bridge" || distance("bridge") <= 60;}
+function currentTarget() {return ["tower","depot","clinic",null][state.phase];}
+function adjacent(node) {
+  return streets.filter(street => street.a === node || street.b === node)
+    .map(street => ({street,to:street.a === node ? street.b : street.a}));
+}
+function shortest(start,end) {
+  const pending = new Set(Object.keys(points));
+  const costs = {[start]:0};
+  const paths = {[start]:[]};
+  while (pending.size) {
+    let nearest = null;
+    for (const node of pending) {
+      if (costs[node] !== undefined && (nearest === null || costs[node] < costs[nearest])) nearest = node;
+    }
+    if (nearest === null) break;
+    if (nearest === end) return paths[nearest];
+    pending.delete(nearest);
+    for (const option of adjacent(nearest)) {
+      if (!pending.has(option.to) || !passable(option.street)) continue;
+      const nextCost = costs[nearest] + distance(option.street.id);
+      if (nextCost < (costs[option.to] ?? Infinity)) {
+        costs[option.to] = nextCost;
+        paths[option.to] = [...paths[nearest],option];
+      }
+    }
+  }
+  return [];
+}
+function transfer(from,to,amount) {
+  if (travel || state.phase === 3 || from === to) return;
+  if (state.phase === 0 && (from !== "bridge" || to !== "lane" || amount !== 90)) return;
+  if (distance(from) - amount < streetById[from].min) {
+    report(streetById[from].name + " is too short to lend that many meters.");
+    return;
+  }
+  state.lengths[from] -= amount;
+  state.lengths[to] += amount;
+  state.history.push({from,to,amount});
+  state.folds++;
+  flash = {from,to,time:tick};
+  report(`${streetById[from].name} −${amount} m · ${streetById[to].name} +${amount} m`);
+  effect("fold");
+  save();
+  update();
+}
+function undo() {
+  if (travel || state.phase === 3 || !state.history.length) return;
+  const change = state.history.pop();
+  state.lengths[change.from] += change.amount;
+  state.lengths[change.to] -= change.amount;
+  state.folds--;
+  flash = {from:change.to,to:change.from,time:tick};
+  effect("fold");
+  report("Last transfer undone. Your walking distance still counts.");
+  save();
+  update();
+}
+function walk(option) {
+  if (travel || state.phase === 3 || !option) return;
+  if (!passable(option.street)) {
+    report("The Lockbridge gap is too wide. Shorten it to 60 m or less.");
+    return;
+  }
+  travel = {option,from:state.at,start:tick,meters:distance(option.street.id),step:0};
+  const keepFocus = document.activeElement?.classList.contains("route");
+  report(`Walking ${option.street.name} · ${travel.meters} m`);
+  effect("step");
+  update();
+  if (keepFocus) $("walk-head").focus({preventScroll:true});
+}
+function routeTo(node) {
+  if (state.phase === 3) return;
+  if (travel) {
+    queue = [];
+    report("Route stopped after this street.");
+    return;
+  }
+  queue = shortest(state.at,node);
+  if (!queue.length) return;
+  walk(queue.shift());
+}
+function arrive() {
+  const {option,meters} = travel;
+  travel = null;
+  state.at = option.to;
+  state.walked += meters;
+  if (option.street.id === "bridge") state.crossed = true;
+  let message = "Arrived at " + points[state.at].label + ".";
+  if (state.at === currentTarget()) {
+    if (state.phase === 0 && !state.crossed) {
+      message = "The clockmaker wants a test of Lockbridge. Cross it before returning here.";
+      queue = [];
+    } else {
+      state.phase++;
+      queue = [];
+      if (state.phase === 1) {
+        message = `Clock fixed. Dispatch has an urgent pickup. Your shortcut added ${distance("lane")-streetById.lane.base} m to Lantern Lane.`;
+        if (distance(donor) - 30 < streetById[donor].min) donor = "lane";
+        effect("delivery");
+      }
+      if (state.phase === 2) {
+        state.coldStart = state.walked;
+        message = "Medicine collected. Cross Lantern Lane as it is, or move those meters before you walk.";
+        effect("delivery");
+      }
+      if (state.phase === 3) {
+        state.coldDistance = state.walked - state.coldStart;
+        message = "The clinic has its medicine. Both deliveries are complete.";
+        effect("delivery");
+        showFinish();
+      }
+    }
+  }
+  report(message);
+  save();
+  update();
+  if (queue.length) walk(queue.shift());
+}
+function result() {
+  if (state.coldDistance <= 60) return ["Express delivery","The clinic got its medicine before the cold pack softened."];
+  if (state.coldDistance <= 120) return ["On time","The nurse caught you at the door as the night shift changed."];
+  return ["Delivered","The nurse had time to brew a pot of tea while you walked the long way."];
+}
+function showFinish() {
+  const [grade,story] = result();
+  $("finish-copy").textContent = story;
+  $("stats").textContent = `${grade} · ${state.coldDistance} m with the medicine · ${state.walked} m total`;
+  if (!$("finish").open) $("finish").showModal();
+}
+function restart() {
+  state = startingState();
+  travel = null;
+  queue = [];
+  donor = "lane";
+  recipient = "market";
+  flash = null;
+  $("finish").close();
+  report("Ready at Dispatch.");
+  save();
+  update();
+}
+function updateGauge() {
+  const tools = $("tool-controls");
+  if (state.phase === 0) {
+    const folded = distance("bridge") <= 60;
+    $("tool-note").textContent = folded
+      ? "Lockbridge is open. The borrowed distance is waiting in Lantern Lane."
+      : "Borrow 90 m from Lockbridge. Give it to Lantern Lane.";
+    tools.innerHTML = `<button id="fold" class="primary" ${folded || travel ? "disabled" : ""}>${folded ? "Bridge shortened" : "Move 90 m"}</button>`;
+    $("fold").addEventListener("click",() => transfer("bridge","lane",90));
+  } else if (state.phase === 3) {
+    $("tool-note").textContent = "Your shift is over. The quay keeps the lengths you left behind.";
+    tools.innerHTML = '<button id="fold" class="primary">Shift results</button>';
+    $("fold").addEventListener("click",showFinish);
+  } else {
+    $("tool-note").textContent = "Move 30 m at a time. The neighborhood always keeps the same total distance.";
+    const options = streets.map(street => `<option value="${street.id}">${street.name} · ${distance(street.id)} m</option>`).join("");
+    tools.innerHTML = `<div class="gauge-fields"><label>SHORTEN<select id="donor" ${travel ? "disabled" : ""}>${options}</select></label><label>LENGTHEN<select id="recipient" ${travel ? "disabled" : ""}>${options}</select></label></div><button class="primary" id="fold" ${travel || donor === recipient ? "disabled" : ""}>Move 30 m</button>`;
+    $("donor").value = donor;
+    $("recipient").value = recipient;
+    $("donor").addEventListener("change",event => {donor = event.target.value;$("fold").disabled = donor === recipient;});
+    $("recipient").addEventListener("change",event => {recipient = event.target.value;$("fold").disabled = donor === recipient;});
+    $("fold").addEventListener("click",() => transfer(donor,recipient,30));
+  }
+}
+function update() {
+  const jobs = [
+    ["DELIVERY 01","A clock that lost a minute","Carry a replacement part to the Clocktower. Shorten Lockbridge and cross it on your way."],
+    ["DELIVERY 02 · PICKUP","Medicine after dark","Return to Dispatch. A cold parcel for the clinic is waiting there."],
+    ["DELIVERY 02 · EN ROUTE","Medicine after dark","Take the medicine to the Free Clinic. Aim to walk 120 m or less with the parcel."],
+    ["SHIFT COMPLETE","The quay is quiet","The clock runs again and the clinic has its medicine."]
+  ];
+  const [index,title,copy] = jobs[state.phase];
+  $("job-index").textContent = index;
+  $("job-title").textContent = title;
+  $("job-copy").textContent = copy;
+  $("completed").textContent = (state.phase === 3 ? 2 : Number(state.phase > 0)) + " / 2";
+  $("destination").textContent = points[currentTarget()]?.label ?? "Shift complete";
+  $("undo").disabled = Boolean(travel) || state.phase === 3 || !state.history.length;
+  $("mode-label").textContent = state.phase === 3 ? "SHIFT COMPLETE" : travel ? "ON THE MOVE" : "WALK MODE";
+  $("walk-head").textContent = "Walk from " + points[state.at].label;
+  $("walk-meter").textContent = state.walked + " m";
+  const routes = adjacent(state.at);
+  $("walk-list").innerHTML = routes.map(({street,to},index) => {
+    const status = passable(street) ? distance(street.id) + " m" : "Gap";
+    const shade = distance(street.id) < street.base ? "mint" : distance(street.id) > street.base ? "coral" : "";
+    return `<button class="route" data-route="${index}" ${travel || state.phase === 3 ? "disabled" : ""}><kbd>${index+1}</kbd><span><b>${points[to].label}</b><small>${street.name}</small></span><strong class="${shade}">${status}</strong></button>`;
+  }).join("");
+  $("walk-list").querySelectorAll("button").forEach(button => button.addEventListener("click",() => {queue=[];walk(routes[Number(button.dataset.route)]);}));
+  updateGauge();
+}
+
+function effect(kind) {
+  if (!soundOn || !audio || audio.state !== "running") return;
+  const settings = {step:[110,.055,.032],fold:[250,.19,.10],delivery:[510,.24,.10]};
+  const [frequency,duration,volume] = settings[kind];
+  const time = audio.currentTime;
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+  oscillator.type = kind === "step" ? "triangle" : "sine";
+  oscillator.frequency.setValueAtTime(frequency,time);
+  oscillator.frequency.exponentialRampToValueAtTime(frequency*(kind === "delivery" ? 1.4 : .57),time+duration);
+  gain.gain.setValueAtTime(.0001,time);
+  gain.gain.exponentialRampToValueAtTime(volume,time+.017);
+  gain.gain.exponentialRampToValueAtTime(.0001,time+duration);
+  oscillator.connect(gain).connect(audio.destination);
+  oscillator.start(time);
+  oscillator.stop(time+duration);
+}
+
+function seeded(seed) {
+  let value = seed;
+  return () => {
+    value = (value * 16807) % 2147483647;
+    return (value - 1) / 2147483646;
+  };
+}
+function line(vertices) {
+  ctx.beginPath();
+  vertices.forEach(([x,y],index) => index ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+}
+function round(x,y,w,h,r) {
+  ctx.beginPath();
+  ctx.roundRect(x,y,w,h,r);
+}
+function ellipse(x,y,rx,ry,color) {
+  ctx.beginPath();
+  ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+  ctx.fillStyle=color;
+  ctx.fill();
+}
+function routeShape(street) {
+  const a = points[street.a];
+  const b = points[street.b];
+  const extra = Math.min(121,Math.max(0,(shown[street.id]-street.base) * .94));
+  let via = street.via;
+  if (street.id === "lane") {
+    via = [[108,201],[106+extra,216],[103+extra,286],[105,301],[113,353],[113+extra*.81,366],[113+extra*.81,399],[112,417]];
+  }
+  if (street.id === "bridge") {
+    const pull = Math.max(0,(shown.bridge-45)/90);
+    via = [[360,242 - pull*9],[450,242 - pull*9]];
+  }
+  return [[a.x,a.y],...via,[b.x,b.y]];
+}
+function onPath(vertices,fraction) {
+  const lengths=vertices.slice(1).map(([x,y],index)=>Math.hypot(x-vertices[index][0],y-vertices[index][1]));
+  let cursor=Math.max(0,Math.min(1,fraction))*lengths.reduce((sum,value)=>sum+value,0);
+  for (let index=0;index<lengths.length;index++) {
+    if (cursor<=lengths[index] || index===lengths.length-1) {
+      const [x,y]=vertices[index];
+      const [nx,ny]=vertices[index+1];
+      const f=lengths[index] ? cursor/lengths[index] : 0;
+      return [x+(nx-x)*f,y+(ny-y)*f];
+    }
+    cursor-=lengths[index];
+  }
+  return vertices[0];
+}
+function house(x,y,w,h,tone,seed) {
+  const rng=seeded(seed);
+  ctx.fillStyle="#12262a";
+  ctx.fillRect(x+5,y+7,w,h);
+  ctx.fillStyle=tone;
+  ctx.fillRect(x,y,w,h);
+  ctx.fillStyle="#1b3338";
+  ctx.fillRect(x+2,y+h-6,w-2,7);
+  ctx.strokeStyle="#73908659";
+  ctx.lineWidth=1;
+  ctx.strokeRect(x+.5,y+.5,w-1,h-1);
+  ctx.fillStyle="#b6c7ab18";
+  ctx.fillRect(x+3,y+3,w-6,2);
+  ctx.fillStyle="#162f34";
+  ctx.fillRect(x+w*.52,y+5,Math.min(w*.3,16),Math.min(h*.33,11));
+  for (let offset=6;offset<w-5;offset+=8) {
+    ctx.fillStyle=rng()>.5 ? "#ffd380bb" : "#87bbab4d";
+    ctx.fillRect(x+offset,y+h-5,3,2);
+  }
+}
+function tree(x,y,size) {
+  ellipse(x+3,y+3,size,size*.77,"#122b2c");
+  ellipse(x,y,size,size*.82,"#34574b");
+  ellipse(x-2,y-2,size*.56,size*.47,"#52705a");
+}
+const roofs=["#486260","#536963","#59685b","#6a6d5f","#4d5d5e","#635d52","#3d5b5e"];
+const blocks=[
+  [27,47,4,2,50,38],[257,63,2,2,41,35],[28,198,1,5,43,37],[150,175,2,1,38,34],
+  [162,299,1,2,38,34],[25,374,1,2,43,44],[45,526,5,1,54,36],[280,328,2,2,35,38],
+  [511,54,2,2,43,37],[625,59,3,1,48,39],[709,210,2,3,39,40],[551,247,2,1,43,33],
+  [524,365,2,2,42,36],[724,414,1,3,47,42],[558,531,4,1,52,34]
+];
+function terrain() {
+  const sea=ctx.createLinearGradient(0,0,820,590);
+  sea.addColorStop(0,"#23555c");sea.addColorStop(1,"#183b4c");
+  ctx.fillStyle=sea;ctx.fillRect(0,0,820,590);
+  const banks=[
+    [[0,0],[350,0],[354,65],[340,121],[365,176],[350,302],[344,378],[371,442],[389,498],[361,590],[0,590]],
+    [[470,0],[820,0],[820,590],[395,590],[411,544],[425,491],[410,431],[407,363],[424,320],[445,281],[454,165],[465,119],[456,58]]
+  ];
+  banks.forEach((bank,index) => {
+    line(bank);ctx.closePath();
+    const shade=ctx.createLinearGradient(0,0,820,590);
+    shade.addColorStop(0,index ? "#3a4f49" : "#3a534e");shade.addColorStop(1,"#253e3e");
+    ctx.fillStyle=shade;ctx.fill();ctx.lineWidth=7;ctx.strokeStyle="#69918878";ctx.stroke();
+  });
+  const rng=seeded(405);
+  for(let i=0;i<2250;i++) {
+    const x=rng()*820,y=rng()*590;
+    ctx.fillStyle=i%2 ? "#f9f9ce1e" : "#060e1626";
+    ctx.fillRect(x,y,i%3 ? 1 : 2,1);
+  }
+  for(let i=0;i<36;i++) {
+    const y=(i*22.3+13)%588;
+    const center=405+Math.sin(y/81)*13;
+    ctx.fillStyle=i%3 ? "#72c2bc34" : "#9fdad15c";
+    ctx.fillRect(center+Math.sin(i*23.4)*28+Math.sin(tick/850+i)*3,y,6+rng()*21,1);
+  }
+  for (let i=0;i<blocks.length;i++) {
+    const [x,y,columns,rows,dx,dy]=blocks[i];
+    ctx.fillStyle="#192f32a3";
+    ctx.fillRect(x-5,y-5,dx*columns-1,dy*rows);
+    for(let row=0;row<rows;row++) {
+      for(let col=0;col<columns;col++) {
+        house(x+col*dx,y+row*dy,dx-10-rng()*5,dy-10-rng()*5,roofs[(i+row*3+col*2)%roofs.length],i*81+row*19+col+1);
+      }
+    }
+  }
+  [[84,239],[84,261],[83,351],[91,377],[209,231],[216,252],[184,124],[278,289],[317,309],[294,429],[319,457],[537,166],[558,155],[657,212],[670,230],[591,278],[612,277],[659,389],[717,385],[505,455],[497,431],[397,538],[484,535],[260,546]].forEach(([x,y],index)=>tree(x,y,6+index%4));
+  // Ferry, dock lights and tide markings.
+  ctx.save();ctx.translate(401+Math.sin(tick/2100)*4,333+Math.sin(tick/1400)*13);ctx.rotate(-.12);
+  ellipse(4,5,12,22,"#142d38");ellipse(0,0,9,20,"#9b9f84");ellipse(0,-2,6,13,"#4e615e");ctx.fillStyle="#ffd57a";ctx.fillRect(-3,-9,6,5);ctx.restore();
+  ctx.fillStyle="#a1bdb495";ctx.font="700 11px ui-monospace,monospace";ctx.letterSpacing="2px";
+  ctx.fillText("FOUNDRY DISTRICT",29,24);ctx.fillText("EAST BANK",672,24);
+  ctx.save();ctx.translate(407,104);ctx.rotate(-Math.PI/2);ctx.fillStyle="#9dd1c68c";ctx.fillText("BRINDLE CANAL",0,0);ctx.restore();
+  ctx.letterSpacing="0px";
+}
+function road(street) {
+  const path=routeShape(street);
+  const blocked=street.id==="bridge" && shown.bridge>63;
+  const tinted=street.id==="bridge" && !blocked;
+  const color=tinted || shown[street.id]<street.base-.4 ? theme.mint : shown[street.id]>street.base+.4 ? theme.coral : "#a6bdab";
+  ctx.lineCap="round";ctx.lineJoin="round";
+  if (blocked) {
+    const left=onPath(path,.34),right=onPath(path,.66);
+    [[path[0],left],[right,path.at(-1)]].forEach(part => {
+      line(part);ctx.lineWidth=19;ctx.strokeStyle="#11252d";ctx.stroke();
+      line(part);ctx.lineWidth=12;ctx.strokeStyle="#6f8176";ctx.stroke();
+    });
+    line([left,right]);ctx.setLineDash([4,8]);ctx.lineWidth=2;ctx.strokeStyle=theme.coral;ctx.stroke();ctx.setLineDash([]);
+  } else {
+    line(path);ctx.lineWidth=20;ctx.strokeStyle="#102329";ctx.stroke();
+    line(path);ctx.lineWidth=14;ctx.strokeStyle=tinted ? "#528d7d" : "#536760";ctx.stroke();
+    line(path);ctx.lineWidth=2;ctx.strokeStyle=color;ctx.setLineDash([5,5]);ctx.stroke();ctx.setLineDash([]);
+  }
+  if (flash && tick-flash.time<550 && [flash.from,flash.to].includes(street.id)) {
+    ctx.globalAlpha=(1-(tick-flash.time)/550)*.69;
+    line(path);ctx.strokeStyle=flash.from===street.id ? theme.mint : theme.coral;ctx.lineWidth=19;ctx.stroke();
+    ctx.globalAlpha=1;
+  }
+  const [x,y]=street.label;
+  const title=street.name.toUpperCase();
+  const amount=distance(street.id)+" m"+(street.id==="bridge" && !passable(street) ? " · GAP" : "");
+  ctx.textAlign="center";
+  ctx.font="750 10px ui-monospace,monospace";
+  const width=Math.max(ctx.measureText(title).width,ctx.measureText(amount).width)+13;
+  round(x-width/2,y-11,width,27,5);ctx.fillStyle="#14272deb";ctx.fill();
+  ctx.fillStyle="#c3d2c2";ctx.fillText(title,x,y);
+  ctx.fillStyle=blocked ? theme.coral : color;ctx.font="750 11px ui-monospace,monospace";ctx.fillText(amount,x,y+12);
+}
+function landmark(point,id) {
+  const goal=currentTarget()===id;
+  const {x,y,label,symbol}=point;
+  if(goal) {
+    const breathe=reducedMotion.matches ? 0 : Math.sin(tick/251)*2;
+    ellipse(x,y,21+breathe,21+breathe,"#ffd47431");
+    ellipse(x,y,15,15,theme.gold);
+  } else {
+    ellipse(x,y,14,14,"#97afa0");
+  }
+  ellipse(x,y,11,11,"#182a2d");
+  ctx.textAlign="center";ctx.font="800 12px system-ui,sans-serif";ctx.fillStyle=goal?theme.gold:theme.ink;ctx.fillText(symbol,x,y+4);
+  ctx.font="750 13px system-ui,sans-serif";
+  const width=ctx.measureText(label).width+14;
+  round(x-width/2,y+19,width,21,5);ctx.fillStyle="#102429e9";ctx.fill();
+  ctx.fillStyle=goal?theme.gold:theme.ink;ctx.fillText(label,x,y+34);
+}
+function courier(x,y,walking) {
+  const bob=walking && !reducedMotion.matches ? Math.sin(tick/73)*1.9 : 0;
+  ellipse(x,y-16,10,4,"#132529af");
+  ellipse(x,y-27+bob,8,10,"#10252a");
+  ctx.lineWidth=2;ctx.strokeStyle="#f4edda";ctx.stroke();
+  ellipse(x,y-25+bob,5,6,"#f1ebd4");ellipse(x,y-31+bob,4,3,"#ffd57a");
+  ctx.fillStyle="#db916a";ctx.fillRect(x+2,y-26+bob,5,5);
+}
+function draw() {
+  ctx.setTransform(canvas.width/820,0,0,canvas.height/590,0,0);
+  ctx.textAlign="left";
+  terrain();
+  const span=Math.min(1,(tick-previousFrame)/105);
+  for(const street of streets) {
+    shown[street.id] += (distance(street.id)-shown[street.id])*(reducedMotion.matches?1:Math.max(.04,span));
+    road(street);
+  }
+  for(const [id,point] of Object.entries(points)) landmark(point,id);
+  const now=state.at;
+  if(travel) {
+    const progress = walkProgress();
+    const path = routeShape(travel.option.street);
+    if(travel.from!==travel.option.street.a) path.reverse();
+    courier(...onPath(path,progress),true);
+  } else {
+    courier(points[now].x,points[now].y,false);
+  }
+}
+function walkProgress() {
+  const duration = reducedMotion.matches ? 180 : 370 + travel.meters * 12;
+  return Math.min(1,(tick-travel.start)/duration);
+}
+function frame(timestamp) {
+  tick=timestamp;
+  if (travel) {
+    const progress=walkProgress();
+    const step=Math.floor(progress*travel.meters/14);
+    if(step>travel.step) {travel.step=step;effect("step");}
+    if(progress>=1) arrive();
+  }
+  draw();
+  previousFrame=tick;
+  requestAnimationFrame(frame);
+}
+function resize() {
+  const ratio=Math.min(2,window.devicePixelRatio || 1);
+  canvas.width=Math.max(1,Math.round(canvas.clientWidth*ratio));
+  canvas.height=Math.max(1,Math.round(canvas.clientHeight*ratio));
+}
+canvas.addEventListener("pointerup",event => {
+  const rect=canvas.getBoundingClientRect();
+  const x=(event.clientX-rect.left)*820/rect.width;
+  const y=(event.clientY-rect.top)*590/rect.height;
+  const target=Object.keys(points).find(id=>{
+    const p=points[id];
+    return Math.abs(x-p.x)<41 && y>p.y-32 && y<p.y+43;
+  });
+  if(target) routeTo(target);
+});
+$("sound").addEventListener("click",async () => {
+  if (!soundOn) {
+    const Audio=window.AudioContext || window.webkitAudioContext;
+    if (!Audio) {report("This browser does not support the audio effects.");return;}
+    try {audio ??= new Audio();await audio.resume();}
+    catch {report("Audio could not be started.");return;}
+  }
+  soundOn=!soundOn;
+  $("sound").setAttribute("aria-pressed",String(soundOn));
+  $("sound").textContent=soundOn ? "Sound on" : "Sound off";
+  if(soundOn) effect("step");
+});
+$("help").addEventListener("click",()=> $("guide").showModal());
+$("close-help").addEventListener("click",()=> $("guide").close());
+$("close-finish").addEventListener("click",()=> $("finish").close());
+$("replay").addEventListener("click",restart);
+$("undo").addEventListener("click",undo);
+$("walk-head").tabIndex=-1;
+window.addEventListener("keydown",event => {
+  if(event.repeat || event.altKey || event.metaKey || event.ctrlKey ||
+     $("guide").open || $("finish").open || event.target.matches("select,input,textarea")) return;
+  const key=event.key.toLowerCase();
+  if(/^[1-4]$/.test(key)) {
+    queue=[];
+    walk(adjacent(state.at)[Number(key)-1]);
+  }
+  if(key==="f") $("fold")?.click();
+  if(key==="z") undo();
+});
+if (typeof ResizeObserver === "function") new ResizeObserver(resize).observe(canvas);
+else window.addEventListener("resize",resize);
+resize();
+update();
+if(state.phase===3) report("Shift complete. Open Shift results to replay.");
+else if(state.walked) report("Shift restored at " + points[state.at].label + ".");
+requestAnimationFrame(frame);
+
+</script>
+</body>
+</html>
