@@ -1,0 +1,90 @@
+name: Borrowed Distance iPad WebKit QA
+on:
+  push:
+    branches: [qa/borrowed-distance-ipad]
+permissions:
+  contents: read
+jobs:
+  ipad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Install Playwright WebKit
+        run: |
+          cd "$RUNNER_TEMP"
+          npm install --no-save --no-package-lock playwright@1.55.0
+          npx playwright install --with-deps webkit
+      - name: Play both deliveries with iPad touch emulation
+        run: |
+          cd "$RUNNER_TEMP"
+          cat > borrowed-distance-qa.cjs <<'EOF'
+          const assert = require('node:assert/strict');
+          const { webkit, devices } = require('playwright');
+          const url = 'https://chrisvonderau.github.io/borrowed-distance/';
+          const waitText = (page, id, value) =>
+            page.locator(id).filter({ hasText: value }).waitFor({ timeout: 15000 });
+          const fold = (page, amount) =>
+            page.getByRole('button', { name: 'Move ' + amount + ' m', exact: true }).tap();
+          async function tapLandmark(page, x, y) {
+            const canvas = page.locator('#map');
+            await canvas.scrollIntoViewIfNeeded();
+            const box = await canvas.boundingBox();
+            assert.ok(box);
+            await page.touchscreen.tap(box.x + x * box.width / 820, box.y + y * box.height / 590);
+          }
+          async function play(browser, device, express) {
+            const profile = devices[device];
+            assert.ok(profile, 'Playwright iPad profile is present');
+            const context = await browser.newContext(profile);
+            const page = await context.newPage();
+            const errors = [];
+            page.on('pageerror', error => errors.push(error.message));
+            const response = await page.goto(url, { waitUntil: 'load' });
+            assert.equal(response.status(), 200);
+            assert.match(await page.title(), /Borrowed Distance/);
+            assert.equal(await page.evaluate(() => navigator.maxTouchPoints > 0), true);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            await waitText(page, '#completed', '0 / 2');
+            await page.getByRole('button', { name: /West Steps Foundry Row/ }).tap();
+            await waitText(page, '#walk-head', 'West Steps');
+            await page.getByRole('button', { name: /East Steps Lockbridge Gap/ }).tap();
+            await waitText(page, '#report', 'Lockbridge gap is too wide');
+            await fold(page, 90);
+            await tapLandmark(page, 710, 138);
+            await waitText(page, '#completed', '1 / 2');
+            await waitText(page, '#destination', 'Dispatch');
+            console.log(device + ': Delivery 1 passed via shortened Lockbridge.');
+            await tapLandmark(page, 108, 145);
+            await waitText(page, '#job-index', 'EN ROUTE');
+            await waitText(page, '#destination', 'Free Clinic');
+            if (express) {
+              await fold(page, 30);
+              await page.getByRole('button', { name: 'Undo', exact: true }).tap();
+              await waitText(page, '#report', 'Last transfer undone');
+              for (let n = 0; n < 3; n++) await fold(page, 30);
+              await tapLandmark(page, 112, 447);
+            } else {
+              await page.getByRole('button', { name: /Free Clinic Lantern Lane 150 m/ }).tap();
+            }
+            await page.getByRole('heading', { name: 'Both parcels delivered.' }).waitFor();
+            await waitText(page, '#completed', '2 / 2');
+            const result = await page.locator('#stats').innerText();
+            assert.match(result, express ? /Express delivery · 60 m with the medicine/ : /Delivered · 150 m with the medicine/);
+            console.log(device + ': Delivery 2 passed. ' + result);
+            await page.getByRole('button', { name: 'Play another shift' }).tap();
+            await waitText(page, '#completed', '0 / 2');
+            assert.deepEqual(errors, []);
+            console.log(device + ': Tap routing, gauge, replay, layout width and browser errors verified.');
+            await context.close();
+          }
+          (async () => {
+            const browser = await webkit.launch();
+            try {
+              await play(browser, 'iPad (gen 7)', true);
+              await play(browser, 'iPad (gen 7) landscape', false);
+            } finally {
+              await browser.close();
+            }
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          EOF
+          node borrowed-distance-qa.cjs
