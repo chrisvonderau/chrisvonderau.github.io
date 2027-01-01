@@ -7,19 +7,25 @@ permissions:
 jobs:
   ipad:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, chromium]
+    env:
+      BORROWED_DISTANCE_TEST_BROWSER: ${{ matrix.browser }}
     timeout-minutes: 8
     steps:
-      - name: Install Playwright WebKit
+      - name: Install Playwright browser
         run: |
           cd "$RUNNER_TEMP"
           npm install --no-save --no-package-lock playwright@1.55.0
-          npx playwright install --with-deps webkit
+          npx playwright install --with-deps "$BORROWED_DISTANCE_TEST_BROWSER"
       - name: Play both deliveries with iPad touch emulation
         run: |
           cd "$RUNNER_TEMP"
           cat > borrowed-distance-qa.cjs <<'EOF'
           const assert = require('node:assert/strict');
-          const { webkit, devices } = require('playwright');
+          const { webkit, chromium, devices } = require('playwright');
           const url = 'https://chrisvonderau.github.io/borrowed-distance/';
           const waitText = (page, id, value) =>
             page.locator(id).filter({ hasText: value }).waitFor({ timeout: 15000 });
@@ -35,14 +41,24 @@ jobs:
           async function play(browser, device, express) {
             const profile = devices[device];
             assert.ok(profile, 'Playwright iPad profile is present');
-            const context = await browser.newContext(profile);
+            assert.equal(profile.hasTouch, true);
+            const context = await browser.newContext({ ...profile, hasTouch: true });
             const page = await context.newPage();
             const errors = [];
             page.on('pageerror', error => errors.push(error.message));
+            await page.addInitScript(() => {
+              window.__qaTouchEvents = 0;
+              addEventListener('touchstart', event => {
+                if (event.isTrusted) window.__qaTouchEvents++;
+              }, { capture: true, passive: true });
+              addEventListener('pointerup', event => {
+                if (event.isTrusted && event.pointerType === 'touch') window.__qaTouchEvents++;
+              }, true);
+            });
             const response = await page.goto(url, { waitUntil: 'load' });
             assert.equal(response.status(), 200);
             assert.match(await page.title(), /Borrowed Distance/);
-            assert.equal(await page.evaluate(() => navigator.maxTouchPoints > 0), true);
+            console.log(device + ': live URL returned HTTP ' + response.status());
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
             await waitText(page, '#completed', '0 / 2');
             await page.getByRole('button', { name: /West Steps Foundry Row/ }).tap();
@@ -74,11 +90,15 @@ jobs:
             await page.getByRole('button', { name: 'Play another shift' }).tap();
             await waitText(page, '#completed', '0 / 2');
             assert.deepEqual(errors, []);
+            const touches = await page.evaluate(() => window.__qaTouchEvents);
+            assert.ok(touches >= 6, 'Browser delivered trusted touch input. Observed: ' + touches);
+            console.log(device + ': trusted touch events: ' + touches);
             console.log(device + ': Tap routing, gauge, replay, layout width and browser errors verified.');
             await context.close();
           }
           (async () => {
-            const browser = await webkit.launch();
+            const engine = process.env.BORROWED_DISTANCE_TEST_BROWSER === 'chromium' ? chromium : webkit;
+            const browser = await engine.launch();
             try {
               await play(browser, 'iPad (gen 7)', true);
               await play(browser, 'iPad (gen 7) landscape', false);
